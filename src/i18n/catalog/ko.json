@@ -99,6 +99,10 @@
     "missions": {
       "label": "선교",
       "description": "선교 여행을 세계 지도, 연표, 여행 이야기와 함께 보여 줘요."
+    },
+    "announcements": {
+      "label": "공지",
+      "description": "이메일이나 문자로 공지를 보내고, 문자로 보낼 수 있는 알림을 정하고, 메시지에 단체 브랜드를 적용합니다."
     }
   },
   "presets": {

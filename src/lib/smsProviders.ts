@@ -8,14 +8,17 @@
 //    (form-encoded, HTTP Basic with the Account SID and Auth Token).
 //  - brevo:  Transactional SMS, POST https://api.brevo.com/v3/transactionalSMS/send
 //    (JSON, `api-key` header).
-//  - signal: a self-hosted signal-cli REST gateway (github.com/bbernhard/signal-cli-rest-api),
-//    POST {url}/v2/send. Signal has no official business API; these are Signal
-//    messages, not SMS, and reach only people who use Signal.
+//  - whatsapp: Meta's WhatsApp Business Cloud API, POST
+//    https://graph.facebook.com/{version}/{phone-number-id}/messages (JSON, Bearer
+//    token). A business may start a conversation only with an approved message
+//    template, so the notice text travels as the template's single body parameter.
+//    These are WhatsApp messages, not SMS, and reach only people who use WhatsApp.
 //
 // Secrets come from Worker secrets (never the database). Non-secret choices —
-// the sending number or name and the gateway URL — come from sms_settings.
+// the sending number or name, the WhatsApp phone number ID and template — come
+// from sms_settings.
 
-export const SMS_PROVIDERS = ['twilio', 'brevo', 'signal'] as const;
+export const SMS_PROVIDERS = ['twilio', 'brevo', 'whatsapp'] as const;
 export type SmsProvider = (typeof SMS_PROVIDERS)[number];
 
 export function isSmsProvider(value: unknown): value is SmsProvider {
@@ -27,25 +30,22 @@ export interface SmsSecrets {
   TWILIO_ACCOUNT_SID?: string;
   TWILIO_AUTH_TOKEN?: string;
   BREVO_API_KEY?: string;
-  /** Optional bearer token for a gateway behind a reverse proxy that checks one. */
-  SIGNAL_API_TOKEN?: string;
-  /** Optional Cloudflare Access service token for a gateway behind Cloudflare Access. */
-  SIGNAL_ACCESS_CLIENT_ID?: string;
-  SIGNAL_ACCESS_CLIENT_SECRET?: string;
+  /** A WhatsApp Cloud API access token (a system-user token with whatsapp_business_messaging). */
+  WHATSAPP_ACCESS_TOKEN?: string;
 }
 
-/** Secrets each provider cannot work without (Signal's are optional: the gateway may be open). */
+/** Secrets each provider cannot work without. */
 export const REQUIRED_SECRETS: Record<SmsProvider, readonly (keyof SmsSecrets)[]> = {
   twilio: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'],
   brevo: ['BREVO_API_KEY'],
-  signal: [],
+  whatsapp: ['WHATSAPP_ACCESS_TOKEN'],
 };
 
 /** Secrets shown on the settings page for each provider, required ones first. */
 export const LISTED_SECRETS: Record<SmsProvider, readonly (keyof SmsSecrets)[]> = {
   twilio: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'],
   brevo: ['BREVO_API_KEY'],
-  signal: ['SIGNAL_API_TOKEN', 'SIGNAL_ACCESS_CLIENT_ID', 'SIGNAL_ACCESS_CLIENT_SECRET'],
+  whatsapp: ['WHATSAPP_ACCESS_TOKEN'],
 };
 
 /** Non-secret provider settings (stored in sms_settings). */
@@ -57,10 +57,12 @@ export interface SmsProviderConfig {
   twilioMessagingServiceSid: string;
   /** Brevo: alphanumeric sender (≤11) or numeric sender (≤15 digits). */
   brevoSender: string;
-  /** Signal: gateway base URL (https). */
-  signalUrl: string;
-  /** Signal: the E.164 number registered on (or linked to) the gateway. */
-  signalNumber: string;
+  /** WhatsApp: the Phone number ID from WhatsApp Manager (digits, not the phone number). */
+  whatsappPhoneNumberId: string;
+  /** WhatsApp: name of an approved Utility template whose body has exactly one variable, {{1}}. */
+  whatsappTemplate: string;
+  /** WhatsApp: the template's language code, such as en_US or zh_CN. */
+  whatsappLanguage: string;
 }
 
 export type SmsErrorCode =
@@ -84,6 +86,8 @@ export type SmsSendResult =
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 export const E164 = /^\+[1-9]\d{7,14}$/;
+/** Graph API version used for WhatsApp; Meta supports each version for about two years. */
+export const WHATSAPP_GRAPH_VERSION = 'v23.0';
 /** Twilio's "Attempt to send to unsubscribed recipient" error. */
 export const TWILIO_UNSUBSCRIBED = 21610;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -153,20 +157,33 @@ export function buildSmsRequest(
     };
   }
 
-  // signal
-  if (!config.signalUrl || !config.signalNumber) return { error: 'not_configured', detail: 'no Signal gateway' };
-  const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
-  if (secrets.SIGNAL_API_TOKEN?.trim()) headers.authorization = `Bearer ${secrets.SIGNAL_API_TOKEN.trim()}`;
-  if (secrets.SIGNAL_ACCESS_CLIENT_ID?.trim() && secrets.SIGNAL_ACCESS_CLIENT_SECRET?.trim()) {
-    headers['cf-access-client-id'] = secrets.SIGNAL_ACCESS_CLIENT_ID.trim();
-    headers['cf-access-client-secret'] = secrets.SIGNAL_ACCESS_CLIENT_SECRET.trim();
+  // whatsapp
+  if (!config.whatsappPhoneNumberId || !config.whatsappTemplate || !config.whatsappLanguage) {
+    return { error: 'not_configured', detail: 'no WhatsApp template' };
   }
   return {
-    url: `${config.signalUrl.replace(/\/+$/, '')}/v2/send`,
+    url: `https://graph.facebook.com/${WHATSAPP_GRAPH_VERSION}/${encodeURIComponent(config.whatsappPhoneNumberId)}/messages`,
     init: {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ message: body, number: config.signalNumber, recipients: [to] }),
+      headers: {
+        authorization: `Bearer ${secrets.WHATSAPP_ACCESS_TOKEN!.trim()}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      // Business-initiated messages must use an approved template. The notice
+      // text is its one body parameter; parameters may not hold line breaks,
+      // which smsBody already removes.
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to,
+        type: 'template',
+        template: {
+          name: config.whatsappTemplate,
+          language: { code: config.whatsappLanguage },
+          components: [{ type: 'body', parameters: [{ type: 'text', text: body }] }],
+        },
+      }),
     },
   };
 }
@@ -191,12 +208,21 @@ async function readJson(response: Response): Promise<Record<string, unknown> | n
 export async function readSmsResponse(provider: SmsProvider, response: Response): Promise<SmsSendResult> {
   const data = await readJson(response);
   if (response.ok) {
-    const ref = provider === 'twilio' ? data?.sid : provider === 'brevo' ? data?.messageId : data?.timestamp;
+    const messages = data?.messages;
+    const ref =
+      provider === 'twilio'
+        ? data?.sid
+        : provider === 'brevo'
+          ? data?.messageId
+          : Array.isArray(messages) && messages[0] && typeof messages[0] === 'object'
+            ? (messages[0] as Record<string, unknown>).id
+            : null;
     return { ok: true, ref: ref === undefined || ref === null ? null : String(ref) };
   }
-  // Twilio and Brevo answer { code, message }; the Signal gateway answers { error }.
-  const code = data?.code ?? '';
-  const message = data?.message ?? data?.error ?? '';
+  // Twilio and Brevo answer { code, message }; the Graph API answers { error: { code, message } }.
+  const graph = data?.error && typeof data.error === 'object' ? (data.error as Record<string, unknown>) : null;
+  const code = graph?.code ?? data?.code ?? '';
+  const message = graph?.message ?? data?.message ?? '';
   const detail = clip(`HTTP ${response.status}${code !== '' ? ` ${String(code)}` : ''}${message ? `: ${String(message)}` : ''}`);
   const optedOut = provider === 'twilio' && Number(data?.code) === TWILIO_UNSUBSCRIBED;
   return { ok: false, code: 'provider_error', detail, ...(optedOut ? { optedOut } : {}) };

@@ -14,12 +14,23 @@ Upgrading: see [Upgrading 1.7.0 to the next release](docs/upgrade.md#upgrading-1
 
 ### Added
 
-- **Text messages (SMS or Signal).** A super admin picks one provider under **Settings → Text
-  messages**: Twilio, Brevo or a self-hosted Signal gateway (`signal-cli-rest-api`). Members opt in
-  on their profile; nobody is opted in by the upgrade. Service Planning notices and reminders then
-  also go out by text to those people, next to the email. API keys are Worker
-  secrets, every attempt is logged in `sms_log`, the admin page can send a test, and a Twilio STOP
-  reply turns the person's opt-in off. See [docs/sms.md](docs/sms.md).
+- **Text messages (SMS or WhatsApp).** A super admin picks one provider under **Settings → Text
+  messages**: Twilio, Brevo or Meta's WhatsApp Business Cloud API (with an approved message
+  template). They also choose which notices may go by text: announcements by email and text,
+  and the frequent Service Planning notices and reminders by email only unless switched on.
+  Members choose on their profile which allowed kinds reach their phone; nobody is opted in by the
+  upgrade. A price per message gives a cost estimate before sending. API keys are Worker secrets,
+  every attempt is logged in `sms_log`, the admin page can send a test, and a Twilio STOP reply
+  turns the person's texts off. See [docs/sms.md](docs/sms.md).
+- **Announcements**, an optional module (**Email & text announcements**, `/admin/messages`) for
+  sending one announcement to members, regular attenders or everyone active, by email, text or
+  both. Before sending it shows how many people each channel reaches, the SMS segments and the
+  estimated cost. Messages go through an outbox (first batch at once, the rest hourly or with
+  **Continue sending**) and every send is logged. See
+  [docs/features/announcements.md](docs/features/announcements.md).
+- **Message branding.** Every email now uses one branded HTML layout (accent color, site logo,
+  footer) that staff can change, or replace with their own HTML template, under
+  **Notices and branding**. Texts get a label and an optional signature.
 - **Pledges**, an optional module for faith pledge campaigns. Staff create campaigns with
   localized text, a giving period, an optional pledge period, a longest plan, an amount goal, a
   household goal and a gift guide. People pledge online: a total or each gift, one time, monthly,

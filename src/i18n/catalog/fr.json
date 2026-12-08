@@ -24,7 +24,8 @@
     "planning": { "label": "Planification des cultes", "description": "Planifiez les déroulés, les répétitions, les disponibilités et les calendriers des cultes et des événements." },
     "event-logistics": { "label": "Logistique des événements", "description": "Répartissez l’hébergement, les tables et les petits groupes des personnes inscrites à un événement." },
     "pledges": { "label": "Promesses de don", "description": "Gérez des campagnes de promesses de don avec calendriers de dons, objectifs et saisie des cartes papier." },
-    "missions": { "label": "Mission", "description": "Présentez les voyages missionnaires sur une carte du monde, avec une chronologie et le récit de chaque voyage." }
+    "missions": { "label": "Mission", "description": "Présentez les voyages missionnaires sur une carte du monde, avec une chronologie et le récit de chaque voyage." },
+    "announcements": { "label": "Annonces", "description": "Envoyez des annonces par e-mail ou SMS, choisissez les avis qui peuvent partir par SMS et appliquez l’identité de votre organisation." }
   },
   "presets": {
     "website": { "label": "Site web", "description": "Un site public ciblé et une boîte à outils de publication." },

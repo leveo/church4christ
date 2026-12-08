@@ -7,6 +7,8 @@
 // records it as 'devlog' instead of sending it; production builds ignore it.
 import type { AppDb } from './appDb';
 import { EmailMessage } from 'cloudflare:email';
+import { brandEmail, isWholeDocument, loadBrandContext, type BrandContext, type MessageBrand } from './messageBrand';
+import { getSiteIdentity } from './settings';
 
 // Structural env: EMAIL/EMAIL_FROM/APP_ORIGIN come from Cloudflare.Env, but
 // EMAIL_DEV_LOG is a .dev.vars/secret that `wrangler types` cannot see, so it is
@@ -32,6 +34,12 @@ export interface SendEmailInput {
   redactDevLogBody?: boolean;
   /** Files sent with the message (e.g. a calendar invite). Absent: the mail is exactly as before. */
   attachments?: EmailAttachment[];
+  /**
+   * The organization's branded shell (lib/messageBrand.ts) wraps every message by
+   * default. Pass false to send the HTML exactly as given; pass a loaded brand so a
+   * send loop reads the settings once.
+   */
+  brand?: false | { brand: MessageBrand; context: BrandContext };
 }
 
 export interface EmailAttachment {
@@ -43,6 +51,18 @@ export interface EmailAttachment {
 }
 
 const FROM_NAME = 'Church4Christ';
+
+/** Wrap the message in the organization's branded shell. Never throws: on any error the mail goes as written. */
+async function withBrand(env: EmailEnv, db: AppDb, msg: SendEmailInput): Promise<SendEmailInput> {
+  if (msg.brand === false || isWholeDocument(msg.html)) return msg;
+  try {
+    const loaded = msg.brand ?? (await loadBrandContext(db, (await getSiteIdentity(db, 'en')).name, env.APP_ORIGIN ?? ''));
+    return { ...msg, ...brandEmail(loaded.brand, loaded.context, msg) };
+  } catch (e) {
+    console.error('email branding unavailable', e);
+    return msg;
+  }
+}
 
 /** Escape user-controlled text before it is interpolated into an HTML email. */
 export function escapeHtml(value: string): string {
@@ -176,6 +196,7 @@ export async function sendEmail(
   msg: SendEmailInput,
 ): Promise<boolean> {
   if (import.meta.env.DEV && env.EMAIL_DEV_LOG === '1') {
+    msg = await withBrand(env, db, msg);
     // Dev mode: no real send. The full text (magic link included) goes to the
     // console so a developer can complete the flow from the terminal.
     const body = msg.redactDevLogBody ? '[sensitive email body omitted]' : msg.text;
@@ -196,7 +217,8 @@ export async function sendEmail(
       await logEmail(db, msg, 'failed');
       return false;
     }
-    await env.EMAIL.send(new EmailMessage(env.EMAIL_FROM, msg.to, buildMime(env.EMAIL_FROM, msg)));
+    const branded = await withBrand(env, db, msg);
+    await env.EMAIL.send(new EmailMessage(env.EMAIL_FROM, msg.to, buildMime(env.EMAIL_FROM, branded)));
     await logEmail(db, msg, 'sent');
     return true;
   } catch (e) {

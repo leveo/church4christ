@@ -1,8 +1,9 @@
 ---
 // Text message settings (super admin only, like the rest of /admin/settings).
-// Pick one provider (Twilio, Brevo, or a self-hosted Signal gateway), enter its
-// non-secret sender details, see which Worker secrets are set (names only), turn
-// on texts for Service Planning notices, send a test, and read the recent log.
+// Pick one provider (Twilio, Brevo, or WhatsApp through Meta's Cloud API), enter
+// its non-secret sender details, see which Worker secrets are set (names only),
+// choose which kinds of notice may go by text, set the price per message used for
+// cost estimates, send a test, and read the recent log.
 // Settings are installation-wide, so they are written to the unscoped database
 // (like languages). Secrets are never shown or stored here: see docs/sms.md.
 import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
@@ -15,6 +16,7 @@ import { tin, lab, card, errorText, btn, btnSecondary, noticeOk, noticeErr, th, 
 import type { Locale } from '../../../lib/locales';
 import { SMS_PROVIDERS, type SmsErrorCode } from '../../../lib/smsProviders';
 import {
+  SMS_NOTICES,
   getSmsSettings,
   parseSmsSettingsForm,
   saveSmsSettings,
@@ -86,15 +88,18 @@ const stored: Record<string, string> = {
   'sms.twilio.from': settings.twilioFrom,
   'sms.twilio.messaging_service_sid': settings.twilioMessagingServiceSid,
   'sms.brevo.sender': settings.brevoSender,
-  'sms.signal.url': settings.signalUrl,
-  'sms.signal.number': settings.signalNumber,
+  'sms.whatsapp.phone_number_id': settings.whatsappPhoneNumberId,
+  'sms.whatsapp.template': settings.whatsappTemplate,
+  'sms.whatsapp.language': settings.whatsappLanguage,
   'sms.country_code': settings.countryCode,
+  'sms.cost.per_message': settings.costPerMessage === null ? '' : String(settings.costPerMessage),
+  'sms.cost.currency': settings.costCurrency,
 };
 const g = (key: string): string => (fd ? String(fd.get(key) ?? '') : (stored[key] ?? ''));
 const selected = g('sms.provider');
-const notifyPlanning = fd ? Boolean(fd.get('sms.notify.planning')) : settings.notifyPlanning;
+const noticeOn = (notice: (typeof SMS_NOTICES)[number]): boolean => (fd ? Boolean(fd.get(`sms.notify.${notice}`)) : settings.notices[notice]);
 const errMsg = (field: SmsFormField): string => (errors[field] ? t(lang, errors[field]!) : '');
-const PROVIDER_LABEL: Record<string, string> = { twilio: 'Twilio', brevo: 'Brevo', signal: 'Signal' };
+const PROVIDER_LABEL: Record<string, string> = { twilio: 'Twilio', brevo: 'Brevo', whatsapp: 'WhatsApp' };
 const h2 = 'font-display text-heading-sm font-bold';
 const h3 = 'text-sm font-bold text-ink';
 ---
@@ -156,17 +161,23 @@ const h3 = 'text-sm font-bold text-ink';
       </div>
 
       <div class="space-y-3 border-t border-border pt-4">
-        <h3 class={h3}>Signal</h3>
-        <div class="grid gap-4 sm:grid-cols-2">
+        <h3 class={h3}>WhatsApp</h3>
+        <p class="text-sm text-ink-muted">{t(lang, 'admin.settings.smsWhatsappHelp')}</p>
+        <div class="grid gap-4 sm:grid-cols-3">
           <label class="block">
-            <span class={lab}>{t(lang, 'admin.settings.smsSignalUrl')}</span>
-            <input name="sms.signal.url" value={g('sms.signal.url')} placeholder="https://signal.example.org" inputmode="url" class={tin} />
-            {errMsg('signal.url') && <span class={errorText}>{errMsg('signal.url')}</span>}
+            <span class={lab}>{t(lang, 'admin.settings.smsWhatsappPhoneId')}</span>
+            <input name="sms.whatsapp.phone_number_id" value={g('sms.whatsapp.phone_number_id')} inputmode="numeric" class={tin} />
+            {errMsg('whatsapp.phone_number_id') && <span class={errorText}>{errMsg('whatsapp.phone_number_id')}</span>}
           </label>
           <label class="block">
-            <span class={lab}>{t(lang, 'admin.settings.smsSignalNumber')}</span>
-            <input name="sms.signal.number" value={g('sms.signal.number')} placeholder="+15551234567" inputmode="tel" class={tin} />
-            {errMsg('signal.number') && <span class={errorText}>{errMsg('signal.number')}</span>}
+            <span class={lab}>{t(lang, 'admin.settings.smsWhatsappTemplate')}</span>
+            <input name="sms.whatsapp.template" value={g('sms.whatsapp.template')} placeholder="church_notice" class={tin} />
+            {errMsg('whatsapp.template') && <span class={errorText}>{errMsg('whatsapp.template')}</span>}
+          </label>
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsWhatsappLanguage')}</span>
+            <input name="sms.whatsapp.language" value={g('sms.whatsapp.language')} placeholder="en_US" class={tin} />
+            {errMsg('whatsapp.language') && <span class={errorText}>{errMsg('whatsapp.language')}</span>}
           </label>
         </div>
       </div>
@@ -178,10 +189,37 @@ const h3 = 'text-sm font-bold text-ink';
           <span class="mt-1 block text-sm text-ink-muted">{t(lang, 'admin.settings.smsCountryHelp')}</span>
           {errMsg('country_code') && <span class={errorText}>{errMsg('country_code')}</span>}
         </label>
-        <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
-          <input type="checkbox" name="sms.notify.planning" value="1" checked={notifyPlanning} class="mt-1 h-4 w-4 shrink-0" />
-          <span class="text-sm font-semibold text-ink">{t(lang, 'admin.settings.smsNotifyPlanning')}</span>
-        </label>
+      </div>
+
+      <fieldset class="space-y-2 border-t border-border pt-4">
+        <legend class={h3}>{t(lang, 'admin.settings.smsNotices')}</legend>
+        <p class="text-sm text-ink-muted">{t(lang, 'admin.settings.smsNoticesHelp')}</p>
+        {SMS_NOTICES.map((notice) => (
+          <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+            <input type="checkbox" name={`sms.notify.${notice}`} value="1" checked={noticeOn(notice)} class="mt-1 h-4 w-4 shrink-0" />
+            <span>
+              <span class="block text-sm font-semibold text-ink">{t(lang, `admin.settings.smsNotice.${notice}`)}</span>
+              <span class="block text-sm text-ink-muted">{t(lang, `admin.settings.smsNoticeDesc.${notice}`)}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      <div class="space-y-3 border-t border-border pt-4">
+        <h3 class={h3}>{t(lang, 'admin.settings.smsCost')}</h3>
+        <p class="text-sm text-ink-muted">{t(lang, 'admin.settings.smsCostHelp')}</p>
+        <div class="grid gap-4 sm:grid-cols-2 sm:max-w-md">
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsCostPer')}</span>
+            <input name="sms.cost.per_message" value={g('sms.cost.per_message')} inputmode="decimal" placeholder="0.0083" class={tin} />
+            {errMsg('cost.per_message') && <span class={errorText}>{errMsg('cost.per_message')}</span>}
+          </label>
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsCostCurrency')}</span>
+            <input name="sms.cost.currency" value={g('sms.cost.currency')} maxlength="3" placeholder="USD" class={tin} />
+            {errMsg('cost.currency') && <span class={errorText}>{errMsg('cost.currency')}</span>}
+          </label>
+        </div>
       </div>
 
       <div class="flex items-center gap-4">

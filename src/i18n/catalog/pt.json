@@ -99,6 +99,10 @@
     "missions": {
       "label": "Missões",
       "description": "Mostre as viagens missionárias em um mapa-múndi com linha do tempo e histórias de cada viagem."
+    },
+    "announcements": {
+      "label": "Avisos",
+      "description": "Envie avisos por e-mail ou mensagem de texto, escolha quais notificações podem ir por texto e aplique a identidade da sua organização."
     }
   },
   "presets": {

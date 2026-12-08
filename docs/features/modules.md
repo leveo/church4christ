@@ -28,7 +28,7 @@ ones you do not need and click **Save modules** — the change takes effect imme
 
 ![The Modules panel in Settings](../images/admin/settings-modules.png)
 
-**The 25 modules:**
+**The 26 modules:**
 
 <!-- capabilities:start -->
 | Key | English | 中文 | Required database |
@@ -58,6 +58,7 @@ ones you do not need and click **Save modules** — the change takes effect imme
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
 | `pledges` | Pledges | 认献 | Either |
 | `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 <!-- capabilities:end -->
 
 The `learning` module depends on `people`, works on either database, and is enabled by the
@@ -113,7 +114,7 @@ never get a link to a page that no longer exists:
   reports and CSV remain readable. See [Service attendance](service-attendance.md).
 
 The Full Church preset enables 21 modules (every module except Service Planning, Event
-Logistics, Pledges and Missions, which you switch on separately in **Settings → Modules**); Website enables 8; Website + Community
+Logistics, Pledges, Missions and Announcements, which you switch on separately in **Settings → Modules**); Website enables 8; Website + Community
 enables 18 of the 19 modules that are compatible with D1 (Member Portal is selected separately). Custom setup can select individual
 modules.
 
@@ -139,7 +140,7 @@ soft-degrade so an off module never leaves a dangling reference.
 ## For developers
 
 - **Registry:** `config/capabilities.json` is the canonical, validated catalog, adapted by
-  `src/lib/modules.ts` for runtime use. It maps each of the 25 keys to the locale-stripped
+  `src/lib/modules.ts` for runtime use. It maps each of the 26 keys to the locale-stripped
   route prefixes it owns (public and admin), its
   nav dictionary keys, its soft `uses` (degrade-only, never a hard gate), and an optional
   `requiresBackend: 'supabase'` for Giving (Registration has none: free events run on D1, and D1 refuses a priced event). `moduleForPath` is the
@@ -151,7 +152,7 @@ soft-degrade so an off module never leaves a dangling reference.
   page a church already built and published with the tool keeps rendering unchanged. Every
   other module gates a whole surface, public and admin together; this one deliberately
   gates authoring only, never already-published content.
-- **Enablement + cache:** new setup writes all 25 `module.<key>` rows explicitly. For legacy
+- **Enablement + cache:** new setup writes all 26 `module.<key>` rows explicitly. For legacy
   installs, an absent row remains on; only the exact string `'0'` disables. A shared
   `filterByBackend` helper then drops any
   module whose `requiresBackend` doesn't match the current database — so a Supabase-only
@@ -176,7 +177,7 @@ soft-degrade so an off module never leaves a dangling reference.
   serving reminder and digest crons on the `serve` module; `src/worker.ts` clears the module
   cache before each scheduled run so a warm isolate reads fresh state.
 - **Admin panel:** `src/pages/admin/settings/index.astro` renders the grouped checkboxes and
-  writes all 25 `module.<key>` rows explicitly (an unchecked box is written as `'0'`, not
+  writes all 26 `module.<key>` rows explicitly (an unchecked box is written as `'0'`, not
   left partial), then calls `clearModuleCache()`.
 - **Tests:** `test/modules.test.ts` (registry, cache, `moduleForPath`) and
   `test/moduleGating.test.ts` (middleware 404s + hidden surfaces); module-off e2e assertions

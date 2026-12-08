@@ -1,0 +1,240 @@
+---
+// Announcements (module `announcements`; adminOnly route class + the
+// `announcements` area grant, re-checked here). Write one announcement, pick who
+// gets it and whether it goes by email, by text, or both, preview how many people
+// each channel reaches and what the texts should cost, then send. Sending queues
+// one row per recipient and channel: this request sends the first few, the
+// Continue sending button sends more, and the hourly cron sends the rest.
+import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { env } from 'cloudflare:workers';
+import { t } from '../../../lib/i18n';
+import { hasAreaAccess } from '../../../lib/adminAreas';
+import { getSiteIdentity } from '../../../lib/settings';
+import { getMessageBrand } from '../../../lib/messageBrand';
+import { tin, lab, card, errorText, btn, btnSecondary, noticeOk, noticeErr, th, td } from '../../../lib/adminUi';
+import type { Locale } from '../../../lib/locales';
+import { smsSecretsFrom } from '../../../lib/sms';
+import { getSmsSettings, smsReady } from '../../../lib/smsSettings';
+import {
+  DRAIN_ON_REQUEST,
+  MAX_RECIPIENTS,
+  MAX_TEXT_LENGTH,
+  MESSAGE_AUDIENCES,
+  drainMemberMessages,
+  formatCost,
+  listMemberMessages,
+  parseMessageForm,
+  planMemberMessage,
+  queueMemberMessage,
+  queuedCount,
+  type MessageFormField,
+  type MessageInput,
+  type MessagePlan,
+} from '../../../lib/memberMessages';
+import type { EmailEnv } from '../../../lib/email';
+
+export const prerender = false;
+
+const user = Astro.locals.user;
+if (!user || !hasAreaAccess(user, 'announcements')) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const db = Astro.locals.db;
+const allCampuses = Astro.locals.campusMode === 'all';
+const settings = await getSmsSettings(Astro.locals.rawDb);
+const textReady = smsReady(settings, smsSecretsFrom(env)) && settings.notices.announcement;
+const siteName = (await getSiteIdentity(db, lang)).name || t(lang, 'site.name');
+const mailEnv = env as unknown as EmailEnv;
+
+let errors: Partial<Record<MessageFormField, string>> = {};
+let input: MessageInput = {
+  audience: 'members',
+  subject: '',
+  body: '',
+  textBody: '',
+  channels: textReady ? ['email', 'text'] : ['email'],
+};
+let plan: MessagePlan | null = null;
+
+if (Astro.request.method === 'POST' && !allCampuses) {
+  let fd: FormData;
+  try {
+    fd = await Astro.request.formData();
+  } catch {
+    return Astro.redirect('/admin/messages?err=1', 303);
+  }
+  const action = String(fd.get('action') ?? '');
+  if (action === 'drain') {
+    await drainMemberMessages(mailEnv, db, { limit: DRAIN_ON_REQUEST * 2 });
+    return Astro.redirect('/admin/messages?continued=1#history', 303);
+  }
+  const parsed = parseMessageForm(fd);
+  input = parsed.input;
+  if (!parsed.ok) {
+    errors = parsed.errors;
+  } else {
+    const brand = await getMessageBrand(db);
+    plan = await planMemberMessage(db, input, { settings, textReady, brand, siteName });
+    if (input.channels.includes('text') && plan.textUnavailable) errors.channels = 'admin.messages.err.textOff';
+    else if (plan.tooMany) errors.audience = 'admin.messages.err.tooMany';
+    else if (plan.emailIds.length + plan.textIds.length === 0) errors.audience = 'admin.messages.err.nobody';
+    else if (action === 'send') {
+      const id = await queueMemberMessage(db, input, plan, user.id);
+      await drainMemberMessages(mailEnv, db, { limit: DRAIN_ON_REQUEST, messageId: id });
+      return Astro.redirect(`/admin/messages?sent=${id}#history`, 303);
+    }
+  }
+}
+
+const history = allCampuses ? [] : await listMemberMessages(db, 20);
+const waiting = allCampuses ? 0 : await queuedCount(db);
+const sentId = Astro.url.searchParams.get('sent');
+const continued = Astro.url.searchParams.get('continued') === '1';
+const badRequest = Astro.url.searchParams.get('err') === '1';
+const errMsg = (field: MessageFormField): string => (errors[field] ? t(lang, errors[field]!) : '');
+const h2 = 'font-display text-heading-sm font-bold';
+const cost = (amount: number) => formatCost(amount, settings.costCurrency, lang);
+---
+
+<Admin title={t(lang, 'admin.messages.title')}>
+  <MemberPageHeader title={t(lang, 'admin.messages.title')} description={t(lang, 'admin.messages.intro')} />
+  <p class="mt-2">
+    <a href="/admin/messages/settings" class="text-sm font-semibold text-primary hover:underline">{t(lang, 'admin.messages.settingsLink')} →</a>
+  </p>
+  {badRequest && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.form.badRequest')}</p>}
+  {sentId && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.messages.queued')}</p>}
+  {continued && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.messages.continued')}</p>}
+
+  {allCampuses ? (
+    <p class={`mt-6 max-w-3xl ${noticeErr}`}>{t(lang, 'admin.messages.pickCampus')}</p>
+  ) : (
+    <form method="post" class="mt-6 max-w-3xl">
+      <section class={`${card} space-y-5`}>
+        <h2 class={h2}>{t(lang, 'admin.messages.compose')}</h2>
+        <label class="block sm:max-w-sm">
+          <span class={lab}>{t(lang, 'admin.messages.audience')}</span>
+          <select name="audience" class={tin}>
+            {MESSAGE_AUDIENCES.map((audience) => (
+              <option value={audience} selected={input.audience === audience}>{t(lang, `admin.messages.audience.${audience}`)}</option>
+            ))}
+          </select>
+          {errMsg('audience') && <span class={errorText}>{errMsg('audience')}</span>}
+        </label>
+
+        <fieldset class="space-y-2">
+          <legend class={lab}>{t(lang, 'admin.messages.channels')}</legend>
+          <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+            <input type="checkbox" name="channel.email" value="1" checked={input.channels.includes('email')} class="mt-1 h-4 w-4 shrink-0" />
+            <span>
+              <span class="block text-sm font-semibold text-ink">{t(lang, 'admin.messages.channel.email')}</span>
+              <span class="block text-sm text-ink-muted">{t(lang, 'admin.messages.channelDesc.email')}</span>
+            </span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+            <input type="checkbox" name="channel.text" value="1" checked={input.channels.includes('text')} disabled={!textReady} class="mt-1 h-4 w-4 shrink-0" />
+            <span>
+              <span class="block text-sm font-semibold text-ink">{t(lang, 'admin.messages.channel.text')}</span>
+              <span class="block text-sm text-ink-muted">
+                {t(lang, textReady ? 'admin.messages.channelDesc.text' : 'admin.messages.textOff')}
+              </span>
+            </span>
+          </label>
+          {errMsg('channels') && <span class={errorText}>{errMsg('channels')}</span>}
+        </fieldset>
+
+        <label class="block">
+          <span class={lab}>{t(lang, 'admin.messages.subject')}</span>
+          <input name="subject" value={input.subject} maxlength="200" class={tin} />
+          {errMsg('subject') && <span class={errorText}>{errMsg('subject')}</span>}
+        </label>
+        <label class="block">
+          <span class={lab}>{t(lang, 'admin.messages.body')}</span>
+          <textarea name="body" rows="8" maxlength="10000" class={tin}>{input.body}</textarea>
+          {errMsg('body') && <span class={errorText}>{errMsg('body')}</span>}
+        </label>
+        <label class="block">
+          <span class={lab}>{t(lang, 'admin.messages.textBody')}</span>
+          <textarea name="text_body" rows="3" maxlength={MAX_TEXT_LENGTH} class={tin}>{input.textBody}</textarea>
+          <span class="mt-1 block text-sm text-ink-muted">{t(lang, 'admin.messages.textBodyHelp', { max: MAX_TEXT_LENGTH })}</span>
+          {errMsg('textBody') && <span class={errorText}>{errMsg('textBody')}</span>}
+        </label>
+
+        {plan && Object.keys(errors).length === 0 && (
+          <section id="preview" class="space-y-3 rounded-lg border border-border p-4">
+            <h3 class="text-sm font-bold text-ink">{t(lang, 'admin.messages.preview')}</h3>
+            <ul class="space-y-1 text-sm text-ink">
+              <li>{t(lang, 'admin.messages.reachAudience', { count: plan.audienceSize })}</li>
+              {input.channels.includes('email') && <li>{t(lang, 'admin.messages.reachEmail', { count: plan.emailIds.length })}</li>}
+              {input.channels.includes('text') && <li>{t(lang, 'admin.messages.reachText', { count: plan.textIds.length })}</li>}
+            </ul>
+            {input.channels.includes('text') && (
+              <div class="space-y-1 text-sm">
+                <p class="text-ink">
+                  {t(lang, settings.provider === 'whatsapp' ? 'admin.messages.unitsWhatsapp' : 'admin.messages.units', {
+                    units: plan.unitsPerText,
+                    total: plan.unitsPerText * plan.textIds.length,
+                  })}
+                  {plan.unicode && settings.provider !== 'whatsapp' && <span class="block text-ink-muted">{t(lang, 'admin.messages.unicode')}</span>}
+                </p>
+                <p class="font-semibold text-ink">
+                  {plan.estimatedCost === null
+                    ? t(lang, 'admin.messages.costUnknown')
+                    : t(lang, 'admin.messages.cost', { cost: cost(plan.estimatedCost), price: `${plan.costPerMessage} ${plan.currency}` })}
+                </p>
+                <p class="rounded-md bg-surface-sunken p-3 text-ink">{plan.textPreview}</p>
+              </div>
+            )}
+            <button type="submit" name="action" value="send" class={btn}>{t(lang, 'admin.messages.send')}</button>
+          </section>
+        )}
+
+        <div class="flex items-center gap-4">
+          <button type="submit" name="action" value="preview" class={plan ? btnSecondary : btn}>{t(lang, 'admin.messages.previewButton')}</button>
+          <span class="text-sm text-ink-muted">{t(lang, 'admin.messages.limit', { max: MAX_RECIPIENTS })}</span>
+        </div>
+      </section>
+    </form>
+  )}
+
+  {!allCampuses && (
+    <section id="history" class={`${card} mt-8 max-w-3xl space-y-3`}>
+      <h2 class={h2}>{t(lang, 'admin.messages.history')}</h2>
+      {waiting > 0 && (
+        <form method="post" class="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="action" value="drain" />
+          <span class="text-sm text-ink">{t(lang, 'admin.messages.waiting', { count: waiting })}</span>
+          <button type="submit" class={btnSecondary}>{t(lang, 'admin.messages.continue')}</button>
+        </form>
+      )}
+      {history.length === 0 ? (
+        <p class="text-sm text-ink-muted">{t(lang, 'admin.messages.historyEmpty')}</p>
+      ) : (
+        <div class="overflow-x-auto">
+          <table class="min-w-full">
+            <thead>
+              <tr>
+                <th class={th}>{t(lang, 'admin.messages.colWhen')}</th>
+                <th class={th}>{t(lang, 'admin.messages.colMessage')}</th>
+                <th class={th}>{t(lang, 'admin.messages.colRecipients')}</th>
+                <th class={th}>{t(lang, 'admin.messages.colProgress')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((row) => (
+                <tr class="border-t border-border">
+                  <td class={td}>{row.created_at}</td>
+                  <td class={td}>
+                    <span class="block font-semibold text-ink">{row.subject || row.text_body}</span>
+                    <span class="block text-xs text-ink-muted">{t(lang, `admin.messages.audience.${row.audience}`)}</span>
+                  </td>
+                  <td class={td}>{t(lang, 'admin.messages.recipients', { email: row.email_count, text: row.text_count })}</td>
+                  <td class={td}>{t(lang, 'admin.messages.progress', { sent: row.sent, queued: row.queued, failed: row.failed, skipped: row.skipped })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )}
+</Admin>

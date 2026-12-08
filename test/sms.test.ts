@@ -7,15 +7,18 @@ import {
   getSmsPreference,
   listSmsLog,
   normalizeSmsPhone,
+  parseSmsTopics,
   sendSms,
-  setSmsOptIn,
+  setSmsTopics,
   smsBody,
   smsPhoneFor,
+  smsSegments,
   SMS_MAX_LENGTH,
 } from '../src/lib/sms';
 import {
   getSmsSettings,
   parseSmsSettingsForm,
+  saveSmsNotices,
   saveSmsSettings,
   smsReady,
   smsSecretStatus,
@@ -39,10 +42,15 @@ const settingsWith = (over: Partial<Record<SmsSettingKey, string>>): Record<SmsS
   'twilio.from': '',
   'twilio.messaging_service_sid': '',
   'brevo.sender': '',
-  'signal.url': '',
-  'signal.number': '',
+  'whatsapp.phone_number_id': '',
+  'whatsapp.template': '',
+  'whatsapp.language': '',
   country_code: '1',
+  'notify.announcement': '1',
   'notify.planning': '0',
+  'notify.planning_remind': '0',
+  'cost.per_message': '',
+  'cost.currency': 'USD',
   ...over,
 });
 
@@ -63,26 +71,43 @@ describe('settings', () => {
     const settings = await getSmsSettings(db);
     expect(settings.provider).toBeNull();
     expect(settings.countryCode).toBe('1');
-    expect(settings.notifyPlanning).toBe(false);
+    expect(settings.notices).toEqual({ announcement: true, planning: false, planning_remind: false });
+    expect(settings.costPerMessage).toBeNull();
+    expect(settings.costCurrency).toBe('USD');
     expect(smsReady(settings, TWILIO)).toBe(false);
   });
 
   it('saves every key and reads them back, overwriting earlier values', async () => {
     await saveSmsSettings(db, settingsWith({ provider: 'brevo', 'brevo.sender': 'Church' }));
-    await saveSmsSettings(db, settingsWith({ provider: 'twilio', 'twilio.from': '+15550000000', 'notify.planning': '1' }));
+    await saveSmsSettings(
+      db,
+      settingsWith({ provider: 'twilio', 'twilio.from': '+15550000000', 'notify.planning': '1', 'cost.per_message': '0.0083', 'cost.currency': 'CAD' }),
+    );
     const settings = await getSmsSettings(db);
-    expect(settings).toMatchObject({ provider: 'twilio', twilioFrom: '+15550000000', brevoSender: '', notifyPlanning: true });
+    expect(settings).toMatchObject({
+      provider: 'twilio',
+      twilioFrom: '+15550000000',
+      brevoSender: '',
+      notices: { announcement: true, planning: true, planning_remind: false },
+      costPerMessage: 0.0083,
+      costCurrency: 'CAD',
+    });
     expect(smsReady(settings, TWILIO)).toBe(true);
     expect(smsReady(settings, { TWILIO_ACCOUNT_SID: 'AC123' })).toBe(false);
     await saveSmsSettings(db, settingsWith({}));
   });
 
+  it('saves only the notice switches from the Announcements settings page', async () => {
+    await saveSmsSettings(db, settingsWith({ provider: 'brevo', 'brevo.sender': 'Church' }));
+    await saveSmsNotices(db, { announcement: false, planning: true, planning_remind: true });
+    const settings = await getSmsSettings(db);
+    expect(settings.notices).toEqual({ announcement: false, planning: true, planning_remind: true });
+    expect(settings).toMatchObject({ provider: 'brevo', brevoSender: 'Church' });
+    await saveSmsSettings(db, settingsWith({}));
+  });
+
   it('lists secret names and whether each is set, never their values', () => {
-    expect(smsSecretStatus('signal', { SIGNAL_API_TOKEN: 'x' })).toEqual([
-      { name: 'SIGNAL_API_TOKEN', set: true, required: false },
-      { name: 'SIGNAL_ACCESS_CLIENT_ID', set: false, required: false },
-      { name: 'SIGNAL_ACCESS_CLIENT_SECRET', set: false, required: false },
-    ]);
+    expect(smsSecretStatus('whatsapp', { WHATSAPP_ACCESS_TOKEN: 'x' })).toEqual([{ name: 'WHATSAPP_ACCESS_TOKEN', set: true, required: true }]);
     expect(smsSecretStatus('twilio', { TWILIO_ACCOUNT_SID: 'AC1' }).map((s) => [s.name, s.set, s.required])).toEqual([
       ['TWILIO_ACCOUNT_SID', true, true],
       ['TWILIO_AUTH_TOKEN', false, true],
@@ -92,35 +117,63 @@ describe('settings', () => {
 
 describe('admin form', () => {
   it('accepts a complete choice for each provider and keeps the others', () => {
-    const twilio = parseSmsSettingsForm(form({ 'sms.provider': 'twilio', 'sms.twilio.from': '+1 (555) 000-0000', 'sms.brevo.sender': 'Church', 'sms.notify.planning': 'on' }));
+    const twilio = parseSmsSettingsForm(
+      form({
+        'sms.provider': 'twilio',
+        'sms.twilio.from': '+1 (555) 000-0000',
+        'sms.brevo.sender': 'Church',
+        'sms.notify.announcement': 'on',
+        'sms.notify.planning': 'on',
+        'sms.cost.per_message': '$0.0083',
+        'sms.cost.currency': 'usd',
+      }),
+    );
     expect(twilio).toEqual({
       ok: true,
-      data: settingsWith({ provider: 'twilio', 'twilio.from': '+15550000000', 'brevo.sender': 'Church', 'notify.planning': '1' }),
+      data: settingsWith({ provider: 'twilio', 'twilio.from': '+15550000000', 'brevo.sender': 'Church', 'notify.planning': '1', 'cost.per_message': '0.0083' }),
     });
-    const signal = parseSmsSettingsForm(form({ 'sms.provider': 'signal', 'sms.signal.url': 'https://signal.example.org/', 'sms.signal.number': '+15559990000', 'sms.country_code': '+44' }));
-    expect(signal).toMatchObject({ ok: true, data: { 'signal.url': 'https://signal.example.org', country_code: '44', 'notify.planning': '0' } });
+    const whatsapp = parseSmsSettingsForm(
+      form({
+        'sms.provider': 'whatsapp',
+        'sms.whatsapp.phone_number_id': '1234567890',
+        'sms.whatsapp.template': 'church_notice',
+        'sms.whatsapp.language': 'en-US',
+        'sms.country_code': '+44',
+      }),
+    );
+    expect(whatsapp).toMatchObject({
+      ok: true,
+      data: { 'whatsapp.phone_number_id': '1234567890', 'whatsapp.language': 'en_US', country_code: '44', 'notify.announcement': '0', 'notify.planning': '0' },
+    });
     expect(parseSmsSettingsForm(form({ 'sms.provider': '' }))).toMatchObject({ ok: true, data: { provider: '' } });
   });
 
   it('requires the chosen provider sender details', () => {
     expect(parseSmsSettingsForm(form({ 'sms.provider': 'twilio' }))).toEqual({ ok: false, errors: { 'twilio.from': 'admin.settings.smsErr.twilioSender' } });
     expect(parseSmsSettingsForm(form({ 'sms.provider': 'brevo' }))).toEqual({ ok: false, errors: { 'brevo.sender': 'admin.settings.smsErr.required' } });
-    expect(parseSmsSettingsForm(form({ 'sms.provider': 'signal' }))).toEqual({
+    expect(parseSmsSettingsForm(form({ 'sms.provider': 'whatsapp' }))).toEqual({
       ok: false,
-      errors: { 'signal.url': 'admin.settings.smsErr.required', 'signal.number': 'admin.settings.smsErr.required' },
+      errors: {
+        'whatsapp.phone_number_id': 'admin.settings.smsErr.required',
+        'whatsapp.template': 'admin.settings.smsErr.required',
+        'whatsapp.language': 'admin.settings.smsErr.required',
+      },
     });
   });
 
   it('rejects malformed values', () => {
     const result = parseSmsSettingsForm(
       form({
-        'sms.provider': 'whatsapp',
+        'sms.provider': 'signal',
         'sms.twilio.from': '5550000000',
         'sms.twilio.messaging_service_sid': 'MG123',
         'sms.brevo.sender': 'Church of the Hills',
-        'sms.signal.url': 'http://user:pw@signal.example.org',
-        'sms.signal.number': 'abc',
+        'sms.whatsapp.phone_number_id': 'abc',
+        'sms.whatsapp.template': 'Church Notice',
+        'sms.whatsapp.language': 'english',
         'sms.country_code': '0',
+        'sms.cost.per_message': 'cheap',
+        'sms.cost.currency': 'dollars',
       }),
     );
     expect(result).toEqual({
@@ -130,33 +183,57 @@ describe('admin form', () => {
         'twilio.from': 'admin.settings.smsErr.phone',
         'twilio.messaging_service_sid': 'admin.settings.smsErr.serviceSid',
         'brevo.sender': 'admin.settings.smsErr.brevoSender',
-        'signal.url': 'admin.settings.smsErr.url',
-        'signal.number': 'admin.settings.smsErr.phone',
+        'whatsapp.phone_number_id': 'admin.settings.smsErr.phoneId',
+        'whatsapp.template': 'admin.settings.smsErr.template',
+        'whatsapp.language': 'admin.settings.smsErr.language',
         country_code: 'admin.settings.smsErr.country',
+        'cost.per_message': 'admin.settings.smsErr.cost',
+        'cost.currency': 'admin.settings.smsErr.currency',
       },
     });
   });
 });
 
 describe('opt-in and numbers', () => {
-  it('texts only people who opted in, at a normalized number', async () => {
-    expect(smsPhoneFor({ phone: '(555) 201-0001', sms_opt_in: 0 }, { countryCode: '1' })).toBeNull();
-    expect(smsPhoneFor({ phone: '(555) 201-0001', sms_opt_in: 1 }, { countryCode: '1' })).toBe('+15552010001');
-    expect(smsPhoneFor({ phone: null, sms_opt_in: 1 }, { countryCode: '1' })).toBeNull();
+  it('texts only people who opted in to that notice, when an admin allows it, at a normalized number', async () => {
+    const allowed = { countryCode: '1', notices: { announcement: true, planning: true, planning_remind: false } };
+    const person = { phone: '(555) 201-0001', sms_opt_in: 1, sms_topics: 'announcement,planning_remind' };
+    expect(smsPhoneFor({ ...person, sms_opt_in: 0 }, allowed, 'announcement')).toBeNull();
+    expect(smsPhoneFor(person, allowed, 'announcement')).toBe('+15552010001');
+    // The member did not choose planning texts.
+    expect(smsPhoneFor(person, allowed, 'planning')).toBeNull();
+    // The member chose reminders, but the admin keeps them email-only.
+    expect(smsPhoneFor(person, allowed, 'planning_remind')).toBeNull();
+    expect(smsPhoneFor({ ...person, phone: null }, allowed, 'announcement')).toBeNull();
+    expect(parseSmsTopics(' planning ,nonsense,announcement')).toEqual(['announcement', 'planning']);
     expect(normalizeSmsPhone('020 7946 0000', '44')).toBeNull();
     expect(normalizeSmsPhone('7911 123456', '44')).toBe('+447911123456');
   });
 
-  it('records the opt-in time and turns off without losing it', async () => {
-    expect(await getSmsPreference(db, 301)).toMatchObject({ sms_opt_in: 0, sms_opt_in_at: null });
-    await setSmsOptIn(db, 301, true);
+  it('records the chosen notices and opt-in time, and turns off without losing the time', async () => {
+    expect(await getSmsPreference(db, 301)).toMatchObject({ sms_opt_in: 0, sms_opt_in_at: null, topics: [] });
+    await setSmsTopics(db, 301, ['announcement', 'bogus']);
     const on = await getSmsPreference(db, 301);
-    expect(on?.sms_opt_in).toBe(1);
+    expect(on).toMatchObject({ sms_opt_in: 1, topics: ['announcement'] });
     expect(on?.sms_opt_in_at).toMatch(/^\d{4}-\d{2}-\d{2} /);
     expect(await countSmsOptIns(db)).toBe(1);
-    await setSmsOptIn(db, 301, false);
-    expect(await getSmsPreference(db, 301)).toMatchObject({ sms_opt_in: 0, sms_opt_in_at: on?.sms_opt_in_at });
+    // A notice the profile did not show (planning is off for this church) is kept as it was.
+    await setSmsTopics(db, 301, ['planning'], ['announcement', 'planning']);
+    expect((await getSmsPreference(db, 301))?.topics).toEqual(['planning']);
+    await setSmsTopics(db, 301, []);
+    expect(await getSmsPreference(db, 301)).toMatchObject({ sms_opt_in: 0, sms_opt_in_at: on?.sms_opt_in_at, topics: [] });
     expect(await countSmsOptIns(db)).toBe(0);
+  });
+
+  it('counts SMS segments the way carriers bill them', () => {
+    expect(smsSegments('')).toEqual({ segments: 0, unicode: false, length: 0 });
+    expect(smsSegments('x'.repeat(160))).toMatchObject({ segments: 1, unicode: false });
+    expect(smsSegments('x'.repeat(161))).toMatchObject({ segments: 2, unicode: false });
+    expect(smsSegments('€'.repeat(80))).toMatchObject({ segments: 1, length: 160 });
+    expect(smsSegments('彩'.repeat(70))).toMatchObject({ segments: 1, unicode: true });
+    expect(smsSegments('彩'.repeat(71))).toMatchObject({ segments: 2, unicode: true });
+    expect(smsSegments('x'.repeat(306))).toMatchObject({ segments: 2 });
+    expect(smsSegments('x'.repeat(307))).toMatchObject({ segments: 3 });
   });
 
   it('flattens and caps a message body', () => {
@@ -208,7 +285,7 @@ describe('sendSms', () => {
 
   it('turns the opt-in off when Twilio says the person replied STOP', async () => {
     const settings = await twilioSettings();
-    await setSmsOptIn(db, 301, true);
+    await setSmsTopics(db, 301, ['announcement']);
     const fetchImpl: FetchLike = async () =>
       new Response(JSON.stringify({ code: 21610, message: 'Attempt to send to unsubscribed recipient' }), { status: 400 });
     const result = await sendSms(TWILIO, db, { to: '+15552010001', personId: 301, kind: 'test', body: 'Hi' }, { settings, fetchImpl });
@@ -233,7 +310,7 @@ describe('sendSms', () => {
 describe('Service Planning by text', () => {
   it('texts opted-in people next to their email, in their language', async () => {
     await saveSmsSettings(db, settingsWith({ provider: 'twilio', 'twilio.from': '+15550000000', 'notify.planning': '1' }));
-    await setSmsOptIn(db, 302, true);
+    await setSmsTopics(db, 302, ['planning', 'planning_remind']);
     const eventId = await createEvent(db, {
       title_en: 'Easter', title_zh: '复活节', event_date: '2030-07-30', start_time: '10:00', end_time: null,
       location_en: '', location_zh: '', notes_en: '', notes_zh: '', plan_id: null,

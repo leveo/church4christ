@@ -168,6 +168,8 @@ const ALL_SCOPED_TABLES = [
   'service_type_i18n',
   'service_types',
   'sms_log',
+  'member_messages',
+  'member_message_outbox',
   'team_applications',
   'team_i18n',
   'team_members',

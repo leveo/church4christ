@@ -99,6 +99,10 @@
     "missions": {
       "label": "Misi",
       "description": "Paparkan lawatan misi pada peta dunia dengan garis masa dan kisah lawatan."
+    },
+    "announcements": {
+      "label": "Pengumuman",
+      "description": "Hantar pengumuman melalui e-mel atau SMS, pilih notis yang boleh dihantar melalui SMS, dan jenamakan mesej organisasi anda."
     }
   },
   "presets": {

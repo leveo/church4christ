@@ -99,6 +99,10 @@
     "missions": {
       "label": "Mission",
       "description": "Zeige Missionsreisen auf einer Weltkarte mit Zeitleiste und Reiseberichten."
+    },
+    "announcements": {
+      "label": "Ankündigungen",
+      "description": "Ankündigungen per E-Mail oder SMS senden, festlegen, welche Hinweise per SMS gehen dürfen, und Nachrichten mit dem eigenen Erscheinungsbild versehen."
     }
   },
   "presets": {

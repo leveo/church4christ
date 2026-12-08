@@ -4,6 +4,7 @@ import { sendReminders, sendWeeklyDigest } from './lib/digest';
 import { sendPlanningReminders } from './lib/planningNotify';
 import { sweepReminders, sweepUnsentConfirmations } from './lib/regNotify';
 import { sweepOutbox } from './lib/regMessaging';
+import { CRON_DRAIN_LIMIT as MEMBER_MESSAGE_CRON_LIMIT, drainMemberMessages } from './lib/memberMessages';
 import { sendAttendanceEmails } from './lib/groupAttendance';
 import { type EmailEnv } from './lib/email';
 import { runBackup, type MaybeBackupEnv } from './lib/backup';
@@ -79,7 +80,11 @@ export default {
                   await expireIdentityBusinessContinuations(db, { now: scheduledAt });
                 } finally {
                   // Registration bulk email: up to CRON_DRAIN_LIMIT (60) queued rows per run (no new cron).
-                  await sweepOutbox(vars, db);
+                  try { await sweepOutbox(vars, db); }
+                  finally {
+                    // Announcements: up to 60 queued emails and texts per run, module-gated per campus.
+                    await drainMemberMessages(vars, db, { limit: MEMBER_MESSAGE_CRON_LIMIT, respectModules: true });
+                  }
                 }
               }
             }

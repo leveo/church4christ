@@ -27,7 +27,7 @@ describe('MODULES registry', () => {
     expect(moduleBackendRequirementKey('d1')).toBe('admin.modules.requiresD1');
   });
 
-  it('has all 25 module keys in display order', () => {
+  it('has all 26 module keys in display order', () => {
     expect([...MODULE_KEYS]).toEqual([
       'bulletins',
       'sermons',
@@ -54,6 +54,7 @@ describe('MODULES registry', () => {
       'event-logistics',
       'pledges',
       'missions',
+      'announcements',
     ]);
   });
 
@@ -93,8 +94,9 @@ describe('MODULES registry', () => {
     expect(MODULES.planning.uses).toEqual(['serve']);
     expect(MODULES.pledges.uses).toEqual(['giving']);
     expect(MODULES.missions.uses).toEqual(['giving']);
+    expect(MODULES.announcements.uses).toEqual(['people']);
     for (const key of MODULE_KEYS) {
-      if (key !== 'gifts' && key !== 'people' && key !== 'giving' && key !== 'groups' && key !== 'portal' && key !== 'attendance' && key !== 'activity-score' && key !== 'learning' && key !== 'planning' && key !== 'pledges' && key !== 'missions') {
+      if (key !== 'gifts' && key !== 'people' && key !== 'giving' && key !== 'groups' && key !== 'portal' && key !== 'attendance' && key !== 'activity-score' && key !== 'learning' && key !== 'planning' && key !== 'pledges' && key !== 'missions' && key !== 'announcements') {
         expect(MODULES[key].uses).toEqual([]);
       }
     }

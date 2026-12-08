@@ -29,10 +29,8 @@ declare namespace Cloudflare {
     TWILIO_AUTH_TOKEN?: string;
     /** Text messages via Brevo (docs/sms.md); Worker secret. */
     BREVO_API_KEY?: string;
-    /** Optional auth for a self-hosted Signal gateway (docs/sms.md); Worker secrets. */
-    SIGNAL_API_TOKEN?: string;
-    SIGNAL_ACCESS_CLIENT_ID?: string;
-    SIGNAL_ACCESS_CLIENT_SECRET?: string;
+    /** WhatsApp Business Cloud API access token (docs/sms.md); Worker secret. */
+    WHATSAPP_ACCESS_TOKEN?: string;
     /** Development only: print texts to the console instead of sending them. */
     SMS_DEV_LOG?: string;
   }

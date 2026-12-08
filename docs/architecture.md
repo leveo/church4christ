@@ -135,6 +135,7 @@ run on either of two databases:
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
 | `pledges` | Pledges | 认献 | Either |
 | `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 <!-- capabilities:end -->
 
 **Which backend runs** is the `DB_BACKEND` var: `getBackend` (`src/lib/dbProvider.ts`) reads

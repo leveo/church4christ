@@ -1,0 +1,195 @@
+---
+// Announcement settings (module `announcements`; adminOnly route class + the
+// `announcements` area grant). Two forms:
+// - Notices: which kinds of notice may go by text. These are installation-wide
+//   (stored with the text message settings), so only a super admin can change them.
+// - Branding: how this organization's emails and texts look. Every email gets a
+//   unified default shell (accent color, logo or name, footer) that staff can tune
+//   or replace with their own HTML template; texts get a label and a signature.
+//   Branding is per campus, in the campus settings table.
+import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { env } from 'cloudflare:workers';
+import { t } from '../../../lib/i18n';
+import { hasAreaAccess } from '../../../lib/adminAreas';
+import { getSiteIdentity } from '../../../lib/settings';
+import { tin, lab, card, errorText, btn, btnSecondary, noticeOk, noticeErr } from '../../../lib/adminUi';
+import type { Locale } from '../../../lib/locales';
+import {
+  MAX_FOOTER_LENGTH,
+  MAX_SMS_PREFIX_LENGTH,
+  MAX_SMS_SIGNATURE_LENGTH,
+  brandEmail,
+  brandSms,
+  getMessageBrand,
+  loadBrandContext,
+  parseBrandForm,
+  saveMessageBrand,
+  type BrandFormField,
+} from '../../../lib/messageBrand';
+import { SMS_NOTICES, getSmsSettings, saveSmsNotices, type SmsNotice } from '../../../lib/smsSettings';
+import { messageHtml } from '../../../lib/memberMessages';
+
+export const prerender = false;
+
+const user = Astro.locals.user;
+if (!user || !hasAreaAccess(user, 'announcements')) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const db = Astro.locals.db;
+const rawDb = Astro.locals.rawDb;
+const allCampuses = Astro.locals.campusMode === 'all';
+const canEditNotices = Boolean(user.isSuperAdmin);
+
+let errors: Partial<Record<BrandFormField, string>> = {};
+let draft: FormData | null = null;
+
+if (Astro.request.method === 'POST') {
+  let fd: FormData;
+  try {
+    fd = await Astro.request.formData();
+  } catch {
+    return Astro.redirect('/admin/messages/settings?err=1', 303);
+  }
+  const action = String(fd.get('action') ?? '');
+  if (action === 'notices') {
+    if (!canEditNotices) return new Response(null, { status: 403 });
+    const chosen = new Set(fd.getAll('notice').map(String));
+    const notices = Object.fromEntries(SMS_NOTICES.map((notice) => [notice, chosen.has(notice)])) as Record<SmsNotice, boolean>;
+    await saveSmsNotices(rawDb, notices);
+    return Astro.redirect('/admin/messages/settings?saved=notices#notices', 303);
+  }
+  if (action === 'brand' && !allCampuses) {
+    const parsed = parseBrandForm(fd);
+    if (parsed.ok) {
+      await saveMessageBrand(db, parsed.data);
+      return Astro.redirect(`/admin/messages/settings?saved=${fd.get('reset') === '1' ? 'reset' : 'brand'}#branding`, 303);
+    }
+    errors = parsed.errors;
+    draft = fd;
+  }
+}
+
+const settings = await getSmsSettings(rawDb);
+const brand = await getMessageBrand(db);
+const siteName = (await getSiteIdentity(db, lang)).name || t(lang, 'site.name');
+const value = (name: string, saved: string): string => (draft ? String(draft.get(name) ?? '') : saved);
+const logoOn = draft ? Boolean(draft.get('brand.email.logo')) : brand.emailLogo;
+const origin = (env as unknown as { APP_ORIGIN?: string }).APP_ORIGIN || Astro.url.origin;
+const { context } = await loadBrandContext(db, siteName, origin);
+const sample = brandEmail(brand, context, {
+  html: messageHtml(t(lang, 'admin.messages.sampleBody')),
+  text: t(lang, 'admin.messages.sampleBody'),
+});
+const sampleText = brandSms(brand, siteName, t(lang, 'admin.messages.sampleText'));
+const saved = Astro.url.searchParams.get('saved');
+const badRequest = Astro.url.searchParams.get('err') === '1';
+const errMsg = (field: BrandFormField): string => (errors[field] ? t(lang, errors[field]!) : '');
+const h2 = 'font-display text-heading-sm font-bold';
+---
+
+<Admin title={t(lang, 'admin.messages.settingsTitle')}>
+  <MemberPageHeader title={t(lang, 'admin.messages.settingsTitle')} description={t(lang, 'admin.messages.settingsIntro')} />
+  <p class="mt-2">
+    <a href="/admin/messages" class="text-sm font-semibold text-primary hover:underline">← {t(lang, 'admin.messages.title')}</a>
+  </p>
+  {badRequest && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.form.badRequest')}</p>}
+
+  <section id="notices" class={`${card} mt-6 max-w-3xl space-y-4`}>
+    <h2 class={h2}>{t(lang, 'admin.settings.smsNotices')}</h2>
+    <p class="text-sm text-ink-muted">{t(lang, 'admin.messages.noticesIntro')}</p>
+    {saved === 'notices' && <p class={noticeOk}>{t(lang, 'admin.messages.saved')}</p>}
+    <form method="post" class="space-y-2">
+      <input type="hidden" name="action" value="notices" />
+      <fieldset class="space-y-2" disabled={!canEditNotices}>
+        <legend class="sr-only">{t(lang, 'admin.settings.smsNotices')}</legend>
+        {SMS_NOTICES.map((notice) => (
+          <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+            <input type="checkbox" name="notice" value={notice} checked={settings.notices[notice]} class="mt-1 h-4 w-4 shrink-0" />
+            <span>
+              <span class="block text-sm font-semibold text-ink">{t(lang, `admin.settings.smsNotice.${notice}`)}</span>
+              <span class="block text-sm text-ink-muted">{t(lang, `admin.settings.smsNoticeDesc.${notice}`)}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {canEditNotices ? (
+        <button type="submit" class={btn}>{t(lang, 'admin.messages.saveNotices')}</button>
+      ) : (
+        <p class="text-sm text-ink-muted">{t(lang, 'admin.messages.noticesSuperOnly')}</p>
+      )}
+    </form>
+    <p class="text-sm">
+      <a href="/admin/settings/sms" class="font-semibold text-primary hover:underline">{t(lang, 'admin.messages.smsSetupLink')} →</a>
+    </p>
+  </section>
+
+  <section id="branding" class={`${card} mt-8 max-w-3xl space-y-4`}>
+    <h2 class={h2}>{t(lang, 'admin.messages.branding')}</h2>
+    <p class="text-sm text-ink-muted">{t(lang, 'admin.messages.brandingIntro')}</p>
+    {saved === 'brand' && <p class={noticeOk}>{t(lang, 'admin.messages.saved')}</p>}
+    {saved === 'reset' && <p class={noticeOk}>{t(lang, 'admin.messages.brandReset')}</p>}
+    {allCampuses ? (
+      <p class={noticeErr}>{t(lang, 'admin.messages.pickCampus')}</p>
+    ) : (
+      <form method="post" class="space-y-5">
+        <input type="hidden" name="action" value="brand" />
+        <h3 class="text-sm font-bold text-ink">{t(lang, 'admin.messages.brandEmail')}</h3>
+        <label class="block sm:max-w-xs">
+          <span class={lab}>{t(lang, 'admin.messages.brandColor')}</span>
+          <input name="brand.email.color" value={value('brand.email.color', brand.emailColor)} placeholder="#1f4e79" maxlength="7" class={tin} /> {/* tokens-ok */}
+          <span class="mt-1 block text-sm text-ink-muted">{t(lang, 'admin.messages.brandColorHelp')}</span>
+          {errMsg('color') && <span class={errorText}>{errMsg('color')}</span>}
+        </label>
+        <label class="flex items-start gap-3">
+          <input type="checkbox" name="brand.email.logo" value="1" checked={logoOn} class="mt-1 h-4 w-4 shrink-0" />
+          <span class="text-sm text-ink">{t(lang, 'admin.messages.brandLogo')}</span>
+        </label>
+        <label class="block">
+          <span class={lab}>{t(lang, 'admin.messages.brandFooter')}</span>
+          <textarea name="brand.email.footer" rows="2" maxlength={MAX_FOOTER_LENGTH} class={tin}>{value('brand.email.footer', brand.emailFooter)}</textarea>
+          <span class="mt-1 block text-sm text-ink-muted">{t(lang, 'admin.messages.brandFooterHelp')}</span>
+          {errMsg('footer') && <span class={errorText}>{errMsg('footer')}</span>}
+        </label>
+        <label class="block">
+          <span class={lab}>{t(lang, 'admin.messages.brandTemplate')}</span>
+          <textarea name="brand.email.template" rows="8" class={`${tin} font-mono text-xs`}>{value('brand.email.template', brand.emailTemplate)}</textarea>
+          <span class="mt-1 block text-sm text-ink-muted">{t(lang, 'admin.messages.brandTemplateHelp')}</span>
+          {errMsg('template') && <span class={errorText}>{errMsg('template')}</span>}
+        </label>
+
+        <h3 class="text-sm font-bold text-ink">{t(lang, 'admin.messages.brandText')}</h3>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.messages.brandPrefix')}</span>
+            <input name="brand.sms.prefix" value={value('brand.sms.prefix', brand.smsPrefix)} placeholder={siteName} maxlength={MAX_SMS_PREFIX_LENGTH} class={tin} />
+            {errMsg('prefix') && <span class={errorText}>{errMsg('prefix')}</span>}
+          </label>
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.messages.brandSignature')}</span>
+            <input name="brand.sms.signature" value={value('brand.sms.signature', brand.smsSignature)} maxlength={MAX_SMS_SIGNATURE_LENGTH} class={tin} />
+            {errMsg('signature') && <span class={errorText}>{errMsg('signature')}</span>}
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+          <button type="submit" class={btn}>{t(lang, 'admin.messages.saveBrand')}</button>
+          <button type="submit" name="reset" value="1" class={btnSecondary}>{t(lang, 'admin.messages.resetBrand')}</button>
+        </div>
+      </form>
+    )}
+  </section>
+
+  {!allCampuses && (
+    <section class={`${card} mt-8 max-w-3xl space-y-4`}>
+      <h2 class={h2}>{t(lang, 'admin.messages.brandPreview')}</h2>
+      <p class="text-sm text-ink-muted">{t(lang, 'admin.messages.brandPreviewHelp')}</p>
+      <iframe
+        title={t(lang, 'admin.messages.brandPreview')}
+        srcdoc={sample.html}
+        sandbox=""
+        class="h-96 w-full rounded-lg border border-border bg-surface"
+      ></iframe>
+      <p class="rounded-md bg-surface-sunken p-3 text-sm text-ink">{sampleText}</p>
+    </section>
+  )}
+</Admin>
