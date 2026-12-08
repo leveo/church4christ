@@ -10,7 +10,12 @@ than published to npm.
 
 ## [Unreleased]
 
-Upgrading: see [Upgrading 1.7.0 to the next release](docs/upgrade.md#upgrading-170-to-the-next-release).
+## [1.8.0] - 2026-12-08
+
+Upgrading from 1.7.0: see [Upgrading 1.7.0 to 1.8.0](docs/upgrade.md#upgrading-170-to-180).
+This release is about reaching people: email and text announcements with a cost estimate, text
+messages through Twilio, Brevo or WhatsApp, branded email, a phone-first member app, and the
+optional Pledges and Missions modules.
 
 ### Added
 

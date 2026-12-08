@@ -629,9 +629,9 @@ There is no new secret, binding, cron trigger, or dependency.
   (`historical_preserve`). There is no new merge conflict.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
 
-## Upgrading 1.7.0 to the next release
+## Upgrading 1.7.0 to 1.8.0
 
-This release adds three optional modules, [Pledges](features/pledges.md),
+Version 1.8.0 adds three optional modules, [Pledges](features/pledges.md),
 [Missions](features/missions.md) and [Announcements](features/announcements.md), optional public
 dates for them, optional [text messages](sms.md) and branded email. There is no new binding,
 cron trigger, or dependency. The only new secrets are the optional text-message provider keys

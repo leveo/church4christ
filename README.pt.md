@@ -41,7 +41,7 @@ portal do membro e outros fluxos de trabalho de gestão da igreja. O projeto bus
 custo inicial e o de manutenção contínua de uma implantação personalizada, mantendo o
 código e a configuração de implantação à disposição de quem o opera.
 
-A **versão atual do código-fonte é a 1.7**. O Church4Christ é uma base de código aberto,
+A **versão atual do código-fonte é a 1.8**. O Church4Christ é uma base de código aberto,
 não um serviço gerenciado pronto para uso. A avaliação local é gratuita e algumas implantações
 podem caber nas cotas gratuitas dos provedores, mas hospedagem de produção,
 e-mail, bancos de dados, domínios, backups e outros serviços podem gerar cobranças conforme a

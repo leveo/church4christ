@@ -41,7 +41,7 @@ portail des membres et d'autres processus de gestion d'église. Le projet vise �
 coût de démarrage et de maintenance continue d'une mise en œuvre personnalisée, tout en laissant le
 code et la configuration de déploiement à la disposition de ceux qui l'exploitent.
 
-La **version source actuelle est la 1.7**. Church4Christ est une base libre,
+La **version source actuelle est la 1.8**. Church4Christ est une base libre,
 et non un service géré clés en main. L'évaluation en local est gratuite et certains déploiements
 peuvent tenir dans les quotas gratuits des fournisseurs, mais l'hébergement de production,
 la messagerie, les bases de données, les noms de domaine, les sauvegardes et d'autres services peuvent être facturés selon la

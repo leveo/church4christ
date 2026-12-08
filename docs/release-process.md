@@ -1,12 +1,12 @@
-# v1.7.0 source release process
+# v1.8.0 source release process
 
-Church4Christ `v1.7.0` is a maintainer-created source checkpoint for operators who need a
-reviewed revision with the upgraded event registration (free events on D1, household sign-up,
-the event builder, the back office and check-in desk, and optional event logistics). Version `v1.0.0` remains the historical
+Church4Christ `v1.8.0` is a maintainer-created source checkpoint for operators who need a
+reviewed revision with email and text announcements (Twilio, Brevo or WhatsApp, with a cost
+estimate), branded email, the phone-first member app, and the optional Pledges and Missions modules. Version `v1.0.0` remains the historical
 initial open-source checkpoint. Neither version makes the private package publishable, promises
 managed upgrades, or removes the need to test custom implementations.
 
-No release is created merely because `package.json` currently says `1.7.0`. The immutable
+No release is created merely because `package.json` currently says `1.8.0`. The immutable
 upgrade-rehearsal baseline for 1.0.0 is commit
 `b85ad362b9f879408797270929c52dab7ad39d1d`; a version becomes a release only when a maintainer
 completes the process below and deliberately creates an immutable tag and corresponding GitHub
@@ -47,19 +47,22 @@ locale foreign-key rebuilds) and Supabase forward file `0041_supported_locales.s
 Version 1.7.0 adds D1 forward files `0050` through `0054` (`0050_registration_d1.sql` through
 `0054_registration_logistics.sql`) and Supabase forward files `0042` through `0046`
 (`0042_registration_v2.sql` through `0046_registration_logistics.sql`).
+Version 1.8.0 adds D1 forward files `0055` through `0057` (`0055_pledges.sql`,
+`0056_missions.sql`, `0057_sms.sql`) and Supabase forward files `0047` through `0049`
+(`0047_pledges.sql`, `0048_missions.sql`, `0049_sms.sql`).
 
 ## Prepare the release pull request
 
-1. Confirm that the release target is exactly `v1.7.0` and that the 1.6.0 → 1.7.0 upgrade
-   adds exactly D1 `0050`–`0054` after `0049` and Supabase `0042`–`0046` after
-   `0041_supported_locales.sql`.
+1. Confirm that the release target is exactly `v1.8.0` and that the 1.7.0 → 1.8.0 upgrade
+   adds exactly D1 `0055`–`0057` after `0054_registration_logistics.sql` and Supabase
+   `0047`–`0049` after `0046_registration_logistics.sql`.
    Keep the historical 1.0.0 baseline rehearsal as an additional forward-upgrade check.
 2. Move the reviewed `Unreleased` entries into a dated version section and create a new empty
    `Unreleased` section. Link the upgrade notes for any change requiring operator action.
 3. Update the private package metadata without creating a tag:
 
    ```bash
-   npm version 1.7.0 --no-git-tag-version
+   npm version 1.8.0 --no-git-tag-version
    ```
 
    Review both `package.json` and `package-lock.json`. Keep `"private": true`; this repository
@@ -92,7 +95,7 @@ After the release-preparation pull request is merged and the exact `main` commit
 a maintainer must explicitly:
 
 1. verify that the commit contains the intended version and changelog section;
-2. create an annotated `v1.7.0` tag on that exact commit;
+2. create an annotated `v1.8.0` tag on that exact commit;
 3. push the tag without force;
 4. create the GitHub Release from the matching changelog text and link the upgrade runbook;
 5. verify the published tag and Release both resolve to the reviewed commit;

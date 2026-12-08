@@ -41,7 +41,7 @@ portal para miembros y otros flujos de trabajo de gestión de la iglesia. El pro
 costo inicial y el de mantenimiento continuo de una implementación personalizada, y a la vez mantener el
 código y la configuración de despliegue a disposición de quienes lo operan.
 
-La **versión de código fuente actual es la 1.7**. Church4Christ es una base de código abierto,
+La **versión de código fuente actual es la 1.8**. Church4Christ es una base de código abierto,
 no un servicio administrado listo para usar. La evaluación local es gratuita y algunos despliegues
 pueden caber dentro de las cuotas gratuitas de los proveedores, pero el alojamiento de producción,
 el correo electrónico, las bases de datos, los dominios, las copias de seguridad y otros servicios pueden tener costo según la
