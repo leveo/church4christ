@@ -248,7 +248,7 @@ const appTabLabel = (tab: string): string => (tab === 'home' ? t(lang, 'app.tab.
   {hasErrors && <p class={`mt-4 max-w-2xl ${errorText}`}>{t(lang, 'admin.form.fixErrors')}</p>}
 
   <div class="settings-workspace">
-  <nav class="settings-sections" aria-label={t(lang, 'admin.settings.title')}>{['identity','contact','links','appearance','languages','modules','app'].map(key => <a href={`#settings-${key}`}>{t(lang, `admin.settings.${key}Title`)}</a>)}</nav>
+  <nav class="settings-sections" aria-label={t(lang, 'admin.settings.title')}>{['identity','contact','links','appearance','languages','modules','app'].map(key => <a href={`#settings-${key}`}>{t(lang, `admin.settings.${key}Title`)}</a>)}<a href="/admin/settings/sms">{t(lang, 'admin.settings.smsTitle')} →</a></nav>
   <div><form method="post" enctype="multipart/form-data" class="space-y-6">
 
     <section id="settings-identity" class={`${card} space-y-4`}>

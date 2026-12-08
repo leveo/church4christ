@@ -632,15 +632,18 @@ There is no new secret, binding, cron trigger, or dependency.
 ## Upgrading 1.7.0 to the next release
 
 This release adds two optional modules, [Pledges](features/pledges.md) and
-[Missions](features/missions.md), and optional public dates for them. There is no new secret,
-binding, cron trigger, or dependency.
+[Missions](features/missions.md), optional public dates for them, and optional
+[text messages](sms.md). There is no new binding, cron trigger, or dependency. The only new
+secrets are the optional text-message provider keys.
 
 - **Apply the migrations** before deploying: D1 `migrations/0055_pledges.sql` and
-  `migrations/0056_missions.sql` (`npm run db:migrate:remote`), Postgres
-  `migrations-supabase/0047_pledges.sql` and `migrations-supabase/0048_missions.sql`
-  (`npm run db:migrate:supabase`). Back up first. They only add tables (`pledge_campaigns`,
+  `migrations/0056_missions.sql` and `migrations/0057_sms.sql` (`npm run db:migrate:remote`),
+  Postgres `migrations-supabase/0047_pledges.sql`, `migrations-supabase/0048_missions.sql` and
+  `migrations-supabase/0049_sms.sql`
+  (`npm run db:migrate:supabase`). Back up first. They add tables (`pledge_campaigns`,
   `pledge_campaign_i18n`, `pledges`, `pledge_installments`, `pledge_events`, `mission_trips`,
-  `mission_trip_i18n`, `mission_trip_photos`). There is no backfill.
+  `mission_trip_i18n`, `mission_trip_photos`, `sms_settings`, `sms_log`) and two `people`
+  columns (`sms_opt_in`, default off, and `sms_opt_in_at`). There is no backfill.
 - **Both modules stay off after the upgrade.** On a database that already has data, the
   migrations record `module.pledges = 0` and `module.missions = 0`. An explicit saved choice is
   never changed. A fresh install follows the module choice made in setup, and no preset includes
@@ -656,6 +659,10 @@ binding, cron trigger, or dependency.
   with kind `pledgeConfirmation`. Local fixtures do not prove live delivery.
 - **Menu.** When Missions is on, a **Missions** link appears in the default menu under Connect.
   A site with a saved custom menu keeps it unchanged; add the link under **Navigation**.
+- **Text messages stay off after the upgrade.** No provider is chosen and every person's
+  `sms_opt_in` is 0. To use them, a super admin follows [sms.md](sms.md): set the chosen
+  provider's Worker secrets (`wrangler secret put`), then pick the provider under
+  **Settings → Text messages** and send a test. US sending needs carrier registration first.
 - **Member app.** A new phone app for members is available at `/app` with no migration or new
   setting to supply. It is on by default with the tabs Main, Events, Groups and (Supabase with
   Giving on) Giving. To turn it or a tab off, use **Settings → Member app**. See

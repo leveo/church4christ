@@ -147,6 +147,7 @@ export const D1_CAMPUS_SCOPED_TABLES = [
   'service_type_checkin_events',
   'service_type_i18n',
   'service_types',
+  'sms_log',
   'team_applications',
   'team_i18n',
   'team_members',
