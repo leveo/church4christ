@@ -87,7 +87,7 @@ Church4Christ 面向中小型教会、团契和非营利组织，尤其是多语
 
 **从 Planning Center 逐步迁移。** 可选的只读 [Planning Center People 同步](docs/deploy.md#9-optional-configure-planning-center-synchronization)会把 Planning Center 的人员记录与 Church4Christ 现有的会友关联起来，对不确定的匹配则交由人工审核，因此在过渡期间两个系统可以并行运行。人员数据则通过 CSV 导入工具及其可重复使用的栏位映射导入。
 
-**目前尚未取代的部分。** 没有原生手机应用，没有短信功能，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
+**目前尚未取代的部分。** 没有原生手机应用（会友可使用[可安装的会友应用](docs/features/member-app.md)），没有双向短信，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
 
 Planning Center 及上文提到的其他产品名称均为其各自所有者的商标。Church4Christ 是独立项目，与它们没有任何关联。
 
@@ -165,6 +165,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[奉献](docs/features/giving.md)** | 已实现：通过 Stripe 的线上奉献（默认为测试模式，完成上线清单后切换为正式模式）、记录支票和现金的线下账本，以及年度奉献报表。 |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[活动报名](docs/features/registration.md)** | 已实现：可在 D1 或 Supabase 上运行的免费活动报名、自定义问题、候补名单、活动阶段和名单导出，另有在 Supabase 上运行的 Stripe 付费结账，与奉献使用相同的 Stripe 模式（正式依赖它之前，请先用一笔小额的正式报名验证）。 |
 |  | **[活动后勤](docs/features/event-logistics.md)** | 活动报名的可选附加功能：为参加者分配房间，借助“自动排座”预览安排餐桌座位，把人分进小组，并打印房间名单、门牌和桌卡。 |
+|  | **[邮件和短信公告](docs/features/announcements.md)** | 可选模块：通过邮件、短信（经 [Twilio、Brevo 或 Meta WhatsApp](docs/sms.md) 发送）或两者发送公告，发送前先显示收件人数和费用估算。可选择哪些通知可以发短信，并用自己的颜色、标志、页脚或 HTML 模板为所有邮件和短信设置组织品牌。 |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[会友平台](docs/features/member-portal.md)** | 一个登录后的入口，集中显示目前的参与情况和开放的机会，另有家庭资料、活动、服事、日历、奉献，以及限定范围的祷告。 |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[十二种语言](docs/features/i18n.md)** | 每个站点可从 12 种界面语言中选择，缺失时回退到英文，并支持一键简体转繁体中文。 |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[邮件与自动化](docs/features/email-automation.md)** | 登录链接、提醒和摘要，本地环境记录日志，并提供可使用付费服务的正式配置。 |
@@ -331,7 +332,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 一套开源的教会管理系统（ChMS）和教会 CMS。它把多语言的教会网站（12 种界面语言）与同工使用的工具结合起来，涵盖会友与家庭、小组、服事排班、儿童报到、出席、新朋友跟进和祷告关怀。
 
 **有免费的开源 Planning Center 替代品吗？**
-Church4Christ 是其中一个选择。源代码依 GPL-3.0 免费提供，你可以自行托管在 Cloudflare Workers 上。它涵盖会友、小组、报到、服事排班、出席和教会网站，在过渡期间还可以通过可选的只读同步读取 Planning Center People。它没有 Planning Center 的手机应用、短信或敬拜诗歌规划。请参阅[想找开源的 Planning Center 替代品？](#想找开源的-planning-center-替代品)
+Church4Christ 是其中一个选择。源代码依 GPL-3.0 免费提供，你可以自行托管在 Cloudflare Workers 上。它涵盖会友、小组、报到、服事排班、出席和教会网站，在过渡期间还可以通过可选的只读同步读取 Planning Center People。它可以通过邮件以及可选的短信或 WhatsApp 发送公告。它没有 Planning Center 的原生手机应用或敬拜诗歌规划。请参阅[想找开源的 Planning Center 替代品？](#想找开源的-planning-center-替代品)
 
 **它免费吗？**
 软件本身免费。托管、邮件、数据库和域名服务可能需要付费，取决于你的配置和用量；一些小规模的部署可以落在服务商的免费额度之内。请参阅[部署方案与费用](#部署方案与费用)。

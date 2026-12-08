@@ -40,9 +40,10 @@ administrator turns it on in **Settings → Modules**.
 - **Automatic email.** When a rehearsal is scheduled, moved, or cancelled, the people called are
   emailed in their language (both languages when they have none saved). A reminder goes out a set
   number of hours before a rehearsal. Each rule has an on/off switch on the planning admin page.
-- **Text messages (optional).** When a text provider is set up and its planning switch is on,
-  people who opted in on their profile also get these notices and reminders by SMS or Signal. See
-  [Text messages](../sms.md).
+- **Text messages (optional).** These notices go by email only unless a super admin allows texts
+  for them under **Email & text announcements → Notices and branding**. Then people who turned on
+  planning texts on their profile also get them by SMS or WhatsApp. See
+  [Text messages](../sms.md#which-notices-go-by-text).
 
 ## How your team uses it
 

@@ -14,7 +14,8 @@ import { emailLanguagesFor } from './emailLocales';
 import { t } from './i18n';
 import { getSiteIdentity } from './settings';
 import { sendSms, smsPhoneFor, smsSecretsFrom, type SmsEnv } from './sms';
-import { getSmsSettings, smsReady, type SmsSettings } from './smsSettings';
+import { getSmsSettings, smsReady, type SmsNotice, type SmsSettings } from './smsSettings';
+import { getMessageBrand, smsLabel, type MessageBrand } from './messageBrand';
 import { getEvent, getRule, getSession, listSessionPeople, type PlanningEvent, type PlanningSession, type RuleKey } from './planningDb';
 import { parseHM } from './planningModel';
 import type { Locale } from './locales';
@@ -22,6 +23,19 @@ import type { Locale } from './locales';
 const TZ = 'America/Chicago';
 
 export type PlanningNoticeKind = RuleKey;
+
+/** Reminders are the most frequent planning texts, so they are a kind of notice of their own. */
+const KIND_NOTICE: Record<PlanningNoticeKind, SmsNotice> = {
+  publish: 'planning',
+  change: 'planning',
+  cancel: 'planning',
+  remind: 'planning_remind',
+};
+
+interface PlanningSms {
+  settings: SmsSettings;
+  brand: MessageBrand;
+}
 
 const KIND_LOG: Record<PlanningNoticeKind, string> = {
   publish: 'planningPublish',
@@ -58,9 +72,9 @@ export async function notifySession(
     if (!event) return 0;
     const rule = await getRule(db, kind, session.campus_id);
     if (!rule.enabled) return 0;
-    const sms = await planningSmsSettings(env, db);
+    const sms = await planningSmsSettings(env, db, KIND_NOTICE[kind]);
     const people = (await listSessionPeople(db, sessionId)).filter((p) => {
-      if (!p.email && !(sms && smsPhoneFor(p, sms))) return false;
+      if (!p.email && !(sms && smsPhoneFor(p, sms.settings, KIND_NOTICE[kind]))) return false;
       if (kind === 'publish') return p.notified_at === null;
       if (kind === 'remind') return p.reminded_at === null;
       return p.notified_at !== null;
@@ -92,10 +106,11 @@ async function sendOne(
     lang: string | null;
     phone: string | null;
     sms_opt_in: number;
+    sms_topics: string | null;
     call_time: string | null;
   },
   kind: PlanningNoticeKind,
-  sms: SmsSettings | null,
+  sms: PlanningSms | null,
 ): Promise<boolean> {
   const langs = await emailLanguagesFor(db, person.lang);
   const only: Locale | null = langs.length === 1 ? langs[0] : null;
@@ -126,15 +141,16 @@ async function sendOne(
         ...built,
       })
     : false;
-  // A text goes out too when the installation turned planning texts on and the
-  // person opted in with a usable number. Either channel getting through counts
+  // A text goes out too when an admin allows this kind of notice by text and the
+  // person chose it on their profile with a usable number. Either channel getting through counts
   // as notified, so a person whose email failed but whose text went out is not
   // texted again on the next pass.
-  const phone = sms ? smsPhoneFor(person, sms) : null;
+  const phone = sms ? smsPhoneFor(person, sms.settings, KIND_NOTICE[kind]) : null;
   let smsOk = false;
   if (sms && phone) {
     const lang: Locale = langs[0];
-    const site = (await getSiteIdentity(db, lang)).name || t(lang, 'site.name');
+    const site = smsLabel(sms.brand, (await getSiteIdentity(db, lang)).name || t(lang, 'site.name'));
+    const signature = sms.brand.smsSignature ? ` ${sms.brand.smsSignature}` : '';
     const result = await sendSms(
       env as unknown as SmsEnv,
       db,
@@ -150,9 +166,9 @@ async function sendOne(
           date: session.session_date,
           call,
           link: `${env.APP_ORIGIN ?? ''}/${lang}/planning/${event.id}`,
-        }),
+        }) + signature,
       },
-      { settings: sms },
+      { settings: sms.settings },
     );
     smsOk = result.ok;
   }
@@ -175,11 +191,12 @@ async function sendOne(
   return true;
 }
 
-/** Text settings when planning notices should also go by text, else null (texts off, not ready, or unreadable). */
-async function planningSmsSettings(env: EmailEnv, db: AppDb): Promise<SmsSettings | null> {
+/** Text settings when this kind of planning notice may also go by text, else null (texts off, not ready, or unreadable). */
+async function planningSmsSettings(env: EmailEnv, db: AppDb, notice: SmsNotice): Promise<PlanningSms | null> {
   try {
     const settings = await getSmsSettings(db);
-    return settings.notifyPlanning && smsReady(settings, smsSecretsFrom(env)) ? settings : null;
+    if (!settings.notices[notice] || !smsReady(settings, smsSecretsFrom(env))) return null;
+    return { settings, brand: await getMessageBrand(db) };
   } catch (e) {
     console.error('planning sms settings unreadable', e);
     return null;

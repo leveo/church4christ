@@ -29,6 +29,7 @@ export const ADMIN_GRANTABLE_AREAS = [
   'planning',
   'pledges',
   'missions',
+  'announcements',
 ] as const;
 export type AdminGrantableArea = (typeof ADMIN_GRANTABLE_AREAS)[number];
 
@@ -84,6 +85,7 @@ const AREA_PREFIXES: Array<[string, AdminAreaKey]> = [
   ['/admin/planning', 'planning'],
   ['/admin/pledges', 'pledges'],
   ['/admin/missions', 'missions'],
+  ['/admin/messages', 'announcements'],
   ['/admin/onboarding', 'onboarding'],
   ['/admin/stripe-events', 'payment-operations'],
   ['/admin/giving', 'giving'],

@@ -104,6 +104,8 @@ const ADMIN_ONLY = [
   '/admin/onboarding',
   // Pledge records hold personal details and giving intentions: site admins with the pledges grant only.
   '/admin/pledges',
+  // Announcements reach the whole directory by email and text: site admins with the announcements grant only.
+  '/admin/messages',
 ];
 
 // Console areas under /admin (editor ∪ admin ∪ leader; pages enforce finer).

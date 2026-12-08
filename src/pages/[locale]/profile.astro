@@ -42,8 +42,8 @@ import {
   type HouseholdWithMembers,
 } from '../../lib/householdDb';
 import { btn, btnDanger, lab, noticeErr, noticeOk, tin } from '../../lib/adminUi';
-import { getSmsPreference, normalizeSmsPhone, setSmsOptIn } from '../../lib/sms';
-import { getSmsSettings, type SmsSettings } from '../../lib/smsSettings';
+import { getSmsPreference, normalizeSmsPhone, setSmsTopics } from '../../lib/sms';
+import { SMS_NOTICES, getSmsSettings, type SmsSettings } from '../../lib/smsSettings';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -90,7 +90,13 @@ try {
 } catch {
   smsSettings = null;
 }
-const smsAvailable = Boolean(smsSettings?.provider);
+// The kinds of notice a member can choose to get by text: those an admin allows by
+// text, of modules that are on (announcements, Service Planning).
+const NOTICE_MODULE = { announcement: 'announcements', planning: 'planning', planning_remind: 'planning' } as const;
+const smsNotices = smsSettings?.provider
+  ? SMS_NOTICES.filter((notice) => smsSettings!.notices[notice] && Astro.locals.modules.has(NOTICE_MODULE[notice]))
+  : [];
+const smsAvailable = smsNotices.length > 0;
 
 let errorKeys: string[] = [];
 let householdErrorKeys: string[] = [];
@@ -110,15 +116,16 @@ if (Astro.request.method === 'POST') {
   // Text-message opt-in: the member's own choice, recorded with the time they agreed.
   // Turning it on needs a phone number that can be read as an international number.
   if (action === 'saveSms') {
-    if (!smsSettings?.provider) return Astro.redirect(localePath(locale, '/profile'), 303);
-    const on = fd.get('sms_opt_in') === '1';
+    if (!smsAvailable) return Astro.redirect(localePath(locale, '/profile'), 303);
+    const chosen = fd.getAll('sms_topic').map(String);
+    const on = chosen.some((value) => (smsNotices as readonly string[]).includes(value));
     if (on) {
       const pref = await getSmsPreference(db, user.id);
-      if (!normalizeSmsPhone(pref?.phone, smsSettings.countryCode)) {
+      if (!normalizeSmsPhone(pref?.phone, smsSettings!.countryCode)) {
         return Astro.redirect(localePath(locale, '/profile?sms=phone#sms'), 303);
       }
     }
-    await setSmsOptIn(db, user.id, on);
+    await setSmsTopics(db, user.id, chosen, smsNotices);
     return Astro.redirect(localePath(locale, '/profile?sms=1#sms'), 303);
   }
 
@@ -559,14 +566,17 @@ if (hasGroups) {
         {smsNeedsPhone && <p class={`mt-3 ${noticeErr}`}>{t(locale, 'profile.sms.needPhone')}</p>}
         <form method="post" class="mt-3 space-y-3">
           <input type="hidden" name="_action" value="saveSms" />
-          <label class="flex cursor-pointer items-start gap-3">
-            <input type="checkbox" name="sms_opt_in" value="1" checked={smsPref?.sms_opt_in === 1} class="mt-1 h-4 w-4 shrink-0" />
-            <span class="text-sm font-semibold text-ink">{t(locale, 'profile.sms.optIn')}</span>
-          </label>
+          <p class="text-sm text-ink">{t(locale, 'profile.sms.optIn')}</p>
+          {smsNotices.map((notice) => (
+            <label class="flex cursor-pointer items-start gap-3">
+              <input type="checkbox" name="sms_topic" value={notice} checked={smsPref?.topics.includes(notice) ?? false} class="mt-1 h-4 w-4 shrink-0" />
+              <span class="text-sm font-semibold text-ink">{t(locale, `profile.sms.topic.${notice}`)}</span>
+            </label>
+          ))}
           <p class="text-sm text-ink-muted">
             {t(locale, 'profile.sms.consent', { phone: smsPref?.phone || '—' })}
             {' '}
-            {t(locale, smsSettings?.provider === 'signal' ? 'profile.sms.signal' : 'profile.sms.stop')}
+            {t(locale, smsSettings?.provider === 'whatsapp' ? 'profile.sms.whatsapp' : 'profile.sms.stop')}
           </p>
           <button type="submit" class={btn}>{t(locale, 'profile.sms.save')}</button>
         </form>

@@ -37,9 +37,9 @@ describe('catalog-owned docs', () => {
     expect(architecture).not.toMatch(/'d1' for everything else/i);
   });
 
-  it('renders all 25 modules and exactly one Supabase requirement', () => {
-    expect(raw.order).toHaveLength(25);
-    expect(Object.keys(raw.capabilities)).toHaveLength(25);
+  it('renders all 26 modules and exactly one Supabase requirement', () => {
+    expect(raw.order).toHaveLength(26);
+    expect(Object.keys(raw.capabilities)).toHaveLength(26);
     expect(new Set(raw.order)).toEqual(new Set(Object.keys(raw.capabilities)));
     expect(
       raw.order.filter(

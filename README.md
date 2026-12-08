@@ -137,6 +137,7 @@ application:
 | Attendance and engagement | [Service attendance](docs/features/service-attendance.md) and [activity scores](docs/features/activity-score.md) |
 | Newcomer and care follow-up | [Newcomer queue](docs/features/newcomers.md), [prayer wall](docs/features/prayer-wall.md), and [community workflows](docs/features/community-workflows.md) |
 | Church website and CMS | [Public site, themes, sermons, bulletins, and page builder](docs/features/public-site-and-themes.md) |
+| Announcements and text messages | [Email & text announcements](docs/features/announcements.md) with a cost estimate, and [SMS or WhatsApp](docs/sms.md) through Twilio, Brevo or Meta |
 | Member self-service | [Member portal](docs/features/member-portal.md) (household, groups, prayer; runs on D1 or Supabase) |
 | Multiple campuses | [Multi-campus](docs/features/multi-campus.md) with campus-isolated data and roles |
 
@@ -147,7 +148,8 @@ ambiguous matches to human review, so both systems can run side by side during a
 transition. People are brought across with the CSV importer and its reusable column
 mappings.
 
-**What it does not replace yet.** There is no native mobile app, no SMS messaging, and
+**What it does not replace yet.** There is no native mobile app (members use the
+[installable member app](docs/features/member-app.md)), no two-way texting, and
 no song library or worship song planning (Service Planning covers run sheets and
 rehearsals). Online giving through Stripe (cards and bank debits)
 runs in test mode until you complete the go-live checklist; paid event registration
@@ -258,6 +260,7 @@ Every feature has its own plain-English guide. Start with any of these:
 |  | **[Event logistics](docs/features/event-logistics.md)** | Optional add-on to Registration: put people in rooms, seat them at tables with an Auto-seat preview, sort them into small groups, and print room lists, door signs, and table cards. |
 |  | **[Pledges](docs/features/pledges.md)** | Optional: run a faith pledge campaign with a live plan preview, a code for adding to a pledge, confirmation emails, paper-card entry, goal progress, and CSV export. With Giving on, link a fund to track what each household has actually given. |
 |  | **[Missions](docs/features/missions.md)** | Optional: show mission trips on a world map with a year filter, a timeline, and a story page per trip, with a way to list sensitive trips without a pin. With Giving on, a trip can take gifts to its own fund. |
+|  | **[Email & text announcements](docs/features/announcements.md)** | Optional: send an announcement by email, text (SMS or WhatsApp through [Twilio, Brevo or Meta](docs/sms.md)) or both, with a recipient count and cost estimate first. Choose which notices may go by text, and brand every email and text with your own colors, logo, footer or HTML template. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Member portal](docs/features/member-portal.md)** | One signed-in hub for current participation and open opportunities, plus household profiles, events, serving, calendar, giving, and scoped prayer. |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Twelve languages](docs/features/i18n.md)** | Choose from 12 interface languages per site, with an English fallback and one-click Simplified-to-Traditional Chinese. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[Email & automation](docs/features/email-automation.md)** | Sign-in links, reminders, and digests, with local logging and a paid-capable production configuration. |
@@ -266,7 +269,7 @@ Every feature has its own plain-English guide. Start with any of these:
 **Pick your modules.** Most optional domain capabilities are **modules** you can switch
 off from one panel in Settings — bulletins, sermons, the prayer wall, volunteer scheduling,
 and more. New installations write every module setting explicitly from the setup selection;
-the Full Church demo installs all 25 and turns on 21 (Service Planning, Event Logistics, Pledges and Missions start off and are switched on in Settings). On older installations only, missing module rows retain
+the Full Church demo installs all 26 and turns on 21 (Service Planning, Event Logistics, Pledges, Missions and Announcements start off and are switched on in Settings). On older installations only, missing module rows retain
 the legacy default-on behavior. A church that wants only service times and sermons can hide
 the rest in a click: the module's pages, links, and emails disappear together, and nothing
 is deleted. See [**`docs/features/modules.md`**](docs/features/modules.md).
@@ -299,6 +302,7 @@ is deleted. See [**`docs/features/modules.md`**](docs/features/modules.md).
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
 | `pledges` | Pledges | 认献 | Either |
 | `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 <!-- capabilities:end -->
 
 ### Community management and workflows
@@ -442,7 +446,7 @@ the [identity review or recovery workflow](docs/features/member-identity.md) bef
 
 The terminal-only `npm run setup` remains available. Setup offers **Website** (8 focused
 publishing modules), **Website + Community** (18 modules; Member Portal can be added on D1), and
-**Full Church** (all 25 modules installed, 21 turned on; Service Planning, Event Logistics, Pledges and Missions are switched on separately). Giving
+**Full Church** (all 26 modules installed, 21 turned on; Service Planning, Event Logistics, Pledges, Missions and Announcements are switched on separately). Giving
 selects Supabase automatically (free Registration runs on D1); D1-compatible selections choose D1 unless you
 explicitly override the backend. Account requirements depend on Local versus Deploy mode,
 as detailed below. For automation, pass all answers with `--yes`; add `--json` for one
@@ -489,7 +493,7 @@ walkthrough.
 
 Start with `npm run setup`, choose **Deploy**, and answer the feature and church questions.
 It creates or imports the required resources, writes the generated configuration, applies
-migrations, records all 25 module settings, and bootstraps the first admin. It then hands
+migrations, records all 26 module settings, and bootstraps the first admin. It then hands
 off to `npm run deploy`. Run `npm run doctor` for the schema-v2 readiness report, and use
 the always-on `/admin/onboarding` checklist for the same stable check identities.
 Giving, Registration, Groups, Teams, Newcomer, imports, and the optional read-only Planning
@@ -567,8 +571,8 @@ volunteer scheduling, children's check-in, attendance, newcomer follow-up, and p
 Church4Christ is one option. The source code is free under GPL-3.0 and you host it
 yourself on Cloudflare Workers. It covers people, groups, check-in, volunteer scheduling,
 attendance, and a church website, and can read Planning Center People through an
-optional read-only sync while you transition. It does not have Planning Center's mobile
-apps, SMS, or worship song planning. See
+optional read-only sync while you transition. It sends announcements by email and, optionally,
+SMS or WhatsApp. It does not have Planning Center's native mobile apps or worship song planning. See
 [Looking for an open-source Planning Center alternative?](#looking-for-an-open-source-planning-center-alternative)
 
 **Is it free?**

@@ -15,13 +15,22 @@ const BASE: SmsProviderConfig = {
   twilioFrom: '',
   twilioMessagingServiceSid: '',
   brevoSender: '',
-  signalUrl: '',
-  signalNumber: '',
+  whatsappPhoneNumberId: '',
+  whatsappTemplate: '',
+  whatsappLanguage: '',
 };
 const SECRETS: SmsSecrets = {
   TWILIO_ACCOUNT_SID: 'AC123',
   TWILIO_AUTH_TOKEN: 'tok',
   BREVO_API_KEY: 'brevo-key',
+  WHATSAPP_ACCESS_TOKEN: 'wa-token',
+};
+const WA: SmsProviderConfig = {
+  ...BASE,
+  provider: 'whatsapp',
+  whatsappPhoneNumberId: '1234567890',
+  whatsappTemplate: 'church_notice',
+  whatsappLanguage: 'en_US',
 };
 const TO = '+15551234567';
 
@@ -73,21 +82,22 @@ describe('buildSmsRequest', () => {
     expect(JSON.parse(req.body).unicodeEnabled).toBe(true);
   });
 
-  it('posts to the Signal gateway with the optional bearer and Access headers', () => {
-    const config = { ...BASE, provider: 'signal' as const, signalUrl: 'https://signal.example.org/', signalNumber: '+15559990000' };
-    const bare = prepared(config, {});
-    expect(bare.url).toBe('https://signal.example.org/v2/send');
-    expect(bare.headers.authorization).toBeUndefined();
-    expect(JSON.parse(bare.body)).toEqual({ message: 'Hello', number: '+15559990000', recipients: [TO] });
-
-    const guarded = prepared(config, {
-      SIGNAL_API_TOKEN: 'gw-token',
-      SIGNAL_ACCESS_CLIENT_ID: 'id.access',
-      SIGNAL_ACCESS_CLIENT_SECRET: 'secret',
+  it('sends a WhatsApp template through the Graph API with the text as its one body parameter', () => {
+    const req = prepared(WA);
+    expect(req.url).toBe('https://graph.facebook.com/v23.0/1234567890/messages');
+    expect(req.headers.authorization).toBe('Bearer wa-token');
+    expect(JSON.parse(req.body)).toEqual({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: TO,
+      type: 'template',
+      template: {
+        name: 'church_notice',
+        language: { code: 'en_US' },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: 'Hello' }] }],
+      },
     });
-    expect(guarded.headers.authorization).toBe('Bearer gw-token');
-    expect(guarded.headers['cf-access-client-id']).toBe('id.access');
-    expect(guarded.headers['cf-access-client-secret']).toBe('secret');
+    expect(req.body).not.toContain('wa-token');
   });
 
   it('refuses a number that is not E.164, a missing secret, or a missing sender', () => {
@@ -98,7 +108,8 @@ describe('buildSmsRequest', () => {
     });
     expect(buildSmsRequest(BASE, SECRETS, TO, 'x')).toMatchObject({ error: 'not_configured' });
     expect(buildSmsRequest({ ...BASE, provider: 'brevo' }, SECRETS, TO, 'x')).toMatchObject({ error: 'not_configured' });
-    expect(buildSmsRequest({ ...BASE, provider: 'signal', signalUrl: 'https://g.example' }, {}, TO, 'x')).toMatchObject({ error: 'not_configured' });
+    expect(buildSmsRequest({ ...WA, whatsappTemplate: '' }, SECRETS, TO, 'x')).toMatchObject({ error: 'not_configured' });
+    expect(buildSmsRequest(WA, {}, TO, 'x')).toMatchObject({ error: 'missing_secret', detail: 'missing WHATSAPP_ACCESS_TOKEN' });
   });
 
   it('never puts a secret in the URL or body', () => {
@@ -114,8 +125,11 @@ describe('readSmsResponse', () => {
   it('reads each provider reference on success', async () => {
     expect(await readSmsResponse('twilio', json(201, { sid: 'SM1' }))).toEqual({ ok: true, ref: 'SM1' });
     expect(await readSmsResponse('brevo', json(201, { messageId: 42 }))).toEqual({ ok: true, ref: '42' });
-    expect(await readSmsResponse('signal', json(201, { timestamp: '1765200000000' }))).toEqual({ ok: true, ref: '1765200000000' });
-    expect(await readSmsResponse('signal', new Response(null, { status: 204 }))).toEqual({ ok: true, ref: null });
+    expect(await readSmsResponse('whatsapp', json(200, { messaging_product: 'whatsapp', messages: [{ id: 'wamid.ABC' }] }))).toEqual({
+      ok: true,
+      ref: 'wamid.ABC',
+    });
+    expect(await readSmsResponse('whatsapp', new Response(null, { status: 200 }))).toEqual({ ok: true, ref: null });
   });
 
   it('reports provider errors with status, code and message', async () => {
@@ -124,9 +138,9 @@ describe('readSmsResponse', () => {
       code: 'provider_error',
       detail: 'HTTP 400 invalid_parameter: sender is invalid',
     });
-    expect(await readSmsResponse('signal', json(400, { error: 'User is not registered' }))).toMatchObject({
+    expect(await readSmsResponse('whatsapp', json(400, { error: { code: 132001, message: 'Template name does not exist' } }))).toMatchObject({
       ok: false,
-      detail: 'HTTP 400: User is not registered',
+      detail: 'HTTP 400 132001: Template name does not exist',
     });
     expect(await readSmsResponse('twilio', new Response('<html>bad gateway</html>', { status: 502 }))).toMatchObject({
       ok: false,

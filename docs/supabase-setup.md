@@ -45,7 +45,7 @@ time-zone rules; they are separate from this database requirement.
 
 ## 1. Which database should I pick?
 
-Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or paid Registration; the other 24 modules, including free Registration and all of Member Portal, work on either database.
+Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or paid Registration; the other 25 modules, including free Registration and all of Member Portal, work on either database.
 
 | | **D1** (default) | **Supabase** (Postgres) |
 |---|---|---|
@@ -71,7 +71,7 @@ check [Supabase pricing](https://supabase.com/pricing),
 [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
 
 Giving and paid Registration are **not available on D1**. Giving is force-disabled on D1, even if legacy
-settings say it is on, and D1 refuses a priced Registration event. New setup writes explicit selected settings for all 25 modules.
+settings say it is on, and D1 refuses a priced Registration event. New setup writes explicit selected settings for all 26 modules.
 
 ---
 

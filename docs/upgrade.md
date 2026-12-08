@@ -631,10 +631,11 @@ There is no new secret, binding, cron trigger, or dependency.
 
 ## Upgrading 1.7.0 to the next release
 
-This release adds two optional modules, [Pledges](features/pledges.md) and
-[Missions](features/missions.md), optional public dates for them, and optional
-[text messages](sms.md). There is no new binding, cron trigger, or dependency. The only new
-secrets are the optional text-message provider keys.
+This release adds three optional modules, [Pledges](features/pledges.md),
+[Missions](features/missions.md) and [Announcements](features/announcements.md), optional public
+dates for them, optional [text messages](sms.md) and branded email. There is no new binding,
+cron trigger, or dependency. The only new secrets are the optional text-message provider keys
+(`TWILIO_AUTH_TOKEN`, `BREVO_API_KEY` or `WHATSAPP_ACCESS_TOKEN`).
 
 - **Apply the migrations** before deploying: D1 `migrations/0055_pledges.sql` and
   `migrations/0056_missions.sql` and `migrations/0057_sms.sql` (`npm run db:migrate:remote`),
@@ -642,10 +643,11 @@ secrets are the optional text-message provider keys.
   `migrations-supabase/0049_sms.sql`
   (`npm run db:migrate:supabase`). Back up first. They add tables (`pledge_campaigns`,
   `pledge_campaign_i18n`, `pledges`, `pledge_installments`, `pledge_events`, `mission_trips`,
-  `mission_trip_i18n`, `mission_trip_photos`, `sms_settings`, `sms_log`) and two `people`
-  columns (`sms_opt_in`, default off, and `sms_opt_in_at`). There is no backfill.
-- **Both modules stay off after the upgrade.** On a database that already has data, the
-  migrations record `module.pledges = 0` and `module.missions = 0`. An explicit saved choice is
+  `mission_trip_i18n`, `mission_trip_photos`, `sms_settings`, `sms_log`, `member_messages`,
+  `member_message_outbox`) and three `people` columns (`sms_opt_in`, default off,
+  `sms_opt_in_at` and `sms_topics`). There is no backfill.
+- **The new modules stay off after the upgrade.** On a database that already has data, the
+  migrations record `module.pledges = 0`, `module.missions = 0` and `module.announcements = 0`. An explicit saved choice is
   never changed. A fresh install follows the module choice made in setup, and no preset includes
   either module.
 - **To turn one on:** a super admin ticks **Pledges** or **Missions** in **Settings → Modules**.
@@ -662,7 +664,14 @@ secrets are the optional text-message provider keys.
 - **Text messages stay off after the upgrade.** No provider is chosen and every person's
   `sms_opt_in` is 0. To use them, a super admin follows [sms.md](sms.md): set the chosen
   provider's Worker secrets (`wrangler secret put`), then pick the provider under
-  **Settings → Text messages** and send a test. US sending needs carrier registration first.
+  **Settings → Text messages** and send a test. US sending needs carrier registration first;
+  WhatsApp needs a verified Meta business and an approved template. Only announcements may go by
+  text by default; Service Planning notices stay email-only until switched on.
+- **Announcements and branding.** To send announcements, tick **Announcements** in
+  **Settings → Modules** and give staff the **Email & text announcements** area. Every email now
+  uses the default branded layout (accent color, logo, footer); change or replace it under
+  **Email & text announcements → Notices and branding**. See
+  [features/announcements.md](features/announcements.md#branding).
 - **Member app.** A new phone app for members is available at `/app` with no migration or new
   setting to supply. It is on by default with the tabs Main, Events, Groups and (Supabase with
   Giving on) Giving. To turn it or a tab off, use **Settings → Member app**. See

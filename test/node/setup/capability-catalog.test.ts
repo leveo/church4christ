@@ -34,6 +34,7 @@ const EXPECTED_KEYS = [
   'event-logistics',
   'pledges',
   'missions',
+  'announcements',
 ] as const;
 
 const cloneCatalog = (): any => structuredClone(catalogJson);
@@ -65,7 +66,7 @@ describe('canonical capability catalog', () => {
     expect(CAPABILITY_CATALOG.presets['website-community'].modules).toEqual(
       [...EXPECTED_KEYS.slice(0, 17), 'learning'],
     );
-    // Service Planning (22), Event Logistics (23), Pledges (24) and Missions (25) are in no preset; they are switched on separately.
+    // Service Planning (22), Event Logistics (23), Pledges (24), Missions (25) and Announcements (26) are in no preset; they are switched on separately.
     expect(CAPABILITY_CATALOG.presets['full-church'].modules).toEqual(EXPECTED_KEYS.slice(0, 21));
   });
 
@@ -94,7 +95,7 @@ describe('canonical capability catalog', () => {
   });
 
   test('registers Newcomers on both providers with People as a hard dependency', () => {
-    expect(CAPABILITY_KEYS).toHaveLength(25);
+    expect(CAPABILITY_KEYS).toHaveLength(26);
     expect(CAPABILITY_CATALOG.presets.website.modules).toHaveLength(8);
     expect(CAPABILITY_CATALOG.presets['website-community'].modules).toHaveLength(18);
     expect(CAPABILITY_CATALOG.presets['full-church'].modules).toHaveLength(21);
