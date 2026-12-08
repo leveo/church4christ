@@ -42,6 +42,8 @@ import {
   type HouseholdWithMembers,
 } from '../../lib/householdDb';
 import { btn, btnDanger, lab, noticeErr, noticeOk, tin } from '../../lib/adminUi';
+import { getSmsPreference, normalizeSmsPhone, setSmsOptIn } from '../../lib/sms';
+import { getSmsSettings, type SmsSettings } from '../../lib/smsSettings';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -80,6 +82,16 @@ const mapHouseholdError = (e: unknown): string =>
   HH_ERR[e instanceof Error ? e.message : ''] ?? 'profile.household.errGeneric';
 const idOf = (v: FormDataEntryValue | null): number | null => (/^\d+$/.test(String(v ?? '')) ? Number(v) : null);
 
+// Text messages: the opt-in card shows only while the installation has a provider
+// chosen. Settings are installation-wide; a read failure just hides the card.
+let smsSettings: SmsSettings | null = null;
+try {
+  smsSettings = await getSmsSettings(Astro.locals.rawDb);
+} catch {
+  smsSettings = null;
+}
+const smsAvailable = Boolean(smsSettings?.provider);
+
 let errorKeys: string[] = [];
 let householdErrorKeys: string[] = [];
 if (Astro.request.method === 'POST') {
@@ -93,6 +105,21 @@ if (Astro.request.method === 'POST') {
       .filter((c) => MINISTRY_CATEGORIES.includes(c));
     await setPersonInterests(db, user.id, chosen);
     return Astro.redirect(localePath(locale, '/profile?interests=1'), 303);
+  }
+
+  // Text-message opt-in: the member's own choice, recorded with the time they agreed.
+  // Turning it on needs a phone number that can be read as an international number.
+  if (action === 'saveSms') {
+    if (!smsSettings?.provider) return Astro.redirect(localePath(locale, '/profile'), 303);
+    const on = fd.get('sms_opt_in') === '1';
+    if (on) {
+      const pref = await getSmsPreference(db, user.id);
+      if (!normalizeSmsPhone(pref?.phone, smsSettings.countryCode)) {
+        return Astro.redirect(localePath(locale, '/profile?sms=phone#sms'), 303);
+      }
+    }
+    await setSmsOptIn(db, user.id, on);
+    return Astro.redirect(localePath(locale, '/profile?sms=1#sms'), 303);
   }
 
   // Household card mutations (gated by the people module — the forms only render
@@ -187,6 +214,9 @@ if (Astro.request.method === 'POST') {
 const saved = Astro.url.searchParams.has('saved');
 const interestsSaved = Astro.url.searchParams.has('interests');
 const householdSaved = Astro.url.searchParams.has('household');
+const smsSaved = Astro.url.searchParams.get('sms') === '1';
+const smsNeedsPhone = Astro.url.searchParams.get('sms') === 'phone';
+const smsPref = smsAvailable ? await getSmsPreference(db, user.id) : null;
 
 const [person, teams, history, blockouts, gift, myInterests] = await Promise.all([
   getPerson(db, user.id),
@@ -521,6 +551,27 @@ if (hasGroups) {
         )
       }
     </section>
+
+    {smsAvailable && (
+      <section id="sms" class="mt-8 rounded-lg border border-border bg-surface-raised p-6">
+        <h2 class="font-display text-lg font-semibold">{t(locale, 'profile.sms.title')}</h2>
+        {smsSaved && <p class={`mt-3 ${noticeOk}`}>{t(locale, 'profile.sms.saved')}</p>}
+        {smsNeedsPhone && <p class={`mt-3 ${noticeErr}`}>{t(locale, 'profile.sms.needPhone')}</p>}
+        <form method="post" class="mt-3 space-y-3">
+          <input type="hidden" name="_action" value="saveSms" />
+          <label class="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" name="sms_opt_in" value="1" checked={smsPref?.sms_opt_in === 1} class="mt-1 h-4 w-4 shrink-0" />
+            <span class="text-sm font-semibold text-ink">{t(locale, 'profile.sms.optIn')}</span>
+          </label>
+          <p class="text-sm text-ink-muted">
+            {t(locale, 'profile.sms.consent', { phone: smsPref?.phone || '—' })}
+            {' '}
+            {t(locale, smsSettings?.provider === 'signal' ? 'profile.sms.signal' : 'profile.sms.stop')}
+          </p>
+          <button type="submit" class={btn}>{t(locale, 'profile.sms.save')}</button>
+        </form>
+      </section>
+    )}
 
     <section id="interests" class="mt-8 rounded-lg border border-border bg-surface-raised p-6">
       <h2 class="font-display text-lg font-semibold">{t(locale, 'profile.interests')}</h2>

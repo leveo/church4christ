@@ -114,6 +114,9 @@ export interface SessionPerson {
   display_name: string;
   email: string | null;
   lang: string | null;
+  /** Free-text phone from the profile and the text-message opt-in (lib/sms.ts decides whether to text). */
+  phone: string | null;
+  sms_opt_in: number;
   call_time: string | null;
   notified_at: string | null;
   reminded_at: string | null;
@@ -685,6 +688,7 @@ export async function listSessionPeople(db: AppDb, sessionId: number): Promise<S
   const { results } = await db
     .prepare(
       `SELECT sp.person_id AS person_id, p.display_name AS display_name, p.email AS email, p.lang AS lang,
+              p.phone AS phone, p.sms_opt_in AS sms_opt_in,
               sp.call_time AS call_time, sp.notified_at AS notified_at, sp.reminded_at AS reminded_at
        FROM planning_session_people sp JOIN people p ON p.id = sp.person_id
        WHERE sp.session_id = ? ORDER BY p.display_name, p.id`,

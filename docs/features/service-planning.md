@@ -40,6 +40,9 @@ administrator turns it on in **Settings → Modules**.
 - **Automatic email.** When a rehearsal is scheduled, moved, or cancelled, the people called are
   emailed in their language (both languages when they have none saved). A reminder goes out a set
   number of hours before a rehearsal. Each rule has an on/off switch on the planning admin page.
+- **Text messages (optional).** When a text provider is set up and its planning switch is on,
+  people who opted in on their profile also get these notices and reminders by SMS or Signal. See
+  [Text messages](../sms.md).
 
 ## How your team uses it
 
@@ -100,6 +103,8 @@ schedule itself.
 - **Email:** kinds `planningPublish`, `planningChange`, `planningCancel`, `planningRemind` in
   `email_log`. Reminders run in the existing `0 13 * * *` reminder cron (`sendPlanningReminders`);
   there is no new cron trigger.
+- **Text messages:** kinds `planningPublish`, `planningChange`, `planningCancel`,
+  `planningRemind` in `sms_log` (`src/lib/sms.ts`, `smsSettings.ts`, `smsProviders.ts`).
 - **Pages:** `src/pages/admin/planning/index.astro`, `src/pages/[locale]/planning/[id]/*`
   (run sheet, `manage`, `sessions`, `calendar`, `print`), and `src/pages/[locale]/my/availability.astro`.
 - **Tests:** `test/planningModel.test.ts`, `planningForms.test.ts`, `planningDb.test.ts`,

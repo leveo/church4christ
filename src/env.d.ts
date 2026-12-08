@@ -24,6 +24,17 @@ declare namespace Cloudflare {
     PLANNING_CENTER_WEBHOOK_SECRET?: string;
     /** Identifying app + contact URL/email required by Planning Center API. */
     PLANNING_CENTER_USER_AGENT?: string;
+    /** Text messages via Twilio (docs/sms.md); Worker secrets, never in DB/vars. */
+    TWILIO_ACCOUNT_SID?: string;
+    TWILIO_AUTH_TOKEN?: string;
+    /** Text messages via Brevo (docs/sms.md); Worker secret. */
+    BREVO_API_KEY?: string;
+    /** Optional auth for a self-hosted Signal gateway (docs/sms.md); Worker secrets. */
+    SIGNAL_API_TOKEN?: string;
+    SIGNAL_ACCESS_CLIENT_ID?: string;
+    SIGNAL_ACCESS_CLIENT_SECRET?: string;
+    /** Development only: print texts to the console instead of sending them. */
+    SMS_DEV_LOG?: string;
   }
 }
 

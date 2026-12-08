@@ -11,6 +11,10 @@ import { getEnabledModules } from './modules';
 import { bilingualEmail } from './notify';
 import { pickPair } from './locales';
 import { emailLanguagesFor } from './emailLocales';
+import { t } from './i18n';
+import { getSiteIdentity } from './settings';
+import { sendSms, smsPhoneFor, smsSecretsFrom, type SmsEnv } from './sms';
+import { getSmsSettings, smsReady, type SmsSettings } from './smsSettings';
 import { getEvent, getRule, getSession, listSessionPeople, type PlanningEvent, type PlanningSession, type RuleKey } from './planningDb';
 import { parseHM } from './planningModel';
 import type { Locale } from './locales';
@@ -54,8 +58,9 @@ export async function notifySession(
     if (!event) return 0;
     const rule = await getRule(db, kind, session.campus_id);
     if (!rule.enabled) return 0;
+    const sms = await planningSmsSettings(env, db);
     const people = (await listSessionPeople(db, sessionId)).filter((p) => {
-      if (!p.email) return false;
+      if (!p.email && !(sms && smsPhoneFor(p, sms))) return false;
       if (kind === 'publish') return p.notified_at === null;
       if (kind === 'remind') return p.reminded_at === null;
       return p.notified_at !== null;
@@ -63,7 +68,7 @@ export async function notifySession(
     let sent = 0;
     for (const person of people) {
       try {
-        if (await sendOne(env, db, session, event, person, kind)) sent++;
+        if (await sendOne(env, db, session, event, person, kind, sms)) sent++;
       } catch (e) {
         console.error(`planning ${kind} notice failed for person ${person.person_id}`, e);
       }
@@ -80,8 +85,17 @@ async function sendOne(
   db: AppDb,
   session: PlanningSession,
   event: PlanningEvent,
-  person: { person_id: number; display_name: string; email: string | null; lang: string | null; call_time: string | null },
+  person: {
+    person_id: number;
+    display_name: string;
+    email: string | null;
+    lang: string | null;
+    phone: string | null;
+    sms_opt_in: number;
+    call_time: string | null;
+  },
   kind: PlanningNoticeKind,
+  sms: SmsSettings | null,
 ): Promise<boolean> {
   const langs = await emailLanguagesFor(db, person.lang);
   const only: Locale | null = langs.length === 1 ? langs[0] : null;
@@ -102,14 +116,47 @@ async function sendOne(
     only,
     langs,
   });
-  const ok = await sendEmail(env, db, {
-    to: person.email!,
-    toName: person.display_name,
-    kind: KIND_LOG[kind],
-    detail: `${session.session_date} ${session.start_time} #${session.id}`,
-    ...built,
-  });
-  if (!ok) return false;
+  const detail = `${session.session_date} ${session.start_time} #${session.id}`;
+  const emailOk = person.email
+    ? await sendEmail(env, db, {
+        to: person.email,
+        toName: person.display_name,
+        kind: KIND_LOG[kind],
+        detail,
+        ...built,
+      })
+    : false;
+  // A text goes out too when the installation turned planning texts on and the
+  // person opted in with a usable number. Either channel getting through counts
+  // as notified, so a person whose email failed but whose text went out is not
+  // texted again on the next pass.
+  const phone = sms ? smsPhoneFor(person, sms) : null;
+  let smsOk = false;
+  if (sms && phone) {
+    const lang: Locale = langs[0];
+    const site = (await getSiteIdentity(db, lang)).name || t(lang, 'site.name');
+    const result = await sendSms(
+      env as unknown as SmsEnv,
+      db,
+      {
+        to: phone,
+        personId: person.person_id,
+        kind: KIND_LOG[kind],
+        detail,
+        body: t(lang, `planning.sms.${kind}`, {
+          site,
+          title: pickPair(lang, session.title_en, session.title_zh),
+          event: pickPair(lang, event.title_en, event.title_zh),
+          date: session.session_date,
+          call,
+          link: `${env.APP_ORIGIN ?? ''}/${lang}/planning/${event.id}`,
+        }),
+      },
+      { settings: sms },
+    );
+    smsOk = result.ok;
+  }
+  if (!emailOk && !smsOk) return false;
   if (kind === 'remind') {
     await db
       .prepare(`UPDATE planning_session_people SET reminded_at = ? WHERE session_id = ? AND person_id = ?`)
@@ -126,6 +173,17 @@ async function sendOne(
       .run();
   }
   return true;
+}
+
+/** Text settings when planning notices should also go by text, else null (texts off, not ready, or unreadable). */
+async function planningSmsSettings(env: EmailEnv, db: AppDb): Promise<SmsSettings | null> {
+  try {
+    const settings = await getSmsSettings(db);
+    return settings.notifyPlanning && smsReady(settings, smsSecretsFrom(env)) ? settings : null;
+  } catch (e) {
+    console.error('planning sms settings unreadable', e);
+    return null;
+  }
 }
 
 /** Hours from `now` until the session starts, both read as church-local wall clock. */

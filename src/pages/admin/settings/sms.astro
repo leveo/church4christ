@@ -1,0 +1,258 @@
+---
+// Text message settings (super admin only, like the rest of /admin/settings).
+// Pick one provider (Twilio, Brevo, or a self-hosted Signal gateway), enter its
+// non-secret sender details, see which Worker secrets are set (names only), turn
+// on texts for Service Planning notices, send a test, and read the recent log.
+// Settings are installation-wide, so they are written to the unscoped database
+// (like languages). Secrets are never shown or stored here: see docs/sms.md.
+import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
+import { operationsCopy } from '../../../i18n/designOperations';
+import Admin from '../../../layouts/Admin.astro';
+import { env } from 'cloudflare:workers';
+import { t } from '../../../lib/i18n';
+import { getSiteIdentity } from '../../../lib/settings';
+import { tin, lab, card, errorText, btn, btnSecondary, noticeOk, noticeErr, th, td } from '../../../lib/adminUi';
+import type { Locale } from '../../../lib/locales';
+import { SMS_PROVIDERS, type SmsErrorCode } from '../../../lib/smsProviders';
+import {
+  getSmsSettings,
+  parseSmsSettingsForm,
+  saveSmsSettings,
+  smsReady,
+  smsSecretStatus,
+  type SmsFormField,
+} from '../../../lib/smsSettings';
+import { countSmsOptIns, listSmsLog, normalizeSmsPhone, sendSms, smsSecretsFrom, type SmsEnv } from '../../../lib/sms';
+
+export const prerender = false;
+
+const user = Astro.locals.user;
+if (!user || !user.isSuperAdmin) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const db = Astro.locals.db;
+const rawDb = Astro.locals.rawDb;
+const secrets = smsSecretsFrom(env);
+
+const TEST_ERRORS: Record<SmsErrorCode | 'phone', string> = {
+  not_configured: 'admin.settings.smsTestErr.not_configured',
+  missing_secret: 'admin.settings.smsTestErr.missing_secret',
+  invalid_phone: 'admin.settings.smsTestErr.invalid_phone',
+  phone: 'admin.settings.smsTestErr.invalid_phone',
+  provider_error: 'admin.settings.smsTestErr.provider_error',
+  network: 'admin.settings.smsTestErr.network',
+};
+
+let errors: Partial<Record<SmsFormField, string>> = {};
+let fd: FormData | null = null;
+
+if (Astro.request.method === 'POST') {
+  try {
+    fd = await Astro.request.formData();
+  } catch {
+    return Astro.redirect('/admin/settings/sms?err=1', 303);
+  }
+  if (fd.get('action') === 'test') {
+    const settings = await getSmsSettings(rawDb);
+    const to = normalizeSmsPhone(String(fd.get('test_phone') ?? ''), settings.countryCode);
+    if (!to) return Astro.redirect('/admin/settings/sms?test=phone#sms-test', 303);
+    const site = (await getSiteIdentity(db, lang)).name || t(lang, 'site.name');
+    const result = await sendSms(
+      env as unknown as SmsEnv,
+      db,
+      { to, kind: 'test', detail: user.email, body: t(lang, 'admin.settings.smsTestBody', { site }) },
+      { settings },
+    );
+    return Astro.redirect(`/admin/settings/sms?test=${result.ok ? 'ok' : result.code}#sms-test`, 303);
+  }
+  const parsed = parseSmsSettingsForm(fd);
+  if (parsed.ok) {
+    await saveSmsSettings(rawDb, parsed.data);
+    return Astro.redirect('/admin/settings/sms?saved=1', 303);
+  }
+  errors = parsed.errors;
+}
+
+const settings = await getSmsSettings(rawDb);
+const [optedIn, log] = await Promise.all([countSmsOptIns(db), listSmsLog(db, 20)]);
+const ready = smsReady(settings, secrets);
+const saved = Astro.url.searchParams.get('saved') === '1';
+const badRequest = Astro.url.searchParams.get('err') === '1';
+const testResult = Astro.url.searchParams.get('test') ?? '';
+const testErrorKey = testResult && testResult !== 'ok' ? (TEST_ERRORS[testResult as keyof typeof TEST_ERRORS] ?? TEST_ERRORS.provider_error) : null;
+
+// Echo submitted values on a failed save, else the stored settings.
+const stored: Record<string, string> = {
+  'sms.provider': settings.provider ?? '',
+  'sms.twilio.from': settings.twilioFrom,
+  'sms.twilio.messaging_service_sid': settings.twilioMessagingServiceSid,
+  'sms.brevo.sender': settings.brevoSender,
+  'sms.signal.url': settings.signalUrl,
+  'sms.signal.number': settings.signalNumber,
+  'sms.country_code': settings.countryCode,
+};
+const g = (key: string): string => (fd ? String(fd.get(key) ?? '') : (stored[key] ?? ''));
+const selected = g('sms.provider');
+const notifyPlanning = fd ? Boolean(fd.get('sms.notify.planning')) : settings.notifyPlanning;
+const errMsg = (field: SmsFormField): string => (errors[field] ? t(lang, errors[field]!) : '');
+const PROVIDER_LABEL: Record<string, string> = { twilio: 'Twilio', brevo: 'Brevo', signal: 'Signal' };
+const h2 = 'font-display text-heading-sm font-bold';
+const h3 = 'text-sm font-bold text-ink';
+---
+
+<Admin title={t(lang, 'admin.settings.smsTitle')}>
+  <MemberPageHeader title={t(lang, 'admin.settings.smsTitle')} eyebrow={operationsCopy(lang).settings} description={t(lang, 'admin.settings.smsIntro')} />
+  <p class="mt-2"><a href="/admin/settings" class="text-sm font-semibold text-primary hover:underline">← {t(lang, 'admin.settings.title')}</a></p>
+  {saved && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.settings.saved')}</p>}
+  {badRequest && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.form.badRequest')}</p>}
+  {Object.keys(errors).length > 0 && <p class={`mt-4 max-w-2xl ${errorText}`}>{t(lang, 'admin.form.fixErrors')}</p>}
+
+  <form method="post" class="mt-6 max-w-3xl">
+    <input type="hidden" name="action" value="save" />
+    <section id="sms-provider" class={`${card} space-y-5`}>
+      <div>
+        <h2 class={h2}>{t(lang, 'admin.settings.smsProvider')}</h2>
+        <p class="mt-1 text-sm text-ink-muted">{t(lang, 'admin.settings.smsSecretsNote')}</p>
+      </div>
+      <fieldset class="grid gap-2">
+        <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+          <input type="radio" name="sms.provider" value="" checked={selected === ''} class="mt-1 h-4 w-4 shrink-0" />
+          <span class="text-sm font-semibold text-ink">{t(lang, 'admin.settings.smsProviderOff')}</span>
+        </label>
+        {SMS_PROVIDERS.map((provider) => (
+          <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+            <input type="radio" name="sms.provider" value={provider} checked={selected === provider} class="mt-1 h-4 w-4 shrink-0" />
+            <span>
+              <span class="block text-sm font-semibold text-ink">{PROVIDER_LABEL[provider]}</span>
+              <span class="block text-sm text-ink-muted">{t(lang, `admin.settings.smsProviderDesc.${provider}`)}</span>
+            </span>
+          </label>
+        ))}
+        {errMsg('provider') && <span class={errorText}>{errMsg('provider')}</span>}
+      </fieldset>
+
+      <div class="space-y-3 border-t border-border pt-4">
+        <h3 class={h3}>Twilio</h3>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsTwilioFrom')}</span>
+            <input name="sms.twilio.from" value={g('sms.twilio.from')} placeholder="+15551234567" inputmode="tel" class={tin} />
+            {errMsg('twilio.from') && <span class={errorText}>{errMsg('twilio.from')}</span>}
+          </label>
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsTwilioService')}</span>
+            <input name="sms.twilio.messaging_service_sid" value={g('sms.twilio.messaging_service_sid')} placeholder="MG…" class={tin} />
+            {errMsg('twilio.messaging_service_sid') && <span class={errorText}>{errMsg('twilio.messaging_service_sid')}</span>}
+          </label>
+        </div>
+      </div>
+
+      <div class="space-y-3 border-t border-border pt-4">
+        <h3 class={h3}>Brevo</h3>
+        <label class="block sm:max-w-sm">
+          <span class={lab}>{t(lang, 'admin.settings.smsBrevoSender')}</span>
+          <input name="sms.brevo.sender" value={g('sms.brevo.sender')} maxlength="15" class={tin} />
+          {errMsg('brevo.sender') && <span class={errorText}>{errMsg('brevo.sender')}</span>}
+        </label>
+      </div>
+
+      <div class="space-y-3 border-t border-border pt-4">
+        <h3 class={h3}>Signal</h3>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsSignalUrl')}</span>
+            <input name="sms.signal.url" value={g('sms.signal.url')} placeholder="https://signal.example.org" inputmode="url" class={tin} />
+            {errMsg('signal.url') && <span class={errorText}>{errMsg('signal.url')}</span>}
+          </label>
+          <label class="block">
+            <span class={lab}>{t(lang, 'admin.settings.smsSignalNumber')}</span>
+            <input name="sms.signal.number" value={g('sms.signal.number')} placeholder="+15551234567" inputmode="tel" class={tin} />
+            {errMsg('signal.number') && <span class={errorText}>{errMsg('signal.number')}</span>}
+          </label>
+        </div>
+      </div>
+
+      <div class="space-y-3 border-t border-border pt-4">
+        <label class="block sm:max-w-xs">
+          <span class={lab}>{t(lang, 'admin.settings.smsCountry')}</span>
+          <input name="sms.country_code" value={g('sms.country_code')} inputmode="numeric" maxlength="4" class={tin} />
+          <span class="mt-1 block text-sm text-ink-muted">{t(lang, 'admin.settings.smsCountryHelp')}</span>
+          {errMsg('country_code') && <span class={errorText}>{errMsg('country_code')}</span>}
+        </label>
+        <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+          <input type="checkbox" name="sms.notify.planning" value="1" checked={notifyPlanning} class="mt-1 h-4 w-4 shrink-0" />
+          <span class="text-sm font-semibold text-ink">{t(lang, 'admin.settings.smsNotifyPlanning')}</span>
+        </label>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <button type="submit" class={btn}>{t(lang, 'admin.settings.saveSms')}</button>
+      </div>
+    </section>
+  </form>
+
+  <section id="sms-status" class={`${card} mt-8 max-w-3xl space-y-3`}>
+    <h2 class={h2}>{t(lang, 'admin.settings.smsStatusTitle')}</h2>
+    <p class="text-sm text-ink">{t(lang, ready ? 'admin.settings.smsReady' : 'admin.settings.smsNotReady')}</p>
+    {settings.provider && (
+      <ul class="space-y-1 text-sm">
+        {smsSecretStatus(settings.provider, secrets).map((secret) => (
+          <li>
+            <code>{secret.name}</code>
+            {' · '}
+            <span class={secret.set ? 'text-success' : secret.required ? 'text-danger' : 'text-ink-muted'}>
+              {t(lang, secret.set ? 'admin.settings.smsSecretSet' : secret.required ? 'admin.settings.smsSecretMissing' : 'admin.settings.smsSecretOptional')}
+            </span>
+          </li>
+        ))}
+      </ul>
+    )}
+    <p class="text-sm text-ink-muted">{t(lang, 'admin.settings.smsOptedIn', { count: optedIn })}</p>
+  </section>
+
+  <form method="post" class="mt-8 max-w-3xl">
+    <input type="hidden" name="action" value="test" />
+    <section id="sms-test" class={`${card} space-y-4`}>
+      <h2 class={h2}>{t(lang, 'admin.settings.smsTestTitle')}</h2>
+      {testResult === 'ok' && <p class={noticeOk}>{t(lang, 'admin.settings.smsTestSent')}</p>}
+      {testErrorKey && <p class={noticeErr}>{t(lang, testErrorKey)}</p>}
+      <label class="block sm:max-w-sm">
+        <span class={lab}>{t(lang, 'admin.settings.smsTestPhone')}</span>
+        <input name="test_phone" required inputmode="tel" placeholder="+15551234567" class={tin} />
+      </label>
+      <button type="submit" class={btnSecondary} disabled={!settings.provider}>{t(lang, 'admin.settings.smsTestSend')}</button>
+    </section>
+  </form>
+
+  <section id="sms-log" class={`${card} mt-8 max-w-3xl space-y-3`}>
+    <h2 class={h2}>{t(lang, 'admin.settings.smsLogTitle')}</h2>
+    {log.length === 0 ? (
+      <p class="text-sm text-ink-muted">{t(lang, 'admin.settings.smsLogEmpty')}</p>
+    ) : (
+      <div class="overflow-x-auto">
+        <table class="min-w-full">
+          <thead>
+            <tr>
+              <th class={th}>{t(lang, 'admin.settings.smsLogWhen')}</th>
+              <th class={th}>{t(lang, 'admin.settings.smsLogTo')}</th>
+              <th class={th}>{t(lang, 'admin.settings.smsLogKind')}</th>
+              <th class={th}>{t(lang, 'admin.settings.smsLogStatus')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {log.map((row) => (
+              <tr class="border-t border-border">
+                <td class={td}>{row.created_at}</td>
+                <td class={td}>{row.to_phone}</td>
+                <td class={td}>{row.kind}</td>
+                <td class={td}>
+                  {t(lang, `admin.settings.smsLogStatus.${row.status}`)}
+                  {row.error && <span class="block text-xs text-ink-muted">{row.error}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Admin>
