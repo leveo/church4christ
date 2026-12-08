@@ -635,7 +635,7 @@ Version 1.8.0 adds three optional modules, [Pledges](features/pledges.md),
 [Missions](features/missions.md) and [Announcements](features/announcements.md), optional public
 dates for them, optional [text messages](sms.md) and branded email. There is no new binding,
 cron trigger, or dependency. The only new secrets are the optional text-message provider keys
-(`TWILIO_AUTH_TOKEN`, `BREVO_API_KEY` or `WHATSAPP_ACCESS_TOKEN`).
+(`TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`, `BREVO_API_KEY`, or `WHATSAPP_ACCESS_TOKEN`).
 
 - **Apply the migrations** before deploying: D1 `migrations/0055_pledges.sql` and
   `migrations/0056_missions.sql` and `migrations/0057_sms.sql` (`npm run db:migrate:remote`),

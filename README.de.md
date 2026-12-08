@@ -457,7 +457,7 @@ Preisseiten bestätigt werden.
 | Profil | Enthaltener Umfang | Hinweise zu Kosten und Bereitschaft |
 |---|---|---|
 | **Lokale Evaluation** | Website- oder Community-Module mit lokalem D1; alle Module mit kompatiblem lokalem Postgres | Für die lokale D1-Evaluation fallen keine Gebühren für gehostete Dienste an. Computer, Entwicklungszeit und optionale externe Dienste stellst du aber selbst. |
-| **D1 Website/Community** | Cloudflare Worker, D1 und R2 für bis zu 22 D1-kompatible Module | Eine bescheidene Bereitstellung kann in die kostenlosen Kontingente von Cloudflare passen. Traffic, Speicher, Operationen über die Kontingente hinaus, eine Domain und andere Dienste können Geld kosten; siehe [Workers-Preise](https://developers.cloudflare.com/workers/platform/pricing/). Produktiv-E-Mail kommt separat dazu. |
+| **D1 Website/Community** | Cloudflare Worker, D1 und R2 für bis zu 25 D1-kompatible Module | Eine bescheidene Bereitstellung kann in die kostenlosen Kontingente von Cloudflare passen. Traffic, Speicher, Operationen über die Kontingente hinaus, eine Domain und andere Dienste können Geld kosten; siehe [Workers-Preise](https://developers.cloudflare.com/workers/platform/pricing/). Produktiv-E-Mail kommt separat dazu. |
 | **Produktiv-E-Mail** | Transaktionale Anmelde-Links, Erinnerungen, Anfragen und Zusammenfassungen an beliebige Empfänger | Das Repository unterstützt eine Cloudflare-E-Mail-Konfiguration, die auch kostenpflichtig sein kann. Der Versand an beliebige Empfänger erfordert Workers Paid, derzeit mindestens **5 $/Monat** inklusive **3.000 E-Mails**, danach **0,35 $ pro 1.000 E-Mails**. Diese Beträge können sich ändern; siehe [Preise von Cloudflare Email Service](https://developers.cloudflare.com/email-service/platform/pricing/). |
 | **Supabase/alle Module** | Cloudflare-Bereitstellung plus Supabase/Postgres für die 21 Module von Full Church, einschließlich Mitgliederportal, Spenden und Anmeldung | Die Cloudflare-Kosten fallen weiterhin an, und der gewählte [Supabase-Tarif](https://supabase.com/pricing) kann Abo- oder Nutzungsgebühren hinzufügen. Stand August 2026 hat Supabase Free keine automatischen täglichen Backups, und wenig genutzte Free-Projekte können je nach Aktivität über einen Zeitraum von sieben Tagen [automatisch pausiert](https://supabase.com/docs/guides/platform/free-project-pausing) werden. Erstelle für den Produktivbetrieb regelmäßig externe Datenbank-Dumps und übe die Wiederherstellung, oder wähle einen kostenpflichtigen Tarif, dessen [Backup-Optionen](https://supabase.com/docs/guides/platform/backups) deine Anforderungen an die Betriebskontinuität erfüllen. Preise und Servicerichtlinien können sich ändern. Stripe startet im Testmodus; Live-Zahlungen sind eine ausdrückliche Entscheidung nach der Go-live-Checkliste in [`docs/supabase-setup.md`](docs/supabase-setup.md). |
 
@@ -497,7 +497,7 @@ proben im Staging und lesen den [Changelog unter `Unreleased`](CHANGELOG.md), be
 Vorwärtsmigrationen anwenden. Maintainer, die einen Release vorbereiten, folgen
 dem [Release-Prozess](docs/release-process.md).
 
-**Deine Datenbank wählen.** Die 22 D1-kompatiblen Module schließen
+**Deine Datenbank wählen.** Die 25 D1-kompatiblen Module schließen
 **Spenden** aus, das Postgres braucht, und ebenso die **kostenpflichtige Anmeldung**. Welche Konten du brauchst, folgt dem
 Modus: Lokales D1 braucht kein externes Konto; bereitgestelltes D1 braucht ein Cloudflare-Konto; lokales
 Supabase braucht ein Supabase-Konto oder eine kompatible lokale Postgres-Datenbank; bereitgestelltes Supabase

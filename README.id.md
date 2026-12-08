@@ -455,7 +455,7 @@ sebelum deployment.
 | Profil | Cakupan yang disertakan | Catatan biaya dan kesiapan |
 |---|---|---|
 | **Evaluasi lokal** | Modul situs web atau komunitas dengan D1 lokal; modul lengkap dengan Postgres lokal yang kompatibel | Tidak ada biaya layanan ter-hosting untuk evaluasi D1 lokal. Anda tetap menyediakan komputer, waktu pengembangan, dan layanan eksternal opsional apa pun. |
-| **D1 situs web/komunitas** | Cloudflare Worker, D1, dan R2 untuk hingga 22 modul yang kompatibel dengan D1 | Deployment yang sederhana dapat masuk dalam kuota gratis Cloudflare. Lalu lintas, penyimpanan, operasi di atas kuota, domain, dan layanan lain dapat berbiaya; periksa [harga Workers](https://developers.cloudflare.com/workers/platform/pricing/). Email produksi terpisah. |
+| **D1 situs web/komunitas** | Cloudflare Worker, D1, dan R2 untuk hingga 25 modul yang kompatibel dengan D1 | Deployment yang sederhana dapat masuk dalam kuota gratis Cloudflare. Lalu lintas, penyimpanan, operasi di atas kuota, domain, dan layanan lain dapat berbiaya; periksa [harga Workers](https://developers.cloudflare.com/workers/platform/pricing/). Email produksi terpisah. |
 | **Email produksi** | Tautan masuk transaksional, pengingat, permintaan, dan rangkuman ke penerima mana pun | Repositori ini mendukung konfigurasi email Cloudflare yang dapat berbayar. Pengiriman ke penerima mana pun memerlukan Workers Paid, saat ini minimum **$5/bulan** termasuk **3.000 email**, lalu **$0,35 per 1.000 email**. Jumlah ini dapat berubah; periksa [harga Cloudflare Email Service](https://developers.cloudflare.com/email-service/platform/pricing/). |
 | **Supabase/modul lengkap** | Deployment Cloudflare plus Supabase/Postgres untuk 21 modul Full Church, termasuk Portal Anggota, Pemberian, dan Pendaftaran | Biaya Cloudflare tetap berlaku, dan [paket Supabase](https://supabase.com/pricing) yang dipilih dapat menambah biaya langganan atau penggunaan. Per Agustus 2026, Supabase Free tidak memiliki cadangan harian otomatis, dan proyek Free yang aktivitasnya rendah dapat [dijeda secara otomatis](https://supabase.com/docs/guides/platform/free-project-pausing) berdasarkan aktivitas selama periode tujuh hari. Untuk produksi, lakukan dump basis data di luar lokasi secara berkala dan latihan pemulihan, atau pilih paket berbayar yang [opsi cadangannya](https://supabase.com/docs/guides/platform/backups) memenuhi kebutuhan kesinambungan Anda. Harga dan kebijakan layanan dapat berubah. Stripe dimulai dalam mode uji; pembayaran langsung adalah pilihan eksplisit setelah daftar periksa go-live di [`docs/supabase-setup.md`](docs/supabase-setup.md). |
 
@@ -495,7 +495,7 @@ rahasia, berlatih di staging, dan meninjau [changelog `Unreleased`](CHANGELOG.md
 menerapkan migrasi maju. Maintainer yang menyiapkan rilis sebaiknya mengikuti
 [proses rilis](docs/release-process.md).
 
-**Memilih basis data Anda.** 22 modul yang kompatibel dengan D1 tidak mencakup
+**Memilih basis data Anda.** 25 modul yang kompatibel dengan D1 tidak mencakup
 **Pemberian**, yang memerlukan Postgres, dan **Pendaftaran berbayar**, yang juga memerlukannya. Persyaratan akun mengikuti
 mode: D1 lokal tidak memerlukan akun eksternal; D1 yang di-deploy memerlukan akun Cloudflare; Supabase
 lokal memerlukan akun Supabase atau basis data Postgres lokal yang kompatibel; Supabase yang di-deploy

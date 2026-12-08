@@ -75,11 +75,21 @@ optional Pledges and Missions modules.
 
 ### Operator impact
 
-- Four new forward migrations: D1 `0055_pledges.sql` and `0056_missions.sql`, Postgres
-  `0047_pledges.sql` and `0048_missions.sql`. Both modules stay off on an existing installation
-  until a super admin turns them on, and no preset includes them. Setup doctor expects the new
-  tables. Two new admin areas (`pledges`, `missions`) can be granted per person. No new secret,
-  binding, cron trigger or dependency. Confirmation emails use the existing email binding.
+- Six new forward migrations: D1 `0055_pledges.sql`, `0056_missions.sql` and `0057_sms.sql`,
+  Postgres `0047_pledges.sql`, `0048_missions.sql` and `0049_sms.sql`. Back up first and apply
+  them in order before deploying. `0057`/`0049` add `sms_settings`, `sms_log`, `member_messages`
+  and `member_message_outbox`, and three `people` columns (`sms_opt_in`, default off,
+  `sms_opt_in_at`, `sms_topics`). Pledges, Missions and Announcements stay off on an existing
+  installation until a super admin turns them on, and no preset includes them. Setup doctor
+  expects the new tables. Three new admin areas (`pledges`, `missions`, `announcements`) can be
+  granted per person. See [Upgrading 1.7.0 to 1.8.0](docs/upgrade.md#upgrading-170-to-180).
+- Text messages stay off after the upgrade: no provider is chosen and nobody is opted in. The
+  only new secrets are the optional provider keys (`TWILIO_ACCOUNT_SID` and
+  `TWILIO_AUTH_TOKEN`, `BREVO_API_KEY`, or `WHATSAPP_ACCESS_TOKEN`), set as Worker secrets for
+  the provider you pick. Queued
+  announcements drain on the existing hourly cron. No new binding, cron trigger or dependency.
+  Every email now uses the default branded layout; pledge confirmations and announcements use
+  the existing email binding.
 - Member app: no migration, secret, binding or dependency. It is on by default after the
   upgrade at `/app`; turn it or single tabs off in **Settings → Member app** (stored as
   `app.enabled` and `app.tab.<tab>` settings). New public files `public/app-icons/*.png`.
