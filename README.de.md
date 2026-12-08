@@ -41,7 +41,7 @@ Mitgliederportal und weitere Abläufe der Gemeindeverwaltung. Das Projekt will d
 Start- und laufenden Wartungskosten einer individuell angepassten Umsetzung senken und dabei
 den Code und die Bereitstellungskonfiguration für die Betreibenden zugänglich halten.
 
-Der **aktuelle Quellcode-Release ist 1.7**. Church4Christ ist ein quelloffenes Fundament,
+Der **aktuelle Quellcode-Release ist 1.8**. Church4Christ ist ein quelloffenes Fundament,
 kein schlüsselfertiger Managed Service. Die lokale Evaluation ist kostenlos, und manche Bereitstellungen
 passen in die kostenlosen Kontingente der Anbieter, aber Hosting, E-Mail, Datenbanken, Domains, Backups und weitere Dienste
 im Produktivbetrieb können je nach Konfiguration und Nutzung Geld kosten. Lies

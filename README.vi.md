@@ -41,7 +41,7 @@ cổng thông tin thành viên và những quy trình quản lý Hội Thánh kh
 khởi đầu và bảo trì lâu dài của một hệ thống được tùy biến riêng, đồng thời để mã nguồn và
 cấu hình triển khai luôn nằm trong tay người vận hành.
 
-**Bản phát hành mã nguồn hiện tại là 1.7**. Church4Christ là một nền tảng mã nguồn mở,
+**Bản phát hành mã nguồn hiện tại là 1.8**. Church4Christ là một nền tảng mã nguồn mở,
 không phải một dịch vụ được vận hành trọn gói. Việc dùng thử trên máy cục bộ là miễn phí, và một số cấu hình triển khai
 có thể nằm trong hạn mức miễn phí của nhà cung cấp, nhưng khi chạy thật, máy chủ,
 email, cơ sở dữ liệu, tên miền, sao lưu và các dịch vụ khác có thể tính phí tùy theo

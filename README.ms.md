@@ -41,7 +41,7 @@ portal ahli dan aliran kerja pengurusan gereja yang lain. Projek ini bertujuan m
 permulaan dan penyelenggaraan berterusan bagi pelaksanaan yang disesuaikan, sambil memastikan
 kod dan konfigurasi penempatan kekal tersedia kepada para pengendalinya.
 
-**Keluaran sumber semasa ialah 1.7**. Church4Christ ialah asas sumber terbuka,
+**Keluaran sumber semasa ialah 1.8**. Church4Christ ialah asas sumber terbuka,
 bukan perkhidmatan terurus siap pakai. Penilaian setempat adalah percuma, dan sesetengah penempatan
 boleh muat dalam peruntukan percuma pembekal, tetapi pengehosan pengeluaran, e-mel, pangkalan data, domain, sandaran, dan perkhidmatan lain
 mungkin dikenakan bayaran bergantung pada konfigurasi dan penggunaan. Lihat [Profil penempatan dan kos](#profil-penempatan-dan-kos)

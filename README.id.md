@@ -41,7 +41,7 @@ portal anggota dan alur kerja manajemen gereja lainnya. Proyek ini bertujuan men
 biaya awal dan biaya pemeliharaan berkelanjutan dari implementasi yang disesuaikan, sambil menjaga
 kode dan konfigurasi deployment tetap dapat diakses oleh para operatornya.
 
-**Rilis sumber saat ini adalah 1.7**. Church4Christ adalah fondasi sumber terbuka,
+**Rilis sumber saat ini adalah 1.8**. Church4Christ adalah fondasi sumber terbuka,
 bukan layanan terkelola yang siap pakai. Evaluasi lokal gratis, dan beberapa deployment
 dapat masuk dalam kuota gratis penyedia, tetapi hosting produksi, email, basis data, domain, cadangan, dan layanan lain
 dapat dikenai biaya tergantung konfigurasi dan penggunaan. Lihat [Profil penerapan dan biaya](#profil-penerapan-dan-biaya)
