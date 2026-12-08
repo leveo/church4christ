@@ -459,7 +459,7 @@ trước khi triển khai.
 | Mô hình | Phạm vi bao gồm | Ghi chú về chi phí và mức độ sẵn sàng |
 |---|---|---|
 | **Đánh giá cục bộ** | Các mô-đun website hoặc cộng đồng với D1 cục bộ; đầy đủ mô-đun với Postgres cục bộ tương thích | Không phát sinh phí dịch vụ trực tuyến khi đánh giá với D1 cục bộ. Bạn vẫn tự lo máy tính, thời gian phát triển và các dịch vụ bên ngoài tùy chọn. |
-| **D1 website/cộng đồng** | Cloudflare Worker, D1 và R2 cho tối đa 22 mô-đun tương thích D1 | Một bản triển khai khiêm tốn có thể nằm trong hạn mức miễn phí của Cloudflare. Lưu lượng, dung lượng lưu trữ, các thao tác vượt hạn mức, tên miền và dịch vụ khác có thể phát sinh chi phí; xem [giá Workers](https://developers.cloudflare.com/workers/platform/pricing/). Email khi chạy thật được tính riêng. |
+| **D1 website/cộng đồng** | Cloudflare Worker, D1 và R2 cho tối đa 25 mô-đun tương thích D1 | Một bản triển khai khiêm tốn có thể nằm trong hạn mức miễn phí của Cloudflare. Lưu lượng, dung lượng lưu trữ, các thao tác vượt hạn mức, tên miền và dịch vụ khác có thể phát sinh chi phí; xem [giá Workers](https://developers.cloudflare.com/workers/platform/pricing/). Email khi chạy thật được tính riêng. |
 | **Email khi chạy thật** | Liên kết đăng nhập, lời nhắc, yêu cầu và bản tóm tắt dạng giao dịch gửi đến người nhận bất kỳ | Kho mã hỗ trợ một cấu hình email Cloudflare có thể dùng gói trả phí. Việc gửi đến người nhận bất kỳ đòi hỏi Workers Paid, hiện tối thiểu **$5/tháng** gồm **3.000 email**, sau đó **$0,35 cho mỗi 1.000 email**. Các mức này có thể thay đổi; xem [giá Cloudflare Email Service](https://developers.cloudflare.com/email-service/platform/pricing/). |
 | **Supabase/đầy đủ mô-đun** | Triển khai Cloudflare cùng Supabase/Postgres cho 21 mô-đun Full Church, gồm Cổng thông tin thành viên, Giving và Registration | Chi phí Cloudflare vẫn áp dụng, và [gói Supabase](https://supabase.com/pricing) được chọn có thể phát sinh phí đăng ký hoặc phí theo mức sử dụng. Tính đến tháng 8 năm 2026, Supabase Free không có sao lưu hằng ngày tự động, và các dự án Free ít hoạt động có thể [bị tự động tạm dừng](https://supabase.com/docs/guides/platform/free-project-pausing) dựa trên hoạt động trong khoảng bảy ngày. Khi chạy thật, hãy thường xuyên xuất bản sao cơ sở dữ liệu lưu ngoài hệ thống và thực hành khôi phục, hoặc chọn một gói trả phí có [tùy chọn sao lưu](https://supabase.com/docs/guides/platform/backups) đáp ứng yêu cầu về tính liên tục của bạn. Giá và chính sách dịch vụ có thể thay đổi. Stripe bắt đầu ở chế độ thử nghiệm; thanh toán thật là lựa chọn chủ động sau danh sách kiểm tra đưa vào hoạt động trong [`docs/supabase-setup.md`](docs/supabase-setup.md). |
 
@@ -498,7 +498,7 @@ bí mật, diễn tập trên môi trường staging, và xem lại [changelog `
 áp dụng các migration tiến. Những người bảo trì chuẩn bị một bản phát hành nên làm theo
 [quy trình phát hành](docs/release-process.md).
 
-**Chọn cơ sở dữ liệu của bạn.** 22 mô-đun tương thích D1 không bao gồm
+**Chọn cơ sở dữ liệu của bạn.** 25 mô-đun tương thích D1 không bao gồm
 **Giving**, vốn yêu cầu Postgres, và **Registration có thu phí**, cũng yêu cầu Postgres. Yêu cầu về tài khoản đi theo
 chế độ: D1 cục bộ không cần tài khoản bên ngoài; D1 khi triển khai cần tài khoản Cloudflare; Supabase
 cục bộ cần tài khoản Supabase hoặc một cơ sở dữ liệu Postgres cục bộ tương thích; Supabase khi triển khai

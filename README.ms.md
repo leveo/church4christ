@@ -455,7 +455,7 @@ sebelum penempatan.
 | Profil | Skop yang disertakan | Nota kos dan kesediaan |
 |---|---|---|
 | **Penilaian setempat** | Modul laman web atau komuniti dengan D1 setempat; semua modul dengan Postgres setempat yang serasi | Tiada caj perkhidmatan terhos diperlukan untuk penilaian D1 setempat. Anda masih perlu menyediakan komputer, masa pembangunan, dan sebarang perkhidmatan luaran pilihan. |
-| **D1 laman web/komuniti** | Cloudflare Worker, D1, dan R2 untuk sehingga 22 modul yang serasi dengan D1 | Penempatan yang sederhana boleh muat dalam peruntukan percuma Cloudflare. Trafik, storan, operasi melebihi peruntukan, domain, dan perkhidmatan lain boleh dikenakan bayaran; semak [harga Workers](https://developers.cloudflare.com/workers/platform/pricing/). E-mel pengeluaran adalah berasingan. |
+| **D1 laman web/komuniti** | Cloudflare Worker, D1, dan R2 untuk sehingga 25 modul yang serasi dengan D1 | Penempatan yang sederhana boleh muat dalam peruntukan percuma Cloudflare. Trafik, storan, operasi melebihi peruntukan, domain, dan perkhidmatan lain boleh dikenakan bayaran; semak [harga Workers](https://developers.cloudflare.com/workers/platform/pricing/). E-mel pengeluaran adalah berasingan. |
 | **E-mel pengeluaran** | Pautan log masuk transaksi, peringatan, permintaan, dan ringkasan kepada penerima sewenang-wenangnya | Repositori ini menyokong konfigurasi e-mel Cloudflare yang boleh berbayar. Penghantaran kepada penerima sewenang-wenangnya memerlukan Workers Paid, kini minimum **$5/bulan** termasuk **3,000 e-mel**, kemudian **$0.35 bagi setiap 1,000 e-mel**. Jumlah ini tertakluk kepada perubahan; semak [harga Cloudflare Email Service](https://developers.cloudflare.com/email-service/platform/pricing/). |
 | **Supabase/semua modul** | Penempatan Cloudflare serta Supabase/Postgres untuk 21 modul Full Church, termasuk Portal Ahli, Pemberian, dan Pendaftaran | Kos Cloudflare masih terpakai, dan [pelan Supabase](https://supabase.com/pricing) yang dipilih mungkin menambah caj langganan atau penggunaan. Setakat Ogos 2026, Supabase Free tidak mempunyai sandaran harian automatik, dan projek Free yang kurang aktif mungkin [dijeda secara automatik](https://supabase.com/docs/guides/platform/free-project-pausing) berdasarkan aktiviti sepanjang tempoh tujuh hari. Untuk pengeluaran, ambil dump pangkalan data luar tapak secara berkala dan lakukan latihan pemulihan, atau pilih pelan berbayar yang [pilihan sandarannya](https://supabase.com/docs/guides/platform/backups) memenuhi keperluan kesinambungan anda. Harga dan dasar perkhidmatan tertakluk kepada perubahan. Stripe bermula dalam mod ujian; pembayaran langsung ialah pilihan yang dibuat secara jelas selepas senarai semak pelancaran dalam [`docs/supabase-setup.md`](docs/supabase-setup.md). |
 
@@ -495,7 +495,7 @@ rahsia, berlatih dalam persekitaran staging, dan menyemak [changelog `Unreleased
 menjalankan migrasi ke hadapan. Penyelenggara yang menyediakan keluaran harus mengikut
 [proses keluaran](docs/release-process.md).
 
-**Memilih pangkalan data anda.** 22 modul yang serasi dengan D1 tidak termasuk
+**Memilih pangkalan data anda.** 25 modul yang serasi dengan D1 tidak termasuk
 **Pemberian**, yang memerlukan Postgres, dan **Pendaftaran berbayar**, yang juga memerlukannya. Keperluan akaun mengikut
 mod: D1 setempat tidak memerlukan akaun luaran; D1 yang ditempatkan memerlukan akaun Cloudflare; Supabase
 setempat memerlukan akaun Supabase atau pangkalan data Postgres setempat yang serasi; Supabase yang ditempatkan

@@ -1,6 +1,6 @@
 # Supabase setup — Giving and Registration (Stripe test and live)
 
-Setup is capability-driven: selections among the 22 D1-compatible modules (including
+Setup is capability-driven: selections among the 25 D1-compatible modules (including
 **Member Portal** and free **Registration**) choose D1 unless you explicitly override the backend. **Giving** and
 **paid Registration** require Postgres, so setup selects **Supabase** when Giving is enabled.
 Stripe runs in **test mode by default**: the installer accepts test keys, and live mode is a
@@ -56,7 +56,7 @@ Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or p
 | **Registration — free events** | **Available** (module is off after an upgrade until enabled) | **Implemented** |
 | **Registration — paid via Stripe** | Not available (the price field is disabled) | **Implemented** — shares the same Stripe mode; verify with the checklist before live use |
 | **Member Portal** (household, groups, calendar, prayer) | **Available** (event prayers, event admins, and My registrations need Registration enabled) | **Available** (complete) |
-| **Other 22 modules** | Yes | Yes |
+| **Other 23 modules** | Yes | Yes |
 | **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 9) | Free: manual dumps; Pro: automatic daily backups with 7-day retention as of August 2026 |
 | **Plan considerations** | Cloudflare allowances and email plan rules apply | Supabase limits, continuity needs, and Cloudflare/email plan rules all apply |
 

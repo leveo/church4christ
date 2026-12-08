@@ -294,7 +294,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 | 方案 | 包含范围 | 费用与就绪说明 |
 |---|---|---|
 | **本地试用** | 使用本地 D1 的网站或社群模块；使用兼容的本地 Postgres 的全部模块 | 本地 D1 试用不需要支付任何托管服务费用。你仍需自备电脑、开发时间和任何可选的外部服务。 |
-| **D1 网站/社群** | Cloudflare Worker、D1 和 R2，最多 22 个与 D1 兼容的模块 | 小规模的部署可以落在 Cloudflare 的免费额度之内。流量、存储、超出额度的操作、域名和其他服务可能产生费用，请查看 [Workers 定价](https://developers.cloudflare.com/workers/platform/pricing/)。正式环境的邮件另行计算。 |
+| **D1 网站/社群** | Cloudflare Worker、D1 和 R2，最多 25 个与 D1 兼容的模块 | 小规模的部署可以落在 Cloudflare 的免费额度之内。流量、存储、超出额度的操作、域名和其他服务可能产生费用，请查看 [Workers 定价](https://developers.cloudflare.com/workers/platform/pricing/)。正式环境的邮件另行计算。 |
 | **正式环境邮件** | 向任意收件人发送事务性的登录链接、提醒、申请和摘要 | 本仓库支持可使用付费服务的 Cloudflare 邮件配置。向任意收件人发送需要 Workers Paid，目前最低 **每月 5 美元**，包含 **3,000 封邮件**，超出部分为 **每 1,000 封 0.35 美元**。这些金额可能变动，请查看 [Cloudflare Email Service 定价](https://developers.cloudflare.com/email-service/platform/pricing/)。 |
 | **Supabase/全部模块** | Cloudflare 部署，加上 Supabase/Postgres，用于 21 个 Full Church 模块，包括会友平台、奉献和活动报名 | Cloudflare 的费用依然适用，所选的 [Supabase 方案](https://supabase.com/pricing)可能增加订阅费或用量费。截至 2026 年 8 月，Supabase Free 没有自动的每日备份，活动量低的 Free 项目可能会根据七天内的活动情况被[自动暂停](https://supabase.com/docs/guides/platform/free-project-pausing)。正式环境请定期做异地的数据库转储并演练还原，或者选择[备份选项](https://supabase.com/docs/guides/platform/backups)能满足你业务连续性要求的付费方案。定价和服务政策可能变动。Stripe 从测试模式开始；正式收款需要在完成 [`docs/supabase-setup.md`](docs/supabase-setup.md) 中的上线清单之后，明确选择启用。 |
 
@@ -310,7 +310,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 **首次部署和升级是两种不同的操作。** 引导式安装会创建或导入资源，并建立一个经过审核的安装。对于已存有教会数据的站点，它并不是无人值守的一键升级。现有的运营者应当先阅读[升级手册](docs/upgrade.md)，备份数据库、R2 媒体、配置和密钥清单，在预发布环境中演练，并在应用向前迁移之前查看 [`Unreleased` 更新日志](CHANGELOG.md)。准备发布版本的维护者，请遵循[发布流程](docs/release-process.md)。
 
-**选择你的数据库。** 22 个与 D1 兼容的模块不包含**奉献**和**付费活动报名**，两者都需要 Postgres。所需的账号取决于模式：本地 D1 不需要任何外部账号；部署 D1 需要 Cloudflare 账号；本地 Supabase 需要 Supabase 账号或兼容的本地 Postgres 数据库；部署 Supabase 则需要 Cloudflare 和 Supabase 两者。目前还没有自动的 D1 与 Supabase 之间的内容迁移，所以请在输入真实内容之前，先选定正式环境的数据库。请参阅 [**`docs/supabase-setup.md`**](docs/supabase-setup.md)。
+**选择你的数据库。** 25 个与 D1 兼容的模块不包含**奉献**和**付费活动报名**，两者都需要 Postgres。所需的账号取决于模式：本地 D1 不需要任何外部账号；部署 D1 需要 Cloudflare 账号；本地 Supabase 需要 Supabase 账号或兼容的本地 Postgres 数据库；部署 Supabase 则需要 Cloudflare 和 Supabase 两者。目前还没有自动的 D1 与 Supabase 之间的内容迁移，所以请在输入真实内容之前，先选定正式环境的数据库。请参阅 [**`docs/supabase-setup.md`**](docs/supabase-setup.md)。
 
 **Stripe 从测试模式开始；切换到正式模式需要明确选择启用。** Stripe 负责托管付款页面、收据、Billing Portal、退款和争议；本应用只保存金额、奉献项目、日期、状态和 Stripe 的 id。奉献和付费活动报名只能用于 Supabase；D1 不支持它们。当安装程序询问这两个模块之一时，请用一次性的 `CHURCH_SETUP_STRIPE_SECRET_KEY` 和 `CHURCH_SETUP_STRIPE_WEBHOOK_SECRET` 环境变量导入 `sk_test_…` 密钥和 `whsec_…` 签名密钥；安装程序会保存运行时的密钥，并写入 `STRIPE_MODE=test`。要接收真实的奉献，请遵循 Supabase 指南中的上线清单（正式密钥、API 版本为 `2025-03-31.basil` 的 webhook、`STRIPE_MODE=live` 加上 `STRIPE_LIVE_CONFIRMED=1`）。模式与所配置的模式不符的事件会被拒绝，由 Supabase 支撑的 Worker 每五分钟执行一次持久化恢复。本地测试并不能证明 Stripe 的正式投递能够成功。
 
