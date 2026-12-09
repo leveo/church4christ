@@ -268,7 +268,7 @@ export async function hasDeploySecret(options) {
   if (typeof options.name !== 'string' || !KEY.test(options.name)) throw new TypeError('secret name is invalid');
   const listed = await options.runner.run(options.wranglerBin, ['secret', 'list', '--format', 'json', '--config', options.configPath], { allowNonzero: true, env: wranglerEnv() });
   if (listed.exitCode === 0) return parseSecretList(listed.stdout).has(options.name);
-  if (listed.stdout === '' && isFreshWorkerError(listed.stderr)) return false;
+  if (isFreshWorkerResult(listed)) return false;
   throw new Error('Wrangler secret list failed during verification');
 }
 
@@ -276,8 +276,13 @@ export async function listDeploySecrets(options) {
   if (!options?.runner || typeof options.runner.run !== 'function') throw new TypeError('runner.run is required');
   const listed = await options.runner.run(options.wranglerBin, ['secret', 'list', '--format', 'json', '--config', options.configPath], { allowNonzero: true, env: wranglerEnv() });
   if (listed.exitCode === 0) return parseSecretList(listed.stdout);
-  if (listed.stdout === '' && isFreshWorkerError(listed.stderr)) return new Set();
+  if (isFreshWorkerResult(listed)) return new Set();
   throw new Error('Wrangler secret list failed during verification');
+}
+
+// Wrangler prints a lone newline on stdout even when it hides its banner.
+function isFreshWorkerResult(listed) {
+  return listed.stdout.trim() === '' && isFreshWorkerError(listed.stderr);
 }
 
 function isFreshWorkerError(stderr) {
@@ -292,7 +297,8 @@ function isFreshWorkerError(stderr) {
   }
   if (!lines[0]?.startsWith('✘ [ERROR] ')) return false;
   lines[0] = lines[0].slice('✘ [ERROR] '.length);
-  const normalized = lines.map((line, index) => index > 0 && line.startsWith('  ') ? line.slice(2) : line).join('\n');
+  // Recent Wrangler versions pad the gap after the headline with a whitespace-only line.
+  const normalized = lines.map((line, index) => index > 0 && line.startsWith('  ') ? line.slice(2) : line).join('\n').replace(/\n\n+/g, '\n\n');
   return FRESH_WORKER.test(normalized);
 }
 
@@ -337,7 +343,7 @@ export async function configureSecrets(options) {
   if (listed.exitCode === 0) {
     names = parseSecretList(listed.stdout);
   } else {
-    if (listed.stdout !== '' || !isFreshWorkerError(listed.stderr)) throw new Error('Wrangler secret list failed; refusing to assume a fresh Worker');
+    if (!isFreshWorkerResult(listed)) throw new Error('Wrangler secret list failed; refusing to assume a fresh Worker');
     names = new Set();
   }
   const required = [];

@@ -30,7 +30,7 @@ hand it this file (see the README's "Build it with an AI assistant").
 
 ## Recommended: guided setup
 
-After installing Node.js 22.22.1 or newer and running `npm ci`, run the guided installer
+After installing Node.js 26.14.0 or newer and running `npm ci`, run the guided installer
 first:
 
 ```bash
@@ -84,7 +84,7 @@ setup's module initialization and first-admin bootstrap on a new installation.
 
 You need:
 
-- **[Node.js](https://nodejs.org/) 22.22.1 or newer** and the project installed locally
+- **[Node.js](https://nodejs.org/) 26.14.0 or newer** and the project installed locally
   with `npm ci`. The Cloudflare CLI, `wrangler`, comes with it.
 - A **free Cloudflare account** — sign up at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
 - Optionally, a **domain** you want the site to live on (for example `church.yourname.com`).
@@ -94,6 +94,11 @@ Authenticate the CLI once:
 ```bash
 npx wrangler login
 ```
+
+If this computer also signs in to another Cloudflare account, bind the right login to this
+folder first. `npx wrangler auth create church` signs in under a name you choose, and
+`npx wrangler auth activate church .` uses it for this folder. Guided setup and deploys then
+create everything in that account. Check with `npx wrangler whoami` before you start.
 
 ### Manual database fork
 

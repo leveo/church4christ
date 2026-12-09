@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { applySetup, createD1Steps, createResourceStep, createSupabaseSteps, SetupApplyError } from '../../../scripts/setup/apply.mjs';
 import { acquireApprovedContentLease } from '../../../scripts/setup/files.mjs';
 import { createStateStore, fingerprintPlan, identityVerificationAttestationIsFresh } from '../../../scripts/setup/state.mjs';
-import { configureSecrets } from '../../../scripts/setup/secrets.mjs';
+import { configureSecrets, hasDeploySecret, listDeploySecrets } from '../../../scripts/setup/secrets.mjs';
 import { probeR2Object } from '../../../scripts/setup/probes.mjs';
 
 const ORDER = ['verify-provider', 'ensure-resources', 'write-manifest', 'write-config', 'configure-secrets', 'migrate', 'seed', 'seed-media', 'initialize-modules', 'bootstrap-admin', 'doctor'];
@@ -628,6 +628,25 @@ describe('setup secrets', () => {
     ]) {
       const bad = { run: async () => ({ stdout: '', stderr: nearMiss, exitCode: 1 }) };
       await expect(configureSecrets({ mode: 'deploy', adminEmail: 'a@b.test', runner: bad, wranglerBin: 'wrangler', configPath: 'wrangler.jsonc' })).rejects.toThrow(/secret list failed/i);
+    }
+  });
+
+  it('recognizes the fresh-worker output captured from Wrangler 4.135.0 and 4.172.1', async () => {
+    const stderr = '\u001b[31m✘ \u001b[41;31m[\u001b[41;97mERROR\u001b[41;31m]\u001b[0m \u001b[1mWorker "new-site" not found.\u001b[0m\n\n  \n  If this is a new Worker, run `wrangler deploy` first to create it.\n  Otherwise, check that the Worker name is correct and you\'re logged into the right account.\n\n\n🪵  Logs were written to "/tmp/wrangler.log"\n';
+    const runner = (result: any) => ({ run: async (_bin: string, args: string[]) => args[1] === 'list' ? { stdout: '\n', stderr, exitCode: 1, ...result } : { stdout: '', stderr: '', exitCode: 0 } });
+    const options = { wranglerBin: 'wrangler', configPath: 'wrangler.jsonc' };
+    const configure = (result = {}) => configureSecrets({ ...options, mode: 'deploy', adminEmail: 'a@b.test', runner: runner(result) });
+    expect(await listDeploySecrets({ ...options, runner: runner({}) })).toEqual(new Set());
+    expect(await hasDeploySecret({ ...options, runner: runner({}), name: 'SESSION_SECRET' })).toBe(false);
+    expect((await configure()).configured).toContain('SESSION_SECRET');
+    for (const nearMiss of [
+      { stdout: '[]\n' },
+      { stderr: stderr.replace('\n\n  \n', '\n\n  Authentication error [code: 10000]\n') },
+      { stderr: stderr.replace('not found.', 'not found. Authentication error') },
+    ]) {
+      await expect(listDeploySecrets({ ...options, runner: runner(nearMiss) })).rejects.toThrow(/secret list failed/i);
+      await expect(hasDeploySecret({ ...options, runner: runner(nearMiss), name: 'SESSION_SECRET' })).rejects.toThrow(/secret list failed/i);
+      await expect(configure(nearMiss)).rejects.toThrow(/secret list failed/i);
     }
   });
 
