@@ -23,9 +23,10 @@ than published to npm.
 
 - **Node.js 26.14.0 is the new minimum** for installing, building and deploying.
 - Refresh npm dependencies, including Astro 7.4.14, `@astrojs/react` 7.1.9, React 19.3.1,
-  Tailwind CSS 4.3.5, Wrangler 4.172.1, Vitest 5.1.2 and postgres.js 4.3.0. This clears every
-  advisory `npm audit` reported. TypeScript stays on 6.0.3 until the Astro checker supports 7; see
-  the [dependency compatibility notes](docs/upgrade.md#1-identify-what-will-change).
+  Tailwind CSS 4.3.5, Wrangler 4.172.1, Vitest 4.1.12 and postgres.js 4.3.0. This clears every
+  advisory `npm audit` reported. TypeScript stays on 6.0.3 until the Astro checker supports 7, and
+  Vitest on 4.x until the Cloudflare test plugin runs the end-to-end suite on Vitest 5; see the
+  [dependency compatibility notes](docs/upgrade.md#1-identify-what-will-change).
 
 ### Upgrade notes
 

@@ -91,7 +91,7 @@
     "opencc-data": "^1.4.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2",
+    "vitest": "^4.1.12",
     "wrangler": "^4.172.1"
   },
   "allowScripts": {
