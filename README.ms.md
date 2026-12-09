@@ -354,7 +354,7 @@ memerlukan Pendaftaran, yang berjalan di D1 untuk acara percuma setelah dihidupk
 ## Cuba dalam 5 minit (pada komputer anda sendiri)
 
 Anda boleh menjalankan laman ini secara setempat, dengan kandungan contoh fiksyen yang pilihan, sebelum memilih
-penempatan. Anda memerlukan [Node.js](https://nodejs.org/) 22.22.1 atau lebih baharu terpasang. Onboarding
+penempatan. Anda memerlukan [Node.js](https://nodejs.org/) 26.14.0 atau lebih baharu terpasang. Onboarding
 pelayar mengesyorkan **Website + Community** dengan **Cloudflare D1** untuk pelancaran pertama.
 
 ![Persediaan bercabang daripada penilaian setempat atau penempatan kepada pratetap Website dan Community berasaskan D1 atau pratetap Full Church berasaskan Supabase; e-mel pengeluaran adalah pilihan dan Stripe bermula dalam mod ujian](docs/images/diagrams/setup-paths-overview.png)

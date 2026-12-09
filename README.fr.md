@@ -355,7 +355,7 @@ nécessitent Inscriptions, qui fonctionne sur D1 pour les événements gratuits 
 ## Essayez-le en 5 minutes (sur votre propre ordinateur)
 
 Vous pouvez faire tourner le site en local, avec un contenu d'exemple fictif optionnel, avant de choisir un
-déploiement. Vous aurez besoin de [Node.js](https://nodejs.org/) 22.22.1 ou plus récent. La prise en main
+déploiement. Vous aurez besoin de [Node.js](https://nodejs.org/) 26.14.0 ou plus récent. La prise en main
 dans le navigateur recommande **Website + Community** avec **Cloudflare D1** pour le premier lancement.
 
 ![L'installation part de l'évaluation locale ou du déploiement vers les préréglages Website et Community sur D1 ou le préréglage Full Church sur Supabase ; la messagerie de production est optionnelle et Stripe démarre en mode test](docs/images/diagrams/setup-paths-overview.png)

@@ -237,7 +237,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 
 ## 5 分钟试用（在你自己的电脑上）
 
-在选择部署方式之前，你可以先在本地运行这个网站，也可以选择是否加入虚构的示例内容。你需要安装 [Node.js](https://nodejs.org/) 22.22.1 或更高版本。浏览器引导会建议首次启动选择 **Website + Community**，并搭配 **Cloudflare D1**。
+在选择部署方式之前，你可以先在本地运行这个网站，也可以选择是否加入虚构的示例内容。你需要安装 [Node.js](https://nodejs.org/) 26.14.0 或更高版本。浏览器引导会建议首次启动选择 **Website + Community**，并搭配 **Cloudflare D1**。
 
 ![安装流程从本地试用或部署出发，分别进入基于 D1 的 Website 与 Community 预设，或基于 Supabase 的 Full Church 预设；正式环境的邮件可选，Stripe 从测试模式开始](docs/images/diagrams/setup-paths-overview.png)
 

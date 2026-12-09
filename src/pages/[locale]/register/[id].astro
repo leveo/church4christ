@@ -244,7 +244,9 @@ const hiddenFields: Array<[string, string]> = event
   : [];
 const reviewing = review !== null;
 const stepIndex = !event || event.phase !== 'open' || (isFull && !waitlistOffered) ? 0 : reviewing ? 2 : 1;
-const priceLabel = paid ? `$${(event!.price_cents! / 100).toFixed(2)}` : t(locale, 'register.free');
+// Computed outside the template string: Astro's parser misreads a non-null assertion before `/` inside one.
+const priceCents = event?.price_cents ?? 0;
+const priceLabel = paid ? `$${(priceCents / 100).toFixed(2)}` : t(locale, 'register.free');
 // Event times are stored in UTC; people read them in the church's time zone (as the emails and the manage page do).
 const stamp = (utc: string) => {
   const [date, time] = utcToDatetimeLocal(utc).split('T');

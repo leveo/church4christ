@@ -17,6 +17,9 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     plugins: [tailwindcss()],
+    // Cloudflare's Vite plugin turns these on when observability is enabled, but maps embed the
+    // dev-only source that scripts/check-production-bundle.mjs keeps out of production builds.
+    build: { sourcemap: false },
     // Lets a Docker-hosted headless browser reach astro dev/preview for visual checks.
     server: { allowedHosts: ['host.docker.internal'] },
     preview: { allowedHosts: ['host.docker.internal'] },

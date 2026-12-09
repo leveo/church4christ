@@ -358,7 +358,7 @@ cần Registration, mô-đun này chạy trên D1 cho các sự kiện miễn ph
 ## Thử trong 5 phút (trên máy tính của bạn)
 
 Bạn có thể chạy website cục bộ, kèm nội dung mẫu hư cấu tùy chọn, trước khi chọn một
-cách triển khai. Bạn cần cài [Node.js](https://nodejs.org/) 22.22.1 trở lên. Quy trình
+cách triển khai. Bạn cần cài [Node.js](https://nodejs.org/) 26.14.0 trở lên. Quy trình
 onboarding trên trình duyệt khuyến nghị **Website + Community** với **Cloudflare D1** cho lần khởi chạy đầu tiên.
 
 ![Cài đặt rẽ nhánh từ đánh giá cục bộ hoặc triển khai sang các preset Website và Community dùng D1 hoặc preset Full Church dùng Supabase; email khi chạy thật là tùy chọn và Stripe bắt đầu ở chế độ thử nghiệm](docs/images/diagrams/setup-paths-overview.png)

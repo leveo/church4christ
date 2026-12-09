@@ -10,6 +10,31 @@ than published to npm.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Guided setup creates D1 and R2 in the right Cloudflare account.** With a Wrangler login bound
+  to the project folder (`wrangler auth activate`), setup created the database and bucket in the
+  computer's default account while the Worker went to the bound one. Every setup command now uses
+  the project folder's login.
+- **A first `--mode deploy` setup no longer stops at the secrets step.** Setup did not recognize
+  how current Wrangler versions report a Worker that does not exist yet.
+
+### Changed
+
+- **Node.js 26.14.0 is the new minimum** for installing, building and deploying.
+- Refresh npm dependencies, including Astro 7.4.14, `@astrojs/react` 7.1.9, React 19.3.1,
+  Tailwind CSS 4.3.5, Wrangler 4.172.1, Vitest 5.1.2 and postgres.js 4.3.0. This clears every
+  advisory `npm audit` reported. TypeScript stays on 6.0.3 until the Astro checker supports 7; see
+  the [dependency compatibility notes](docs/upgrade.md#1-identify-what-will-change).
+
+### Upgrade notes
+
+- Install Node.js 26.14.0 or newer, then run `npm ci` and rebuild. No database migration,
+  reseeding, binding, secret or deployment procedure changes.
+- If an earlier guided deploy stopped partway on a computer with more than one Cloudflare login,
+  look in the default account for an unused `<site-slug>-db` database and `<site-slug>-media`
+  bucket.
+
 ## [1.8.0] - 2026-12-08
 
 Upgrading from 1.7.0: see [Upgrading 1.7.0 to 1.8.0](docs/upgrade.md#upgrading-170-to-180).

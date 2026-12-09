@@ -10,6 +10,9 @@ const flags = [
   '--app-origin', 'http://127.0.0.1:4321', '--email-from', 'serve@clean.invalid',
 ];
 
+// Each test first copies the whole repository, which can pass the default 5s on a busy machine.
+const COPY_TIMEOUT = 60_000;
+
 describe('setup clean-room dry run', () => {
   it('waits for disposable child termination and remains safe when stopped twice', async () => {
     const workspace = await createCleanWorkspace();
@@ -18,7 +21,7 @@ describe('setup clean-room dry run', () => {
     await stopChild(child);
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
     await expect(stopChild(child)).resolves.toBeUndefined();
-  });
+  }, COPY_TIMEOUT);
 
   it('surfaces spawn errors, scrubs ambient secrets, and runs every cleanup', async () => {
     const workspace = await createCleanWorkspace();
@@ -38,7 +41,7 @@ describe('setup clean-room dry run', () => {
       async () => { calls.push('second'); },
     ], new Error('primary'));
     expect(calls).toEqual(['first', 'second']); expect(failures).toHaveLength(1);
-  });
+  }, COPY_TIMEOUT);
 
   it('hashes symlink identity, target changes, and deletion without following targets', async () => {
     const workspace = await createCleanWorkspace();
@@ -49,7 +52,7 @@ describe('setup clean-room dry run', () => {
     expect(retargeted).not.toBe(initial);
     await rm(join(workspace.root, 'node_modules'));
     expect(await workspaceHash(workspace.root)).not.toBe(retargeted);
-  });
+  }, COPY_TIMEOUT);
 
   it('selects D1 without mutating one byte or path', async () => {
     const workspace = await createCleanWorkspace();
