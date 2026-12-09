@@ -354,7 +354,7 @@ memerlukan Pendaftaran, yang berjalan di D1 untuk acara gratis setelah diaktifka
 ## Coba dalam 5 menit (di komputer Anda sendiri)
 
 Anda dapat menjalankan situs ini secara lokal, dengan konten contoh fiktif yang opsional, sebelum memilih
-deployment. Anda memerlukan [Node.js](https://nodejs.org/) 22.22.1 atau yang lebih baru terpasang. Onboarding
+deployment. Anda memerlukan [Node.js](https://nodejs.org/) 26.14.0 atau yang lebih baru terpasang. Onboarding
 peramban merekomendasikan **Website + Community** dengan **Cloudflare D1** untuk peluncuran pertama.
 
 ![Penyiapan bercabang dari evaluasi lokal atau deployment ke preset Website dan Community berbasis D1 atau preset Full Church berbasis Supabase; email produksi opsional dan Stripe dimulai dalam mode uji](docs/images/diagrams/setup-paths-overview.png)

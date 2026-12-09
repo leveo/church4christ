@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { parseSetupArgs, SETUP_HELP } from './args.mjs';
@@ -33,6 +32,7 @@ import { isBootstrapAdminReady } from '../../src/lib/setupDb.mjs';
 import { verifyCanonicalDemoSeed, verifyMigrationCompleteness } from './verification.mjs';
 import { resolveLocalPersistence } from './persistence.mjs';
 import { inspectBaselineLocalD1Installation, inspectLegacyInstallation } from './import-existing.mjs';
+import { createProviderConfig } from './provider-config.mjs';
 import { applyAfterProviderPreflight, assertDemoSeedTarget } from './provider-verification.mjs';
 import { parseJsoncObject } from './jsonc.mjs';
 import { redact } from './redact.mjs';
@@ -376,7 +376,7 @@ async function applyDefaultSetup(plan, options, catalog) {
   let latestDoctor;
   let configLease = null;
   let providerProofComplete = false;
-  let providerConfigRoot = null;
+  let providerConfig = null;
   let providerConfigPath = configPath;
   let identityVerificationSecretAttestation = null;
   const identityVerificationProbe = options.identityVerificationProbe ?? probeIdentityVerificationRuntime;
@@ -541,11 +541,10 @@ async function applyDefaultSetup(plan, options, catalog) {
 
   try {
     let proofDb = db;
-    providerConfigRoot = await mkdtemp(join(tmpdir(), 'church-setup-provider-config-'));
-    providerConfigPath = join(providerConfigRoot, 'wrangler.jsonc');
-    await writeFile(providerConfigPath, renderProspectiveWrangler(template, plan, catalog).content, { encoding: 'utf8', mode: 0o600 });
+    providerConfig = await createProviderConfig(root, renderProspectiveWrangler(template, plan, catalog).content);
+    providerConfigPath = providerConfig.configPath;
     if (plan.backend === 'd1' && plan.mode === 'local') {
-      proofDb = new D1CliDb({ runner, wranglerBin, configPath: providerConfigPath, mode: 'local', persistTo: join(providerConfigRoot, 'state') });
+      proofDb = new D1CliDb({ runner, wranglerBin, configPath: providerConfigPath, mode: 'local', persistTo: join(providerConfig.directory, 'state') });
     }
     return await applyAfterProviderPreflight({
       providerOptions: {
@@ -586,7 +585,7 @@ async function applyDefaultSetup(plan, options, catalog) {
   } finally {
     await configLease?.release();
     await postgresConnection?.close();
-    if (providerConfigRoot) await rm(providerConfigRoot, { recursive: true, force: true });
+    await providerConfig?.cleanup();
   }
 }
 

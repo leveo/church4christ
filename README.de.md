@@ -356,7 +356,7 @@ brauchen die Anmeldung, die nach dem Einschalten für kostenlose Veranstaltungen
 ## In 5 Minuten ausprobieren (auf deinem eigenen Computer)
 
 Du kannst die Website lokal betreiben, mit optionalen fiktiven Beispielinhalten, bevor du dich für eine
-Bereitstellung entscheidest. Du brauchst [Node.js](https://nodejs.org/) 22.22.1 oder neuer. Das Browser-
+Bereitstellung entscheidest. Du brauchst [Node.js](https://nodejs.org/) 26.14.0 oder neuer. Das Browser-
 Onboarding empfiehlt für den ersten Start **Website + Community** mit **Cloudflare D1**.
 
 ![Die Einrichtung verzweigt sich von lokaler Evaluation oder Bereitstellung in D1-basierte Presets für Website und Community oder das Supabase-basierte Preset Full Church; Produktiv-E-Mail ist optional, und Stripe startet im Testmodus](docs/images/diagrams/setup-paths-overview.png)

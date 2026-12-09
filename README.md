@@ -371,7 +371,7 @@ need Registration, which runs on D1 for free events once enabled. Learn more in
 ## Try it in 5 minutes (on your own computer)
 
 You can run the site locally, with optional fictional sample content, before choosing a
-deployment. You will need [Node.js](https://nodejs.org/) 22.22.1 or newer installed. Browser
+deployment. You will need [Node.js](https://nodejs.org/) 26.14.0 or newer installed. Browser
 onboarding recommends **Website + Community** with **Cloudflare D1** for the first launch.
 
 ![Setup branches from local evaluation or deployment into D1-backed Website and Community presets or the Supabase-backed Full Church preset; production email is optional and Stripe starts in test mode](docs/images/diagrams/setup-paths-overview.png)

@@ -10,7 +10,7 @@ same installer with real infrastructure.
 
 | Goal | Mode and preset | What you need |
 | --- | --- | --- |
-| Explore the website and community features | Local / `website-community` | Git, Node.js 22.22.1+, npm; no hosted account |
+| Explore the website and community features | Local / `website-community` | Git, Node.js 26.14.0+, npm; no hosted account |
 | Start a smaller publishing site | Local / `website` | Same local tools |
 | Explore all modules, including Giving and paid Registration | Local / `full-church` | The local tools plus a compatible PostgreSQL database |
 | Put an organization online | Deploy / chosen preset | Cloudflare account, organization details, origin, admin email; Supabase for Full Church |

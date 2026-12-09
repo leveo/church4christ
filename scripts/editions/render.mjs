@@ -63,7 +63,7 @@ Open the [public sandbox](${config.demoUrl}). ${edition.demo} All data is fictio
 
 ## Quick start
 
-You need [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22.22.1 or newer.
+You need [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 26.14.0 or newer.
 These commands work in macOS and Linux terminals and in Windows PowerShell.
 
 \`\`\`bash

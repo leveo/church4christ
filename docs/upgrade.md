@@ -11,30 +11,32 @@ recovery.
 
 ## 1. Identify what will change
 
-The current dependency refresh requires `npm ci` and a fresh `npm run build` before
-deployment. It adds no database migration, reseeding, bindings, secrets, or deployment
-procedure changes. The minimum Node.js runtime remains 22.22.1.
+The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current
+LTS line). Install it first (`nvm install` reads `.nvmrc`), then run `npm ci` and a fresh
+`npm run build` before deployment. It adds no database migration, reseeding, bindings,
+secrets, or deployment procedure changes.
 
-The test integration now uses `@cloudflare/vitest-plugin` 1.1.13, the official replacement
-for `@cloudflare/vitest-pool-workers`. Its configuration and test API are unchanged; custom
-test configurations must update package imports and type references as described in the
-[Cloudflare migration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/).
-Keep Vitest on 4.1.11 because the
-[plugin's published peer dependencies](https://registry.npmjs.org/@cloudflare/vitest-plugin/1.1.13)
-require `^4.1.0`. Keep TypeScript on 6.0.3 because
-[`@astrojs/check` 0.9.10](https://registry.npmjs.org/@astrojs/check/0.9.10)
-supports TypeScript `^5.0.0 || ^6.0.0`. Revisit these compatibility limits before moving to
-Vitest 5 or TypeScript 7; installing either with forced peer resolution is not a supported
-upgrade path.
+Two packages stay one major version behind:
 
-The checker also pins its `@astrojs/language-server` dependency to `2.16.16`.
-Version `2.17.0` introduces a parser regression for valid TypeScript non-null assertions
-inside template strings in Astro frontmatter, causing false errors on the registration
-page. Remove the override only after a newer checker parser passes `npm run check`;
-the application continues to use Astro 7.3.3.
+- TypeScript stays on 6.0.3 because
+  [`@astrojs/check` 0.9.12](https://registry.npmjs.org/@astrojs/check/0.9.12)
+  supports TypeScript `^5.0.0 || ^6.0.0`. Installing TypeScript 7 with forced peer
+  resolution is not a supported upgrade path.
+- Vitest stays on 4.1.12. `@cloudflare/vitest-plugin` 1.11.1 accepts Vitest 5, but with
+  Vitest 5.1.2 the built-worker end-to-end suite loses test workers partway through
+  ("Worker exited unexpectedly"), while Vitest 4.1.12 runs all of it. Retry Vitest 5 with
+  `npm run test:e2e` after each plugin release.
+
+If you maintain custom code, check these before building:
+
+- postgres.js 4 lets the server decide parameter types and removes `sql.array()`; see
+  [upgrading from v3](https://github.com/porsager/postgres#upgrading-from-v3).
+- `@astrojs/react` 7 removes the `babel` option.
+- Astro's parser misreads a TypeScript non-null assertion followed by `/` inside a template
+  string in `.astro` frontmatter. Compute the value on its own line first.
 
 For npm 12, `package.json` records exact native install-script approvals; review and update
-those approvals when changing esbuild, workerd, or sharp versions.
+those approvals when changing esbuild or workerd versions.
 
 Record all of the following in the change ticket or maintenance notes:
 

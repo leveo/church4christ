@@ -234,7 +234,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 
 ## 5 分で試す（自分のコンピューターで）
 
-デプロイ方法を選ぶ前に、架空のサンプルコンテンツを加えるかどうかを選びながら、サイトをローカルで動かせます。[Node.js](https://nodejs.org/) 22.22.1 以降のインストールが必要です。ブラウザでのオンボーディングでは、最初の公開に **Website + Community** と **Cloudflare D1** の組み合わせをおすすめします。
+デプロイ方法を選ぶ前に、架空のサンプルコンテンツを加えるかどうかを選びながら、サイトをローカルで動かせます。[Node.js](https://nodejs.org/) 26.14.0 以降のインストールが必要です。ブラウザでのオンボーディングでは、最初の公開に **Website + Community** と **Cloudflare D1** の組み合わせをおすすめします。
 
 ![セットアップは、ローカルでの評価またはデプロイから、D1 ベースの Website と Community のプリセット、または Supabase ベースの Full Church のプリセットに分かれる。本番のメールは任意で、Stripe はテストモードから始まる](docs/images/diagrams/setup-paths-overview.png)
 

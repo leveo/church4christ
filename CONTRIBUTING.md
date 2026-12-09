@@ -11,7 +11,7 @@ Start with [Setup for people and AI agents](docs/setup.md) for the shared instal
 contract, complete noninteractive commands, expected results, and troubleshooting. AI
 coding agents should also read [AGENTS.md](AGENTS.md), or [CLAUDE.md](CLAUDE.md) for Claude.
 
-You need [Node.js](https://nodejs.org/) 22.22.1+. Then:
+You need [Node.js](https://nodejs.org/) 26.14.0+. Then:
 
 ```bash
 git clone https://github.com/leveo/church4christ.git

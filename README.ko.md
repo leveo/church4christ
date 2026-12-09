@@ -234,7 +234,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 
 ## 5분 만에 체험하기 (내 컴퓨터에서)
 
-배포 방식을 정하기 전에, 가상의 샘플 콘텐츠를 넣을지 선택하면서 사이트를 로컬에서 실행해 볼 수 있습니다. [Node.js](https://nodejs.org/) 22.22.1 이상이 설치되어 있어야 합니다. 브라우저 온보딩은 첫 서비스 시작에 **Cloudflare D1**을 쓰는 **Website + Community**를 권장합니다.
+배포 방식을 정하기 전에, 가상의 샘플 콘텐츠를 넣을지 선택하면서 사이트를 로컬에서 실행해 볼 수 있습니다. [Node.js](https://nodejs.org/) 26.14.0 이상이 설치되어 있어야 합니다. 브라우저 온보딩은 첫 서비스 시작에 **Cloudflare D1**을 쓰는 **Website + Community**를 권장합니다.
 
 ![설치는 로컬 평가 또는 배포에서 갈라져, D1 기반의 Website 및 Community 프리셋이나 Supabase 기반의 Full Church 프리셋으로 이어집니다. 운영 환경 이메일은 선택 사항이며 Stripe는 테스트 모드로 시작합니다](docs/images/diagrams/setup-paths-overview.png)
 

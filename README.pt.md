@@ -355,7 +355,7 @@ precisam de Inscrições, que funciona no D1 para eventos gratuitos depois de at
 ## Experimente em 5 minutos (no seu próprio computador)
 
 Você pode executar o site localmente, com conteúdo de exemplo fictício opcional, antes de escolher uma
-implantação. Você precisará ter o [Node.js](https://nodejs.org/) 22.22.1 ou mais recente instalado. A integração
+implantação. Você precisará ter o [Node.js](https://nodejs.org/) 26.14.0 ou mais recente instalado. A integração
 no navegador recomenda **Website + Community** com **Cloudflare D1** para o primeiro lançamento.
 
 ![A configuração se ramifica a partir da avaliação local ou da implantação para as predefinições Website e Community com D1 ou a predefinição Full Church com Supabase; o e-mail de produção é opcional e o Stripe começa em modo de teste](docs/images/diagrams/setup-paths-overview.png)
