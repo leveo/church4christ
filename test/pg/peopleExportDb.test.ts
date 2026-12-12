@@ -10,6 +10,7 @@ import {
   PEOPLE_EXPORT_SNAPSHOT_LIMITS,
 } from '../../src/lib/peopleExportDb';
 import { buildPastoralNotesExport } from '../../src/lib/pastoralNotesExport';
+import type { AppDb } from '../../src/lib/appDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import {
   EXPORT_TODAY,
@@ -17,6 +18,21 @@ import {
   seedPortableExportFixture,
 } from '../fixtures/peopleExportDb';
 import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+
+/**
+ * The canonical snapshot with a bound of 50 rows instead of 30,000. Every inserted person takes a
+ * lock, so tens of thousands in one transaction would exhaust the lock table that all suites share.
+ */
+function boundedTo50(db: PgAdapter): AppDb {
+  return {
+    prepare: (text) => {
+      expect(text).toMatch(/LIMIT 30001\b/);
+      return db.prepare(text.replaceAll('LIMIT 30001', 'LIMIT 51').replaceAll('<= 30000', '<= 50'));
+    },
+    batch: (statements) => db.batch(statements),
+    snapshotBatch: (statements) => db.snapshotBatch(statements),
+  };
+}
 
 describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -268,10 +284,10 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
     await sql.unsafe(`
       INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
       SELECT n, 10, NULL, 'Deleted Dependent ' || n, 'child', 0
-      FROM generate_series(1, 30001) AS sequence(n)
+      FROM generate_series(1, 51) AS sequence(n)
     `);
 
-    const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'supabase');
+    const source = await loadCanonicalPeopleExport(boundedTo50(db), EXPORT_TODAY, 'supabase');
     const result = buildCanonicalExportParts(source);
 
     expect(source.integrityIssues).toBeUndefined();
@@ -287,15 +303,15 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
     await sql.unsafe(`
       INSERT INTO people (id, display_name, email, deleted_at)
       SELECT n, 'Deleted Person ' || n, 'deleted-' || n || '@example.com', '2026-01-01'
-      FROM generate_series(1, 30000) AS sequence(n)
+      FROM generate_series(1, 50) AS sequence(n)
     `);
     await sql.unsafe(`
       INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
       SELECT 100000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0
-      FROM generate_series(1, 30000) AS sequence(n)
+      FROM generate_series(1, 50) AS sequence(n)
     `);
 
-    const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'supabase');
+    const source = await loadCanonicalPeopleExport(boundedTo50(db), EXPORT_TODAY, 'supabase');
     const result = buildCanonicalExportParts(source);
 
     expect(source.integrityIssues).toBeUndefined();
