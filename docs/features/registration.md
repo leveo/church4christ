@@ -708,7 +708,7 @@ before switching modes.
   New modules: `src/lib/regManage.ts` (view, edit, cancel, token, promotion),
   `src/lib/regManageApi.ts` and `src/pages/api/register/manage.ts` (token POST API),
   `src/lib/regNotify.ts` (send, token rotation, retry sweep run by the daily cron in
-  `src/worker.ts`), `src/lib/regEmails.ts` (builders), `src/lib/qrPng.ts` plus
+  `src/lib/scheduledJobs.ts`), `src/lib/regEmails.ts` (builders), `src/lib/qrPng.ts` plus
   `src/pages/register/qr/[eventId]/[confirmation].png.ts` (QR PNG), and `src/lib/regPublic.ts`.
   Pages: `src/pages/[locale]/register/manage.astro` (token read from the URL fragment) and
   `src/pages/[locale]/my/events/[id].astro`.

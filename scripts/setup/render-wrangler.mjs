@@ -1,5 +1,6 @@
 import { validateProviderResources } from './manifest.mjs';
 import { parseJsoncObject } from './jsonc.mjs';
+import { scheduledCrons } from './schedules.mjs';
 
 const TOKEN_NAMES = [
   'WORKER_NAME',
@@ -54,9 +55,7 @@ export function renderWrangler(template, manifest, options = {}) {
     APP_ORIGIN: jsonContent(manifest.site.appOrigin),
     EMAIL_FROM: jsonContent(manifest.site.emailFrom),
     DB_BACKEND: jsonContent(manifest.database),
-    CRON_LIST: JSON.stringify(manifest.database === 'd1'
-      ? ['0 13 * * *', '0 14 * * 4', '0 9 * * *', '0 * * * *', '15,45 * * * *']
-      : ['0 13 * * *', '0 14 * * 4', '0 * * * *', '15,45 * * * *', '*/5 * * * *']).replaceAll('","', '", "'),
+    CRON_LIST: JSON.stringify(scheduledCrons(manifest.database)).replaceAll('","', '", "'),
     STRIPE_MODE_SUFFIX: manifest.database !== 'supabase'
       ? ''
       : options.stripeMode === 'live'

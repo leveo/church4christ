@@ -108,7 +108,8 @@ dev-log and remote-send branches on the right, and each provider's distinct four
 - **Touchpoints:** `src/lib/notify.ts` (magic link, scheduling request, decline, application
   received/result), `src/lib/digest.ts` (`sendReminders`, `sendWeeklyDigest`), and
   `src/lib/groupAttendance.ts` (`sendAttendanceEmails`).
-- **Scheduled triggers:** declared in `wrangler.jsonc` and dispatched in `src/worker.ts`. Both
+- **Scheduled triggers:** defined in `config/schedules.json`, with their jobs in
+  `src/lib/scheduledJobs.ts` (full list in [architecture](../architecture.md#scheduled-work-cron-triggers)). Both
   providers run reminders (`0 13 * * *`), digest (`0 14 * * 4`), attendance
   (`0 * * * *`), and an isolated twice-hourly Learning provider maintenance pass
   (`15,45 * * * *`) that retries one durable Canvas disconnect before Google Classroom renewal. D1's

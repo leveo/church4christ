@@ -10,6 +10,7 @@ vi.mock('@astrojs/cloudflare/handler', () => ({ handle: () => new Response('hand
 
 import worker from '../src/worker';
 import { MODULE_KEYS, type ModuleKey } from '../src/lib/modules';
+import { SCHEDULED_WORK } from '../src/lib/scheduledJobs';
 
 // Optional services are configured so that the module switch, and not a missing
 // setting, is what stops a job. No provider is called: the tables are empty.
@@ -48,27 +49,27 @@ async function statements(cron: string, minute: number, on: readonly ModuleKey[]
   return seen.filter((sql) => !/FROM settings/.test(sql));
 }
 
-/** Each module-gated job of a cron: its module, and a table only that job reads in an empty database. */
+/** Each module-gated job of a cron: its id, its module, and a table only that job reads in an empty database. */
 const CRONS: [cron: string, minute: number, jobs: [job: string, module: ModuleKey, reads: RegExp][]][] = [
   ['0 13 * * *', 0, [
-    ['serving reminders', 'serve', /FROM roster_assignments/],
-    ['event reminders', 'registration', /FROM reg_events\s[^]*reminder_days IS NOT NULL/],
-    ['planning reminders', 'planning', /FROM planning_sessions/],
-    ['confirmation retries', 'registration', /confirmation_sent_at IS NULL/],
+    ['serving-reminders', 'serve', /FROM roster_assignments/],
+    ['event-reminders', 'registration', /FROM reg_events\s[^]*reminder_days IS NOT NULL/],
+    ['planning-reminders', 'planning', /FROM planning_sessions/],
+    ['confirmation-retries', 'registration', /confirmation_sent_at IS NULL/],
   ]],
-  ['0 14 * * 4', 0, [['serving digest', 'serve', /FROM roster_assignments/]]],
+  ['0 14 * * 4', 0, [['serving-digest', 'serve', /FROM roster_assignments/]]],
   ['0 * * * *', 0, [
-    ['attendance email', 'groups', /FROM group_events/],
-    ['workflow enrollment', 'groups', /FROM workflow_templates/],
-    ['workflow reminders', 'groups', /FROM workflow_tasks/],
-    ['bulk registration email', 'registration', /reg_outbox/],
+    ['attendance-email', 'groups', /FROM group_events/],
+    ['community-workflows', 'groups', /FROM workflow_templates/],
+    ['community-workflows', 'groups', /FROM workflow_tasks/],
+    ['registration-bulk-email', 'registration', /reg_outbox/],
     ['announcements', 'announcements', /member_message/],
   ]],
   ['15,45 * * * *', 15, [
-    ['Canvas cleanup', 'learning', /canvas/i],
-    ['Classroom cleanup', 'learning', /google/i],
+    ['canvas-cleanup', 'learning', /canvas/i],
+    ['classroom-registrations', 'learning', /google/i],
   ]],
-  ['15,45 * * * *', 45, [['course reconciliation', 'learning', /learning_course/]]],
+  ['15,45 * * * *', 45, [['course-reconciliation', 'learning', /learning_course/]]],
 ];
 
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
@@ -89,6 +90,14 @@ describe('module switches of scheduled jobs', () => {
       // Any other module makes no difference to this cron at all.
       if (!jobs.some(([, own]) => own === module)) expect(seen, `only ${module} on`).toEqual(always);
     }
+  });
+
+  it('observes every registered job that names a module, under the module it names', () => {
+    const registered = Object.values(SCHEDULED_WORK)
+      .flatMap(({ steps }) => steps.flat() as { id: string; module?: ModuleKey }[])
+      .flatMap(({ id, module }) => (module ? [`${id}: ${module}`] : []));
+    const observed = new Set(CRONS.flatMap(([, , jobs]) => jobs.map(([id, module]) => `${id}: ${module}`)));
+    expect([...observed].sort()).toEqual(registered.sort());
   });
 
   it('runs Planning Center sync and both identity jobs whatever modules are on', async () => {

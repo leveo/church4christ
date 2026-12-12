@@ -120,7 +120,7 @@ and two swimlanes for what leaders do and what volunteers do.
   question bank in `src/data/gift-questions.json`, and `src/lib/giftDb.ts`
   (`addRecommendedToInterests`). Applications route through `src/lib/notify.ts`.
 - **Reminders/digest:** `src/lib/digest.ts` (`sendReminders`, `sendWeeklyDigest`), fired by the
-  crons in `src/worker.ts`.
+  scheduled jobs in `src/lib/scheduledJobs.ts`.
 - **Tests:** `test/planDb.test.ts`, `test/ministryDb.test.ts`, `test/teamDb.test.ts`,
   `test/ministryWizard.test.ts`, `test/giftQuiz.test.ts`, `test/giftDb.test.ts`,
   `test/myDb.test.ts`, `test/ical.test.ts`, `test/digest.test.ts`, `test/notify.test.ts`.
