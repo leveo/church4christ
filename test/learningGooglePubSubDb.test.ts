@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
+import { scopeDatabase } from '../src/lib/campusScope';
 import {
   LearningGooglePubSubError,
   acceptGooglePubSubDelivery,
@@ -86,6 +87,21 @@ describe('Google Pub/Sub authoritative registration lookup and deduplication', (
     ));
     expect(recovered).toMatchObject({ disposition: 'claimed', attemptCount: 2 });
     expect(recovered.claimMarker).not.toBe(stale.claimMarker);
+  });
+
+  it('claims, retries and finishes a delivery through the campus-scoped request database', async () => {
+    // A push delivery is an anonymous request, so the route's database is scoped to a campus.
+    const db = scopeDatabase(env.DB as AppDb, 1);
+    const first = await acceptGooglePubSubDelivery(db, delivery('message-scoped'));
+    expect(first).toMatchObject({ disposition: 'claimed', attemptCount: 1 });
+    await finishGooglePubSubDelivery(db, { receipt: first, outcome: 'failed', completedAt: '2026-08-17T12:00:01.000Z' });
+    const retry = await acceptGooglePubSubDelivery(db, delivery(
+      'message-scoped', 'registration-work', '2026-08-17T12:00:02.000Z',
+    ));
+    expect(retry).toMatchObject({ disposition: 'claimed', attemptCount: 2 });
+    await finishGooglePubSubDelivery(db, { receipt: retry, outcome: 'succeeded', completedAt: '2026-08-17T12:00:03.000Z' });
+    expect(await env.DB.prepare(`SELECT campus_id,status,attempt_count FROM learning_google_notification_receipts
+      WHERE message_id='message-scoped'`).first()).toEqual({ campus_id: 1, status: 'succeeded', attempt_count: 2 });
   });
 
   it('rejects unknown/mismatched registration, course, or feed instead of trusting notification routing data', async () => {

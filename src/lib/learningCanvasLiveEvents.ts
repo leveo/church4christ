@@ -351,19 +351,19 @@ export async function acceptCanvasLiveEvent(
     const connectionId = databaseInteger(matches[0]?.connection_id);
     const marker = uuid(crypto.randomUUID());
     const claimExpiresAt = new Date(Date.parse(event.receivedAt) + CLAIM_TTL_MS).toISOString();
-    const claimed = await db.prepare(`INSERT INTO learning_canvas_event_receipts AS receipt
+    const claimed = await db.prepare(`INSERT INTO learning_canvas_event_receipts
       (connection_id,source_event_id,external_course_id,event_name,received_at,status,
        attempt_count,claim_marker,claim_expires_at,completed_at)
       VALUES(?1,?2,?3,?4,?5,'pending',1,?6,?7,NULL)
       ON CONFLICT(connection_id,source_event_id) DO UPDATE SET
-        received_at=excluded.received_at,status='pending',attempt_count=receipt.attempt_count+1,
+        received_at=excluded.received_at,status='pending',attempt_count=learning_canvas_event_receipts.attempt_count+1,
         claim_marker=excluded.claim_marker,claim_expires_at=excluded.claim_expires_at,completed_at=NULL
-      WHERE receipt.external_course_id=excluded.external_course_id
-        AND receipt.event_name=excluded.event_name
+      WHERE learning_canvas_event_receipts.external_course_id=excluded.external_course_id
+        AND learning_canvas_event_receipts.event_name=excluded.event_name
         AND (
-          receipt.status='failed'
-          OR (receipt.status='pending' AND (
-            receipt.claim_expires_at IS NULL OR receipt.claim_expires_at<=excluded.received_at
+          learning_canvas_event_receipts.status='failed'
+          OR (learning_canvas_event_receipts.status='pending' AND (
+            learning_canvas_event_receipts.claim_expires_at IS NULL OR learning_canvas_event_receipts.claim_expires_at<=excluded.received_at
           ))
         )
       RETURNING external_course_id,event_name,status,attempt_count,claim_marker,claim_expires_at`)

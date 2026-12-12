@@ -10,7 +10,9 @@ const STATEMENT = /^\s*(?:--[^\n]*\n\s*)*(?:select|insert|update|delete|with)\b/
 
 // What an interpolation stands for when its value is not a constant in the same file.
 // Each template literal is expanded once per filler.
-const FILLERS = ['1', '', 'groups', "AND status IN ('a', ?2)", 'JOIN events e ON e.id = t.id'];
+/** Fillers that are whole clauses. Inside a column or value list they make SQL no caller writes. */
+export const CLAUSE_FILLERS = ["AND status IN ('a', ?2)", 'JOIN events e ON e.id = t.id'];
+const FILLERS = ['1', '', 'groups', ...CLAUSE_FILLERS];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })
