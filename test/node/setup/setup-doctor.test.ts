@@ -283,6 +283,32 @@ describe('doctor generated configuration check', () => {
       .toEqual(['config.worker-crons']);
   });
 
+  it('reports a deployed cron list that lacks a schedule, adds one, or reorders them, for both providers', async () => {
+    const template = await readFile('config/wrangler.template.jsonc', 'utf8');
+    const workerSource = await readFile('src/worker.ts', 'utf8');
+    const supabase: any = {
+      ...baseManifest, database: 'supabase', preset: 'full-church', modules: [...catalog.presets['full-church'].modules],
+      resources: { d1DatabaseName: null, d1DatabaseId: null, r2BucketName: 'grace-church-media', hyperdriveId: 'local' },
+    };
+    for (const manifest of [baseManifest, supabase]) {
+      const config = renderWrangler(template, manifest);
+      const crons: string[] = JSON.parse(/"crons": (\[.*?\])/.exec(config)![1]);
+      const list = (values: string[]) => JSON.stringify(values).replaceAll('","', '", "');
+      const variants = [
+        ...crons.map((cron) => crons.filter((value) => value !== cron)),
+        [...crons, '30 2 * * *'],
+        [...crons].reverse(),
+      ];
+      for (const variant of variants) {
+        const changed = config.replace(list(crons), () => list(variant));
+        expect(changed).not.toBe(config);
+        const found = await checkConfig({ manifest, template, config: changed, workerSource, hostEnv: {} });
+        expect(found.map((entry) => [entry.code, entry.severity]), list(variant))
+          .toEqual([['config.drift', 'error'], ['config.worker-crons', 'error']]);
+      }
+    }
+  });
+
   it('validates provider schedules separately from all six Worker schedule branches', async () => {
     const template = await readFile('config/wrangler.template.jsonc', 'utf8');
     const workerSource = await readFile('src/worker.ts', 'utf8');

@@ -208,6 +208,19 @@ describe('queue and drain', () => {
     expect(await drainMemberMessages(DEV, db, { limit: 10, messageId: id, respectModules: true })).toMatchObject({ claimed: 2, sent: 2 });
   });
 
+  it('skips the rows of a campus that has the module off, from the cron only', async () => {
+    const plan = await planMemberMessage(db, input({ channels: ['email'] }), context());
+    await queueMemberMessage(db, input({ channels: ['email'] }), plan, null);
+    await db.prepare(`INSERT INTO campus_modules (campus_id, module_key, enabled) VALUES (1, 'announcements', 0)`).run();
+    try {
+      expect(await drainMemberMessages(DEV, db, { limit: 10, respectModules: true }))
+        .toMatchObject({ claimed: 2, sent: 0, skipped: 2 });
+    } finally {
+      await db.prepare(`DELETE FROM campus_modules WHERE campus_id = 1 AND module_key = 'announcements'`).run();
+    }
+    expect(await queuedCount(db)).toBe(0);
+  });
+
   it('turns staff text into escaped HTML paragraphs', () => {
     expect(messageHtml('Hi <b>all</b>\nline two\n\nNext')).toBe(
       '<p style="margin:0 0 16px">Hi &lt;b&gt;all&lt;/b&gt;<br>line two</p><p style="margin:0 0 16px">Next</p>',
