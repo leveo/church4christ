@@ -56,8 +56,9 @@ beforeAll(async () => {
     db.prepare(`INSERT INTO position_i18n (position_id, locale, name) VALUES (3001, 'en', 'Usher')`),
     db.prepare(`INSERT INTO service_types (id, start_time, end_time) ${range(4001, 10)} SELECT n, '09:00', '10:00' FROM seq`),
     // Twelve plans for each of ten service types: what the plans page asks about.
+    // Dates run day by day, so plan 5001 alone is the earliest.
     db.prepare(`INSERT INTO plans (id, service_type_id, plan_date)
-      ${range(5001, 120)} SELECT n, 4001 + (n - 5001) / 12, date('${DATE}', '+' || ((n - 5001) % 12) || ' days') FROM seq`),
+      ${range(5001, 120)} SELECT n, 4001 + (n - 5001) / 12, date('${DATE}', '+' || (n - 5001) || ' days') FROM seq`),
     db.prepare(`INSERT INTO plan_positions (plan_id, position_id, needed) ${range(5001, 120)} SELECT n, 3001, 2 FROM seq`),
     // Facts for people at both ends of the id list.
     db.prepare(`INSERT INTO roster_assignments (plan_id, position_id, person_id, status) VALUES (5001, 3001, 1001, 'C'), (5001, 3001, 1150, 'C')`),
