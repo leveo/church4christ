@@ -3,6 +3,8 @@
 // occurrence reads — especially the needing-attendance window boundaries.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AppDb } from '../src/lib/appDb';
+import { scopeDatabase } from '../src/lib/campusScope';
 import { addDays, todayInTz } from '../src/lib/dates';
 import {
   createEvent,
@@ -121,6 +123,32 @@ describe('ensureOccurrences recurrence', () => {
     const dates = await occurrenceDates(id);
     const cap = addDays(todayInTz(TZ, NOW), 370);
     expect(dates[dates.length - 1] <= cap).toBe(true);
+  });
+
+  // D1 caps the queries of one Worker invocation, so a save must not cost one statement per meeting.
+  // Every past meeting still gets its row: attendance history and the calendars read them.
+  it.each([
+    ['one year', '2029-06-01', 58, 2],
+    ['ten years', '2020-06-05', 527, 18],
+  ])('saves a weekly event that started %s ago in a few statements', async (_age, startsOn, rows, statements) => {
+    const id = await createEvent(env.DB, groupId, { ...base, startsOn });
+    const scoped = scopeDatabase(env.DB, 1);
+    let prepared = 0;
+    const counted: AppDb = { prepare: (sql) => { prepared += 1; return scoped.prepare(sql); }, batch: (s) => scoped.batch(s) };
+    const through = addDays(todayInTz(TZ, NOW), 35);
+    expect(await ensureOccurrences(counted, (await getEvent(env.DB, id))!, through, NOW)).toBe(rows);
+    expect(prepared).toBe(statements);
+
+    const expected = Array.from({ length: rows }, (_, i) => addDays(startsOn, 7 * i));
+    expect(await occurrenceDates(id)).toEqual(expected);
+    // 19:00 in Chicago is 00:00 UTC the next day in summer and 01:00 in winter.
+    const { results } = await env.DB
+      .prepare(`SELECT occurs_on, starts_at, ends_at FROM group_event_occurrences WHERE event_id = ?1 AND occurs_on IN ('2030-01-04', '2030-05-31') ORDER BY occurs_on`)
+      .bind(id).all();
+    expect(results).toEqual([
+      { occurs_on: '2030-01-04', starts_at: '2030-01-05 01:00:00', ends_at: '2030-01-05 02:30:00' },
+      { occurs_on: '2030-05-31', starts_at: '2030-06-01 00:00:00', ends_at: '2030-06-01 01:30:00' },
+    ]);
   });
 
   it('computes UTC starts_at/ends_at with the duration applied', async () => {

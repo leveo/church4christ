@@ -336,11 +336,11 @@ describe('hourly occurrence top-up', () => {
     await createEvent(env.DB, groupId, { ...input, startsOn: '2029-06-11' }); // one year old
     await createEvent(env.DB, groupId, { ...input, startsOn: '2027-06-14' }); // three years old
     expect(await tripsFor()).toBe(fresh);
-    // Nine weekly events are 54 upserts: one more batch, and nothing is dropped.
-    for (let i = 0; i < 6; i++) await createEvent(env.DB, groupId, { ...input, startsOn: '2030-06-10' });
+    // 51 weekly events send one upsert each: one more batch, and nothing is dropped.
+    for (let i = 0; i < 48; i++) await createEvent(env.DB, groupId, { ...input, startsOn: '2030-06-10' });
     expect(await tripsFor()).toBe(fresh + 1);
     const written = await env.DB.prepare(`SELECT COUNT(*) AS n FROM group_event_occurrences WHERE occurs_on >= '2030-06-10'`).first<{ n: number }>();
-    expect(written!.n).toBe(54);
+    expect(written!.n).toBe(306);
   });
 
   it.each([
