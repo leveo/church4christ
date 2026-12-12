@@ -13,7 +13,6 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { localeMeta, pathWithoutLocale, type Locale, type SupportedLocale } from '../lib/locales';
 import { getActiveTheme, THEME_DEFAULT, THEME_DEFAULT_MODE, type Theme } from '../lib/theme';
-import { getSiteIdentity } from '../lib/settings';
 import { t } from '../lib/i18n';
 import { env } from 'cloudflare:workers';
 import { pageAlternates, publicOrigin, siteVerificationTags } from '../lib/seo';
@@ -48,11 +47,11 @@ try {
 }
 
 // Site name comes from the admin-editable `site.name.<locale>` setting (with an
-// `.en` fallback inside getSiteIdentity); an unset setting or a DB hiccup falls
+// `.en` fallback inside siteShell); an unset setting or a DB hiccup falls
 // back to the built-in i18n default rather than blanking the title.
 let siteName = t(locale, 'site.name');
 try {
-  const identity = await getSiteIdentity(Astro.locals.db, locale);
+  const { identity } = await Astro.locals.siteShell(locale);
   if (identity.name) siteName = identity.name;
 } catch {
   /* keep the i18n default when settings are unavailable */

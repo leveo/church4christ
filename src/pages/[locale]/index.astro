@@ -20,7 +20,6 @@ import { localePath, parseLocale } from '../../lib/locales';
 import { t } from '../../lib/i18n';
 import { todayInTz } from '../../lib/dates';
 import { listMinistries } from '../../lib/db';
-import { getHeroImageKey, getSiteIdentity } from '../../lib/settings';
 import {
   listActiveAnnouncements,
   listActiveEvents,
@@ -53,22 +52,21 @@ let heroImageKey = '';
 try {
   const db = Astro.locals.db;
   const today = todayInTz();
-  const [a, e, s, m, identity, heroKey] = await Promise.all([
+  const [a, e, s, m, shell] = await Promise.all([
     listActiveAnnouncements(db, locale, today),
     listActiveEvents(db, locale, today, 3),
     latestPublishedSermon(db, locale),
     listMinistries(db, locale),
-    getSiteIdentity(db, locale),
-    getHeroImageKey(db),
+    Astro.locals.siteShell(locale),
   ]);
   announcements = a;
   events = e;
   latestSermon = s;
   ministries = m;
-  serviceTimes = identity.serviceTimes;
-  address = identity.address;
-  phone = identity.phone;
-  heroImageKey = heroKey;
+  serviceTimes = shell.identity.serviceTimes;
+  address = shell.identity.address;
+  phone = shell.identity.phone;
+  heroImageKey = shell.heroImageKey;
 } catch (err) {
   console.error('home: data load failed', err);
 }

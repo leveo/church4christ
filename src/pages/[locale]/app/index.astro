@@ -9,7 +9,6 @@ import Icon from '../../../components/ui/Icon.astro';
 import { localePath, parseLocale } from '../../../lib/locales';
 import { t } from '../../../lib/i18n';
 import { formatDate, todayInTz } from '../../../lib/dates';
-import { getSiteIdentity } from '../../../lib/settings';
 import {
   latestPublishedSermon,
   listActiveAnnouncements,
@@ -38,12 +37,12 @@ let news: AnnouncementRow[] = [];
 let sermon: LatestSermonRow | null = null;
 try {
   const today = todayInTz();
-  const [id, a, s] = await Promise.all([
-    getSiteIdentity(db, locale),
+  const [shell, a, s] = await Promise.all([
+    Astro.locals.siteShell(locale),
     modules.has('events') ? listActiveAnnouncements(db, locale, today) : Promise.resolve([]),
     modules.has('sermons') ? latestPublishedSermon(db, locale) : Promise.resolve(null),
   ]);
-  identity = id;
+  identity = shell.identity;
   news = a;
   sermon = s;
 } catch (err) {

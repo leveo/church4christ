@@ -100,6 +100,8 @@ than published to npm.
   schema directly instead of replaying every migration; a guard test replays the real migrations
   and fails if the two databases differ. The unit test run is about 45% shorter on four CPUs
   (measured locally). No operator impact.
+- **Pages make fewer database queries.** A public page reads its name, contact details, logo and menu once instead of several times, and a signed-in request resolves its campus, membership and module switches in one query. Measured on D1: the home page goes from 13 queries to 6 and most content pages from 8 or 9 to 3. Saved settings, module switches and campus access still apply on the next request; nothing is cached between requests.
+- **Uploaded files no longer use the database** and answer `304 Not Modified` when the browser's copy is current. Uploads now load even when the visitor's campus cookie names a closed campus or one they cannot use; uploaded files were already public to anyone with the link. Operator impact: none; no migration or configuration change.
 - **Duplicated constants and helpers now have one definition each** (church time zone, role list,
   unique-constraint detection, no-cache response headers, English/Chinese pair check), with no
   operator impact. The one widening: callers of the shared `isUniqueViolation` helper now all accept

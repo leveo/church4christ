@@ -26,7 +26,7 @@ import {
 import { todayInTz } from './lib/dates';
 import { applySecurityHeaders } from './lib/securityHeaders';
 import { SESSION_COOKIE, verifySession } from './lib/session';
-import { loadSessionUser, loadSessionUserByEmail } from './lib/currentUser';
+import { loadSessionPerson, loadSessionUserByEmail, type SessionPerson } from './lib/currentUser';
 import { canAccess, classifyRoute, regEventStaffGate } from './lib/routePolicy';
 import { adminAreaForPath, hasAreaAccess } from './lib/adminAreas';
 import { requireRegRole } from './lib/regAccess';
@@ -34,11 +34,12 @@ import { hasValidMutationProvenance } from './lib/csrf';
 import { openDb, type DbEnv } from './lib/dbProvider';
 import {
   CAMPUS_COOKIE,
-  getEffectiveCampusModules,
+  narrowCampusModules,
   resolveCampusContext,
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
+import { createSiteShellReader } from './lib/siteShell';
 
 // Baseline security headers (spec §14) live in ./lib/securityHeaders; the route
 // authorization policy lives in ./lib/routePolicy (both dependency-free +
@@ -97,6 +98,11 @@ function opaqueNotFound(): Response {
   return res;
 }
 
+/** A download from src/pages/media/[...key].ts, the one route that needs nothing per request. */
+function isPublicMediaRead(pathname: string, method: string): boolean {
+  return pathname.startsWith('/media/') && (method === 'GET' || method === 'HEAD');
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
 
@@ -112,6 +118,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.locales = LEGACY_LOCALE_SETTINGS;
   context.locals.user = null;
   context.locals.assurance = null;
+  context.locals.theme = THEME_DEFAULT;
+
+  // An uploaded file is the same bytes for everyone who asks: the route serves only
+  // `uploads/` keys from object storage and reads neither the session, the campus nor
+  // the database. So a download opens no database and runs none of the work below.
+  if (isPublicMediaRead(pathname, context.request.method)) {
+    const res = await next();
+    applySecurityHeaders(res.headers);
+    return res;
+  }
 
   // Per-request database seam. openDb is a zero-copy passthrough on the D1
   // default (env.DB IS the AppDb) and cannot throw when DB is bound, so it runs
@@ -122,6 +138,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { db, backend, end } = openDb(env as unknown as DbEnv);
   context.locals.db = db;
   context.locals.rawDb = db;
+  context.locals.siteShell = createSiteShellReader(db);
   context.locals.dbBackend = backend;
   // Defer draining the db client until after the response is handed off, without
   // blocking the streamed body. cfContext is the adapter's ExecutionContext
@@ -238,15 +255,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // t() is synchronous: make sure the request language's dictionary is resident.
     await loadDict(context.locals.locale);
 
-    // Active theme from the `theme.name` setting, cached per-isolate (60s) in
-    // ./lib/theme. Guarded: an empty DB or a missing settings table (fresh install)
-    // falls back to THEME_DEFAULT rather than 500ing every page.
     const vars = env as unknown as AuthEnv;
-    try {
-      context.locals.theme = (await getActiveTheme(db)).theme;
-    } catch {
-      context.locals.theme = THEME_DEFAULT;
-    }
 
     // Module gating (spec addendum §A): the single choke point. A path owned by a
     // disabled module 404s — public and admin alike, anon or authed — before the
@@ -294,24 +303,27 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Local screenshot capture may supply a separate five-minute signing secret.
     // Its module is dynamically imported only inside the statically false
     // production branch, and the build rejects any emitted dev-session marker.
+    // `person` has no teams yet: locals.user is set once the campus is known, because
+    // role, grants and teams all come from the campus.
+    let person: SessionPerson | null = null;
     const cookie = context.cookies.get(SESSION_COOKIE)?.value;
     if (cookie && vars.SESSION_SECRET) {
       const claims = await verifySession(vars.SESSION_SECRET, cookie);
       if (claims) {
-        context.locals.user = await loadSessionUser(db, claims.personId, claims.epoch);
-        if (context.locals.user) context.locals.assurance = claims.assurance;
+        person = await loadSessionPerson(db, claims.personId, claims.epoch);
+        if (person) context.locals.assurance = claims.assurance;
       }
     }
-    if (!context.locals.user && cookie && import.meta.env.DEV) {
+    if (!person && cookie && import.meta.env.DEV) {
       const screenshotSecret = import.meta.env.SCREENSHOT_SESSION_SECRET;
       if (screenshotSecret && screenshotSecret !== vars.SESSION_SECRET) {
         const { loadScreenshotSessionUser } = await import('./lib/screenshotSessionDev');
-        context.locals.user = await loadScreenshotSessionUser({
+        person = await loadScreenshotSessionUser({
           jwt: cookie,
           secret: screenshotSecret,
-          loadUser: (personId, epoch) => loadSessionUser(db, personId, epoch),
+          loadUser: (personId, epoch) => loadSessionPerson(db, personId, epoch),
         });
-        if (context.locals.user) {
+        if (person) {
           const screenshotClaims = await verifySession(screenshotSecret, cookie);
           context.locals.assurance = screenshotClaims?.assurance ?? null;
         }
@@ -320,14 +332,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Dev bypass: in `astro dev`, AUTH_DEV_BYPASS_EMAIL attaches that person with no
     // cookie so authed pages can be built without the mail round-trip. `import.meta.
     // env.DEV` is statically false in the production build, so this is tree-shaken.
-    if (!context.locals.user && import.meta.env.DEV && vars.AUTH_DEV_BYPASS_EMAIL) {
-      context.locals.user = await loadSessionUserByEmail(db, vars.AUTH_DEV_BYPASS_EMAIL);
+    if (!person && import.meta.env.DEV && vars.AUTH_DEV_BYPASS_EMAIL) {
+      person = await loadSessionUserByEmail(db, vars.AUTH_DEV_BYPASS_EMAIL);
     }
     // Resolve the person's language once, so the admin layout and every page agree: no
     // choice, or a language that is switched off, means the site default.
-    if (context.locals.user) {
-      const lang = userLocale(context.locals.user.lang, localeSettings);
-      context.locals.user = { ...context.locals.user, lang };
+    if (person) {
+      const lang = userLocale(person.lang, localeSettings);
+      person = { ...person, lang };
       // Admin and member pages render in this language whatever the URL's language is, and
       // t() is synchronous: without this a language loaded on demand falls back to English.
       await loadDict(lang);
@@ -341,17 +353,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const requestedCampus = context.url.searchParams.get('campus')
       ?? context.cookies.get(CAMPUS_COOKIE)?.value
       ?? null;
-    const baseUser = context.locals.user;
     const campusContext = await resolveCampusContext(
       db,
       requestedCampus,
-      baseUser ? { personId: baseUser.id, isMasterAdmin: baseUser.isSuperAdmin } : null,
+      person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null,
     );
     if (!campusContext) {
-      return finish(baseUser ? forbidden(context.locals.locale) : opaqueNotFound());
+      return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
     }
-    if (baseUser) {
-      const campusUser = await applyCampusContextToUser(db, baseUser, campusContext);
+    if (person) {
+      const campusUser = await applyCampusContextToUser(db, person, campusContext);
       if (!campusUser) return finish(forbidden(context.locals.locale));
       context.locals.user = campusUser;
     }
@@ -361,19 +372,22 @@ export const onRequest = defineMiddleware(async (context, next) => {
       db,
       campusContext.mode === 'campus' ? campusContext.campus!.id : null,
     );
-    // Identity/theme settings are campus-local too. Re-evaluate after the
-    // request database is scoped; getActiveTheme maintains an independent cache
-    // entry per campus so one campus cannot visually rebrand another.
+    context.locals.siteShell = createSiteShellReader(context.locals.db);
+    // Active theme from the campus's `theme.name` setting, cached per isolate (60s) in
+    // ./lib/theme with one entry per campus, so one campus cannot visually rebrand
+    // another. Guarded: a missing settings table (fresh install) keeps THEME_DEFAULT
+    // rather than 500ing every page. Nothing renders before this point: the module 404
+    // above rewrites, which runs this middleware again for /404.
     try {
       context.locals.theme = (await getActiveTheme(context.locals.db)).theme;
     } catch {
-      context.locals.theme = THEME_DEFAULT;
+      /* keep THEME_DEFAULT */
     }
 
     // Global/backend gates are the ceiling; a campus may turn additional modules
     // off but can never enable a globally disabled or backend-incompatible one.
     if (campusContext.mode === 'campus') {
-      modules = await getEffectiveCampusModules(db, campusContext.campus!.id, modules);
+      modules = narrowCampusModules(campusContext.moduleSwitches ?? [], modules);
       context.locals.modules = modules;
       if (mod && !modules.has(mod)) {
         const rendered = await context.rewrite('/404');
@@ -461,13 +475,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
         res.headers.set('x-content-type-options', 'nosniff');
       }
       // Any page rendered with a user is personal — never store it in a shared
-      // cache. /media/ and /cal/ are long-cacheable public assets (R2 media, iCal
-      // feed) that set their own caching even when a user is attached, so exempt
-      // them from the personal no-store (those routes land in a later slice). The
-      // registration QR image is the same kind of public asset (a function of the
-      // URL alone, whoever asks).
-      const isCacheable = pathname.startsWith('/media/') || pathname.startsWith('/cal/')
-        || pathname.startsWith('/register/qr/');
+      // cache. The /cal/ iCal feed sets its own caching even when a user is
+      // attached, so exempt it from the personal no-store. The registration QR
+      // image is the same kind of public asset (a function of the URL alone,
+      // whoever asks). /media/ downloads returned above.
+      const isCacheable = pathname.startsWith('/cal/') || pathname.startsWith('/register/qr/');
       if (context.locals.user && !isCacheable) res.headers.set('cache-control', 'no-store');
     }
     return finish(res);

@@ -51,7 +51,7 @@ export async function setSettings(db: AppDb, values: Record<string, string>): Pr
   );
 }
 
-interface SiteIdentity {
+export interface SiteIdentity {
   name: string;
   tagline: string;
   address: string;
@@ -63,13 +63,12 @@ interface SiteIdentity {
   mapUrl: string;
 }
 
-/**
- * The church's public identity. name/tagline/serviceTimes are localized
- * (`site.<x>.<locale>` with an `.en` fallback); address/email/phone and the
- * giving/youtube/map URLs are locale-free (`site.<x>`). Unset keys read as ''.
- */
-export async function getSiteIdentity(db: AppDb, locale: Locale): Promise<SiteIdentity> {
-  const s = await getSettings(db, [
+export const HERO_IMAGE_SETTING_KEY = 'site.hero_image_key';
+export const LOGO_IMAGE_SETTING_KEY = 'site.logo_image_key';
+
+/** The settings {@link siteIdentityFrom} needs for `locale`. */
+export function siteIdentityKeys(locale: Locale): string[] {
+  return [
     `site.name.${locale}`,
     'site.name.en',
     `site.tagline.${locale}`,
@@ -82,7 +81,11 @@ export async function getSiteIdentity(db: AppDb, locale: Locale): Promise<SiteId
     'site.giving_url',
     'site.youtube_url',
     'site.map_url',
-  ]);
+  ];
+}
+
+/** The identity in already-loaded settings rows. */
+export function siteIdentityFrom(s: Record<string, string>, locale: Locale): SiteIdentity {
   const localized = (base: string) => s[`${base}.${locale}`] ?? s[`${base}.en`] ?? '';
   return {
     name: localized('site.name'),
@@ -97,6 +100,16 @@ export async function getSiteIdentity(db: AppDb, locale: Locale): Promise<SiteId
   };
 }
 
+/**
+ * The church's public identity. name/tagline/serviceTimes are localized
+ * (`site.<x>.<locale>` with an `.en` fallback); address/email/phone and the
+ * giving/youtube/map URLs are locale-free (`site.<x>`). Unset keys read as ''.
+ * A public page uses `Astro.locals.siteShell` instead, which its layout shares.
+ */
+export async function getSiteIdentity(db: AppDb, locale: Locale): Promise<SiteIdentity> {
+  return siteIdentityFrom(await getSettings(db, siteIdentityKeys(locale)), locale);
+}
+
 /** Active theme + its default color mode, defaulting to sanctuary/light. */
 export async function getTheme(db: AppDb): Promise<{ theme: string; defaultMode: string }> {
   const s = await getSettings(db, ['theme.name', 'theme.default_mode']);
@@ -106,10 +119,6 @@ export async function getTheme(db: AppDb): Promise<{ theme: string; defaultMode:
   };
 }
 
-export async function getHeroImageKey(db: AppDb): Promise<string> {
-  return getSetting(db, 'site.hero_image_key', '');
-}
-
 export async function getLogoImageKey(db: AppDb): Promise<string> {
-  return getSetting(db, 'site.logo_image_key', '');
+  return getSetting(db, LOGO_IMAGE_SETTING_KEY, '');
 }

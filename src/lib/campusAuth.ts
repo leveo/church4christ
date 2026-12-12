@@ -1,5 +1,6 @@
 import type { AppDb } from './appDb';
 import type { CampusContext } from './campusDb';
+import type { SessionPerson } from './currentUser';
 import type { SessionUser } from './types';
 
 export type CampusSessionUser = SessionUser & {
@@ -9,7 +10,7 @@ export type CampusSessionUser = SessionUser & {
 
 export async function applyCampusContextToUser(
   db: AppDb,
-  user: SessionUser,
+  user: SessionPerson,
   context: CampusContext,
 ): Promise<CampusSessionUser | null> {
   if (context.mode === 'all' && !user.isSuperAdmin) return null;

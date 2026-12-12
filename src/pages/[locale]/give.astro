@@ -14,7 +14,6 @@ import ContentPage from '../../components/ContentPage.astro';
 import { localePath, parseLocale } from '../../lib/locales';
 import { t } from '../../lib/i18n';
 import { getLocalized } from '../../lib/content';
-import { getSiteIdentity } from '../../lib/settings';
 import { listFunds } from '../../lib/fundDb';
 import { btn, lab, noticeErr, tin } from '../../lib/adminUi';
 import { selectGivingCheckoutIdentityForRender } from '../../lib/givingCheckout';
@@ -74,10 +73,9 @@ const { Content } = await render(entry);
 // Giving link is a public setting; fail soft to '' so a DB hiccup never 500s.
 let givingUrl = '';
 try {
-  const db = Astro.locals.db;
-  givingUrl = (await getSiteIdentity(db, locale)).givingUrl;
+  givingUrl = (await Astro.locals.siteShell(locale)).identity.givingUrl;
 } catch (e) {
-  console.error('give page: getSiteIdentity failed', e);
+  console.error('give page: site settings failed', e);
 }
 ---
 
