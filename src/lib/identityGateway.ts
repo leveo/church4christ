@@ -409,7 +409,16 @@ export async function createProvisionalPersonForObservation(db: AppDb, env: Iden
       OR EXISTS (SELECT 1 FROM person_contact_links l WHERE l.contact_point_id=?1 AND l.ended_at IS NULL)
       OR EXISTS (SELECT 1 FROM household_contact_links h WHERE h.contact_point_id=?1 AND h.ended_at IS NULL)`)
       .bind(contact.id).first<number>('ok');
-    if (collision === 1) throw new Error('identity_source_provisional_contact_review_required');
+    if (collision === 1) {
+      // An identical request can finish between the source read above and this check. Its own
+      // notification link is then the "collision", so answer as a retry would: with its person.
+      const saved = await getIdentitySourceRecord(db, env, input);
+      if (saved && saved.provisional_person_id !== null && saved.linked_person_id === null
+        && saved.state === 'unlinked' && saved.version === source.version && saved.source_digest === source.source_digest) {
+        return { personId: saved.provisional_person_id, created: false };
+      }
+      throw new Error('identity_source_provisional_contact_review_required');
+    }
   }
   const personId = databaseId();
   const operationId = crypto.randomUUID();

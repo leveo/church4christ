@@ -12,6 +12,11 @@ than published to npm.
 
 ### Fixed
 
+- **Two identical submissions arriving together no longer send one of them to review.** When the
+  same newcomer, group or import record was processed twice at once, the slower request could find
+  the notification contact the faster one had just saved and stop with a contact-review error. It
+  now returns the profile that was created, as a later retry always did. No operator action is
+  needed.
 - **Guided setup creates D1 and R2 in the right Cloudflare account.** With a Wrangler login bound
   to the project folder (`wrangler auth activate`), setup created the database and bucket in the
   computer's default account while the Worker went to the bound one. Every setup command now uses

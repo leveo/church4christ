@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import type { AppDb, AppStatement } from '../src/lib/appDb';
 import { assignVerifiedContactOwner, ensureActivePersonContactLink, upsertContactPoint } from '../src/lib/identityDb';
 import { consumeEmailOtpChallenge, identityTrustedRequestContext } from '../src/lib/identityAuth';
 import { beginSignup, completeVerifiedSignup } from '../src/lib/identityAccount';
@@ -422,6 +423,61 @@ describe('identity source gateway', () => {
       expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE display_name=?1')
         .bind(raceName.toLocaleLowerCase('en-US')).first<number>('n')).toBe(0);
     }
+  });
+
+  it('answers with the finished provisional person when an identical request completes before the contact check', async () => {
+    const displayName = `Interleaved Provisional ${next()}`;
+    const record = await registerIdentitySource(env.DB, authEnv,
+      sourceInput({ source: 'newcomer', attachmentPolicy: 'observation_only', name: displayName }));
+    const request = { campusId: 1, source: 'newcomer' as const, sourceRecordKey: record.sourceRecordKey,
+      expectedVersion: 1, sourceDigest: digest('a') };
+    // The outer request has already read the source. Run a whole identical request right before
+    // its contact check, which then finds the notification link that request just wrote.
+    let winner: Promise<{ personId: number; created: boolean }> | undefined;
+    const target: AppDb = env.DB;
+    const interleaved: AppDb = {
+      batch: (statements) => target.batch(statements),
+      prepare(sql) {
+        const statement = target.prepare(sql);
+        if (!sql.includes('FROM verified_contact_owners v WHERE v.contact_point_id=?1')) return statement;
+        return {
+          bind: (...values: unknown[]) => {
+            const bound = statement.bind(...values);
+            return {
+              first: async (column?: string) => {
+                winner ??= createProvisionalPersonForObservation(env.DB, authEnv, request);
+                await winner;
+                return column === undefined ? bound.first() : bound.first(column);
+              },
+            } as unknown as AppStatement;
+          },
+        } as unknown as AppStatement;
+      },
+    };
+    const outer = await createProvisionalPersonForObservation(interleaved, authEnv, request);
+    const first = await winner!;
+    expect(first.created).toBe(true);
+    expect(outer).toEqual({ personId: first.personId, created: false });
+    expect(await env.DB.prepare('SELECT count(*) n FROM identity_source_provisional_operations WHERE source_record_id=?1')
+      .bind(record.sourceRecordId).first<number>('n')).toBe(1);
+    expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE display_name=?1 AND identity_state=\'provisional\'')
+      .bind(displayName.toLocaleLowerCase('en-US')).first<number>('n')).toBe(1);
+  });
+
+  it('sends a provisional request to review when its contact already belongs to someone else', async () => {
+    const displayName = `Shared Contact Provisional ${next()}`;
+    const input = sourceInput({ source: 'newcomer', attachmentPolicy: 'observation_only', name: displayName });
+    const record = await registerIdentitySource(env.DB, authEnv, input);
+    const owner = await person('Existing Contact Holder');
+    const contact = await upsertContactPoint(env.DB, { kind: 'email', value: input.email! });
+    await ensureActivePersonContactLink(env.DB, { personId: owner, contactPointId: contact.id, kind: 'email', source: 'test' });
+    await expect(createProvisionalPersonForObservation(env.DB, authEnv, { campusId: 1, source: 'newcomer',
+      sourceRecordKey: record.sourceRecordKey, expectedVersion: 1, sourceDigest: digest('a') }))
+      .rejects.toThrow('identity_source_provisional_contact_review_required');
+    expect(await env.DB.prepare('SELECT provisional_person_id FROM identity_source_records WHERE id=?1')
+      .bind(record.sourceRecordId).first<number | null>('provisional_person_id')).toBeNull();
+    expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE display_name=?1')
+      .bind(displayName.toLocaleLowerCase('en-US')).first<number>('n')).toBe(0);
   });
 
   it('allows provisional people only for unlinked group, newcomer, and import observations', async () => {
