@@ -100,7 +100,11 @@ process.stdin.on('data', (chunk) => { input += chunk; }).on('end', () => {
 
   it('starts the project\'s own Wrangler shim', async () => {
     const { version } = JSON.parse(await readFile('node_modules/wrangler/package.json', 'utf8'));
-    const result = await createCommandRunner().run(resolve('node_modules/.bin/wrangler'), ['--version'], { env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } });
+    // An empty configuration folder and no Cloudflare variables: this run can never find a login.
+    const config = await mkdtemp(join(tmpdir(), 'church-launch-'));
+    roots.push(config);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:CLOUDFLARE|WRANGLER|CF)_/i.test(key)));
+    const result = await createCommandRunner().run(resolve('node_modules/.bin/wrangler'), ['--version'], { env: { ...env, XDG_CONFIG_HOME: config } });
     expect(result.stdout).toContain(version);
   }, 60_000);
 });

@@ -262,7 +262,7 @@ content, module settings, and the administrator's audited identity together.
 | Missing answers in noninteractive mode | Supply the complete flags above; confirm supported flags with `node scripts/setup/index.mjs --help` |
 | Unrecognized or modified Wrangler config | Inspect the proposed diff and existing installation; use `--force-config` only for an intentional replacement |
 | Unresolved placeholders on a fresh Windows checkout | Ensure `wrangler.jsonc` has the LF line endings specified in `.gitattributes`; do not substitute fake resource IDs |
-| `wrangler` `failed to start` (`ENOENT`) on native Windows | Run `npm ci` in the same environment that runs setup: a `node_modules` folder installed from WSL or Linux does not work in PowerShell, and the other way round. Then rerun the same plan; do not delete the database |
+| `wrangler` `failed to start` (`ENOENT`) on native Windows | The checkout has no usable `node_modules/.bin/wrangler`. Run `npm ci` in PowerShell, then rerun the same plan; do not delete the database |
 | `path is … characters too long for Wrangler's local database` on Windows | Move the project to a shorter folder and rerun setup; nothing was installed yet |
 | SQL files show CRLF line endings on a Windows checkout made before they were pinned to LF | Delete the `.sql` files and run `git checkout -- "*.sql"`; `test/node/lineEndings.test.ts` names the files |
 | Interrupted setup | Keep `.church/setup-state.json` and rerun the same plan; inspect any error before changing inputs |
