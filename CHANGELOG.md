@@ -42,6 +42,15 @@ than published to npm.
   meeting of every active event each hour; it now only tops up meetings from yesterday through the
   next 35 days, in batches. Saving an event still fills in its whole history. Past meetings and
   recorded attendance are unchanged, and no operator action is needed.
+- **The nightly D1 backup keeps working as the database grows.** The dump is streamed to R2 instead
+  of being held in the Worker's memory, the Worker waits between export checks for up to about 4.5
+  minutes, and a truncated or empty download fails instead of being stored. A failure is still only
+  written to the Worker log as `backup failed: …`, so keep watching for it.
+- **A hung Planning Center connection no longer blocks the hourly jobs after it.** Requests time out
+  after 10 seconds, the job is retried on a later pass with the code `timeout`, and a pass stops
+  early after repeated timeouts.
+- **Community and Workflows admin pages no longer show internal error text.** Unexpected failures
+  are logged and the page shows a translated message; form guidance is unchanged.
 
 ### Changed
 
@@ -69,6 +78,8 @@ than published to npm.
 
 ### Upgrade notes
 
+- The backup, Planning Center and admin page fixes need no configuration, migration, binding or
+  secret change; deploying the new version is enough.
 - Install Node.js 26.14.0 or newer, then run `npm ci` and rebuild. No database migration,
   reseeding, binding, secret or deployment procedure changes.
 - If an earlier guided deploy stopped partway on a computer with more than one Cloudflare login,
