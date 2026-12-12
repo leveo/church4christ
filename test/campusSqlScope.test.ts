@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  CAMPUS_SCOPED_TABLES,
   POSTGRES_ONLY_CAMPUS_SCOPED_TABLES,
   scopeCampusSql,
   scopeDatabase,
@@ -90,6 +91,10 @@ describe('campus SQL transformation', () => {
   it('does not inject campus_id twice when a trusted internal statement supplies it', () => {
     const sql = 'INSERT INTO events (campus_id, starts_at) VALUES (?1, ?2)';
     expect(scopeCampusSql(sql, CAMPUS)).toBe(sql);
+  });
+
+  it('lists table names in lowercase, which the skip check in scopeCampusSql relies on', () => {
+    for (const table of CAMPUS_SCOPED_TABLES) expect(table).toBe(table.toLowerCase());
   });
 
   it('partitions every Supabase-only feature and private payment table', () => {
