@@ -1,5 +1,6 @@
 import type { AppDb } from './appDb';
 import {
+  CommunityInputError,
   cleanText,
   positiveId,
   requireCampus,
@@ -43,7 +44,7 @@ async function validate(db: AppDb, input: FellowshipInput) {
   requireCampus(db);
   const slug = cleanText(input.slug, 64).toLowerCase();
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
-    throw new Error(
+    throw new CommunityInputError(
       'Use lowercase letters, numbers, and hyphens for the slug.',
     );
   if (input.coordinatorId !== null)
@@ -81,7 +82,7 @@ export async function updateFellowship(
     )
     .bind(...values, positiveId(id))
     .run();
-  if (!changed.meta.changes) throw new Error('Fellowship not found.');
+  if (!changed.meta.changes) throw new CommunityInputError('Fellowship not found.');
 }
 export async function setFellowshipActive(
   db: AppDb,
@@ -107,7 +108,7 @@ export async function assignFellowshipGroup(
       .bind(positiveId(groupId))
       .first())
   )
-    throw new Error('Group not found in this campus.');
+    throw new CommunityInputError('Group not found in this campus.');
   if (fellowshipId === null) {
     await db
       .prepare('DELETE FROM fellowship_groups WHERE group_id=?')
@@ -182,7 +183,7 @@ export async function saveFellowshipMember(
   await requireFellowship(db, fellowshipId);
   await requirePerson(db, personId);
   if (!['member', 'coordinator'].includes(role))
-    throw new Error('Choose a valid fellowship role.');
+    throw new CommunityInputError('Choose a valid fellowship role.');
   const statements = [
     db
       .prepare(

@@ -143,6 +143,31 @@ describe('community management in the built Worker', () => {
         .first(),
     ).toEqual({ status: 'completed' });
   });
+  it.each(['/admin/community', '/admin/workflows'])(
+    'shows %s failures in the reader\'s language without the internal error text',
+    async (path) => {
+      const admin = await cookie(1, 'admin@example.com');
+      // An unparseable body makes the runtime throw its own internal message.
+      const send = async () => {
+        const res = await post(path, 'x', {
+          cookie: admin,
+          'content-type': 'text/plain',
+        });
+        expect(res.status).toBe(200);
+        return (await res.text()).match(/<p role="alert"[^>]*>([^<]*)</)?.[1];
+      };
+      expect(await send()).toBe('Save failed — check the fields and try again.');
+      await env.DB.prepare("UPDATE people SET lang='zh' WHERE id=1").run();
+      try {
+        expect(await send()).toBe('保存失败——请检查字段后重试。');
+      } finally {
+        await env.DB.prepare("UPDATE people SET lang='en' WHERE id=1").run();
+      }
+      // Guidance written for people is not an internal error and still shows.
+      const guidance = await post(path, 'action=bogus', { cookie: admin });
+      expect(await guidance.text()).toContain('Choose a valid action.');
+    },
+  );
   it('denies member admin access and rejects cross-origin writes', async () => {
     const member = await cookie(8, 'ben.wu@example.com');
     expect((await get('/admin/community', { cookie: member })).status).toBe(

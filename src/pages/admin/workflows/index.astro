@@ -5,7 +5,7 @@ import Admin from '../../../layouts/Admin.astro';
 import WorkflowTasks from '../../../components/community/WorkflowTasks.astro';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { listFellowships,listCommunityMembers } from '../../../lib/fellowshipDb';
-import { positiveId,requireFellowship } from '../../../lib/communityValidation';
+import { CommunityInputError,communityActionError,positiveId,requireFellowship } from '../../../lib/communityValidation';
 import { createWorkflowTemplate,listWorkflowTemplates,setWorkflowTemplateEnabled,startWorkflow,listWorkflowTasks,updateWorkflowTask,cancelWorkflow,retryWorkflowReminder,type WorkflowTask } from '../../../lib/workflowDb';
 import { btn,card,lab,tin,noticeErr,noticeOk } from '../../../lib/adminUi';
 const user=Astro.locals.user;
@@ -26,19 +26,19 @@ if(Astro.request.method==='POST') {
         steps:titles.map((title,i)=>({title,daysAfterStart:/^\d+$/.test(days[i]??'')?Number(days[i]):NaN}))});
     } else if(action==='start') {
       requestKey=String(form.get('request_key')??'');
-      if(!/^[0-9a-f-]{36}$/.test(requestKey)) throw new Error('Reload this page before starting a workflow.');
+      if(!/^[0-9a-f-]{36}$/.test(requestKey)) throw new CommunityInputError('Reload this page before starting a workflow.');
       const start=String(form.get('start_at')??'');
       await startWorkflow(db,{templateId:positiveId(form.get('template_id')),fellowshipId,personId:positiveId(form.get('person_id')),assigneeId:positiveId(form.get('assignee_id')),requestKey,startAt:start?`${start}Z`:undefined});
     } else if(action==='task') await updateWorkflowTask(db,String(form.get('task_id')),{status:String(form.get('status')) as WorkflowTask['status'],notes:String(form.get('notes')??''),assigneeId:positiveId(form.get('assignee_id')),reminderEnabled:form.has('reminder_enabled'),dueAt:`${String(form.get('due_at'))}Z`},{personId:user.id,canManage:true});
     else if(action==='toggle') await setWorkflowTemplateEnabled(db,positiveId(form.get('template_id')),form.get('enabled')==='1');
     else if(action==='retry') {
       const task=(await listWorkflowTasks(db)).find(t=>t.id===form.get('task_id'));
-      if(!task || (task.delivery_state==='uncertain'&&!form.has('acknowledge_duplicate'))) throw new Error('Confirm the possible duplicate delivery before retrying.');
+      if(!task || (task.delivery_state==='uncertain'&&!form.has('acknowledge_duplicate'))) throw new CommunityInputError('Confirm the possible duplicate delivery before retrying.');
       await retryWorkflowReminder(db,task.id);
     } else if(action==='cancel'&&form.has('confirm_cancel')) await cancelWorkflow(db,String(form.get('run_id')),user.id);
-    else throw new Error('Choose a valid action.');
+    else throw new CommunityInputError('Choose a valid action.');
     return Astro.redirect(`/admin/workflows?${fellowshipId?`fellowship=${fellowshipId}&`:''}campus=${encodeURIComponent(campus.slug)}&saved=1`,303);
-  } catch(e) { error=e instanceof Error && !/SQL|constraint|D1_|postgres/i.test(e.message)?e.message:'The workflow could not be saved. Check the selected records and try again.'; }
+  } catch(e) { error=communityActionError(e,user.lang??'en'); }
 }
 const fellowships=campus?await listFellowships(db):[];
 const selected=fellowships.find(f=>f.id===fellowshipId);

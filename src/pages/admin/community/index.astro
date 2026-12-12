@@ -3,7 +3,7 @@ import Admin from '../../../layouts/Admin.astro';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { listCampusesForUser } from '../../../lib/campusDb';
 import { createFellowship,updateFellowship,setFellowshipActive,listFellowships,listCommunityGroups,listCommunityMembers,assignFellowshipGroup,saveFellowshipMember } from '../../../lib/fellowshipDb';
-import { positiveId } from '../../../lib/communityValidation';
+import { CommunityInputError,communityActionError,positiveId } from '../../../lib/communityValidation';
 import { listWorkflowTasks } from '../../../lib/workflowDb';
 import { btn,card,lab,tin,noticeErr,noticeOk } from '../../../lib/adminUi';
 const user=Astro.locals.user;
@@ -25,11 +25,11 @@ if(Astro.request.method==='POST') {
     else if(action==='group') await assignFellowshipGroup(db,form.get('fellowship_id')?positiveId(form.get('fellowship_id')):null,positiveId(form.get('group_id')));
     else if(action==='member' && fellowshipId) {
       const role=String(form.get('role'));
-      if(role!=='member'&&role!=='coordinator') throw new Error('Choose a valid role.');
+      if(role!=='member'&&role!=='coordinator') throw new CommunityInputError('Choose a valid role.');
       await saveFellowshipMember(db,fellowshipId,positiveId(form.get('person_id')),role,form.get('active')==='1');
-    } else throw new Error('Choose a valid action.');
+    } else throw new CommunityInputError('Choose a valid action.');
     return Astro.redirect(`/admin/community?${fellowshipId?`fellowship=${fellowshipId}&`:''}campus=${encodeURIComponent(campus.slug)}&saved=1`,303);
-  } catch(e) { error=e instanceof Error && !/SQL|constraint|D1_|postgres/i.test(e.message)?e.message:'The change could not be saved. Check the selected records and use a unique slug.'; }
+  } catch(e) { error=communityActionError(e,user.lang??'en'); }
 }
 const fellowships=campus?await listFellowships(db):[];
 const selected=fellowships.find(f=>f.id===fellowshipId);
