@@ -58,7 +58,42 @@ function stubPlanningCenterPages(): void {
 const fleetSyncTimeout = 20_000;
 
 describe('Planning Center bounded scheduler fairness', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('retries timed-out jobs later and stops a pass when Planning Center hangs', { timeout: fleetSyncTimeout }, async () => {
+    const fleet = { campusBase: 9_500, connectionBase: 1_715_000_000, count: 6 };
+    const jobs = async (where: string) => env.DB.prepare(`SELECT count(*) AS n FROM planning_center_sync_jobs
+      WHERE connection_id BETWEEN ?1 AND ?2 AND ${where}`).bind(fleet.connectionBase, fleet.connectionBase + 5).first<number>('n');
+    await connectionFleet(fleet);
+    try {
+      await enqueuePlanningCenterSyncJobs(env.DB);
+      // Expire the request deadline at once instead of after the real timeout.
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), 5);
+        return controller.signal;
+      });
+      const hang = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        if (!init?.signal) return reject(new Error('request sent without an abort signal'));
+        init.signal.addEventListener('abort', () => reject(init.signal!.reason));
+      }));
+      vi.stubGlobal('fetch', hang);
+      const stalled = await runPlanningCenterSyncPass(sourceEnv, env.DB, new Date('2031-02-01T03:00:00Z'));
+      expect(await jobs(`state='pending' AND last_error_code='timeout' AND lease_token_hash IS NULL`)).toBe(4);
+      expect(await jobs(`state='pending' AND attempts=0`)).toBe(8);
+      expect(stalled).toEqual({ claimed: 4, completed: 0, retried: 4 });
+      expect(hang).toHaveBeenCalledTimes(4);
+
+      stubPlanningCenterPages();
+      const recovered = await runPlanningCenterSyncPass(sourceEnv, env.DB, new Date('2031-02-01T04:00:00Z'));
+      expect(recovered).toEqual({ claimed: 12, completed: 12, retried: 0 });
+    } finally {
+      await cleanupFleet(fleet);
+    }
+  });
 
   it('fairly enqueues and processes all 33 active connections across bounded manual passes', { timeout: fleetSyncTimeout }, async () => {
     const fleet = { campusBase: 9_100, connectionBase: 1_711_000_000 };

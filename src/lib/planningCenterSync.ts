@@ -2,7 +2,7 @@ import type { AppDb } from './appDb';
 import { findVerifiedContactOwner } from './identityDb';
 import { registerIdentitySource, type IdentitySourceKeyEnv } from './identityGateway';
 import { normalizeEmail, normalizeName, normalizePhone } from './identityNormalize';
-import { fetchPlanningCenterPage, nextPlanningCenterUrl, PlanningCenterNotFoundError, PlanningCenterRateLimitError, sha256Utf8, type PlanningCenterPage } from './planningCenterClient';
+import { fetchPlanningCenterPage, nextPlanningCenterUrl, PlanningCenterNotFoundError, PlanningCenterRateLimitError, PlanningCenterTimeoutError, sha256Utf8, type PlanningCenterPage } from './planningCenterClient';
 
 export type PlanningCenterCredentialEnv = IdentitySourceKeyEnv & Readonly<{
   PLANNING_CENTER_CLIENT_ID?: string;
@@ -46,6 +46,10 @@ function leaseUntil(now: Date, seconds: number): string {
 export type PlanningCenterSyncLease = Readonly<{ jobId: number; connectionId: number; stream: 'people' | 'person_mergers'; token: string; leaseUntil: string }>;
 
 const PLANNING_CENTER_CONNECTION_BATCH_SIZE = 32;
+// Every connection uses the same host, so repeated timeouts mean it is hanging: leave
+// the remaining jobs queued for the next pass instead of holding up the jobs after this
+// one. More than one connection's two streams, so a single slow one cannot stop a pass.
+const PLANNING_CENTER_MAX_TIMEOUTS = 3;
 
 export async function ensurePlanningCenterSyncJob(db: AppDb, input: { connectionId: number; stream: 'people' | 'person_mergers' }): Promise<void> {
   if (!Number.isSafeInteger(input.connectionId) || input.connectionId < 1) throw new Error('planning_center_connection_invalid');
@@ -322,8 +326,9 @@ export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv
       ORDER BY MIN(j.attempts),MIN(j.updated_at),CASE WHEN c.last_success_at IS NULL THEN 0 ELSE 1 END,c.last_success_at,c.id
       LIMIT ${PLANNING_CENTER_CONNECTION_BATCH_SIZE}`).bind(now.toISOString())
     .all<{ id: number; campus_id: number; base_url: string; oldest_due_job_at: string | Date }>();
-  let claimed = 0; let completed = 0; let retried = 0;
+  let claimed = 0; let completed = 0; let retried = 0; let timeouts = 0;
   for (const connection of connections.results) {
+    if (timeouts >= PLANNING_CENTER_MAX_TIMEOUTS) break;
     let connectionClaimed = 0;
     let connectionFailed = false;
     for (const stream of ['people', 'person_mergers'] as const) {
@@ -350,6 +355,7 @@ export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv
       } catch (error) {
         connectionFailed = true;
         if (error instanceof PlanningCenterRateLimitError) { await failPlanningCenterSyncJob(db, { lease, code: 'rate_limited', retryAt: error.retryAt }); retried += 1; }
+        else if (error instanceof PlanningCenterTimeoutError) { await failPlanningCenterSyncJob(db, { lease, code: 'timeout' }); retried += 1; timeouts += 1; }
         else if (error instanceof PlanningCenterNotFoundError) {
           const exact = /^\/people\/v2\/people\/([0-9]{1,32})$/u.exec(new URL(requestedPath, connection.base_url).pathname);
           if (stream !== 'people' || !exact) { await failPlanningCenterSyncJob(db, { lease, code: 'not_found', retry: false }); retried += 1; }
