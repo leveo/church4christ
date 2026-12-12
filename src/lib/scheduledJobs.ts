@@ -57,7 +57,7 @@ export interface ScheduledJob<Context extends JobContext = DbJobContext> {
   campusAware?: boolean;
   /** Limits the job to some runs of its schedule. */
   when?: (scheduledAt: Date) => boolean;
-  /** A rejection is reported for the whole run, after the jobs that follow have run. */
+  /** A rejection is reported for the whole run, after the jobs beside and after it have run. */
   run: (context: Context) => Promise<unknown>;
 }
 
@@ -168,16 +168,20 @@ export function scheduleForCron(cron: string): ScheduleId | undefined {
 }
 
 /**
- * Run a schedule's steps in order. A failing step never stops the ones after it;
- * the last failure is rethrown at the end, so the run is recorded as failed.
+ * Run a schedule's steps in order. A failing job never stops its step or the ones after
+ * it; the last failure is rethrown at the end, so the run is recorded as failed.
+ *
+ * A step is over when all of its jobs are, failed or not. The jobs of a run share one
+ * database client that is closed after the last step, so none may still be running then.
  */
 export async function runSteps<Context extends JobContext>(steps: Steps<Context>, context: Context): Promise<void> {
   const failures: unknown[] = [];
   for (const step of steps) {
     const jobs = (Array.isArray(step) ? step : [step]) as readonly ScheduledJob<Context>[];
     const due = jobs.filter(({ when }) => !when || when(context.scheduledAt));
-    try { await Promise.all(due.map((job) => job.run(context))); }
-    catch (error) { failures.push(error); }
+    // async, so that a job that throws before it returns a promise is a failure like any other.
+    const outcomes = await Promise.allSettled(due.map(async (job) => job.run(context)));
+    for (const outcome of outcomes) if (outcome.status === 'rejected') failures.push(outcome.reason);
   }
   if (failures.length) throw failures.at(-1);
 }
