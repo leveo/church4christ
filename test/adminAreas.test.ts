@@ -67,10 +67,9 @@ describe('adminAreaForPath', () => {
     ['/admin/teams', 'serve'],
     ['/admin/reports', 'serve'],
     ['/admin/reports.csv', 'serve'],
-    ['/admin/availability', 'serve'],
-    ['/admin/applications', 'serve'],
     ['/admin/settings', 'settings'],
     ['/admin/navigation', 'settings'],
+    ['/admin/campuses', 'settings'],
     ['/admin/revisions', null],          // bare revisions: fail closed via null
     ['/admin/nonexistent', null],        // unknown: fail closed via null
     ['/adminx', null],                   // segment-aware: not under /admin

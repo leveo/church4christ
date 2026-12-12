@@ -231,6 +231,7 @@ describe('moduleForPath (longest-prefix wins)', () => {
     ['/admin/service-types', 'serve'],
     ['/admin/teams', 'serve'],
     ['/admin/reports', 'serve'],
+    ['/admin/reports.csv', 'serve'],
     ['/admin/testimonies', 'testimonies'],
     ['/admin/giving', 'giving'],
     ['/admin/registration', 'registration'],
@@ -259,8 +260,6 @@ describe('moduleForPath (longest-prefix wins)', () => {
     ['/admin/people', null], // predates the module — core
     ['/admin/fellowships', null],
     ['/admin/revisions', null],
-    ['/admin/availability', null],
-    ['/admin/applications', null],
     ['/healthz', null],
     ['/xyz', null],
     ['/serveware', null], // segment-aware: NOT /serve

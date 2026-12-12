@@ -18,6 +18,11 @@ than published to npm.
   the project folder's login.
 - **A first `--mode deploy` setup no longer stops at the secrets step.** Setup did not recognize
   how current Wrangler versions report a Worker that does not exist yet.
+- **Switching Volunteer Scheduling off now also switches off the serving report's CSV export.**
+  `/admin/reports.csv` stayed available to administrators who could already open the report; it now
+  returns 404 with the rest of the module. No operator action is needed.
+- **The Campuses page shows names for the Pledges, Missions and Announcements grants** instead of
+  their internal keys. It now shares one label list with the People page. No operator impact.
 
 ### Changed
 
@@ -36,6 +41,9 @@ than published to npm.
   and the `anon` and `authenticated` roles are created once and kept, so the test login needs
   `CREATEDB` (and `CREATEROLE` for the suites that check Supabase client roles). No operator
   impact: installations, migrations, bindings and deployment are unchanged.
+- The module, grant and access maps for admin pages are checked against the real page files, and
+  every D1 table with a `campus_id` column must be classified as campus-scoped or global. Two admin
+  paths that never had a page were removed from the maps. No operator impact.
 
 ### Upgrade notes
 

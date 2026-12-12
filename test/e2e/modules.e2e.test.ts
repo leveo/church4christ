@@ -193,6 +193,14 @@ describe('Modules panel gates routes, nav, and home sections', () => {
     expect(await (await get('/en/profile', { cookie: member })).text()).toContain('value="createHousehold"');
   });
 
+  it('disabling serve 404s the serving report and its CSV export', async () => {
+    const admin = await sessionCookie(1, 'admin@example.com');
+    const paths = ['/admin/reports', '/admin/reports.csv'];
+    for (const path of paths) expect((await get(path, { cookie: admin })).status, path).toBe(200);
+    expect((await post('/admin/settings', modulesBody(['serve']), { cookie: admin })).status).toBe(303);
+    for (const path of paths) expect((await get(path, { cookie: admin })).status, path).toBe(404);
+  });
+
   it('a general settings POST cannot smuggle module.* writes (stripped server-side)', async () => {
     const admin = await sessionCookie(1, 'admin@example.com');
     const readRow = () =>

@@ -91,11 +91,15 @@ const ADMIN_ONLY = [
   '/admin/service-types',
   '/admin/settings',
   '/admin/reports',
+  '/admin/reports.csv',
   '/admin/teams',
   '/admin/navigation',
+  '/admin/campuses',
   // Group admins manage their own group at /groups/<id>/manage (in-page auth);
   // /admin/groups is the site-admin CRUD console, so it stays adminOnly.
   '/admin/groups',
+  '/admin/community',
+  '/admin/workflows',
   '/admin/children',
   '/admin/attendance',
   '/admin/activity-score',
@@ -120,8 +124,6 @@ const ADMIN_CONSOLE = [
   '/admin/prayer-wall',
   '/admin/revisions',
   '/admin/ministries',
-  '/admin/availability',
-  '/admin/applications',
   '/admin/testimonies',
   // Registration admin: editors run events, so the whole /admin/registration tree
   // is console (editor ∪ admin ∪ leader), not adminOnly. The module gate (off by
@@ -129,6 +131,19 @@ const ADMIN_CONSOLE = [
   '/admin/registration',
   // Mission trips are public content: editors and admins with the missions grant maintain them.
   '/admin/missions',
+];
+
+const NEWCOMER_STAFF = ['/admin/newcomers'];
+const FINANCE = ['/admin/giving', '/admin/stripe-events'];
+
+/** Every /admin prefix classified on purpose (the dashboard itself and the per-event registration
+ *  paths aside). Anything else falls back to adminOnly; test/node/adminRoutes.test.ts keeps this
+ *  in step with the real pages. */
+export const ADMIN_ROUTE_PREFIXES: readonly string[] = [
+  ...NEWCOMER_STAFF,
+  ...FINANCE,
+  ...ADMIN_ONLY,
+  ...ADMIN_CONSOLE,
 ];
 
 // The registration admin pages a person with just a per-event role (reg_event_access) may reach, each with the
@@ -207,9 +222,9 @@ export function classifyRoute(pathname: string): RouteClass {
   // /admin namespace: narrow non-admin scopes must classify before the broad
   // admin-only fallback. Finance follows, then admin-only areas, the console
   // root + explicit console list, and finally fail closed.
-  if (under(p, '/admin/newcomers')) return 'newcomerStaff';
+  if (NEWCOMER_STAFF.some((base) => under(p, base))) return 'newcomerStaff';
   if (isRegEventStaffPath(p)) return 'regEventStaff';
-  if (under(p, '/admin/giving') || under(p, '/admin/stripe-events')) return 'finance';
+  if (FINANCE.some((base) => under(p, base))) return 'finance';
   if (ADMIN_ONLY.some((base) => under(p, base))) return 'adminOnly';
   if (p === '/admin' || ADMIN_CONSOLE.some((base) => under(p, base))) return 'console';
   if (under(p, '/admin')) return 'adminOnly';
