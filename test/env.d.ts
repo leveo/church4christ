@@ -5,15 +5,18 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 
 // `Cloudflare.Env` is an open interface designed for declaration merging; the
-// test-only TEST_MIGRATIONS binding (injected by vitest.config.ts) is added
-// here. A top-level import makes this file a module, so the ambient declaration
-// must sit in `declare global`.
+// test-only bindings injected by vitest.config.ts are added here. TEST_SCHEMA and
+// REPLAYED_DB exist only in the workers project, not in the e2e one. A top-level
+// import makes this file a module, so the ambient declaration must sit in
+// `declare global`.
 import type { D1Migration } from 'cloudflare:test';
 
 declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
+      TEST_SCHEMA: string[];
+      REPLAYED_DB: D1Database;
     }
   }
 }
