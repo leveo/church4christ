@@ -3,13 +3,17 @@ import { toSupportedLocale } from './locales';
 // memberships, mapped to the shape middleware attaches as `Astro.locals.user`.
 // The person row is re-read on every request so deactivation (active=0),
 // soft-delete, and a session_epoch bump (signout) take effect immediately.
-// Two queries per call. Ported from the reference stack's getActivePersonById +
+// The middleware loads only the person here (one query): the teams that count are the
+// ones in the request's campus, which applyCampusContextToUser reads. Ported from the reference stack's getActivePersonById +
 // getPersonTeamIds, adapted to the role model and the team_members schema
 // (which — unlike the reference stack — has no soft-delete column, so only teams.deleted_at
 // is filtered).
 import { parseAdminAreasForRole } from './adminAreas';
 import type { AppDb } from './appDb';
 import type { SessionUser } from './types';
+
+/** A signed-in person before a campus is chosen, so without their teams. */
+export type SessionPerson = Omit<SessionUser, 'memberTeamIds' | 'leaderTeamIds'>;
 
 interface PersonAuthRow {
   id: number;
@@ -44,10 +48,7 @@ async function loadTeamIds(
   };
 }
 
-function toSessionUser(
-  person: PersonAuthRow,
-  teams: { memberTeamIds: number[]; leaderTeamIds: number[] },
-): SessionUser {
+function toSessionPerson(person: PersonAuthRow): SessionPerson {
   return {
     id: person.id,
     email: person.email,
@@ -58,23 +59,21 @@ function toSessionUser(
     isSuperAdmin: person.role === 'admin' && person.super_admin === 1,
     adminAreas: parseAdminAreasForRole(person.admin_areas, person.role),
     finance: person.finance,
-    memberTeamIds: teams.memberTeamIds,
-    leaderTeamIds: teams.leaderTeamIds,
     lang: toSupportedLocale(person.lang),
   };
 }
 
 /**
- * Load the SessionUser for a verified session. The person must be active, not
+ * Load the person behind a verified session. The person must be active, not
  * soft-deleted, and carry the epoch the session was minted at — an epoch bump
  * (signout / forced logout) revokes every older cookie. Returns null when any of
- * those checks fail. Two queries: the person row, then their team ids.
+ * those checks fail.
  */
-export async function loadSessionUser(
+export async function loadSessionPerson(
   db: AppDb,
   personId: number,
   epoch: number,
-): Promise<SessionUser | null> {
+): Promise<SessionPerson | null> {
   const person = await db
     .prepare(
       `SELECT ${PERSON_AUTH_COLS} FROM people
@@ -89,8 +88,17 @@ export async function loadSessionUser(
     )
     .bind(personId, epoch)
     .first<PersonAuthRow>();
-  if (!person) return null;
-  return toSessionUser(person, await loadTeamIds(db, person.id));
+  return person ? toSessionPerson(person) : null;
+}
+
+/** {@link loadSessionPerson} plus their team ids across every campus (a second query). */
+export async function loadSessionUser(
+  db: AppDb,
+  personId: number,
+  epoch: number,
+): Promise<SessionUser | null> {
+  const person = await loadSessionPerson(db, personId, epoch);
+  return person && { ...person, ...(await loadTeamIds(db, person.id)) };
 }
 
 /**
@@ -114,5 +122,5 @@ export async function loadSessionUserByEmail(db: AppDb, email: string): Promise<
     .bind(email.trim().toLowerCase())
     .first<PersonAuthRow>();
   if (!person) return null;
-  return toSessionUser(person, await loadTeamIds(db, person.id));
+  return { ...toSessionPerson(person), ...(await loadTeamIds(db, person.id)) };
 }

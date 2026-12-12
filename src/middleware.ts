@@ -26,7 +26,7 @@ import {
 import { todayInTz } from './lib/dates';
 import { applySecurityHeaders } from './lib/securityHeaders';
 import { SESSION_COOKIE, verifySession } from './lib/session';
-import { loadSessionUser, loadSessionUserByEmail } from './lib/currentUser';
+import { loadSessionPerson, loadSessionUserByEmail, type SessionPerson } from './lib/currentUser';
 import { canAccess, classifyRoute, regEventStaffGate } from './lib/routePolicy';
 import { adminAreaForPath, hasAreaAccess } from './lib/adminAreas';
 import { requireRegRole } from './lib/regAccess';
@@ -294,24 +294,27 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Local screenshot capture may supply a separate five-minute signing secret.
     // Its module is dynamically imported only inside the statically false
     // production branch, and the build rejects any emitted dev-session marker.
+    // `person` has no teams yet: locals.user is set once the campus is known, because
+    // role, grants and teams all come from the campus.
+    let person: SessionPerson | null = null;
     const cookie = context.cookies.get(SESSION_COOKIE)?.value;
     if (cookie && vars.SESSION_SECRET) {
       const claims = await verifySession(vars.SESSION_SECRET, cookie);
       if (claims) {
-        context.locals.user = await loadSessionUser(db, claims.personId, claims.epoch);
-        if (context.locals.user) context.locals.assurance = claims.assurance;
+        person = await loadSessionPerson(db, claims.personId, claims.epoch);
+        if (person) context.locals.assurance = claims.assurance;
       }
     }
-    if (!context.locals.user && cookie && import.meta.env.DEV) {
+    if (!person && cookie && import.meta.env.DEV) {
       const screenshotSecret = import.meta.env.SCREENSHOT_SESSION_SECRET;
       if (screenshotSecret && screenshotSecret !== vars.SESSION_SECRET) {
         const { loadScreenshotSessionUser } = await import('./lib/screenshotSessionDev');
-        context.locals.user = await loadScreenshotSessionUser({
+        person = await loadScreenshotSessionUser({
           jwt: cookie,
           secret: screenshotSecret,
-          loadUser: (personId, epoch) => loadSessionUser(db, personId, epoch),
+          loadUser: (personId, epoch) => loadSessionPerson(db, personId, epoch),
         });
-        if (context.locals.user) {
+        if (person) {
           const screenshotClaims = await verifySession(screenshotSecret, cookie);
           context.locals.assurance = screenshotClaims?.assurance ?? null;
         }
@@ -320,14 +323,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Dev bypass: in `astro dev`, AUTH_DEV_BYPASS_EMAIL attaches that person with no
     // cookie so authed pages can be built without the mail round-trip. `import.meta.
     // env.DEV` is statically false in the production build, so this is tree-shaken.
-    if (!context.locals.user && import.meta.env.DEV && vars.AUTH_DEV_BYPASS_EMAIL) {
-      context.locals.user = await loadSessionUserByEmail(db, vars.AUTH_DEV_BYPASS_EMAIL);
+    if (!person && import.meta.env.DEV && vars.AUTH_DEV_BYPASS_EMAIL) {
+      person = await loadSessionUserByEmail(db, vars.AUTH_DEV_BYPASS_EMAIL);
     }
     // Resolve the person's language once, so the admin layout and every page agree: no
     // choice, or a language that is switched off, means the site default.
-    if (context.locals.user) {
-      const lang = userLocale(context.locals.user.lang, localeSettings);
-      context.locals.user = { ...context.locals.user, lang };
+    if (person) {
+      const lang = userLocale(person.lang, localeSettings);
+      person = { ...person, lang };
       // Admin and member pages render in this language whatever the URL's language is, and
       // t() is synchronous: without this a language loaded on demand falls back to English.
       await loadDict(lang);
@@ -341,17 +344,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const requestedCampus = context.url.searchParams.get('campus')
       ?? context.cookies.get(CAMPUS_COOKIE)?.value
       ?? null;
-    const baseUser = context.locals.user;
     const campusContext = await resolveCampusContext(
       db,
       requestedCampus,
-      baseUser ? { personId: baseUser.id, isMasterAdmin: baseUser.isSuperAdmin } : null,
+      person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null,
     );
     if (!campusContext) {
-      return finish(baseUser ? forbidden(context.locals.locale) : opaqueNotFound());
+      return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
     }
-    if (baseUser) {
-      const campusUser = await applyCampusContextToUser(db, baseUser, campusContext);
+    if (person) {
+      const campusUser = await applyCampusContextToUser(db, person, campusContext);
       if (!campusUser) return finish(forbidden(context.locals.locale));
       context.locals.user = campusUser;
     }
