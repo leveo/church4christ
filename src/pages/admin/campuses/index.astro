@@ -4,7 +4,8 @@ import { operationsCopy } from '../../../i18n/designOperations';
 import Admin from '../../../layouts/Admin.astro';
 import { t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
-import { GRANTABLE_AREAS } from '../../../lib/adminAreas';
+import { GRANTABLE_AREAS, type GrantableArea } from '../../../lib/adminAreas';
+import { ADMIN_AREA_LABEL_KEYS } from '../../../lib/adminAreaUi';
 import { listPeople } from '../../../lib/adminDb';
 import {
   createCampus,
@@ -85,27 +86,7 @@ const globalModules = await getEnabledModules(db, Astro.locals.dbBackend);
 const enabledModules = selected
   ? await getEffectiveCampusModules(db, selected.id, globalModules)
   : new Set<string>();
-const AREA_LABEL_KEYS: Record<string, string> = {
-  bulletins: 'admin.nav.bulletins',
-  sermons: 'admin.nav.sermons',
-  'prayer-sheets': 'admin.nav.prayerSheets',
-  testimonies: 'admin.nav.testimonies',
-  pages: 'admin.nav.pages',
-  events: 'admin.nav.news',
-  people: 'admin.areas.people',
-  groups: 'admin.nav.groups',
-  children: 'admin.nav.children',
-  attendance: 'admin.nav.attendance',
-  'activity-score': 'admin.nav.activityScore',
-  learning: 'admin.nav.learning',
-  planning: 'admin.nav.planning',
-  giving: 'admin.giving.title',
-  registration: 'admin.reg.title',
-  'payment-operations': 'admin.areas.paymentOperations',
-  serve: 'admin.areas.serve',
-  newcomers: 'admin.areas.newcomers',
-};
-const areaLabel = (area: string) => AREA_LABEL_KEYS[area] ? t(lang, AREA_LABEL_KEYS[area]) : area;
+const areaLabel = (area: GrantableArea) => t(lang, ADMIN_AREA_LABEL_KEYS[area]);
 const saved = Astro.url.searchParams.has('saved');
 const failed = Astro.url.searchParams.has('error');
 ---

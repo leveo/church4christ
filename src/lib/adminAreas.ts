@@ -41,7 +41,7 @@ export type ScopedStaffArea = (typeof SCOPED_STAFF_AREAS)[number];
 
 // Areas a super admin can persist through the People flags form. prayer-wall
 // and people-basic are NOT here: they are always-on for every admin. settings
-// (which also covers /admin/navigation) is never grantable — super only.
+// (which also covers /admin/navigation and /admin/campuses) is never grantable — super only.
 export const GRANTABLE_AREAS = [...ADMIN_GRANTABLE_AREAS, ...SCOPED_STAFF_AREAS] as const;
 export type GrantableArea = (typeof GRANTABLE_AREAS)[number];
 export type AdminAreaKey = GrantableArea | 'prayer-wall' | 'people-basic' | 'onboarding' | 'settings';
@@ -52,7 +52,7 @@ export const ALWAYS_AREAS: readonly AdminAreaKey[] = ['prayer-wall', 'people-bas
 // revision editors map to their content area, not a generic revisions bucket).
 // A bare/unknown /admin path maps to NO area — the middleware fails closed and
 // only super admins pass, mirroring routePolicy's unknown-/admin -> adminOnly.
-const AREA_PREFIXES: Array<[string, AdminAreaKey]> = [
+export const AREA_PREFIXES: ReadonlyArray<readonly [string, AdminAreaKey]> = [
   ['/admin/bulletins', 'bulletins'],
   ['/admin/revisions/bulletin', 'bulletins'],
   ['/admin/sermons', 'sermons'],
@@ -95,10 +95,9 @@ const AREA_PREFIXES: Array<[string, AdminAreaKey]> = [
   ['/admin/teams', 'serve'],
   ['/admin/reports', 'serve'],
   ['/admin/reports.csv', 'serve'],
-  ['/admin/availability', 'serve'],
-  ['/admin/applications', 'serve'],
   ['/admin/settings', 'settings'],
   ['/admin/navigation', 'settings'],
+  ['/admin/campuses', 'settings'],
 ];
 
 /** Segment-aware prefix match (same shape as modules.ts): exact or `prefix/…`. */
@@ -108,7 +107,7 @@ function under(path: string, prefix: string): boolean {
 
 /** The area owning a locale-stripped admin path, or null (dashboard / unknown). */
 export function adminAreaForPath(path: string): AdminAreaKey | null {
-  let best: [string, AdminAreaKey] | null = null;
+  let best: readonly [string, AdminAreaKey] | null = null;
   for (const entry of AREA_PREFIXES) {
     if (under(path, entry[0]) && (!best || entry[0].length > best[0].length)) best = entry;
   }

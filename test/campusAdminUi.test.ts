@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import campusPage from '../src/pages/admin/campuses/index.astro?raw';
 import adminLayout from '../src/layouts/Admin.astro?raw';
+import personPage from '../src/pages/admin/people/[id].astro?raw';
+import { GRANTABLE_AREAS } from '../src/lib/adminAreas';
+import { ADMIN_AREA_LABEL_KEYS } from '../src/lib/adminAreaUi';
 import en from '../src/i18n/en';
 import zh from '../src/i18n/zh';
 
@@ -31,6 +34,16 @@ describe('master campus administration UI', () => {
     expect(adminLayout).toContain('name="campus"');
     expect(adminLayout).toContain("href: '/admin/campuses'");
     expect(adminLayout).toContain('show: isSuper');
+  });
+
+  it('labels every grantable area through the one shared map on both grant pages', () => {
+    for (const area of GRANTABLE_AREAS) {
+      expect(en[ADMIN_AREA_LABEL_KEYS[area] as keyof typeof en], area).toBeTruthy();
+    }
+    for (const page of [campusPage, personPage]) {
+      expect(page).toContain('ADMIN_AREA_LABEL_KEYS[');
+      expect(page).not.toMatch(/const AREA_LABEL_KEYS/);
+    }
   });
 
   it('ships complete English and Chinese labels for the campus surface', () => {

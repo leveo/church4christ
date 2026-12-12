@@ -6,6 +6,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { get, post } from './helpers';
+import { GRANTABLE_AREAS } from '../../src/lib/adminAreas';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -66,6 +67,17 @@ describe('limited admin route matrix', () => {
     for (const path of ['/admin/sermons', '/admin/settings', '/admin/teams']) {
       expect((await get(path, { cookie })).status).toBe(200);
     }
+  });
+});
+
+describe('/admin/campuses grant labels', () => {
+  it('names every grantable area instead of printing its key', async () => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const page = await (await get('/admin/campuses', { cookie })).text();
+    const labels = new Map([...page.matchAll(/<input type="checkbox" name="area" value="([^"]+)"[^>]*>\s*([^<]*)/g)]
+      .map(([, area, label]) => [area, label.trim()]));
+    expect([...labels.keys()]).toEqual([...GRANTABLE_AREAS]);
+    expect([...labels].filter(([area, label]) => !label || label === area)).toEqual([]);
   });
 });
 

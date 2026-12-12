@@ -113,13 +113,13 @@ not whether the module exists.
   `newcomers` grant.
   `newcomers` is the only scoped grant that can also be assigned to a non-admin staff member.
   `AdminAreaKey` extends that with three keys that are never grantable: `prayer-wall` and
-  `people-basic` (in `ALWAYS_AREAS` — free for every admin) and `settings` (covers both
-  `/admin/settings` and `/admin/navigation`; `hasAreaAccess` hard-fails it for anyone who
-  isn't a super admin). `adminAreaForPath` classifies an admin route by longest matching
+  `people-basic` (in `ALWAYS_AREAS` — free for every admin) and `settings` (covers
+  `/admin/settings`, `/admin/navigation`, and `/admin/campuses`; `hasAreaAccess` hard-fails it for
+  anyone who isn't a super admin). `adminAreaForPath` classifies an admin route by longest matching
   prefix — note `/admin/people` itself maps to `people-basic` (reachable by every admin,
   read-mostly), while the `people` grant instead gates the mutating actions inside that page
   (save, delete, household edits, notes, invite); `/admin/ministries`, `/admin/teams`,
-  `/admin/service-types`, `/admin/reports`, `/admin/availability`, and `/admin/applications`
+  `/admin/service-types`, `/admin/reports`, and `/admin/reports.csv`
   all resolve to `serve`. An unrecognized `/admin/...` path resolves to no area and fails
   closed to super admins only. `hasAreaAccess(user, area)` is the single predicate every
   enforcement point calls.
