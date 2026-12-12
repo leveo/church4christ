@@ -1,7 +1,8 @@
 import { t } from './i18n';
-import { pickLocaleFromHeader } from './locales';
+import { pickLocaleFromHeader, type SupportedLocale } from './locales';
 
-/** Locale-free emailed links use the same request negotiation as the site root.
+/** Locale-free emailed links take their language from the request. Pass `locale` to follow the
+ * site's language settings; its dictionary must be loaded already, because t() is synchronous.
  * This controls presentation only; token checks and successful redirects remain
  * in each route. Valid attendance retains the verified owner's saved language. */
 export function tokenPagePresentation(
@@ -9,8 +10,8 @@ export function tokenPagePresentation(
   kind: 'auth' | 'emailChange' | 'attendance',
   state: 'confirm' | 'error',
   email = '',
+  locale: SupportedLocale = pickLocaleFromHeader(request.headers.get('accept-language')),
 ) {
-  const locale = pickLocaleFromHeader(request.headers.get('accept-language'));
   const prefix = kind === 'attendance' ? 'attendance.invalid'
     : `${kind === 'auth' ? 'auth' : 'portal.emailChange'}.${state}`;
   return {
