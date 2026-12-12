@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import type { AppDb } from './appDb';
 import { LEARNING_LIMITS, learningValidation } from './learningModel';
+import { GOOGLE_CLASSROOM_API_ORIGIN } from './learningProviderUrls';
 
 const GOOGLE_ISSUER = 'https://accounts.google.com';
 const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -671,7 +672,7 @@ async function registrationFetch(
   url: URL,
   init: RequestInit,
 ): Promise<Response> {
-  if (url.origin !== 'https://classroom.googleapis.com' || typeof fetcher !== 'function') invalid();
+  if (url.origin !== GOOGLE_CLASSROOM_API_ORIGIN || typeof fetcher !== 'function') invalid();
   if (!(init.signal instanceof AbortSignal) || init.signal.aborted) invalid();
   const signal = init.signal as AbortSignal;
   const pending = Promise.resolve().then(() => fetcher(url, init));
@@ -704,7 +705,7 @@ export async function createGoogleClassroomRegistration(rawInput: {
   if (!(input.signal instanceof AbortSignal) || input.signal.aborted) invalid();
   const signal = input.signal as AbortSignal;
   if (typeof input.fetcher !== 'function') invalid();
-  const url = new URL('/v1/registrations', 'https://classroom.googleapis.com');
+  const url = new URL('/v1/registrations', GOOGLE_CLASSROOM_API_ORIGIN);
   url.searchParams.set('fields', 'registrationId,expiryTime');
   const feedInfo = feedType === 'COURSE_ROSTER_CHANGES'
     ? { courseRosterChangesInfo: { courseId } }
@@ -749,7 +750,7 @@ export async function deleteGoogleClassroomRegistration(rawInput: {
   if (!(input.signal instanceof AbortSignal) || input.signal.aborted || typeof input.fetcher !== 'function') invalid();
   const url = new URL(
     `/v1/registrations/${encodeURIComponent(registrationId)}`,
-    'https://classroom.googleapis.com',
+    GOOGLE_CLASSROOM_API_ORIGIN,
   );
   return withRegistrationDeadline(input.signal as AbortSignal, async (boundedSignal) => {
     const response = await registrationFetch(input.fetcher as GoogleRegistrationFetcher, url, {

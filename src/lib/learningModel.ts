@@ -8,6 +8,8 @@
  * credential, token, raw-body, and provider-message carriers.
  */
 
+import { GOOGLE_CLASSROOM_LAUNCH_ORIGIN, YOUTUBE_EMBED_ORIGIN } from './learningProviderUrls';
+
 export const LEARNING_PROVIDERS = Object.freeze(['google_classroom', 'canvas'] as const);
 export type LearningProviderKind = (typeof LEARNING_PROVIDERS)[number];
 
@@ -555,7 +557,7 @@ export function normalizeLearningConnectionUrlPolicy(value: unknown): LearningCo
     (provider === 'canvas'
       && (providerLaunchOrigins.length !== 1 || providerLaunchOrigins[0] !== baseUrl))
     || (provider === 'google_classroom'
-      && providerLaunchOrigins.some((origin) => new URL(origin).hostname.toLowerCase() !== 'classroom.google.com'))
+      && providerLaunchOrigins.some((origin) => new URL(origin).hostname.toLowerCase() !== new URL(GOOGLE_CLASSROOM_LAUNCH_ORIGIN).hostname))
   ) invalid();
   return frozen({
     provider,
@@ -683,18 +685,18 @@ export function normalizeYouTube(value: unknown): NormalizedYouTube {
         if (!match || url.searchParams.has('v')) invalid();
         videoId = match[1];
       }
-    } else if (host === 'www.youtube-nocookie.com') {
+    } else if (host === new URL(YOUTUBE_EMBED_ORIGIN).hostname) {
       const match = /^\/embed\/([A-Za-z0-9_-]{11})$/u.exec(url.pathname);
       if (!match) invalid();
       videoId = youtubeId(match[1]);
-      if (value !== `https://www.youtube-nocookie.com/embed/${videoId}`) invalid();
+      if (value !== `${YOUTUBE_EMBED_ORIGIN}/embed/${videoId}`) invalid();
     } else {
       invalid();
     }
   }
   return frozen({
     videoId,
-    embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
+    embedUrl: `${YOUTUBE_EMBED_ORIGIN}/embed/${videoId}`,
   });
 }
 

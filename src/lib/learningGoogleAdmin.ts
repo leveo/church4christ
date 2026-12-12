@@ -24,6 +24,7 @@ import {
   type LearningProgramRecord,
 } from './learningDb';
 import { createGoogleClassroomProvider } from './learningGoogleProvider';
+import { GOOGLE_RESOURCE_ORIGINS as GOOGLE_POLICY } from './learningProviderUrls';
 import {
   commitGoogleClassroomCourseMapping,
   commitGoogleClassroomCourseUnmap,
@@ -50,11 +51,6 @@ import {
   type LearningProviderPage,
 } from './learningProvider';
 
-const GOOGLE_POLICY = Object.freeze({
-  providerLaunchOrigins: Object.freeze(['https://classroom.google.com']),
-  providerFileOrigins: Object.freeze(['https://drive.google.com', 'https://docs.google.com']),
-  externalLinkOrigins: Object.freeze(['https://forms.gle', 'https://forms.google.com']),
-});
 const MAX_ADMIN_COURSES = 1_000;
 const REFRESH_SKEW_MS = 5 * 60 * 1_000;
 

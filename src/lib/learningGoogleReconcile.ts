@@ -13,6 +13,7 @@ import {
   type LearningSyncCompletion,
 } from './learningDb';
 import { createGoogleClassroomProvider } from './learningGoogleProvider';
+import { GOOGLE_RESOURCE_ORIGINS as GOOGLE_POLICY } from './learningProviderUrls';
 import {
   LEARNING_LIMITS,
   learningSyntheticEnrollmentId,
@@ -40,11 +41,6 @@ export const GOOGLE_RECONCILIATION_MAX_PROVIDER_PAGES = 47;
 // request middleware theme/module reads (2). Manual and scheduled entry points
 // replace receipt work with their own bounded auth/target/scheduler reads.
 export const GOOGLE_RECONCILIATION_RESERVED_D1_QUERIES = 12;
-const GOOGLE_POLICY = Object.freeze({
-  providerLaunchOrigins: Object.freeze(['https://classroom.google.com']),
-  providerFileOrigins: Object.freeze(['https://drive.google.com', 'https://docs.google.com']),
-  externalLinkOrigins: Object.freeze(['https://forms.gle', 'https://forms.google.com']),
-});
 
 type GoogleReconcileFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 

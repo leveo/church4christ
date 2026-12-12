@@ -25,6 +25,7 @@ import {
   type LearningProviderPage,
 } from './learningProvider';
 import { requireAllowedCanvasOrigin } from './learningCanvasOrigins';
+import { CANVAS_LIVE_EVENTS_JWKS_URL } from './learningProviderUrls';
 
 const MAX_ADMIN_COURSES = 1_000;
 const REFRESH_SKEW_MS = 5 * 60 * 1_000;
@@ -345,7 +346,7 @@ export async function mapSelectedCanvasCourse(
     db.prepare(`INSERT INTO learning_canvas_webhook_configs
       (connection_id,root_account_id,verification_mode,jwk_set_url,status,updated_at)
       SELECT id,?1,'instructure_jwt',
-        'https://8axpcl50e4.execute-api.us-east-1.amazonaws.com/main/jwks','active',datetime('now')
+        '${CANVAS_LIVE_EVENTS_JWKS_URL}','active',datetime('now')
       FROM learning_provider_connections WHERE id=?2 AND revision=?3 AND operation_marker=?4
       ON CONFLICT(connection_id) DO UPDATE SET root_account_id=excluded.root_account_id,
         status='active',updated_at=datetime('now')

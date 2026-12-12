@@ -29,9 +29,8 @@ import {
   type LearningSyncResourcesRequest,
   type LearningSyncSubmissionsRequest,
 } from './learningProvider';
+import { GOOGLE_CLASSROOM_API_ORIGIN, GOOGLE_CLASSROOM_LAUNCH_ORIGIN } from './learningProviderUrls';
 
-const GOOGLE_CLASSROOM_API_ORIGIN = 'https://classroom.googleapis.com';
-const GOOGLE_CLASSROOM_LAUNCH_ORIGIN = 'https://classroom.google.com';
 const GOOGLE_REQUEST_TIMEOUT_MS = 30_000;
 const COURSE_FIELDS = 'courses(id,name,courseState,alternateLink,updateTime),nextPageToken';
 const ROSTER_TEACHER_FIELDS = 'teachers(courseId,userId),nextPageToken';
