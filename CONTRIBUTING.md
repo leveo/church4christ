@@ -154,6 +154,13 @@ parallel jobs; see `.github/workflows/ci.yml`):
 | `npm run test:e2e` | End-to-end tests against the actual built worker |
 | `npm run screenshots -- --only public/events.png,public/ministries.png` | (Optional) regenerates one precise, environment-compatible screenshot pass from the seeded dev server |
 
+On native Windows `npm run test:unit` runs as it does elsewhere, with one difference: the
+three tests that need a symbolic link to a file are reported as skipped unless the account
+may create one (Developer Mode, or an elevated shell). `npm run test:installer` needs
+Linux, macOS or WSL2 for now, because the installer cannot start Wrangler from PowerShell.
+Shared helpers for these differences live in `test/shared/platformLimits.ts`; a skip there
+must stay limited to Windows, so that CI never loses a test.
+
 The screenshot manifest spans public, admin, D1, Supabase, and multiple member identities,
 so the harness rejects a bare `npm run screenshots` before writing files. Start the seeded
 dev server for one backend and identity, then pass full output-path tokens with `--only`;

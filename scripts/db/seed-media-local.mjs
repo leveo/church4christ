@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCommandRunner } from '../setup/commands.mjs';
 import { D1CliDb } from '../setup/providers/d1.mjs';
 import { renderAnonymousBinds } from '../setup/sql.mjs';
 import { applyMediaPlan, loadMediaPlan } from '../setup/media.mjs';
 
-const root = resolve(new URL('../..', import.meta.url).pathname);
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const dryRun = process.argv.includes('--dry-run');
 const unknown = process.argv.slice(2).filter((arg) => arg !== '--dry-run');
 if (unknown.length) throw new Error(`Unknown option(s): ${unknown.join(', ')}`);

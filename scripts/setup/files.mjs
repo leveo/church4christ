@@ -53,6 +53,18 @@ const RANDOM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 // Node/platform combinations use these codes when directory fsync is unsupported.
 const UNSUPPORTED_DIRECTORY_SYNC = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP']);
 
+/**
+ * True when a failed directory fsync means the platform cannot do it, not that the
+ * flush failed. Windows has no directory fsync: Node opens the directory read-only
+ * and the flush is then refused with EPERM. Everywhere else EPERM is a real failure.
+ * @param {unknown} code
+ * @param {string} [platform]
+ * @internal Exported for tests, which pass both platforms.
+ */
+export function _directorySyncUnsupported(code, platform = process.platform) {
+  return UNSUPPORTED_DIRECTORY_SYNC.has(code) || (platform === 'win32' && code === 'EPERM');
+}
+
 function sameSnapshot(left, right) {
   return left !== null && right !== null &&
     left.dev === right.dev && left.ino === right.ino && left.content === right.content;
@@ -265,18 +277,20 @@ async function acquireSetupLock(path, stateForProcess) {
 
 /**
  * Flushes the containing directory after rename. Some platforms explicitly report
- * directory fsync as unsupported; only those codes are ignored.
+ * directory fsync as unsupported; only those codes are ignored. On Windows the file
+ * itself is still flushed before the rename, and the rename is journaled by NTFS.
  * @param {string} path
  * @param {(path: string, flags: string) => Promise<{ sync: () => Promise<void>, close: () => Promise<void> }>} [openDirectory]
- * @internal The second argument exists only for deterministic filesystem tests.
+ * @param {string} [platform]
+ * @internal The second and third arguments exist only for deterministic filesystem tests.
  */
-export async function _syncParentDirectory(path, openDirectory = open) {
+export async function _syncParentDirectory(path, openDirectory = open, platform = process.platform) {
   let directory;
   try {
     directory = await openDirectory(dirname(path), 'r');
     await directory.sync();
   } catch (error) {
-    if (!UNSUPPORTED_DIRECTORY_SYNC.has(error.code)) throw error;
+    if (!_directorySyncUnsupported(error.code, platform)) throw error;
   } finally {
     await directory?.close();
   }

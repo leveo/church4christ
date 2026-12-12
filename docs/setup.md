@@ -20,11 +20,16 @@ Use a fresh checkout for first setup. If `church.config.json`, `.church/setup-st
 or an existing church database is present, inspect it before applying a new plan. Setup
 is resumable, but changing the content flag is not a database reset or an upgrade plan.
 
-On Windows, WSL2 with a Linux checkout is the recommended environment for the complete
-installer. Native PowerShell supports the CLI and local application, but Node can reject
-the installer's parent-directory `fsync` with `EPERM`. If that occurs, preserve the partial
-installation and use the recovery guidance below; do not force a reset. The repository
-keeps setup scripts and its Wrangler baseline in LF format through `.gitattributes`.
+On Windows, WSL2 with a Linux checkout is the supported environment for the complete
+installer. Native PowerShell runs the local application, the unit tests and
+`--dry-run`, but the installer cannot start Wrangler there yet: npm installs it as a
+`.cmd` file, which the installer does not launch. If a native run stops at that point,
+preserve the partial installation and use the recovery guidance below; do not force a
+reset. Two differences are handled: Windows cannot flush a directory, so the installer
+skips that step there (each file is still flushed before it replaces the old one), and
+Windows has no permission bits, so `.dev.vars` is protected by the access rules of its
+folder, not by mode `0600`. The repository keeps setup scripts, SQL files and its
+Wrangler baseline in LF format through `.gitattributes`.
 
 ## People: start in the browser
 
@@ -254,7 +259,8 @@ content, module settings, and the administrator's audited identity together.
 | Missing answers in noninteractive mode | Supply the complete flags above; confirm supported flags with `node scripts/setup/index.mjs --help` |
 | Unrecognized or modified Wrangler config | Inspect the proposed diff and existing installation; use `--force-config` only for an intentional replacement |
 | Unresolved placeholders on a fresh Windows checkout | Ensure `wrangler.jsonc` has the LF line endings specified in `.gitattributes`; do not substitute fake resource IDs |
-| `EPERM` while syncing a parent directory on native Windows | Preserve generated files and state, inspect what completed, and continue in a supported Linux/WSL filesystem environment; do not delete the database |
+| `wrangler failed to spawn` (`ENOENT`) on native Windows | The installer cannot start Wrangler from PowerShell yet. Preserve generated files and state, inspect what completed, and continue in a supported Linux/WSL filesystem environment; do not delete the database |
+| SQL files show CRLF line endings on a Windows checkout made before they were pinned to LF | Delete the `.sql` files and run `git checkout -- "*.sql"`; `test/node/lineEndings.test.ts` names the files |
 | Interrupted setup | Keep `.church/setup-state.json` and rerun the same plan; inspect any error before changing inputs |
 | Existing people block demo seeding | Use a fresh workspace/database for demo evaluation; preserve existing people |
 | Administrator identity conflict | Follow [identity review and recovery](features/member-identity.md); rerunning setup does not restore revoked access |

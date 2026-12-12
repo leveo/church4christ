@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import localesConfig from '../../config/locales.json' with { type: 'json' };
 
 const PLAIN = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) &&
@@ -56,6 +57,6 @@ export function loadReadinessCatalog(path = 'config/readiness.json') {
   return validateReadinessCatalog(JSON.parse(readFileSync(path, 'utf8')));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   loadReadinessCatalog(process.argv[2]);
 }
