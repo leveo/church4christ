@@ -707,7 +707,7 @@ describe('buildCanonicalExportParts runtime source validation', () => {
   });
 
   it('rejects oversized input from safe lengths without reading any row value', () => {
-    const people: unknown[] = new Array(5_001);
+    const people: unknown[] = new Array(PEOPLE_EXPORT_LIMITS.maxDataRows + 1);
     Object.defineProperty(people, 0, {
       configurable: true,
       get: () => {
@@ -875,30 +875,61 @@ describe('buildCanonicalExportParts importer-safe partitioning', () => {
 
   it('publishes the conservative aggregate Worker limits', () => {
     expect(PEOPLE_EXPORT_LIMITS).toEqual({
-      maxParts: 25,
-      maxDataRows: 5_000,
-      maxCsvBytes: 6_553_600,
+      maxParts: 300,
+      maxDataRows: 30_000,
+      maxCsvBytes: 16_777_216,
     });
   });
 
-  it('allows exactly 25 small parts but fails closed before creating part 26', () => {
-    const exact = buildCanonicalExportParts(source(onePersonHouseholds(2_401)));
-    const over = buildCanonicalExportParts(source(onePersonHouseholds(2_501)));
+  it('exports a church of 20,000 people with everyone in exactly one importable part', () => {
+    const people = Array.from({ length: 20_000 }, (_, index) => {
+      const suffix = index.toString().padStart(5, '0');
+      const family = Math.floor(index / 2);
+      return person(`large-person-${suffix}`, `large-${suffix}@example.com`, {
+        household: household(`large-house-${family}`, {
+          name: `Large Household ${family}`,
+          primary: index % 2 === 0,
+        }),
+      });
+    });
+    const result = buildCanonicalExportParts(source(people));
 
-    expectImporterSafeParts(exact, 2_401, 2_401);
-    if (exact.status !== 'success') throw new Error('expected success');
-    expect(exact.parts).toHaveLength(PEOPLE_EXPORT_LIMITS.maxParts);
-    expect(exact.parts.at(-1)).toMatchObject({ number: 25, rowCount: 1, householdCount: 1 });
-    expect(over).toEqual({
+    if (result.status !== 'success') throw new Error('expected success');
+    expect(result.parts).toHaveLength(100);
+    const emails = new Set<string>();
+    for (const part of result.parts) {
+      const parsed = parsePeopleImport(new TextEncoder().encode(part.csv), { today: TODAY });
+      expect(parsed.errors).toEqual([]);
+      for (const entry of parsed.model!.people) emails.add(entry.email);
+    }
+    expect(emails.size).toBe(20_000);
+  }, 60_000);
+
+  it('fits the largest directory when every person is their own household', () => {
+    const result = buildCanonicalExportParts(source(onePersonHouseholds(PEOPLE_EXPORT_LIMITS.maxDataRows)));
+    if (result.status !== 'success') throw new Error('expected success');
+    expect(result.parts).toHaveLength(PEOPLE_EXPORT_LIMITS.maxParts);
+  }, 60_000);
+
+  it('fails closed when household details repeated on every row pass the total CSV size', () => {
+    // 90 people share one long household, so few stored bytes become a large file.
+    const long = { name: '名'.repeat(80), address: '址'.repeat(200), phone: null };
+    const people = Array.from({ length: 18_000 }, (_, index) => {
+      const suffix = index.toString().padStart(5, '0');
+      return person(`wide-person-${suffix}`, `wide-${suffix}@example.com`, {
+        household: household(`wide-house-${Math.floor(index / 90)}`, { ...long, primary: index % 90 === 0 }),
+      });
+    });
+    expect(buildCanonicalExportParts(source(people))).toEqual({
       status: 'repair_required',
       counts: { people: 201, dependents: 0, households: 101, issues: 1 },
     });
-    expect(JSON.stringify(over)).not.toContain('csv');
-  });
+    expect(buildCanonicalExportParts(source(people.slice(0, 9_000))).status).toBe('success');
+  }, 60_000);
 
-  it('rejects total input above 5,000 rows before validating or accumulating rows', () => {
+  it('rejects total input above 30,000 rows before validating or accumulating rows', () => {
     const repeated = person('bounded-standalone', 'bounded-standalone@example.com');
-    const result = buildCanonicalExportParts(source(new Array(5_001).fill(repeated)));
+    const result = buildCanonicalExportParts(source(new Array(30_001).fill(repeated)));
 
     expect(result).toEqual({
       status: 'repair_required',

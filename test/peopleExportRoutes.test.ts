@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionUser } from '../src/lib/types';
 import * as standardRoute from '../src/pages/admin/people/export.csv';
+import * as archiveRoute from '../src/pages/admin/people/export.zip';
 import standardRouteSource from '../src/pages/admin/people/export.csv.ts?raw';
 import notesPageSource from '../src/pages/admin/people/export-notes.astro?raw';
 import discoveryPageSource from '../src/pages/admin/people/export.astro?raw';
@@ -22,12 +23,12 @@ const makeUser = (over: Partial<SessionUser> = {}): SessionUser => ({
   ...over,
 });
 
-describe('standard People export route', () => {
+describe.each([['export.csv', standardRoute], ['export.zip', archiveRoute]])('standard People export route %s', (_name, route) => {
   it('exports GET and a hardened safe rejection for every other method', async () => {
-    expect(typeof standardRoute.GET).toBe('function');
-    expect(typeof standardRoute.ALL).toBe('function');
+    expect(typeof route.GET).toBe('function');
+    expect(typeof route.ALL).toBe('function');
     for (const method of ['HEAD', 'OPTIONS', 'POST']) {
-      const response = await standardRoute.ALL({
+      const response = await route.ALL({
         request: new Request('https://church.example/admin/people/export.csv', { method }),
       } as never);
       expect(response.status, method).toBe(405);
@@ -49,8 +50,8 @@ describe('standard People export route', () => {
       locals: { user, modules, db: throwingDb, dbBackend: 'd1' },
     }) as never;
 
-    expect((await standardRoute.GET(context(makeUser({ adminAreas: ['people'] }), new Set()))).status).toBe(404);
-    expect((await standardRoute.GET(context(makeUser(), new Set(['people'])))).status).toBe(403);
+    expect((await route.GET(context(makeUser({ adminAreas: ['people'] }), new Set()))).status).toBe(404);
+    expect((await route.GET(context(makeUser(), new Set(['people'])))).status).toBe(403);
   });
 
   it('keeps sensitive-notes code out of the standard-download route', () => {
@@ -105,6 +106,7 @@ describe('complete export discovery page source', () => {
   it('renders every numbered part link and numeric-only success/repair/error states', () => {
     expect(discoveryPageSource).toContain('result.parts.map');
     expect(discoveryPageSource).toContain('part.href');
+    expect(discoveryPageSource).toContain('href="/admin/people/export.zip"');
     expect(discoveryPageSource).toContain('result.totalRows');
     expect(discoveryPageSource).toContain('result.totalHouseholds');
     expect(discoveryPageSource).toContain("result.status === 'repair_required'");

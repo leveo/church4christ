@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import importPageSource from '../src/pages/admin/people/import/index.astro?raw';
 import peopleImportUiSource from '../src/lib/peopleImportUi.ts?raw';
 import {
+  advancePeopleImportQueue,
   applyPeopleImportCommit,
   applyPeopleImportPreview,
   beginPeopleImportCommit,
   beginPeopleImportPreview,
+  createPeopleImportQueue,
   createPeopleImportUiState,
   decidePeopleImportFailure,
+  nextPeopleImportFileState,
+  orderPeopleImportFiles,
   parsePeopleImportCounts,
   parsePeopleImportPreview,
   parsePeopleImportResultCode,
   parsePeopleImportSummary,
+  peopleImportQueuePosition,
   peopleImportUiControls,
   rejectPeopleImportRequest,
   selectPeopleImportFile,
@@ -26,6 +31,63 @@ const summary: PeopleImportUiSummary = {
   households: 1,
   inactivePeople: 0,
 };
+
+describe('people import of several files', () => {
+  const counts = { people: 2, households: 1, dependents: 1 };
+  const statuses = (queue: ReturnType<typeof createPeopleImportQueue>) => queue.files.map((file) => file.status);
+
+  it('takes files in the order of their part numbers', () => {
+    const names = ['people-part-10-of-12.csv', 'people-part-2-of-12.csv', 'people-part-1-of-12.csv'];
+    const files = names.map((name) => ({ name }));
+    expect(orderPeopleImportFiles(files).map((file) => file.name)).toEqual([names[2], names[1], names[0]]);
+    expect(files.map((file) => file.name)).toEqual(names);
+  });
+
+  it('handles one file at a time and totals only confirmed commits', () => {
+    let queue = createPeopleImportQueue(['1.csv', '2.csv', '3.csv']);
+    expect(statuses(queue)).toEqual(['current', 'waiting', 'waiting']);
+    queue = advancePeopleImportQueue(queue, counts);
+    queue = advancePeopleImportQueue(queue, null);
+    expect(statuses(queue)).toEqual(['imported', 'skipped', 'current']);
+    expect(peopleImportQueuePosition(queue)).toBe(2);
+    queue = advancePeopleImportQueue(queue, counts);
+    expect(statuses(queue)).toEqual(['imported', 'skipped', 'imported']);
+    expect(queue.imported).toEqual({ files: 2, people: 4, households: 2, dependents: 2 });
+    expect(peopleImportQueuePosition(queue)).toBe(-1);
+    expect(advancePeopleImportQueue(queue, counts)).toBe(queue);
+  });
+
+  it('asks for a new preview and a new acknowledgement for every file', () => {
+    let state = selectPeopleImportFile(createPeopleImportUiState(), true);
+    const preview = beginPeopleImportPreview(state)!;
+    state = applyPeopleImportPreview(preview.state, preview.request, { summary, issues: [{ severity: 'warning' }] });
+    state = setPeopleImportWarningsAcknowledged(state, true);
+    const commit = beginPeopleImportCommit(state)!;
+    state = applyPeopleImportCommit(commit.state, commit.request, counts);
+
+    const queue = advancePeopleImportQueue(createPeopleImportQueue(['1.csv', '2.csv']), counts);
+    const next = nextPeopleImportFileState(state, queue);
+
+    expect(next).toMatchObject({ hasFile: true, preview: null, warningsAcknowledged: false, success: null });
+    expect(peopleImportUiControls(next)).toEqual({ previewDisabled: false, commitDisabled: true, fileDisabled: false });
+    // A late answer for the finished file cannot touch the next one.
+    expect(applyPeopleImportPreview(next, preview.request, { summary, issues: [] })).toBe(next);
+  });
+
+  it('reports the totals after the last file, and no success when every file was skipped', () => {
+    const state = selectPeopleImportFile(createPeopleImportUiState(), true);
+    const start = createPeopleImportQueue(['1.csv', '2.csv']);
+    const imported = advancePeopleImportQueue(advancePeopleImportQueue(start, counts), null);
+    expect(nextPeopleImportFileState(state, imported)).toMatchObject({ hasFile: false, success: counts });
+    const skipped = advancePeopleImportQueue(advancePeopleImportQueue(start, null), null);
+    expect(nextPeopleImportFileState(state, skipped)).toMatchObject({ hasFile: false, success: null });
+  });
+
+  it('commits only from the import button, never by itself', () => {
+    expect(importPageSource.match(/commitSelectedFile\(\)/g)).toHaveLength(2); // its definition and the button
+    expect(importPageSource).toContain("commitButton.addEventListener('click', () => void commitSelectedFile())");
+  });
+});
 
 describe('people import UI state', () => {
   it('increments the selected-file revision and resets preview state when the file changes', () => {

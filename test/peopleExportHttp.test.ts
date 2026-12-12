@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
 import {
+  PEOPLE_EXPORT_LIMITS,
   type CanonicalExportResult,
   type CanonicalPeopleExportSource,
 } from '../src/lib/peopleExport';
@@ -18,12 +19,14 @@ import {
   canManagePeopleExport,
   handlePastoralNotesExport,
   handlePeopleExport,
+  handlePeopleExportArchive,
   peopleExportJson,
   validateCanonicalExportResult,
   validatePastoralNotesExportResult,
   type PeopleExportRuntime,
 } from '../src/lib/peopleExportHttp';
 import type { SessionUser } from '../src/lib/types';
+import { storedZip } from '../src/lib/zip';
 
 const db: AppDb = {
   prepare: vi.fn(() => { throw new Error('database must not be reached'); }),
@@ -203,6 +206,51 @@ describe('standard people export handler', () => {
     }
   });
 
+  it('returns every part of one snapshot in a single archive', async () => {
+    const rt = runtime();
+    const response = await handlePeopleExportArchive(
+      standardContext('https://church.example/admin/people/export.zip'),
+      rt,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/zip');
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="people-2026-08-12.zip"');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-people-export-parts')).toBe('2');
+    expect(rt.loadCanonical).toHaveBeenCalledTimes(1);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(storedZip([
+      { name: 'people-2026-08-12-part-1-of-2.csv', text: `${canonicalHeader}part-one\r\n` },
+      { name: 'people-2026-08-12-part-2-of-2.csv', text: `${canonicalHeader}part-two\r\n` },
+    ], '2026-08-12'));
+  });
+
+  it('gates the archive like a part and never sends a partial one', async () => {
+    for (const [user, modules, status] of [
+      [grantedAdmin, new Set<string>(), 404],
+      [makeUser(), new Set(['people']), 403],
+      [null, new Set(['people']), 403],
+    ] as const) {
+      const loadCanonical = vi.fn(async () => { throw new Error('must not load'); });
+      const response = await handlePeopleExportArchive(standardContext(undefined, { user, modules }), runtime({ loadCanonical }));
+      expect(response.status).toBe(status);
+      expect(loadCanonical).not.toHaveBeenCalled();
+    }
+    const repair = await handlePeopleExportArchive(standardContext(), runtime({
+      buildCanonical: vi.fn(() => ({
+        status: 'repair_required',
+        counts: { people: 4, dependents: 2, households: 1, issues: 3 },
+      } satisfies CanonicalExportResult)),
+    }));
+    expect(repair.status).toBe(409);
+    expect(repair.headers.get('content-disposition')).toBeNull();
+    const failed = await handlePeopleExportArchive(standardContext(), runtime({
+      loadCanonical: vi.fn(async () => { throw new Error('private@example.com'); }),
+    }));
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).toBe('{"ok":false,"code":"export_failed"}');
+  });
+
   it('returns only bounded structural counts for repair-required data', async () => {
     const response = await handlePeopleExport(standardContext(), runtime({
       buildCanonical: vi.fn(() => ({
@@ -280,7 +328,7 @@ describe('standard people export handler', () => {
     const validPart = { number: 1, rowCount: 0, householdCount: 0, csv: canonicalHeader };
     const invalidResults: unknown[] = [
       { status: 'success', parts: [] },
-      { status: 'success', parts: Array.from({ length: 26 }, (_, index) => ({ ...validPart, number: index + 1 })) },
+      { status: 'success', parts: Array.from({ length: PEOPLE_EXPORT_LIMITS.maxParts + 1 }, (_, index) => ({ ...validPart, number: index + 1 })) },
       { status: 'success', parts: [{ ...validPart, number: 2 }] },
       { status: 'success', parts: [{ ...validPart, rowCount: -1 }] },
       { status: 'success', parts: [{ ...validPart, rowCount: 201 }] },

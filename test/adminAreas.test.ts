@@ -51,6 +51,7 @@ describe('adminAreaForPath', () => {
     ['/admin/people/import/map/commit', 'people'],
     ['/admin/people/export', 'people'],
     ['/admin/people/export.csv', 'people'],
+    ['/admin/people/export.zip', 'people'],
     ['/admin/people/export-notes', 'people'],
     ['/admin/groups', 'groups'],
     ['/admin/groups/2', 'groups'],

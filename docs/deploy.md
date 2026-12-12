@@ -441,23 +441,24 @@ preflights the selected file on the server, then commits every person, household
 membership together or commits nothing. Do **not** work around a D1 limit by splitting one
 request into chunks; the importer intentionally never makes partial commits.
 
-D1 Free currently allows 50 queries per Worker invocation. The largest accepted CSV (200
-data rows and up to 100 households) can require about 500 batch statements — up to 200
-person inserts, 100 household inserts, and 200 membership inserts — plus the preflight
-scans of existing emails and household names. Large D1 imports therefore require a
-plan/runtime with a paid-capable per-invocation limit; if the deployment cannot accommodate
-the complete preflight and atomic batch, reduce the CSV before retrying. Cloudflare prices
+D1 currently allows 50 queries per Worker invocation on the Free plan and 1,000 on Workers Paid,
+and counts one atomic batch as a single query. The largest accepted CSV (200 people in 100
+households) is one batch of 900 statements. Its preflight reads every stored email and household
+name in pages of 5,000, so the number of queries follows the size of the directory and not the
+size of the file: with 20,000 people and 8,000 households, a preview uses 12 queries and a commit 25.
+The Free plan also limits a request to 10 ms of CPU time, which a full file or an export of a large
+directory can pass, so plan for Workers Paid when you import or export thousands of people. These
+query counts were measured with a local D1 database, not on a deployed Free plan. Cloudflare prices
 and limits change, so treat the current
-[Cloudflare D1 limits](https://developers.cloudflare.com/d1/platform/limits/) as
+[Cloudflare D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and
+[Workers limits](https://developers.cloudflare.com/workers/platform/limits/) as
 authoritative rather than relying on this snapshot.
 
 Saved mapping profiles use forward migration `0012_people_import_mappings.sql`. Profiles
 store expected headers and mapping configuration, never uploaded source rows or sample
-values. The mapping workflow keeps the same 200-row atomic import boundary, so a D1
-deployment that needs large mapped imports must be paid-capable for the required
-per-invocation query volume. Smaller imports can fit lower limits; verify the current
-Cloudflare limits for the deployed plan instead of assuming profile storage changes the
-atomic commit cost.
+values. The mapping workflow keeps the same 200-row atomic import boundary and the same
+preflight, so a D1 deployment with large mapped imports should be on Workers Paid too. Profile
+storage does not change the cost of a commit.
 
 Aggregate Service Attendance uses forward migration `0013_service_attendance.sql` on both
 backends. Apply it before enabling the `attendance` module or deploying

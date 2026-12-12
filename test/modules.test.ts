@@ -321,6 +321,7 @@ describe('people import module', () => {
     expect(moduleForPath('/admin/people/import/map/commit')).toBe('people');
     expect(moduleForPath('/admin/people/export')).toBe('people');
     expect(moduleForPath('/admin/people/export.csv')).toBe('people');
+    expect(moduleForPath('/admin/people/export.zip')).toBe('people');
     expect(moduleForPath('/admin/people/export-notes')).toBe('people');
     expect(moduleForPath('/admin/people')).toBeNull();
     expect(moduleForPath('/admin/people/4')).toBeNull();

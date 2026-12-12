@@ -74,6 +74,7 @@ const copy = careCopy(lang);
         <input
           id="people-import-file"
           type="file"
+          multiple
           accept=".csv,text/csv,application/vnd.ms-excel,application/octet-stream"
           aria-describedby="people-import-file-hint"
           class={tin}
@@ -99,6 +100,24 @@ const copy = careCopy(lang);
         >
           {t(lang, 'admin.peopleImport.retry')}
         </button>
+        <button
+          id="people-import-skip-button"
+          type="button"
+          class={`${btnSecondary} ${disabledButton}`}
+          hidden
+        >
+          {t(lang, 'admin.peopleImport.queue.skip')}
+        </button>
+      </div>
+      <div id="people-import-queue" class="mt-4" hidden>
+        <p class="text-sm font-semibold" aria-live="polite" data-import-progress></p>
+        <p id="people-import-queue-totals" class="mt-1 text-sm text-ink-muted"></p>
+        <ol
+          id="people-import-queue-files"
+          class="mt-3 max-h-64 overflow-y-auto rounded-md border border-border text-sm"
+          tabindex="0"
+          aria-label={t(lang, 'admin.peopleImport.queue.files')}
+        ></ol>
       </div>
       <p id="people-import-status" class={`mt-4 ${noticeErr}`} role="alert" aria-live="polite" hidden></p>
     </section>
@@ -173,6 +192,7 @@ const copy = careCopy(lang);
           </label>
           <p class="mt-2 text-xs text-ink-subtle">{t(lang, 'admin.peopleImport.warningAckRequired')}</p>
         </div>
+        <p class="mt-4 text-sm font-semibold" data-import-progress hidden></p>
         <button
           id="people-import-commit-button"
           type="button"
@@ -205,22 +225,29 @@ const copy = careCopy(lang);
 
 <script>
   import {
+    advancePeopleImportQueue,
     applyPeopleImportCommit,
     applyPeopleImportPreview,
     beginPeopleImportCommit,
     beginPeopleImportPreview,
+    createPeopleImportQueue,
     createPeopleImportUiState,
     decidePeopleImportFailure,
+    nextPeopleImportFileState,
+    orderPeopleImportFiles,
     parsePeopleImportCounts,
     parsePeopleImportPreview,
     parsePeopleImportResultCode,
+    peopleImportQueuePosition,
     peopleImportUiControls,
     rejectPeopleImportRequest,
     selectPeopleImportFile,
     setPeopleImportWarningsAcknowledged,
+    type PeopleImportQueue,
     type PeopleImportUiPreviewPayload,
     type PeopleImportUiRequest,
     type PeopleImportUiState,
+    type PeopleImportUiSuccessCounts,
     type PeopleImportUiSummary,
   } from '../../../../lib/peopleImportUi';
 
@@ -257,7 +284,11 @@ const copy = careCopy(lang);
     const fileInput = requiredElement<HTMLInputElement>(root, '#people-import-file');
     const previewButton = requiredElement<HTMLButtonElement>(root, '#people-import-preview-button');
     const retryButton = requiredElement<HTMLButtonElement>(root, '#people-import-retry-button');
+    const skipButton = requiredElement<HTMLButtonElement>(root, '#people-import-skip-button');
     const commitButton = requiredElement<HTMLButtonElement>(root, '#people-import-commit-button');
+    const queueSection = requiredElement<HTMLElement>(root, '#people-import-queue');
+    const queueTotals = requiredElement<HTMLElement>(root, '#people-import-queue-totals');
+    const queueList = requiredElement<HTMLOListElement>(root, '#people-import-queue-files');
     const status = requiredElement<HTMLElement>(root, '#people-import-status');
     const previewSection = requiredElement<HTMLElement>(root, '#people-import-preview');
     const rowsBody = requiredElement<HTMLTableSectionElement>(root, '#people-import-rows');
@@ -274,12 +305,14 @@ const copy = careCopy(lang);
       if (key) copies.set(key, node.textContent ?? '');
     });
     const copy = (key: string): string => copies.get(key) ?? copies.get('admin.peopleImport.genericError') ?? '';
-    const formatCopy = (key: string, values: Record<string, number>): string =>
+    const formatCopy = (key: string, values: Record<string, string | number>): string =>
       copy(key).replace(/\{(\w+)\}/g, (placeholder, name: string) =>
         Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : placeholder,
       );
 
     let state: PeopleImportUiState = createPeopleImportUiState();
+    let files: File[] = [];
+    let queue: PeopleImportQueue = createPeopleImportQueue([]);
     let selectedFile: File | null = null;
     let previewPayload: PeopleImportUiPreviewPayload | null = null;
     let failureKey: string | null = null;
@@ -330,6 +363,42 @@ const copy = careCopy(lang);
       issuesSection.hidden = payload.issues.length === 0;
     }
 
+    /** One file needs no list: the page then looks and works as it always did. */
+    function renderQueue(): void {
+      const several = queue.files.length > 1;
+      queueSection.hidden = !several;
+      const position = peopleImportQueuePosition(queue);
+      const progress = several && position >= 0
+        ? formatCopy('admin.peopleImport.queue.progress', {
+          current: position + 1,
+          total: queue.files.length,
+          name: queue.files[position].name,
+        })
+        : '';
+      root.querySelectorAll<HTMLElement>('[data-import-progress]').forEach((node) => {
+        if (node.textContent !== progress) node.textContent = progress;
+        node.hidden = progress === '';
+      });
+      queueTotals.textContent = several ? formatCopy('admin.peopleImport.queue.soFar', { ...queue.imported }) : '';
+      const items = several ? queue.files.map((file) => {
+        const item = document.createElement('li');
+        item.className = 'flex flex-wrap justify-between gap-2 border-b border-border px-3 py-2';
+        if (file.status === 'current') item.setAttribute('aria-current', 'true');
+        const name = document.createElement('span');
+        name.className = 'min-w-0 break-words';
+        name.textContent = file.name;
+        const label = document.createElement('span');
+        label.className = file.status === 'current' ? 'font-semibold' : 'text-ink-muted';
+        label.textContent = copy(`admin.peopleImport.queue.${file.status}`);
+        item.replaceChildren(name, label);
+        return item;
+      }) : [];
+      queueList.replaceChildren(...items);
+      // Scroll the list only, never the page.
+      const current = items[position];
+      if (current) queueList.scrollTop = current.offsetTop - queueList.offsetTop - current.offsetHeight;
+    }
+
     function render(): void {
       const activeStep = state.preview !== null || state.success !== null ? 3 : state.hasFile ? 2 : 1;
       root.querySelectorAll<HTMLElement>('[data-import-step]').forEach((step) => {
@@ -351,6 +420,10 @@ const copy = careCopy(lang);
       status.hidden = failureKey === null;
       status.textContent = failureKey === null ? '' : copy(failureKey);
       retryButton.hidden = failureKey === null || !state.hasFile || state.success !== null;
+      const blocked = failureKey !== null
+        || (state.preview?.issues.some((issue) => issue.severity === 'error') ?? false);
+      skipButton.hidden = !blocked || queue.files.length < 2 || !state.hasFile;
+      skipButton.disabled = state.pending !== null;
       previewSection.hidden = state.preview === null || previewPayload === null || state.success !== null;
       warningWrap.hidden = !hasWarnings || previewSection.hidden;
       warningCheckbox.checked = state.warningsAcknowledged;
@@ -412,6 +485,18 @@ const copy = careCopy(lang);
       }
     }
 
+    /** Leave the current file and preview the next one. Only the admin commits it. */
+    function moveToNextFile(counts: PeopleImportUiSuccessCounts | null): void {
+      queue = advancePeopleImportQueue(queue, counts);
+      state = nextPeopleImportFileState(state, queue);
+      selectedFile = files[peopleImportQueuePosition(queue)] ?? null;
+      previewPayload = null;
+      failureKey = null;
+      renderQueue();
+      render();
+      if (selectedFile !== null) void previewSelectedFile();
+    }
+
     async function commitSelectedFile(): Promise<void> {
       const file = selectedFile;
       if (file === null) return;
@@ -433,24 +518,27 @@ const copy = careCopy(lang);
         const next = applyPeopleImportCommit(state, operation.request, counts);
         if (next === state) return;
         state = next;
-        previewPayload = null;
-        render();
+        moveToNextFile(counts);
       } catch {
         rejectRequest(operation.request, null, true);
       }
     }
 
     fileInput.addEventListener('change', () => {
-      selectedFile = fileInput.files?.item(0) ?? null;
+      files = orderPeopleImportFiles([...(fileInput.files ?? [])]);
+      queue = createPeopleImportQueue(files.map((file) => file.name));
+      selectedFile = files[0] ?? null;
       state = selectPeopleImportFile(state, selectedFile !== null);
       previewPayload = null;
       failureKey = null;
       rowsBody.replaceChildren();
       issuesBody.replaceChildren();
+      renderQueue();
       render();
     });
     previewButton.addEventListener('click', () => void previewSelectedFile());
     retryButton.addEventListener('click', () => void previewSelectedFile());
+    skipButton.addEventListener('click', () => moveToNextFile(null));
     commitButton.addEventListener('click', () => void commitSelectedFile());
     warningCheckbox.addEventListener('change', () => {
       state = setPeopleImportWarningsAcknowledged(state, warningCheckbox.checked);

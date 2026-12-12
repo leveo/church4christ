@@ -1,6 +1,7 @@
 import { isSupportedLocale } from './locales';
 import { assertSnapshotBatchSupport, readSnapshotBatch, type AppDb } from './appDb';
 import type { DbBackend } from './dbProvider';
+import { PEOPLE_EXPORT_LIMITS } from './peopleExport';
 import type {
   CanonicalPersonOrderPerson,
   CanonicalPeopleExportDependent,
@@ -14,13 +15,18 @@ import type {
 } from './pastoralNotesExport';
 import { MEMBERSHIP_STATUSES, type MembershipStatus } from './validate';
 
-const EXPORT_SNAPSHOT_LIMIT = 5_001;
-
 export const PEOPLE_EXPORT_SNAPSHOT_LIMITS = {
   maxCanonicalBytes: 8 * 1024 * 1024,
+  /** People, households, and memberships each. */
+  maxCanonicalRowsPerKind: PEOPLE_EXPORT_LIMITS.maxDataRows,
   maxNotesBytes: 10 * 1024 * 1024,
-  maxRowsPerKind: 5_000,
+  /** Notes, and the people and memberships that put them in order. */
+  maxNotesRowsPerKind: 5_000,
 } as const;
+
+// One row over the limit proves that the directory is too large.
+const CANONICAL_FETCH_LIMIT = PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind + 1;
+const NOTES_FETCH_LIMIT = PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind + 1;
 
 type DbRow = Record<string, unknown>;
 
@@ -68,14 +74,14 @@ function canonicalStatsCtesSql(backend: DbBackend): string {
       FROM people p
       WHERE p.deleted_at IS NULL
       ORDER BY p.id
-      LIMIT 5001
+      LIMIT ${CANONICAL_FETCH_LIMIT}
     ),
     export_households AS (
       SELECT h.id, h.name, h.address, h.phone
       FROM households h
       WHERE h.deleted_at IS NULL
       ORDER BY h.id
-      LIMIT 5001
+      LIMIT ${CANONICAL_FETCH_LIMIT}
     ),
     export_memberships AS (
       SELECT hm.id, hm.display_name
@@ -85,7 +91,7 @@ function canonicalStatsCtesSql(backend: DbBackend): string {
       WHERE (h.id IS NULL OR h.deleted_at IS NULL)
         AND (hm.person_id IS NULL OR p.id IS NULL OR p.deleted_at IS NULL)
       ORDER BY hm.id
-      LIMIT 5001
+      LIMIT ${CANONICAL_FETCH_LIMIT}
     ),
     people_stats AS (
       SELECT COUNT(*) AS people_count,
@@ -127,14 +133,14 @@ function notesStatsCtesSql(backend: DbBackend): string {
       JOIN people p ON p.id = n.person_id
       WHERE n.deleted_at IS NULL AND p.deleted_at IS NULL
       ORDER BY n.id
-      LIMIT 5001
+      LIMIT ${NOTES_FETCH_LIMIT}
     ),
     export_order_people AS (
       SELECT p.id, p.email
       FROM people p
       WHERE p.deleted_at IS NULL
       ORDER BY p.id
-      LIMIT 5001
+      LIMIT ${NOTES_FETCH_LIMIT}
     ),
     export_order_memberships AS (
       SELECT hm.id, hm.person_id, hm.household_id, hm.role, hm.is_primary,
@@ -146,7 +152,7 @@ function notesStatsCtesSql(backend: DbBackend): string {
       LEFT JOIN households h ON h.id = hm.household_id
       WHERE h.id IS NULL OR h.deleted_at IS NULL
       ORDER BY hm.id
-      LIMIT 5001
+      LIMIT ${NOTES_FETCH_LIMIT}
     ),
     notes_stats AS (
       SELECT COUNT(*) AS notes_count,
@@ -173,16 +179,16 @@ function notesStatsCtesSql(backend: DbBackend): string {
 
 const CANONICAL_GATE = `
   export_stats.total_bytes <= ?
-  AND export_stats.people_count <= 5000
-  AND export_stats.households_count <= 5000
-  AND export_stats.memberships_count <= 5000
+  AND export_stats.people_count <= ${PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind}
+  AND export_stats.households_count <= ${PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind}
+  AND export_stats.memberships_count <= ${PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind}
 `;
 
 const NOTES_GATE = `
   export_stats.total_bytes <= ?
-  AND export_stats.notes_count <= 5000
-  AND export_stats.order_people_count <= 5000
-  AND export_stats.order_memberships_count <= 5000
+  AND export_stats.notes_count <= ${PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind}
+  AND export_stats.order_people_count <= ${PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind}
+  AND export_stats.order_memberships_count <= ${PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind}
 `;
 
 function safeText(expression: string, alias: string, maxCharacters: number): string {
@@ -407,7 +413,7 @@ export async function loadCanonicalPeopleExport(
       FROM export_people p CROSS JOIN export_stats
       WHERE ${CANONICAL_GATE}
       ORDER BY p.id
-      LIMIT 5001
+      LIMIT ${CANONICAL_FETCH_LIMIT}
     `).bind(PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalBytes),
     db.prepare(`WITH ${statsCtes}
       SELECT h.id,
@@ -417,7 +423,7 @@ export async function loadCanonicalPeopleExport(
       FROM export_households h CROSS JOIN export_stats
       WHERE ${CANONICAL_GATE}
       ORDER BY h.id
-      LIMIT 5001
+      LIMIT ${CANONICAL_FETCH_LIMIT}
     `).bind(PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalBytes),
     db.prepare(`WITH ${statsCtes}
       SELECT hm.id, hm.household_id, hm.person_id,
@@ -434,22 +440,22 @@ export async function loadCanonicalPeopleExport(
       CROSS JOIN export_stats
       WHERE ${CANONICAL_GATE}
       ORDER BY hm.id
-      LIMIT 5001
+      LIMIT ${CANONICAL_FETCH_LIMIT}
     `).bind(PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalBytes),
   ]);
 
   const stats = canonicalStats(statsResult.results[0]);
   let integrityIssues = stats === null ? 1 : 0;
   if (stats !== null && (
-    stats.people_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxRowsPerKind
-    || stats.households_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxRowsPerKind
-    || stats.memberships_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxRowsPerKind
+    stats.people_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind
+    || stats.households_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind
+    || stats.memberships_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalRowsPerKind
     || stats.total_bytes > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalBytes
   )) integrityIssues += 1;
   if (
-    peopleResult.results.length >= EXPORT_SNAPSHOT_LIMIT
-    || householdsResult.results.length >= EXPORT_SNAPSHOT_LIMIT
-    || membershipsResult.results.length >= EXPORT_SNAPSHOT_LIMIT
+    peopleResult.results.length >= CANONICAL_FETCH_LIMIT
+    || householdsResult.results.length >= CANONICAL_FETCH_LIMIT
+    || membershipsResult.results.length >= CANONICAL_FETCH_LIMIT
   ) integrityIssues += 1;
 
   const peopleById = new Map<number, SafePerson>();
@@ -666,7 +672,7 @@ export async function loadPastoralNotesExport(
       CROSS JOIN export_stats
       WHERE ${NOTES_GATE}
       ORDER BY n.id
-      LIMIT 5001
+      LIMIT ${NOTES_FETCH_LIMIT}
     `).bind(PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesBytes),
     db.prepare(`WITH ${statsCtes}
       SELECT p.id AS person_id,
@@ -681,7 +687,7 @@ export async function loadPastoralNotesExport(
       CROSS JOIN export_stats
       WHERE ${NOTES_GATE}
       ORDER BY p.id, m.id
-      LIMIT 5001
+      LIMIT ${NOTES_FETCH_LIMIT}
     `).bind(PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesBytes),
   ]);
   const mapped = result.results.map(notesSourceRow);
@@ -691,14 +697,14 @@ export async function loadPastoralNotesExport(
     + mappedOrder.filter((row) => !row.valid).length;
   if (stats === null) integrityIssues += 1;
   else if (
-    stats.notes_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxRowsPerKind
-    || stats.order_people_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxRowsPerKind
-    || stats.order_memberships_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxRowsPerKind
+    stats.notes_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind
+    || stats.order_people_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind
+    || stats.order_memberships_count > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesRowsPerKind
     || stats.total_bytes > PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxNotesBytes
   ) integrityIssues += 1;
   if (
-    result.results.length >= EXPORT_SNAPSHOT_LIMIT
-    || orderResult.results.length >= EXPORT_SNAPSHOT_LIMIT
+    result.results.length >= NOTES_FETCH_LIMIT
+    || orderResult.results.length >= NOTES_FETCH_LIMIT
   ) integrityIssues += 1;
 
   const peopleOrderById = new Map<number, CanonicalPersonOrderPerson>();

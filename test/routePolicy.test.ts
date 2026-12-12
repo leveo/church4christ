@@ -134,6 +134,7 @@ describe('classifyRoute', () => {
     ['/admin/people/import/map/commit', 'adminOnly'],
     ['/admin/people/export', 'adminOnly'],
     ['/admin/people/export.csv', 'adminOnly'],
+    ['/admin/people/export.zip', 'adminOnly'],
     ['/admin/people/export-notes', 'adminOnly'],
     ['/admin/service-types', 'adminOnly'],
     ['/admin/settings', 'adminOnly'],

@@ -9,10 +9,15 @@ import {
 import { isValidDateStr } from './dates';
 import { MEMBERSHIP_STATUSES, type MembershipStatus } from './validate';
 
+/**
+ * One export is built in memory inside one request, so these bound a Worker's 128 MB and its CPU
+ * time, not the file format. maxParts leaves room for a directory where every person is their own
+ * household (100 households fill a part).
+ */
 export const PEOPLE_EXPORT_LIMITS = {
-  maxParts: 25,
-  maxDataRows: 25 * PEOPLE_IMPORT_LIMITS.maxDataRows,
-  maxCsvBytes: 25 * PEOPLE_IMPORT_LIMITS.maxBytes,
+  maxParts: 300,
+  maxDataRows: 30_000,
+  maxCsvBytes: 16 * 1024 * 1024,
 } as const;
 
 export interface CanonicalPeopleExportHouseholdReference {
@@ -758,6 +763,7 @@ function buildCanonicalExportPartsFromSnapshot(
   const headerBytes = ENCODER.encode(HEADER).byteLength;
   const completed: CanonicalExportPart[] = [];
   let current: PartBuilder = { rows: [], householdCount: 0, byteCount: headerBytes };
+  let totalBytes = headerBytes;
 
   for (const unit of units) {
     let serialized = serializeUnit(unit, current.householdCount + 1);
@@ -767,9 +773,14 @@ function buildCanonicalExportPartsFromSnapshot(
       }
       completed.push(completedPart(current, completed.length + 1));
       current = { rows: [], householdCount: 0, byteCount: headerBytes };
+      totalBytes += headerBytes;
       serialized = serializeUnit(unit, 1);
     }
-    if (!canAppend(current, serialized)) return repairRequired(source, households.size, 1);
+    // Household details repeat on every member's row, so the CSV can be far larger than the records.
+    totalBytes += serialized.byteCount;
+    if (!canAppend(current, serialized) || totalBytes > PEOPLE_EXPORT_LIMITS.maxCsvBytes) {
+      return repairRequired(source, households.size, 1);
+    }
     current.rows.push(...serialized.rows);
     current.householdCount += serialized.householdCount;
     current.byteCount += serialized.byteCount;

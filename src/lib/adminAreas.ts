@@ -73,6 +73,7 @@ export const AREA_PREFIXES: ReadonlyArray<readonly [string, AdminAreaKey]> = [
   ['/admin/people/import', 'people'],
   ['/admin/people/export', 'people'],
   ['/admin/people/export.csv', 'people'],
+  ['/admin/people/export.zip', 'people'],
   ['/admin/people/export-notes', 'people'],
   ['/admin/people', 'people-basic'],
   ['/admin/groups', 'groups'],

@@ -14,9 +14,9 @@ describe('portable People export documentation', () => {
     expect(people).toMatch(/200 data rows/i);
     expect(people).toMatch(/100 households/i);
     expect(people).toMatch(/256 KiB/i);
-    expect(people).toMatch(/25 parts/i);
-    expect(people).toMatch(/5,000 data rows/i);
-    expect(people).toMatch(/6\.25 MiB/i);
+    expect(people).toMatch(/300 parts/i);
+    expect(people).toMatch(/30,000 data rows/i);
+    expect(people).toMatch(/16 MiB of CSV/i);
     expect(people).toMatch(/never split/i);
     expect(people).toMatch(/repair.required/i);
     expect(people).toMatch(/create-only/i);

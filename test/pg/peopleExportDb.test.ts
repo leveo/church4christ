@@ -268,7 +268,7 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
     await sql.unsafe(`
       INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
       SELECT n, 10, NULL, 'Deleted Dependent ' || n, 'child', 0
-      FROM generate_series(1, 5001) AS sequence(n)
+      FROM generate_series(1, 30001) AS sequence(n)
     `);
 
     const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'supabase');
@@ -280,19 +280,19 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
 
   it('does not let deleted-person memberships consume the membership snapshot bound', async () => {
     await db.batch([
-      db.prepare("INSERT INTO people (id, display_name, email) VALUES (10000, 'Live Primary', 'live@example.com')"),
+      db.prepare("INSERT INTO people (id, display_name, email) VALUES (100000, 'Live Primary', 'live@example.com')"),
       db.prepare("INSERT INTO households (id, name) VALUES (11, 'Live Household')"),
-      db.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary) VALUES (1, 11, 10000, 'Live Primary', 'adult', 1)"),
+      db.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary) VALUES (1, 11, 100000, 'Live Primary', 'adult', 1)"),
     ]);
     await sql.unsafe(`
       INSERT INTO people (id, display_name, email, deleted_at)
       SELECT n, 'Deleted Person ' || n, 'deleted-' || n || '@example.com', '2026-01-01'
-      FROM generate_series(1, 5000) AS sequence(n)
+      FROM generate_series(1, 30000) AS sequence(n)
     `);
     await sql.unsafe(`
       INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
-      SELECT 10000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0
-      FROM generate_series(1, 5000) AS sequence(n)
+      SELECT 100000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0
+      FROM generate_series(1, 30000) AS sequence(n)
     `);
 
     const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'supabase');
