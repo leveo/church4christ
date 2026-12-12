@@ -104,7 +104,10 @@ installation, never edit, rename, delete, or reorder it. Before merge, a disposa
 CI database may be reset and rebuilt while its proposed migration remains under review; that
 does not establish a permanent freeze boundary. Merge to `main` does. The current `main`
 baseline files `0001` through `0015` in both `migrations/` and `migrations-supabase/` are
-already frozen. Add a new numbered forward migration for every correction. Do not manually
+already frozen. Add a new numbered forward migration for every correction. A change to both
+backends is a pair of files, and the opening comment of each names the other
+(`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);
+`test/node/migrationTwins.test.ts` checks this and lists any migration for one backend only. Do not manually
 rewrite D1's `d1_migrations` table or Supabase/Postgres's `_migrations` table to make histories
 look aligned. See [`docs/upgrade.md`](docs/upgrade.md) and
 [`docs/release-process.md`](docs/release-process.md).
