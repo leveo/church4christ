@@ -55,9 +55,11 @@ codex plugin marketplace upgrade && codex plugin add planning-center-import@chur
 ```
 
 Whether this one permission is enough for both tools the skill uses has not been tried against a
-live sign-in. If the People tools are missing or refused after you sign in, please report it. In
-Codex you can widen one sign-in to all read access with
-`codex mcp login planning-center --scopes mcp:read,mcp:people:read`.
+live sign-in, and Planning Center does not document what each permission grants. If the People
+tools are missing or refused after you sign in, please report it. In Codex you can ask for another
+permission for one sign-in, for example
+`codex mcp login planning-center --scopes mcp:read,mcp:people:read`. Claude Code has no such
+option: the plugin's setting decides what it asks for.
 
 ### Claude Code
 
