@@ -132,7 +132,6 @@ Loading is sound: English and Chinese are bundled, the other ten are loaded on d
 
 | Item | Status | Where |
 |---|---|---|
-| **No bundle budget.** A static import of one more dictionary would pass the production bundle check and add hundreds of kilobytes to every request's startup. Add a size and chunk assertion. | Read | `scripts/check-production-bundle.mjs`, `src/lib/i18n.ts` |
 | **One new string touches 12 files** (22 when it is catalog copy), with no tool to fan a key out and no detection of keys nothing uses. `en.ts` has about 4,300 flat keys. | Read | `src/i18n/` |
 | **English text outside the dictionaries**: the community and workflows admin pages, the workflow tasks component, and a few strings on the SMS settings and registration pages. | Read | `src/pages/admin/community/index.astro`, `src/pages/admin/workflows/index.astro`, `src/components/community/WorkflowTasks.astro` |
 | **`_en` / `_zh` column pairs** remain in 49 files (723 identifier occurrences) although generic `*_i18n` tables exist. A site with another default language cannot store planning or ministry text properly. Migrate area by area with new forward migrations in both migration trees. | Read | `src/lib/planningDb.ts`, `src/lib/validate.ts`, `src/lib/ministryDb.ts` |
