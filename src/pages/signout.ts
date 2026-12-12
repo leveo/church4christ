@@ -1,18 +1,19 @@
 import type { APIRoute } from 'astro';
 import { clearSessionCookie } from '../lib/session';
-import { DEFAULT_LOCALE, pathWithoutLocale, type Locale } from '../lib/locales';
+import { pathWithoutLocale, type Locale } from '../lib/locales';
+import { userLocale } from '../lib/localeSettings';
 
 // Locale-free POST endpoint. Bumping session_epoch invalidates EVERY outstanding
 // JWT for this person (all devices), then we clear the cookie on this one and
 // send the user back to a localized home.
 
 /** Best-effort locale from the referring page so signout lands in the same UI language. */
-function localeFromReferer(referer: string | null): Locale {
-  if (!referer) return DEFAULT_LOCALE;
+function localeFromReferer(referer: string | null): Locale | null {
+  if (!referer) return null;
   try {
-    return pathWithoutLocale(new URL(referer).pathname).locale ?? DEFAULT_LOCALE;
+    return pathWithoutLocale(new URL(referer).pathname).locale;
   } catch {
-    return DEFAULT_LOCALE;
+    return null;
   }
 }
 
@@ -28,7 +29,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       console.error('session epoch bump failed', e);
     }
   }
-  const locale = localeFromReferer(request.headers.get('referer'));
+  // A referrer without a language (an admin page, or none sent): the person's, else the site default.
+  const locale = localeFromReferer(request.headers.get('referer')) ?? userLocale(locals.user?.lang, locals.locales);
   return new Response(null, {
     status: 303,
     headers: {

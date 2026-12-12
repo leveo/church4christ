@@ -3,8 +3,9 @@ import Base from '../../layouts/Base.astro';
 import ConfirmationPanel from '../../components/ui/ConfirmationPanel.astro';
 import { tokenPagePresentation } from '../../lib/tokenPagePresentation';
 import AttendanceSheet from '../../components/AttendanceSheet.astro';
-import { t } from '../../lib/i18n';
-import { DEFAULT_LOCALE, type Locale, toSupportedLocale } from '../../lib/locales';
+import { loadDict, t } from '../../lib/i18n';
+import { pickLocaleFromHeader, type Locale } from '../../lib/locales';
+import { userLocale } from '../../lib/localeSettings';
 import { getPersonById } from '../../lib/db';
 import { getOccurrenceWithEvent } from '../../lib/groupEventDb';
 import { listMembers } from '../../lib/groupDb';
@@ -22,11 +23,9 @@ import { badForm, readFormData } from '../../lib/http';
 const raw = Astro.params.token ?? '';
 const db = Astro.locals.db;
 
-const langOf = (lang: string | null | undefined): Locale => toSupportedLocale(lang) ?? DEFAULT_LOCALE;
-
 let valid = false;
 let saved = false;
-let locale: Locale = DEFAULT_LOCALE;
+let locale: Locale = Astro.locals.locales.default;
 let occurrence = null;
 let members: Awaited<ReturnType<typeof listMembers>> = [];
 let attendance: Record<number, number> = {};
@@ -48,7 +47,8 @@ if (Astro.request.method === 'POST') {
     occurrence = await getOccurrenceWithEvent(db, tok.occurrence_id);
     if (occurrence) {
       const person = await getPersonById(db, tok.person_id);
-      locale = langOf(person?.lang);
+      locale = userLocale(person?.lang, Astro.locals.locales);
+      await loadDict(locale);
       [members, attendance] = await Promise.all([
         listMembers(db, occurrence.group_id),
         getAttendanceMap(db, occurrence.id),
@@ -62,7 +62,11 @@ if (Astro.request.method === 'POST') {
 if (!valid) {
   Astro.response.status = 404;
 }
-const presentation = tokenPagePresentation(Astro.request, 'attendance', 'error');
+// An invalid link names no person: the browser's language if the site offers it, else the site default.
+const { enabled, default: siteDefault } = Astro.locals.locales;
+const pageLocale = pickLocaleFromHeader(Astro.request.headers.get('accept-language'), enabled, siteDefault);
+await loadDict(pageLocale);
+const presentation = tokenPagePresentation(Astro.request, 'attendance', 'error', '', pageLocale);
 ---
 {
   valid && occurrence ? (

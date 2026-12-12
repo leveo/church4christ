@@ -49,7 +49,7 @@ describe('locale-free token page presentation', () => {
       expect(source).toContain('locale={presentation.locale}');
     }
     // The valid attendance sheet continues using the verified token owner's language.
-    expect(attendanceSource).toContain('locale = langOf(person?.lang)');
+    expect(attendanceSource).toContain('locale = userLocale(person?.lang, Astro.locals.locales)');
     expect(attendanceSource).toContain('locale={locale}');
   });
 });

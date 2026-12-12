@@ -2,10 +2,16 @@
 import Base from '../../layouts/Base.astro';
 import ConfirmationPanel from '../../components/ui/ConfirmationPanel.astro';
 import { tokenPagePresentation } from '../../lib/tokenPagePresentation';
+import { loadDict } from '../../lib/i18n';
+import { pickLocaleFromHeader } from '../../lib/locales';
 // The 0030 identity-security cutover permanently retires legacy email-change
 // tokens. This locale-free endpoint stays mutation-free so stale messages
-// cannot reveal or alter a member record; presentation follows request locale.
-const presentation = tokenPagePresentation(Astro.request, 'emailChange', 'error');
+// cannot reveal or alter a member record; presentation follows the browser's
+// language if the site offers it, else the site default.
+const { enabled, default: siteDefault } = Astro.locals.locales;
+const pageLocale = pickLocaleFromHeader(Astro.request.headers.get('accept-language'), enabled, siteDefault);
+await loadDict(pageLocale);
+const presentation = tokenPagePresentation(Astro.request, 'emailChange', 'error', '', pageLocale);
 ---
 <Base title={presentation.title} locale={presentation.locale} noindex privateMetadata>
   <ConfirmationPanel title={presentation.title} body={presentation.body}>
