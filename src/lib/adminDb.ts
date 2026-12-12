@@ -22,6 +22,7 @@ import { parseAdminAreasForRole } from './adminAreas';
 import { normalizeEmail } from './identityNormalize';
 import { hasRecentStepUp, type SessionAssurance } from './sessionAssurance';
 import { hasEmailIdentityCollision } from './identityCollision';
+import { isUniqueViolation } from './dbErrors';
 
 type Role = PersonInput['role'];
 
@@ -259,16 +260,6 @@ export async function setPersonAvatar(db: AppDb, personId: number, avatarUrl: st
     .prepare(`UPDATE people SET avatar_url = ?1, updated_at = datetime('now') WHERE id = ?2 AND deleted_at IS NULL`)
     .bind(avatarUrl, personId)
     .run();
-}
-
-/** Shared UNIQUE-constraint detector (also used by householdDb/teamDb race mapping). */
-export function isUniqueViolation(e: unknown): boolean {
-  // SQLite/D1 message, or Postgres SQLSTATE 23505 (postgres.js sets .code).
-  return (
-    String(e).includes('UNIQUE constraint failed') ||
-    (typeof e === 'object' && e !== null && (e as { code?: string }).code === '23505') ||
-    String(e).includes('duplicate key value violates unique constraint')
-  );
 }
 
 // The membership-profile depth (birthday/address/membership_status/joined_on) is

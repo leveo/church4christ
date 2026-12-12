@@ -7,9 +7,9 @@
 // on save and via the attendance cron's top-up. Soft deletes: group_events.deleted_at,
 // group_event_occurrences.deleted_at. No authorization here (pages gate).
 import type { AppDb, AppStatement } from './appDb';
-import { addDays, addMinutesToUtcSql, addMonthsSameDom, datetimeLocalToUtc, todayInTz, toUtcSql } from './dates';
+import { addDays, addMinutesToUtcSql, addMonthsSameDom, datetimeLocalToUtc, todayInTz, toUtcSql, CHURCH_TZ } from './dates';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 export const RECURRENCES = ['none', 'weekly', 'biweekly', 'monthly'] as const;
 export type Recurrence = (typeof RECURRENCES)[number];

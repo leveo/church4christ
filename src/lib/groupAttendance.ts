@@ -7,7 +7,7 @@ import { emailLanguagesFor } from './emailLocales';
 import type { AppDb } from './appDb';
 import { hasAreaAccess } from './adminAreas';
 import { sha256Hex } from './auth';
-import { addDays, todayInTz } from './dates';
+import { addDays, todayInTz, CHURCH_TZ } from './dates';
 import { getBackend, type DbEnv } from './dbProvider';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
 import { listOccurrencesNeedingAttendance, topUpOccurrences } from './groupEventDb';
@@ -16,7 +16,7 @@ import { type Locale } from './locales';
 import { getEnabledModules } from './modules';
 import type { SessionUser } from './types';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 const TOKEN_TTL = '+72 hours';
 const TOPUP_DAYS = 35;
 

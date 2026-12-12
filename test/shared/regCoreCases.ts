@@ -5,10 +5,10 @@
 // neither project collects it on its own.
 import { describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
+import { isUniqueViolation } from '../../src/lib/dbErrors';
 import {
   cloneEvent,
   createRegistration,
-  isUniqueViolation,
   registrationInsertStatements,
   getEventAdmin,
   getOpenEvent,

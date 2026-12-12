@@ -19,13 +19,9 @@ import {
   requireAllowedCanvasOrigin,
   type CanvasAllowedOriginsSource,
 } from '../../../../lib/learningCanvasOrigins';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
-
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 
 interface CanvasOAuthCallbackDeps {
   readonly appOrigin: string | undefined | (() => string | undefined);

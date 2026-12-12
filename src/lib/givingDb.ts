@@ -26,8 +26,8 @@
 import type { AppDb } from './appDb';
 import type { Locale } from './db';
 import { CHURCH_TZ } from './dates';
-import { isUniqueViolation } from './adminDb';
 import { recordGivingAudit } from './givingAudit';
+import { isUniqueViolation } from './dbErrors';
 
 export type GiftStatus = 'pending' | 'succeeded' | 'failed' | 'refunded' | 'disputed';
 export type GiftMethod = 'card' | 'us_bank_account' | 'check' | 'cash';

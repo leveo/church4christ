@@ -17,6 +17,7 @@ import {
   type GivingMethod,
   type PledgePlan,
 } from './pledgePlan';
+import { isUniqueViolation } from './dbErrors';
 
 export const PLEDGE_CAMPAIGN_STATUSES = ['draft', 'published', 'archived'] as const;
 export type PledgeCampaignStatus = (typeof PLEDGE_CAMPAIGN_STATUSES)[number];
@@ -280,12 +281,6 @@ const PLEDGE_COLS = `p.id, p.campaign_id, p.code, p.pledge_type, p.parent_id, pa
   p.household, p.address, p.mode, p.frequency, p.interval_months, p.duration_months, p.gift_count, p.total_cents,
   p.installment_cents, p.final_cents, p.start_date, p.end_date, p.giving_method, p.giving_note, p.signer_name,
   p.consent, p.source, p.locale, p.email_status, p.staff_note, p.archived_at, p.created_at, p.updated_at`;
-
-export function isUniqueViolation(e: unknown): boolean {
-  const code = (e as { code?: unknown })?.code;
-  const message = e instanceof Error ? e.message : String(e);
-  return code === '23505' || message.includes('UNIQUE constraint failed');
-}
 
 /** Stable fingerprint of what a person submitted, so a reused idempotency key with changed fields is caught. */
 export async function pledgeFingerprint(fields: Record<string, unknown>): Promise<string> {

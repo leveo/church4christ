@@ -20,7 +20,8 @@
 // Cancelled people and cancelled or declined registrations are never eligible (`not_active`).
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
 import { intLit, type NeedsConfirm } from './regAdminCore';
-import { decodeChoices, isUniqueViolation, type RegStatus } from './regDb';
+import { decodeChoices, type RegStatus } from './regDb';
+import { isUniqueViolation } from './dbErrors';
 
 export type LogisticsArea = 'housing' | 'seating' | 'groups';
 const FLAG: Record<LogisticsArea, string> = { housing: 'housing_enabled', seating: 'seating_enabled', groups: 'groups_enabled' };

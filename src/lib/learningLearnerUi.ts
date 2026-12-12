@@ -1,3 +1,4 @@
+import { CHURCH_TZ } from './dates';
 import { localeMeta, pickByLocale, type Locale } from './locales';
 
 export const LEARNING_LEARNER_CONTENT_SECURITY_POLICY = [
@@ -26,7 +27,7 @@ export function formatLearningDateTime(timestamp: string, locale: Locale): strin
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    timeZone: 'America/Chicago',
+    timeZone: CHURCH_TZ,
     timeZoneName: 'short',
   }).format(new Date(timestamp));
 }

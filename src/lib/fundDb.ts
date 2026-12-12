@@ -7,8 +7,8 @@
 // already gated the request to a finance-authorized admin.
 import type { AppDb } from './appDb';
 import { i18nJoin, type Locale } from './db';
-import { isUniqueViolation } from './adminDb';
 import { recordGivingAudit } from './givingAudit';
+import { isUniqueViolation } from './dbErrors';
 
 export interface Fund {
   id: number;

@@ -16,7 +16,7 @@
 // REAL member leaves, the household is soft-deleted (deleted_at) and its
 // remaining name-only dependent rows are hard-deleted (they cannot outlive it).
 import type { AppDb } from './appDb';
-import { isUniqueViolation } from './adminDb';
+import { isUniqueViolation } from './dbErrors';
 
 export const HOUSEHOLD_ROLES = ['adult', 'child'] as const;
 export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];

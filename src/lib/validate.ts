@@ -8,11 +8,12 @@
 // converted to UTC SQL strings.
 import { isValidDateStr, datetimeLocalToUtc, todayInTz } from './dates';
 import { extractYouTubeId } from './youtube';
-import { LOCALES, type Locale } from './locales';
+import { LOCALES, isPairLocale, type Locale } from './locales';
 import { validateLocaleSettings } from './localeSettings';
 import { THEMES } from './theme';
 import { MODULE_KEYS } from './modules';
 import { parseAmountToCents } from './givingCheckout';
+import { ROLES, type Role } from './types';
 
 export type FormResult<T> = { ok: true; data: T } | { ok: false; errors: Record<string, string> };
 
@@ -32,9 +33,6 @@ const ERR = {
   amount: 'errors.amountInvalid',
   slug: 'errors.slugInvalid',
 } as const;
-
-const ROLES = ['member', 'editor', 'admin'] as const;
-type Role = (typeof ROLES)[number];
 
 /** Membership lifecycle statuses (people.membership_status). Admin-set only. */
 export const MEMBERSHIP_STATUSES = ['visitor', 'regular', 'member', 'inactive'] as const;
@@ -438,7 +436,7 @@ export function parseCustomPageForm(fd: FormData): FormResult<CustomPageFormInpu
   // Every other supported language posts `title_<code>` / `body_<code>`; keep those with text.
   const extra: CustomPageFormInput['extra'] = {};
   for (const loc of LOCALES) {
-    if (loc === 'en' || loc === 'zh') continue;
+    if (isPairLocale(loc)) continue;
     const title = str(fd, `title_${loc}`);
     const body_md = str(fd, `body_${loc}`);
     if (body_md.length > MAX_BODY_LENGTH) errors[`body_${loc}`] = ERR.tooLong;

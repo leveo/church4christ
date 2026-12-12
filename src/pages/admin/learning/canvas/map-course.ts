@@ -10,14 +10,11 @@ import {
 import { importLearningCredentialKeyRing } from '../../../../lib/learningCredentials';
 import { LEARNING_LIMITS, learningValidation } from '../../../../lib/learningModel';
 import { readCanvasAllowedOrigins } from '../../../../lib/learningCanvasOrigins';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
 
 const MAX_FORM_BYTES = 4_096;
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 
 interface CanvasCourseMappingDeps {
   readonly mapCourse: (db: AppDb, input: {

@@ -10,12 +10,13 @@
 import type { AppDb } from './appDb';
 import { intLit } from './regAdminCore';
 import { getRuntimeDefaultLocale } from './locales';
-import { isUniqueViolation, listQuestions, optionLabel } from './regDb';
+import { listQuestions, optionLabel } from './regDb';
 import {
   activityFor, allEligibleSql, cleanLabel, eligibleSql, fail, firstIneligible, getLogisticsSettings, inList, liveCountSql, liveSql,
   loadPeople, logisticsWrite, needsConfirm, textLit,
   type LogisticsFailure, type LogisticsPerson,
 } from './regLogistics';
+import { isUniqueViolation } from './dbErrors';
 
 export const MAX_GROUP_CAPACITY = 1000;
 export const MAX_GROUPS_PER_EVENT = 200;

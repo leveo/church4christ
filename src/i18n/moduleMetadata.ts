@@ -1,5 +1,6 @@
 import { CAPABILITIES, CAPABILITY_KEYS, type CapabilityKey } from '../lib/capabilityCatalog';
 import type { CatalogTranslations } from '../lib/i18n';
+import { isPairLocale } from '../lib/locales';
 
 type ModuleCopyKey = `modules.${CapabilityKey}.${'label' | 'desc'}`;
 
@@ -13,8 +14,8 @@ export function moduleMetadata(locale: string, translations?: CatalogTranslation
   const entries: [string, string][] = [];
   for (const key of CAPABILITY_KEYS) {
     const def = CAPABILITIES[key];
-    const label = locale === 'en' || locale === 'zh' ? def.labels[locale] : translations?.capabilities?.[key]?.label;
-    const desc = locale === 'en' || locale === 'zh' ? def.descriptions[locale] : translations?.capabilities?.[key]?.description;
+    const label = isPairLocale(locale) ? def.labels[locale] : translations?.capabilities?.[key]?.label;
+    const desc = isPairLocale(locale) ? def.descriptions[locale] : translations?.capabilities?.[key]?.description;
     if (label) entries.push([`modules.${key}.label`, label]);
     if (desc) entries.push([`modules.${key}.desc`, desc]);
   }

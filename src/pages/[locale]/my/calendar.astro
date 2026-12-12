@@ -13,13 +13,13 @@ import { localePath, parseLocale } from '../../../lib/locales';
 import { t } from '../../../lib/i18n';
 import { listBlockouts, listPersonAssignments } from '../../../lib/myDb';
 import { generateCalendarToken, getCalendarToken } from '../../../lib/ical';
-import { formatDate, formatDateWithWeekday, formatMonth, monthRange, todayInTz, utcToDatetimeLocal } from '../../../lib/dates';
+import { formatDate, formatDateWithWeekday, formatMonth, monthRange, todayInTz, utcToDatetimeLocal, CHURCH_TZ } from '../../../lib/dates';
 import { btn, btnSecondary, tin } from '../../../lib/adminUi';
 import { listUpcomingOccurrencesForPerson } from '../../../lib/groupEventDb';
 import { listRegistrationsForPerson } from '../../../lib/regDb';
 import { dutyLabel, listDutiesForPerson, listSessionsForPerson, sessionLabel } from '../../../lib/planningCalendar';
 
-const GROUP_TZ = 'America/Chicago';
+const GROUP_TZ = CHURCH_TZ;
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {

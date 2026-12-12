@@ -15,12 +15,12 @@
 import type { AppDb } from './appDb';
 import { i18nJoin } from './db';
 import { editorialEligible } from './editorialLocale';
-import { addDays, nextWeekday, todayInTz } from './dates';
+import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
 import type { Locale } from './locales';
 import { queryInChunks } from './sqlIn';
 import type { SessionUser } from './types';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 export interface Conflict {
   kind: 'blockout' | 'double';

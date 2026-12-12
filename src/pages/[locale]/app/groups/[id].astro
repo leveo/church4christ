@@ -8,7 +8,7 @@
 import MemberApp from '../../../../layouts/MemberApp.astro';
 import { localePath, parseLocale } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
-import { formatDate, utcToDatetimeLocal } from '../../../../lib/dates';
+import { formatDate, utcToDatetimeLocal, CHURCH_TZ } from '../../../../lib/dates';
 import {
   createJoinRequest,
   getGroup,
@@ -24,7 +24,7 @@ import { resolveAppTabs } from '../../../../lib/memberApp';
 import { badge, badgeRole } from '../../../../lib/adminUi';
 
 // Same display zone as the website group page.
-const GROUP_TZ = 'America/Chicago';
+const GROUP_TZ = CHURCH_TZ;
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {

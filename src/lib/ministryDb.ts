@@ -12,7 +12,7 @@
 // teams; localized names in *_i18n) and slug-keyed ministries.
 import type { AppDb } from './appDb';
 import { i18nJoin, type Locale } from './db';
-import { addDays, nextWeekday, todayInTz } from './dates';
+import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
 import { ensureWeeklyPlans, setPlanPosition } from './planDb';
 import type { SessionUser } from './types';
 import { fallbackChain, type SupportedLocale } from './locales';
@@ -47,7 +47,7 @@ async function saveExtraMinistryText(db: AppDb, id: number, extra: ExtraMinistry
   await saveExtraI18n(db, 'ministry_i18n', 'ministry_id', id, texts, 'name');
 }
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 export interface MinistryPositionDetail {
   id: number;

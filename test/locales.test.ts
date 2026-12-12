@@ -91,6 +91,7 @@ import {
   SUPPORTED_LOCALES,
   fallbackChain,
   isChinese,
+  isPairLocale,
   isSupportedLocale,
   localeMeta,
   negotiateLocale,
@@ -164,5 +165,12 @@ describe('negotiateLocale', () => {
     expect(negotiateLocale({ acceptLanguage: 'zh-TW' }, ['en'], 'en')).toBe('en');
     expect(negotiateLocale({ acceptLanguage: 'fr' }, both, 'zh')).toBe('zh');
     expect(negotiateLocale({ acceptLanguage: null }, both, 'zh')).toBe('zh');
+  });
+});
+
+describe('isPairLocale', () => {
+  it('is true for exactly the two column-pair languages', () => {
+    expect(SUPPORTED_LOCALES.filter(isPairLocale)).toEqual(['en', 'zh']);
+    for (const other of ['EN', 'zh-TW', '', null, undefined, 1]) expect(isPairLocale(other)).toBe(false);
   });
 });

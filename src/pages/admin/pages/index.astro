@@ -14,7 +14,7 @@ import { parseCustomPageForm } from '../../../lib/validate';
 import { listCustomPages, getCustomPage, saveCustomPage, deleteCustomPage, toggleCustomPagePublished } from '../../../lib/pagesDb';
 import { renderMarkdown } from '../../../lib/markdown';
 import { tin, lab, card, errorText, btn, rowBtn, badge, badgeActive, badgeInactive, badgeScheduled, th, td, noticeOk, noticeErr } from '../../../lib/adminUi';
-import { SUPPORTED_LOCALES, isChinese, localePath, type Locale } from '../../../lib/locales';
+import { SUPPORTED_LOCALES, isChinese, isPairLocale, localePath, type Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 
 const user = Astro.locals.user;
@@ -87,7 +87,7 @@ const textOf = (field: 'title' | 'body_md'): Partial<Record<Locale, string>> => 
   for (const code of SUPPORTED_LOCALES) {
     out[code] = echoing
       ? g(`${stem}_${code}`)
-      : (code === 'en' || code === 'zh' ? editingPage?.i18n[code] : editingPage?.extra[code])?.[field] ?? '';
+      : (isPairLocale(code) ? editingPage?.i18n[code] : editingPage?.extra[code])?.[field] ?? '';
   }
   return out;
 };

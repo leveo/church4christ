@@ -60,6 +60,12 @@ export const DEFAULT_LOCALE: Locale = 'en';
  *  events and questions). Editors for those columns show only these tabs: a third language has
  *  nowhere to be saved until the pair is migrated to an `*_i18n` table (recorded debt). */
 export const PAIR_LOCALES: readonly SupportedLocale[] = ['en', 'zh'];
+/** True when `value` is one of {@link PAIR_LOCALES}. Also the test for the other places where
+ *  these two languages have dedicated storage and every other language is an extra: the base
+ *  row of a custom page, and the `en`/`zh` text in `config/*.json` catalogs. */
+export function isPairLocale(value: unknown): value is 'en' | 'zh' {
+  return (PAIR_LOCALES as readonly unknown[]).includes(value);
+}
 /** Installations that never saved language settings keep exactly these. */
 export const LEGACY_ENABLED_LOCALES: readonly SupportedLocale[] = ['en', 'zh'];
 

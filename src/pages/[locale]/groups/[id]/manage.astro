@@ -14,7 +14,7 @@ import Member from '../../../../layouts/Member.astro';
 import MemberPageHeader from '../../../../components/ui/MemberPageHeader.astro';
 import { localePath, parseLocale, pickLocalizedText } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
-import { formatDate, addDays, todayInTz } from '../../../../lib/dates';
+import { formatDate, addDays, todayInTz, CHURCH_TZ } from '../../../../lib/dates';
 import {
   getGroup,
   isGroupAdmin,
@@ -65,7 +65,7 @@ import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { createGroupMemberObservation } from '../../../../lib/identityBusinessIntent';
 import type { IdentitySourceKeyEnv } from '../../../../lib/identityGateway';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {

@@ -6,7 +6,7 @@
 // statement (INSERT ... ON CONFLICT(id) DO UPDATE) covers both create and
 // update — no RETURNING-id branch is needed.
 import type { AppDb } from './appDb';
-import { isSupportedLocale, type Locale, type SupportedLocale } from './locales';
+import { isPairLocale, isSupportedLocale, type Locale, type SupportedLocale } from './locales';
 
 export type PageFormat = 'markdown' | 'builder';
 
@@ -67,7 +67,7 @@ async function loadI18n(db: AppDb, pageId: string): Promise<Pick<CustomPageDetai
   const byLocale = Object.fromEntries(results.map((r) => [r.locale, { title: r.title, body_md: r.body_md }]));
   const extra: CustomPageDetail['extra'] = {};
   for (const [code, text] of Object.entries(byLocale)) {
-    if (code !== 'en' && code !== 'zh' && isSupportedLocale(code)) extra[code] = text;
+    if (!isPairLocale(code) && isSupportedLocale(code)) extra[code] = text;
   }
   return {
     i18n: {
@@ -142,7 +142,7 @@ export async function saveCustomPage(
     db.prepare(`INSERT INTO custom_page_i18n (page_id, locale, title, body_md) VALUES (?1, 'en', ?2, ?3)`).bind(id, input.title_en, input.body_en),
     db.prepare(`INSERT INTO custom_page_i18n (page_id, locale, title, body_md) VALUES (?1, 'zh', ?2, ?3)`).bind(id, input.title_zh, input.body_zh),
     ...Object.entries(input.extra ?? {})
-      .filter((entry): entry is [SupportedLocale, { title: string; body_md: string }] => isSupportedLocale(entry[0]) && entry[0] !== 'en' && entry[0] !== 'zh' && Boolean(entry[1]))
+      .filter((entry): entry is [SupportedLocale, { title: string; body_md: string }] => isSupportedLocale(entry[0]) && !isPairLocale(entry[0]) && Boolean(entry[1]))
       .map(([locale, text]) =>
         db.prepare(`INSERT INTO custom_page_i18n (page_id, locale, title, body_md) VALUES (?1, ?2, ?3, ?4)`).bind(id, locale, text.title, text.body_md),
       ),

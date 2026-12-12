@@ -54,6 +54,11 @@ than published to npm.
 
 ### Changed
 
+- **Duplicated constants and helpers now have one definition each** (church time zone, role list,
+  unique-constraint detection, no-cache response headers, English/Chinese pair check), with no
+  operator impact. The one widening: callers of the shared `isUniqueViolation` helper now all accept
+  D1's `UNIQUE constraint failed` text and Postgres code 23505 or its message, on the error itself
+  or anywhere in its `cause` chain.
 - **Node.js 26.14.0 is the new minimum** for installing, building and deploying.
 - Refresh npm dependencies, including Astro 7.4.14, `@astrojs/react` 7.1.9, React 19.3.1,
   Tailwind CSS 4.3.5, Wrangler 4.172.1, Vitest 4.1.12 and postgres.js 4.3.0. This clears every

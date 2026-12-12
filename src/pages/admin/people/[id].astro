@@ -32,6 +32,7 @@ import {
 } from '../../../lib/adminAreas';
 import { ADMIN_AREA_LABEL_KEYS, grantCheckboxStateForRole } from '../../../lib/adminAreaUi';
 import { parsePersonForm, MEMBERSHIP_STATUSES } from '../../../lib/validate';
+import { ROLES } from '../../../lib/types';
 import { saveImageUpload, uploadErrorKey, type MediaBucket } from '../../../lib/mediaUpload';
 import { normalizeAvatarUrl } from '../../../lib/mediaRef';
 import { listHouseholdGifts, householdYearTotals, type GiftRow } from '../../../lib/givingDb';
@@ -91,7 +92,6 @@ const hasPaymentOperations = paymentOperationsEnabled(Astro.locals.modules, Astr
 // Group activity (memberships/attendance + registrations) is its own module
 // gate, independent of the people module.
 const hasGroups = Astro.locals.modules.has('groups');
-const ROLES = ['member', 'editor', 'admin'] as const;
 // Role/grant flags escalate privilege, so only a super admin may write them
 // (the flags form is gated on this below); deleting a person is a lighter-weight
 // action gated on the ordinary 'people' area grant instead.
@@ -961,6 +961,7 @@ const copy = careCopy(lang);
 <script>
   import { GRANTABLE_AREAS } from '../../../lib/adminAreas';
   import { grantCheckboxStateForRole } from '../../../lib/adminAreaUi';
+  import { ROLES } from '../../../lib/types';
 
   // Astro's Worker + browser type environment gives HTMLSelectElement a
   // conflicting Element base, so follow the existing client-script cast pattern.
@@ -970,7 +971,7 @@ const copy = careCopy(lang);
   const syncGrantControls = () => {
     if (!roleSelect) return;
 
-    const role = (['member', 'editor', 'admin'] as const).find((candidate) => candidate === roleSelect.value);
+    const role = ROLES.find((candidate) => candidate === roleSelect.value);
     if (!role) return;
 
     for (const checkbox of grantCheckboxes) {

@@ -10,10 +10,9 @@ import {
 } from '../../../lib/serviceAttendanceDb';
 import { ServiceAttendanceCsvInvalidError, serializeServiceAttendanceCsv } from '../../../lib/serviceAttendanceCsv';
 import { parseAttendanceWindow } from '../../../lib/serviceAttendanceForms';
+import { SAFE_HEADERS } from '../../../lib/http';
 
 export const prerender = false;
-
-const SAFE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 function errorResponse(status: number, code: string): Response {
   return new Response(code, {
