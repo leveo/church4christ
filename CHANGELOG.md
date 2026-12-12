@@ -29,6 +29,7 @@ than published to npm.
   `mcp:people:read` alone. Operator impact: nothing changes on a deployed site. If you signed in
   with 0.1.0, sign out of the server, update the plugin, and sign in again; see
   [docs/planning-center-mcp.md](docs/planning-center-mcp.md#install-the-plugin).
+- **A post that is not a readable form gets `400 Bad Request`, not a server error.** 51 pages answered `500` and logged an error when the body had a wrong or missing content type or broken multipart data, as scanners and broken clients send. Valid submissions are unchanged. Operator impact: none; no migration or configuration change. Expect fewer 500 responses and error log lines.
 - **Import column mappings accept every supported language.** A saved mapping could set a person's
   language only to English or Chinese although the import itself accepts all twelve.
 - **Large registration forms and long site menus no longer fail on Cloudflare D1.** Saving an event

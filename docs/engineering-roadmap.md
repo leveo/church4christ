@@ -68,7 +68,8 @@ They are done last, one at a time, each with a forward migration in both migrati
 | **Custom page history is read-only.** Revisions of a custom page can be viewed, but `restoreRevision` does not support them, so there is no Restore button. | Confirmed | `src/lib/adminDb.ts` (`restoreRevision`), `src/pages/admin/revisions/[entity]/[id].astro` |
 | **The dashboard links to history pages of switched-off modules.** Its recent-revisions table is not filtered by module, so a link can lead to a 404. | Read | `src/pages/admin/index.astro` |
 | **The sign-in landing page falls back to English**, not to the site default, for a person with no saved language. | Read | `src/pages/auth/[token].astro` |
-| **Malformed form posts return 500.** About 51 `request.formData()` calls are not guarded; about 34 are. | Read | e.g. `src/pages/admin/giving/index.astro`, `src/pages/admin/ministries/index.astro`, `src/pages/admin/people/[id].astro` |
+| **Two admin pages log a client's malformed post as a server error.** Community and Workflows answer it correctly but still write it to the error log through `communityActionError`. Some pages that read the post inside a broad `try` answer a bad body with 200 instead of 400. | Read | `src/pages/admin/community/index.astro`, `src/pages/admin/workflows/index.astro`, `test/node/formDataGuard.test.ts` |
+| **A badly encoded continuation cookie is probably a 500.** `decodeURIComponent` runs outside any `try`. Reproduce before changing. | Read | `src/pages/api/identity/continuation/complete.ts` |
 | **`npm audit` reports 5 moderate advisories** (`css-what` through `svgo` through Astro). The only automatic fix downgrades Astro; do not run `npm audit fix --force`. Re-check when Astro updates its dependency. | Confirmed | `package-lock.json` |
 
 ## 2. Work done on every request
