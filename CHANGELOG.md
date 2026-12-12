@@ -95,6 +95,10 @@ than published to npm.
 
 ### Changed
 
+- **Unit tests set up their database faster.** Each Workers test file now creates the finished D1
+  schema directly instead of replaying every migration; a guard test replays the real migrations
+  and fails if the two databases differ. The unit test run is about 45% shorter on four CPUs
+  (measured locally). No operator impact.
 - **Duplicated constants and helpers now have one definition each** (church time zone, role list,
   unique-constraint detection, no-cache response headers, English/Chinese pair check), with no
   operator impact. The one widening: callers of the shared `isUniqueViolation` helper now all accept

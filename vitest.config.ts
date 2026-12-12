@@ -2,6 +2,7 @@ import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 // Configure the Workers runtime through Cloudflare's Vitest plugin.
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
+import { buildSchemaSnapshot } from './test/schemaSnapshot.ts';
 
 // Pure-node tests — no `cloudflare:test` imports; they exercise build scripts
 // that do real filesystem reads/writes (readFileSync/writeFileSync) and call
@@ -29,14 +30,18 @@ const INSTALLER = ['test/setup/**/*.test.ts'];
 //  - `installer`: the clean-room setup proofs under test/setup/ (plain node).
 //  - `workers`:   everything else under test/ — runs in workerd via the pool with a
 //                 live D1 binding (asserted queryable in test/security-headers.test.ts).
-//                 test/setup.ts applies migrations/ before each file's assertions
-//                 run. Glob-included so any new test/*.test.ts is picked up
-//                 automatically (test/pg/** is excluded — it runs in the pg project).
+//                 test/setup.ts gives each file the schema that migrations/ ends up
+//                 with (see test/schemaSnapshot.ts). Glob-included so any new
+//                 test/*.test.ts is picked up automatically (test/pg/** is
+//                 excluded — it runs in the pg project).
 //  - `pg`:        the Postgres-backend test layer (test/pg/**). Runs in plain node
 //                 against a real Postgres via postgres.js. Every suite self-skips when
 //                 DATABASE_URL is unset, so `npm test` stays green with no Postgres.
 export default defineConfig(async () => {
   const migrations = await readD1Migrations('./migrations');
+  // Built once, when the first workers file starts, so the other projects neither
+  // pay for it nor depend on it.
+  let schemaSnapshot: string[] | undefined;
   return {
     test: {
       projects: [
@@ -56,12 +61,17 @@ export default defineConfig(async () => {
         },
         {
           plugins: [
-            cloudflareTest({
+            cloudflareTest(() => ({
               wrangler: { configPath: './test/wrangler.test.jsonc' },
               miniflare: {
-                bindings: { TEST_MIGRATIONS: migrations },
+                bindings: {
+                  TEST_MIGRATIONS: migrations,
+                  TEST_SCHEMA: (schemaSnapshot ??= buildSchemaSnapshot(migrations)),
+                },
+                // Starts empty in every file; only test/schemaSnapshot.test.ts uses it.
+                d1Databases: { REPLAYED_DB: 'replayed' },
               },
-            }),
+            })),
           ],
           test: {
             name: 'workers',

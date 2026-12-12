@@ -1,6 +1,6 @@
-// Runs in the workers project. test/setup.ts already applies every migration
-// in migrations/ (via TEST_MIGRATIONS) before this file's tests run, so a live,
-// migrated D1 binding is available here for free.
+// Runs in the workers project. test/setup.ts already creates the schema that
+// migrations/ ends up with before this file's tests run, so a live, migrated D1
+// binding is available here for free.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
