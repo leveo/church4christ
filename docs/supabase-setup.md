@@ -57,7 +57,7 @@ Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or p
 | **Registration — paid via Stripe** | Not available (the price field is disabled) | **Implemented** — shares the same Stripe mode; verify with the checklist before live use |
 | **Member Portal** (household, groups, calendar, prayer) | **Available** (event prayers, event admins, and My registrations need Registration enabled) | **Available** (complete) |
 | **Other 23 modules** | Yes | Yes |
-| **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 9) | Free: manual dumps; Pro: automatic daily backups with 7-day retention as of August 2026 |
+| **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 10) | Free: manual dumps; Pro: automatic daily backups with 7-day retention as of August 2026 |
 | **Plan considerations** | Cloudflare allowances and email plan rules apply | Supabase limits, continuity needs, and Cloudflare/email plan rules all apply |
 
 As an **August 2026 snapshot**, Supabase Free is suitable for evaluation or a small active
@@ -539,7 +539,7 @@ site still runs on Cloudflare, exactly as `deploy.md` describes:
 - **Hyperdrive** — lives in your Cloudflare account and is what connects the Worker to
   Supabase.
 
-**Backups.** The nightly **D1 → R2** backup (`deploy.md` step 9) is a D1-only feature — it
+**Backups.** The nightly **D1 → R2** backup (`deploy.md` step 10) is a D1-only feature — it
 does not run on the Supabase backend, so leave `CF_ACCOUNT_ID`, `D1_DATABASE_ID`, and the
 `D1_EXPORT_TOKEN` secret unset. Supabase Free does not include automatic daily backups:
 schedule regular `supabase db dump` exports, store copies off-site, protect them as member

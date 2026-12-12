@@ -200,7 +200,9 @@ the provider-specific D1 backup or Supabase Stripe recovery job.
 | `*/5 * * * *` | Supabase only | Stripe webhook inbox and Checkout recovery, then a bounded drain of the giving-statement outbox; processing honors enabled Giving and (paid) Registration modules |
 
 The backup **skips gracefully** (logs a line, no error) when its account/database/token
-config is absent, so the demo deploy runs all its crons without backups configured. See
+config is absent, so the demo deploy runs all its crons without backups configured. Otherwise
+the outcome of each run goes to the site-wide `settings` table (`backup.last_success`,
+`backup.last_failure`), where the admin dashboard and the doctor read it. See
 `src/lib/backup.ts` and [`docs/deploy.md`](deploy.md) for enabling it.
 
 ## Design & internationalization

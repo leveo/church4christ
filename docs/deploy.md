@@ -113,7 +113,7 @@ create everything in that account. Check with `npx wrangler whoami` before you s
   Then complete sections 2–5 of [`supabase-setup.md`](./supabase-setup.md#2-create-the-supabase-project)
   for the project, Hyperdrive configuration, Postgres migrations, and session secret.
   Return to this page at [step 5, Set up email](#5-set-up-email), then continue through
-  deploy, domain, sign-in, and the go-live checklist. Skip the D1-only backup step 9.
+  deploy, domain, sign-in, and the go-live checklist. Skip the D1-only backup step 10.
 
 ## 1. Create the database (D1) and media bucket (R2) — D1 path only
 
@@ -730,9 +730,26 @@ The nightly D1 → R2 backup is off until you configure it. To turn it on:
    three values is missing, the backup logs a line and skips, so nothing breaks.
 
 The Worker waits up to about 4.5 minutes for Cloudflare to prepare the export, then streams it to
-R2, so the dump can be larger than the Worker's memory. A run that fails stores nothing for that
-night and only writes `backup failed: …` to the Worker log; include that line in your monitoring.
-Cloudflare notes that D1 cannot answer queries while it prepares an export.
+R2, so the dump can be larger than the Worker's memory. Cloudflare notes that D1 cannot answer
+queries while it prepares an export.
+
+**Check that backups are working** on the admin dashboard (`/admin`), signed in as a super
+administrator. It shows:
+
+- when the last backup succeeded;
+- a warning when the latest run failed, with the reason (for example a refused export token);
+- a warning when nothing has succeeded for more than two days, which also covers a job that has
+  stopped running. One missed night with no recorded failure does not warn;
+- that no backup has run yet, until the first night after you turn backups on or upgrade from a
+  version that kept no record.
+
+Only super administrators see this, and only while all three values are set: if one is removed,
+backups stop and the notice disappears with them. From the checkout you deploy with
+(`church.config.json` in `deploy` mode), `npm run doctor` reads the same record and warns on a
+failed or old backup; a `local` checkout reads the local database, where no backup runs. A run
+that fails stores no file for that night; the full error is in the Worker log as
+`backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
+routine.
 
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
 token scoped to the minimum and treat the bucket as private — see [`SECURITY.md`](../SECURITY.md).

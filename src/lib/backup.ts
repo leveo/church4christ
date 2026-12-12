@@ -5,6 +5,15 @@
 // signed_url -> SQL dump, streamed to backups/YYYY-MM-DD.sql. The backups/ prefix is
 // unreachable through the /media route (uploads/-only guard), so the dump is never
 // publicly downloadable (asserted in test/media.test.ts).
+import type { AppDb } from './appDb';
+import { setSetting } from './settings';
+import {
+  BACKUP_FAILURE_KEY,
+  BACKUP_SUCCESS_KEY,
+  readBackupStatus,
+  type BackupFailureReason,
+  type BackupStatus,
+} from './backupStatus.mjs';
 
 export interface BackupEnv {
   CF_ACCOUNT_ID: string;
@@ -15,14 +24,32 @@ export interface BackupEnv {
 
 // The three config values may be unset on a demo deploy (CF_ACCOUNT_ID +
 // D1_DATABASE_ID are commented-out vars in wrangler.jsonc, D1_EXPORT_TOKEN a
-// secret). runBackup log-and-skips when any is missing, so MEDIA is the only
-// binding the wrapper always has.
-export type MaybeBackupEnv = {
+// secret). runBackup log-and-skips when any is missing. DB is the raw binding the
+// outcome is recorded in; without it the backup still runs, unrecorded.
+export interface BackupConfig {
   CF_ACCOUNT_ID?: string;
   D1_DATABASE_ID?: string;
   D1_EXPORT_TOKEN?: string;
-  MEDIA: R2Bucket;
-};
+}
+export type MaybeBackupEnv = BackupConfig & { MEDIA: R2Bucket; DB?: AppDb };
+
+const isConfigured = (env: BackupConfig) => Boolean(env.CF_ACCOUNT_ID && env.D1_DATABASE_ID && env.D1_EXPORT_TOKEN);
+
+/**
+ * A failure with a reason that is safe to store and show. The message may quote a
+ * response body or a URL, so it only ever goes to the Worker log.
+ */
+class BackupError extends Error {
+  constructor(message: string, readonly reason: BackupFailureReason, readonly status: number | null = null) {
+    super(message);
+  }
+}
+
+async function refusedError(what: string, response: Response): Promise<BackupError> {
+  const { status } = response;
+  const reason = status === 401 || status === 403 ? 'token' : status === 404 ? 'database' : 'request';
+  return new BackupError(`${what}: HTTP ${status} — ${(await response.text()).slice(0, 300)}`, reason, status);
+}
 
 interface ExportResult {
   success?: boolean;
@@ -49,6 +76,8 @@ const PART_BYTES = 16 * 1024 * 1024;
 
 export type Wait = (ms: number) => Promise<void>;
 const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The overall deadline passed (AbortSignal.timeout). */
+const isTimeout = (err: unknown) => err instanceof Error && err.name === 'TimeoutError';
 
 /** The body's exact byte count, or null when the response does not state one. */
 function knownLength(response: Response): number | null {
@@ -102,7 +131,7 @@ export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fet
     body: JSON.stringify({ output_format: 'polling' }),
     signal,
   });
-  if (!kickoff.ok) throw new Error(`D1 export request failed: HTTP ${kickoff.status} — ${(await kickoff.text()).slice(0, 300)}`);
+  if (!kickoff.ok) throw await refusedError('D1 export request failed', kickoff);
   let result = ((await kickoff.json()) as { result?: ExportResult }).result;
 
   let polls = 0;
@@ -110,7 +139,7 @@ export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fet
     if (result?.status === 'error' || result?.error)
       throw new Error(`D1 export reported error: ${result.error ?? 'unknown'}`);
     if (!result?.at_bookmark) throw new Error('D1 export response missing at_bookmark');
-    if (++polls > MAX_POLLS) throw new Error(`D1 export still pending after ${MAX_POLLS} polls, giving up`);
+    if (++polls > MAX_POLLS) throw new BackupError(`D1 export still pending after ${MAX_POLLS} polls, giving up`, 'timeout');
     await wait(Math.min(1_000 * 2 ** (polls - 1), MAX_POLL_WAIT_MS));
     const res = await fetcher(url, {
       method: 'POST',
@@ -118,11 +147,20 @@ export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fet
       body: JSON.stringify({ output_format: 'polling', current_bookmark: result.at_bookmark }),
       signal,
     });
-    if (!res.ok) throw new Error(`D1 export poll failed: HTTP ${res.status} — ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw await refusedError('D1 export poll failed', res);
     result = ((await res.json()) as { result?: ExportResult }).result;
   }
 
-  const dump = await fetcher(signedUrlOf(result)!, { signal });
+  try {
+    return await copyDump(env.MEDIA, await fetcher(signedUrlOf(result)!, { signal }), now);
+  } catch (err) {
+    if (isTimeout(err)) throw err;
+    throw new BackupError(err instanceof Error ? err.message : String(err), 'copy');
+  }
+}
+
+/** Stream the finished export into R2 under the run's UTC date. */
+async function copyDump(bucket: R2Bucket, dump: Response, now: Date): Promise<string> {
   if (!dump.ok) throw new Error(`D1 dump download failed: HTTP ${dump.status}`);
   if (!dump.body) throw new Error('D1 dump download was empty');
   const key = `backups/${now.toISOString().slice(0, 10)}.sql`;
@@ -130,31 +168,80 @@ export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fet
   // Never buffer the whole dump: it can outgrow the Worker's 128 MB of memory.
   const length = knownLength(dump);
   if (length === null) {
-    await putInParts(env.MEDIA, key, dump.body, options);
+    await putInParts(bucket, key, dump.body, options);
   } else {
     // Errors, storing nothing, if the download is shorter or longer than announced.
     const { readable, writable } = new FixedLengthStream(length);
-    await Promise.all([env.MEDIA.put(key, readable, options), dump.body.pipeTo(writable)]);
+    await Promise.all([bucket.put(key, readable, options), dump.body.pipeTo(writable)]);
   }
   return key;
+}
+
+/** Remember a finished backup and forget any earlier failure, atomically. */
+async function recordSuccess(env: MaybeBackupEnv, now: Date, key: string): Promise<void> {
+  const size = await env.MEDIA.head(key).then((object) => object?.size ?? null, () => null);
+  const value = JSON.stringify({ at: now.toISOString(), key, size });
+  await env.DB!.batch([
+    env.DB!
+      .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .bind(BACKUP_SUCCESS_KEY, value),
+    env.DB!.prepare('DELETE FROM settings WHERE key = ?').bind(BACKUP_FAILURE_KEY),
+  ]);
+}
+
+/** Remember a failed run beside the last success, by reason code only. */
+async function recordFailure(env: MaybeBackupEnv, now: Date, err: unknown): Promise<void> {
+  const { reason, status }: { reason: BackupFailureReason; status: number | null } =
+    err instanceof BackupError ? err : { reason: isTimeout(err) ? 'timeout' : 'export', status: null };
+  await setSetting(env.DB!, BACKUP_FAILURE_KEY, JSON.stringify({ at: now.toISOString(), reason, status }));
 }
 
 /**
  * Cron entry point. Skips gracefully (logs, no throw) when the backup is not
  * configured — the demo deploy ships without CF_ACCOUNT_ID / D1_DATABASE_ID /
  * D1_EXPORT_TOKEN and must keep running its other crons — and swallows any
- * export failure into a log line so a bad night never rejects the scheduled
- * invocation. `now`/`fetcher`/`wait` are injectable for tests.
+ * export failure so a bad night never rejects the scheduled invocation. The
+ * outcome is recorded for the dashboard and the doctor; failing to record it is
+ * only logged, and the missing record then shows as a stale backup. `now`/`fetcher`/`wait` are injectable for tests.
  */
 export async function runBackup(env: MaybeBackupEnv, now: Date = new Date(), fetcher: typeof fetch = fetch, wait: Wait = sleep): Promise<void> {
-  if (!env.CF_ACCOUNT_ID || !env.D1_DATABASE_ID || !env.D1_EXPORT_TOKEN) {
+  if (!isConfigured(env)) {
     console.log('backup skipped: not configured');
     return;
   }
+  let record: () => Promise<void>;
   try {
     const key = await runD1Backup(env as BackupEnv, now, fetcher, wait);
     console.log(`backup complete: ${key}`);
+    record = () => recordSuccess(env, now, key);
   } catch (err) {
     console.error(`backup failed: ${err instanceof Error ? err.message : String(err)}`);
+    record = () => recordFailure(env, now, err);
+  }
+  try {
+    await record();
+  } catch (err) {
+    console.error(`backup outcome not recorded: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/**
+ * What the admin dashboard shows about backups, or null when there is nothing this
+ * person should see. Backups cover the whole installation, so only super admins
+ * (the site-level role) see them, whichever campus they are working in. `rawDb` is
+ * the unscoped database. The job exports D1 only, so Postgres shows nothing.
+ */
+export async function loadBackupNotice(
+  rawDb: AppDb,
+  env: BackupConfig,
+  viewer: { backend: 'd1' | 'supabase'; isSuperAdmin: boolean },
+  now: Date = new Date(),
+): Promise<BackupStatus | null> {
+  if (!viewer.isSuperAdmin || viewer.backend !== 'd1' || !isConfigured(env)) return null;
+  try {
+    return await readBackupStatus(rawDb, now);
+  } catch (err) {
+    console.error('backup status read failed', err);
+    return null;
   }
 }

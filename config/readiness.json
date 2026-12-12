@@ -103,7 +103,7 @@
       "description": { "en": "Configured credentials do not prove a usable backup exists.", "zh": "已配置凭据不能证明存在可用备份。" },
       "remediation": { "en": "Run a backup and verify its protected destination.", "zh": "执行备份并验证受保护的存放位置。" },
       "adminPath": null, "manualVersion": 1,
-      "legacyCodes": ["services.backup-absent", "services.backup-ok"]
+      "legacyCodes": ["services.backup-absent", "services.backup-ok", "database.backup-failed", "database.backup-stale", "database.backup-recent"]
     },
     {
       "id": "restore-drill", "category": "operations", "severity": "warning",

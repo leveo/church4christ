@@ -1,5 +1,6 @@
 import { result } from '../readiness.mjs';
 import { redact } from '../redact.mjs';
+import { readBackupStatus } from '../../../src/lib/backupStatus.mjs';
 
 const FINAL_SHARED_TABLES = Object.freeze(['checkins', 'custom_pages']);
 const ALWAYS_REQUIRED_TABLES = Object.freeze([
@@ -209,6 +210,23 @@ async function d1MigrationReadiness(options) {
     : null;
 }
 
+// The outcome of the Worker's nightly D1 backup. Advisory, and silent when no run
+// was ever recorded: the doctor cannot see whether the deployed Worker has backups on.
+async function backupReadiness(db) {
+  let status;
+  try { status = await readBackupStatus(db); } catch { return []; }
+  const last = status.success
+    ? `Last successful backup: ${status.success.at.toISOString()} (${status.success.key}${status.success.size === null ? '' : `, ${status.success.size} bytes`}).`
+    : 'No backup has succeeded yet.';
+  const remediation = 'Follow the nightly backup section of docs/deploy.md. If backups were turned off on purpose, delete the backup.* rows from settings.';
+  if (status.state === 'failed') {
+    const detail = status.failure.status === null ? status.failure.reason : `${status.failure.reason}, HTTP ${status.failure.status}`;
+    return [result('database.backup-failed', 'warning', `The nightly backup of ${status.failure.at.toISOString()} failed (${detail}). ${last}`, remediation)];
+  }
+  if (status.state === 'stale') return [result('database.backup-stale', 'warning', `No backup has succeeded for more than two days. ${last}`, remediation)];
+  return status.state === 'ok' ? [result('database.backup-recent', 'info', last, 'No action is required.')] : [];
+}
+
 export async function checkDatabase(options) {
   if (!options || !options.db || typeof options.db.prepare !== 'function') throw new TypeError('database check AppDb is required');
   if (!options.catalog || !Array.isArray(options.catalog.order) || options.catalog.order.length === 0) throw new TypeError('database check requires a non-empty capability catalog');
@@ -313,9 +331,12 @@ export async function checkDatabase(options) {
     }
   }
 
-  return redact(checks.every((check) => check.severity === 'info')
-    ? [...checks, result('database.ok', 'info', 'Database connectivity, modules, administrator, tables, and available migration history are ready.', 'No action is required.')]
-    : checks, secrets);
+  if (checks.every((check) => check.severity === 'info')) {
+    checks.push(result('database.ok', 'info', 'Database connectivity, modules, administrator, tables, and available migration history are ready.', 'No action is required.'));
+  }
+  // After database.ok: an old backup says nothing about the schema.
+  if (options.manifest.database === 'd1') checks.push(...await backupReadiness(options.db));
+  return redact(checks, secrets);
 }
 
 export { ALWAYS_REQUIRED_TABLES, FINAL_SHARED_TABLES, PRIVATE_TABLES_BY_CAPABILITY, SUPABASE_TABLES_BY_CAPABILITY, TABLES_BY_CAPABILITY };

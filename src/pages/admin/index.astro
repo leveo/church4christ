@@ -4,6 +4,7 @@
 // checklist (next Sunday: bulletin + sermon per service type), and the most
 // recent revisions. People count is admin-only. Every DB read fails soft so a
 // hiccup never 500s the dashboard.
+import { env } from 'cloudflare:workers';
 import Icon from '../../components/ui/Icon.astro';
 import DesignImage from '../../components/ui/DesignImage.astro';
 import Admin from '../../layouts/Admin.astro';
@@ -19,8 +20,9 @@ import {
   type RecentRevisionRow,
 } from '../../lib/adminDb';
 import { countPendingTestimonies } from '../../lib/testimonyDb';
-import { badge, badgeActive, badgeInactive, card, th, td, btn, btnSecondary } from '../../lib/adminUi';
-import { todayInTz, nextWeekday, formatDate } from '../../lib/dates';
+import { badge, badgeActive, badgeInactive, card, th, td, btn, btnSecondary, noticeErr } from '../../lib/adminUi';
+import { CHURCH_TZ, todayInTz, nextWeekday, formatAgo, formatDate } from '../../lib/dates';
+import { loadBackupNotice, type BackupConfig } from '../../lib/backup';
 import type { Locale } from '../../lib/locales';
 import { hasAreaAccess } from '../../lib/adminAreas';
 
@@ -99,6 +101,12 @@ try {
   console.error('pending applications count failed', e);
 }
 
+const backup = await loadBackupNotice(Astro.locals.rawDb, env as unknown as BackupConfig, {
+  backend: Astro.locals.dbBackend,
+  isSuperAdmin: user.isSuperAdmin,
+});
+const churchDate = (at: Date) => formatDate(todayInTz(CHURCH_TZ, at), lang);
+
 const stats = [
   ...(user.isAdmin && modules.has('people') ? [{ label: t(lang, 'admin.nav.people'), value: peopleCount === null ? '—' : String(peopleCount) }] : []),
   ...(isStaff && modules.has('bulletins') && areaOk('bulletins') ? [{ label: t(lang, 'admin.dashboard.bulletins'), value: `${bulletinCounts.published} / ${bulletinCounts.draft}` }] : []),
@@ -144,6 +152,21 @@ const visibleRevisions = revisions.filter((r) => user.isEditor || hasAreaAccess(
     <p class="text-sm text-ink-muted">{formatDate(todayInTz(), lang)}</p>
   </div>
   <p class="mt-1 text-ink-muted">{t(lang, 'admin.dashboard.welcome', { name: user.displayName })}</p>
+  {backup && (
+    <div data-backup-state={backup.state} class={`mt-4 ${backup.state === 'failed' || backup.state === 'stale' ? noticeErr : 'text-sm text-ink-muted'}`}>
+      {backup.state === 'never' && <p>{t(lang, 'admin.backup.never')}</p>}
+      {backup.state === 'stale' && <p>{t(lang, 'admin.backup.stale')}</p>}
+      {backup.failure && (
+        <p>
+          {t(lang, 'admin.backup.failed', { date: churchDate(backup.failure.at) })}{' '}
+          {t(lang, `admin.backup.reason.${backup.failure.reason}`, { status: backup.failure.status ?? '' })}
+        </p>
+      )}
+      {backup.success
+        ? <p>{t(lang, 'admin.backup.ok', { date: churchDate(backup.success.at), age: formatAgo(backup.success.at, lang) })}</p>
+        : backup.failure && <p>{t(lang, 'admin.backup.noSuccess')}</p>}
+    </div>
+  )}
 
   {stats.length > 0 && <div class="dashboard-summary">
     {stats.map((stat) => <div><span>{stat.label}</span><strong>{stat.value}</strong>{stat.value.includes('/') && <small>{t(lang, 'admin.dashboard.published')} / {t(lang, 'admin.dashboard.drafts')}</small>}</div>)}
