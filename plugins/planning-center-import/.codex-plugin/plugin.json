@@ -1,6 +1,6 @@
 {
   "name": "planning-center-import",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ.",
   "author": {
     "name": "Church4Christ contributors",

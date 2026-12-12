@@ -24,6 +24,10 @@ If it does not, stop and tell the operator: "Open a current Church4Christ checko
 https://github.com/leveo/church4christ, or update yours), run `npm ci`, and start again there."
 If `node_modules` is missing, run `npm ci`.
 
+Before anything is saved, run `git check-ignore -q .church/imports/planning-center/raw/page.json`.
+If it fails, Git could commit the data: stop and tell the operator that `.church/` must be in
+`.gitignore`. Never save a response anywhere else.
+
 ## 2. Confirm with the operator
 
 Say this before you read any data, and wait for a yes:
@@ -43,6 +47,10 @@ Planning Center login:
 
 - Claude Code: `/mcp`, choose `planning-center`, authenticate in the browser.
 - Codex: run `codex mcp login planning-center` in a terminal, then start a new session.
+
+The plugin asks Planning Center for read access to People only. If the sign-in page offers more
+than that, such as changing data or other products, the operator should cancel and update the
+plugin first.
 
 Never ask for a password, token, or code in the conversation.
 

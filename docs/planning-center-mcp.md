@@ -43,6 +43,24 @@ The `planning-center-import` plugin holds the server's public address and the `i
 skill, and no credentials. This repository is the marketplace for both tools. You also need a
 current Church4Christ checkout with `npm ci` done, because the skill runs the converter there.
 
+**The plugin asks for one permission: reading People** (`mcp:people:read`). The server also offers
+access to other products and permission to change People and Services data; the plugin does not
+ask for those. If the sign-in page offers more than reading People, stop and update the plugin.
+Version 0.1.0 named no permission, so both tools asked for everything the server offers. If you
+signed in with it, sign out, update, and sign in again:
+
+```sh
+claude plugin marketplace update church4christ && claude plugin update planning-center-import@church4christ
+codex plugin marketplace upgrade && codex plugin add planning-center-import@church4christ
+```
+
+Whether this one permission is enough for both tools the skill uses has not been tried against a
+live sign-in, and Planning Center does not document what each permission grants. If the People
+tools are missing or refused after you sign in, please report it. In Codex you can ask for another
+permission for one sign-in, for example
+`codex mcp login planning-center --scopes mcp:read,mcp:people:read`. Claude Code has no such
+option: the plugin's setting decides what it asks for.
+
 ### Claude Code
 
 1. Install it from a terminal:

@@ -2,7 +2,9 @@
   "mcpServers": {
     "planning-center": {
       "type": "http",
-      "url": "https://mcp.planningcenteronline.com/mcp"
+      "url": "https://mcp.planningcenteronline.com/mcp",
+      "scopes": ["mcp:people:read"],
+      "oauth": { "scopes": "mcp:people:read" }
     }
   }
 }

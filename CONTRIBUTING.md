@@ -122,6 +122,10 @@ Codex can install. `plugins/planning-center-import/` is the pattern to copy:
 - One `.mcp.json` at the plugin root for both tools. Give each remote server `"type": "http"` and an
   `https` URL: Claude Code needs the type, and Codex accepts it and finds the sign-in details from
   the server. Do not register the same server in a root `.mcp.json` too.
+- Name the access a remote server's sign-in asks for, as narrowly as the integration allows and
+  never with write access it does not use. Without it both tools ask for everything the server
+  offers. Codex reads `"scopes": ["a", "b"]` and Claude Code reads `"oauth": { "scopes": "a b" }`,
+  so give both, with the same scopes in the same order.
 - Skills in `skills/<skill>/SKILL.md`, shared by both tools, with only `name` and `description` in
   the frontmatter. Name MCP tools without a prefix, because each tool adds its own.
 - No credentials, personal data, email addresses, or absolute local paths.

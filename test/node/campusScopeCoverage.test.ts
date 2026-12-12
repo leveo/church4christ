@@ -8,6 +8,8 @@ import { CLAUSE_FILLERS, readSqlCorpus } from '../fixtures/campusSqlCorpus';
 // throws works in tests that use the raw database and fails for real requests, so no
 // SQL written in src/ may be rejected.
 describe('campus scoping accepts the SQL in src/', () => {
+  // Parses every statement in src/ twice: about 1.5 s on a workstation, over the default 5 s on a
+  // busy CI runner.
   it('rejects no statement', () => {
     const corpus = readSqlCorpus(join(process.cwd(), 'src'));
     expect(corpus.texts.length).toBeGreaterThan(3000);
@@ -24,7 +26,7 @@ describe('campus scoping accepts the SQL in src/', () => {
       }
     }
     expect(rejected).toEqual([]);
-  });
+  }, 60_000);
 
   it('still rejects an insert it cannot scope', () => {
     // The guard above depends on unsupported forms throwing instead of passing unscoped.

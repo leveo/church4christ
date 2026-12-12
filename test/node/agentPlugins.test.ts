@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 const CLAUDE_MARKETPLACE = '.claude-plugin/marketplace.json';
 const CODEX_MARKETPLACE = '.agents/plugins/marketplace.json';
 const OFFICIAL_URL = 'https://mcp.planningcenteronline.com/mcp';
+const PLUGIN_VERSION = JSON.parse(readFileSync('plugins/planning-center-import/.claude-plugin/plugin.json', 'utf8')).version as string;
 
 const FORBIDDEN: [string, RegExp][] = [
   ['an email address', /[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}\b/i],
@@ -106,6 +107,15 @@ function problems(root: string): string[] {
         if (config.url === undefined) continue;
         if (!URL.canParse(config.url) || new URL(config.url).protocol !== 'https:') found.push(`${base}: the URL of ${server} is not https`);
         if (config.type !== 'http') found.push(`${base}: ${server} has no "type": "http"`);
+        // Without these a sign-in asks for everything the server offers. Codex reads the list and
+        // Claude Code the string, so both are needed and must say the same.
+        const scopes: unknown = config.scopes;
+        if (!Array.isArray(scopes) || scopes.length === 0 || scopes.some((scope) => typeof scope !== 'string' || !scope)) {
+          found.push(`${base}: ${server} does not list the scopes to ask for`);
+        } else {
+          if (config.oauth?.scopes !== scopes.join(' ')) found.push(`${base}: ${server} names other scopes for Claude Code than for Codex`);
+          if (scopes.some((scope) => /(?:^|[:.])write$/.test(scope))) found.push(`${base}: ${server} asks for write access`);
+        }
       }
     }
 
@@ -151,15 +161,19 @@ describe('agent plugin convention', () => {
     it.each([
       ['a manifest that is not JSON', `${plugin}/.codex-plugin/plugin.json`, '{', '', /not valid JSON/],
       ['a manifest with another name', `${plugin}/.codex-plugin/plugin.json`, '"planning-center-import"', '"other"', /Codex manifest name differs/],
-      ['a manifest with another version', `${plugin}/.claude-plugin/plugin.json`, '0.1.0', '9.9.9', /Codex manifest version differs/],
-      ['a Claude Code entry with another version', CLAUDE_MARKETPLACE, '0.1.0', '9.9.9', /\.claude-plugin.*version of/],
-      ['a Codex entry with another version', CODEX_MARKETPLACE, '0.1.0', '9.9.9', /\.agents.*version of/],
+      ['a manifest with another version', `${plugin}/.claude-plugin/plugin.json`, PLUGIN_VERSION, '9.9.9', /Codex manifest version differs/],
+      ['a Claude Code entry with another version', CLAUDE_MARKETPLACE, PLUGIN_VERSION, '9.9.9', /\.claude-plugin.*version of/],
+      ['a Codex entry with another version', CODEX_MARKETPLACE, PLUGIN_VERSION, '9.9.9', /\.agents.*version of/],
       ['a Claude Code entry with another source', CLAUDE_MARKETPLACE, './plugins/planning', './plugin/planning', /unexpected source/],
       ['a Codex entry with another source', CODEX_MARKETPLACE, './plugins/planning', './plugin/planning', /unexpected source/],
       ['a skill without a description', skill, /^description:.*\n/m, '', /needs exactly name and description/],
       ['a skill with a field one tool does not document', skill, 'name: import-people', 'name: import-people\nmodel: any', /needs exactly name and description/],
       ['a server without https', `${plugin}/.mcp.json`, 'https://', 'http://', /is not https/],
       ['a server without a type', `${plugin}/.mcp.json`, /"type": "http",/, '', /has no "type"/],
+      ['a server without scopes for Codex', `${plugin}/.mcp.json`, /"scopes": \[[^\]]*\],/, '', /does not list the scopes/],
+      ['a server without scopes for Claude Code', `${plugin}/.mcp.json`, /,\s*"oauth": \{[^}]*\}/, '', /other scopes for Claude Code/],
+      ['a server whose two scope settings differ', `${plugin}/.mcp.json`, '"scopes": "mcp:people:read"', '"scopes": "mcp:read"', /other scopes for Claude Code/],
+      ['a server that asks for write access', `${plugin}/.mcp.json`, /"mcp:people:read"\]/, '"mcp:people:read", "mcp:people:write"]', /asks for write access/],
     ] as const)('%s', (_label, path, from, to, expected) => {
       expect(broken((edit) => edit(path, from, to))).toMatch(expected);
     });
@@ -189,10 +203,12 @@ describe('agent plugin convention', () => {
 });
 
 describe('Planning Center server registration', () => {
-  it('is in the plugin only, with the official address and no credentials', () => {
+  it('is in the plugin only, with the official address, read access to People, and no credentials', () => {
     expect(existsSync('.mcp.json')).toBe(false);
     expect(JSON.parse(readFileSync('plugins/planning-center-import/.mcp.json', 'utf8'))).toEqual({
-      mcpServers: { 'planning-center': { type: 'http', url: OFFICIAL_URL } },
+      mcpServers: {
+        'planning-center': { type: 'http', url: OFFICIAL_URL, scopes: ['mcp:people:read'], oauth: { scopes: 'mcp:people:read' } },
+      },
     });
   });
 
