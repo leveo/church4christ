@@ -35,6 +35,11 @@ than published to npm.
 
 ### Fixed
 
+- **Calendar subscriptions work for members of a campus other than the default one.** The
+  link on **My calendar** did not name the campus, and a calendar app sends no cookie, so the
+  feed answered "Not found". The link now carries the campus; in the default campus it is
+  unchanged. Operator impact: members of other campuses who tried to subscribe before should
+  copy the link again from **My calendar**.
 - **A failed hourly job no longer lets the next ones start too early.** The attendance emails
   and the community workflows start together; when one of them failed, the following jobs began
   while the other was still running, and on Supabase the shared database connection could be
