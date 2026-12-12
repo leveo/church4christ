@@ -11,7 +11,7 @@
 // another locale (emails) awaits it too. A locale file exports the flat
 // dictionary (default), per-surface design overrides (`design`) and translated
 // catalog copy (`catalog`); all three are resident after loadDict.
-import { fallbackChain, type SupportedLocale } from './locales';
+import { fallbackChain, isPairLocale, type SupportedLocale } from './locales';
 import en from '../i18n/en';
 import zh from '../i18n/zh';
 import type { DesignOverrides } from '../i18n/designRegistry';
@@ -113,7 +113,7 @@ export function catalogText(
   locale: SupportedLocale,
 ): string {
   for (const code of fallbackChain(locale)) {
-    if (code === 'en' || code === 'zh') {
+    if (isPairLocale(code)) {
       if (base[code]) return base[code];
       continue;
     }

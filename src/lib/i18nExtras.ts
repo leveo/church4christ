@@ -5,10 +5,10 @@
 // rows, show them in the tabbed LocaleFields, and write them back, so enabling a language
 // never drops text that was entered in it. Field names stay `<stem>_<code>`.
 import type { AppDb } from './appDb';
-import { SUPPORTED_LOCALES, isSupportedLocale, type SupportedLocale } from './locales';
+import { SUPPORTED_LOCALES, isPairLocale, isSupportedLocale, type SupportedLocale } from './locales';
 
 /** Languages stored only in `*_i18n` rows (everything except the legacy en/zh pair). */
-export const EXTRA_LOCALES: readonly SupportedLocale[] = SUPPORTED_LOCALES.filter((code) => code !== 'en' && code !== 'zh');
+export const EXTRA_LOCALES: readonly SupportedLocale[] = SUPPORTED_LOCALES.filter((code) => !isPairLocale(code));
 
 /** `{ locale: { column: text } }` for the extra languages of one parent row. */
 export type ExtraTexts = Partial<Record<SupportedLocale, Record<string, string>>>;
@@ -100,7 +100,7 @@ export async function saveExtraI18n(
   required: string,
 ): Promise<void> {
   for (const [locale, columns] of Object.entries(texts)) {
-    if (!isSupportedLocale(locale) || locale === 'en' || locale === 'zh' || !columns) continue;
+    if (!isSupportedLocale(locale) || isPairLocale(locale) || !columns) continue;
     const names = Object.keys(columns);
     assertIdent(table, fk, required, ...names);
     if (!columns[required]) {
