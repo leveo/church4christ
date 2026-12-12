@@ -24,6 +24,10 @@ If it does not, stop and tell the operator: "Open a current Church4Christ checko
 https://github.com/leveo/church4christ, or update yours), run `npm ci`, and start again there."
 If `node_modules` is missing, run `npm ci`.
 
+Before anything is saved, run `git check-ignore -q .church/imports/planning-center/raw/page.json`.
+If it fails, Git could commit the data: stop and tell the operator that `.church/` must be in
+`.gitignore`. Never save a response anywhere else.
+
 ## 2. Confirm with the operator
 
 Say this before you read any data, and wait for a yes:
