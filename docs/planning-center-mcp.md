@@ -251,7 +251,8 @@ skipped. If the primary contact cannot be imported, another eligible adult takes
 contact, then the lowest Planning Center id. The others are skipped.
 
 Text that begins with `=`, `+`, `-`, or `@` gets a leading apostrophe, as in the app's own exports,
-so a spreadsheet cannot run it as a formula. International phone numbers are left as they are.
+so a spreadsheet cannot run it as a formula. The import removes that apostrophe again, so the
+original text is stored. International phone numbers are left as they are.
 
 ### Reasons in `skipped-records.csv`
 

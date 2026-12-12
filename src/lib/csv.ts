@@ -12,3 +12,18 @@ export function csvCell(v: string | number | null): string {
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
+
+const LOOKS_PROTECTED = /^'+[=+\-@]/;
+
+/**
+ * csvCell for a file this application reads back. Text that already looks protected, such as a
+ * stored `'=x`, gets one more apostrophe, so unprotectCsvText always returns the original.
+ */
+export function reversibleCsvCell(value: string): string {
+  return csvCell(LOOKS_PROTECTED.test(value) ? `'${value}` : value);
+}
+
+/** Undo the formula protection on one trimmed cell: drop one apostrophe, only in front of = + - or @. */
+export function unprotectCsvText(text: string): string {
+  return LOOKS_PROTECTED.test(text) ? text.slice(1) : text;
+}

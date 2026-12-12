@@ -1,4 +1,5 @@
 import { isSupportedLocale, type SupportedLocale } from './locales';
+import { unprotectCsvText } from './csv';
 import { parseUtf8CsvWithRowNumbers, type CsvParseErrorCode } from './csvParse';
 import { isValidDateStr } from './dates';
 import { isEmail, MEMBERSHIP_STATUSES, type MembershipStatus } from './validate';
@@ -195,7 +196,8 @@ function normalizedRows(rows: string[][], headerIndexes: Map<PeopleImportHeader,
   return rows.map((cells) => {
     const record = {} as NormalizedRow;
     for (const header of PEOPLE_IMPORT_HEADERS) {
-      record[header] = (cells[headerIndexes.get(header) ?? -1] ?? '').trim().normalize('NFC');
+      // The export and the Planning Center converter protect text from running as a spreadsheet formula.
+      record[header] = unprotectCsvText((cells[headerIndexes.get(header) ?? -1] ?? '').trim().normalize('NFC'));
     }
     return record;
   });

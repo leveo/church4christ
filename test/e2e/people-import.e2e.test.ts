@@ -321,6 +321,28 @@ describe('people import request and privacy boundary', () => {
   });
 });
 
+describe('people import of a downloaded export', () => {
+  it('stores the phone number, name and sign-in email that the export protected', async () => {
+    const admin = await sessionCookie(1, 'admin@example.com');
+    const person = { display_name: '=Round Trip', email: '+round.trip@example.com', phone: '+15551234567' };
+    const read = () => env.DB.prepare("SELECT display_name, email, phone FROM people WHERE email LIKE '%round.trip@example.com'")
+      .all<typeof person>();
+    await env.DB.prepare("INSERT INTO people (display_name, email, phone, role, active) VALUES (?, ?, ?, 'member', 1)")
+      .bind(person.display_name, person.email, person.phone).run();
+    const download = await get('/admin/people/export.csv?part=1', { cookie: admin });
+    expect(download.status).toBe(200);
+    // The site is not empty, so keep only the line of the person removed below.
+    const [header, ...lines] = (await download.text()).split('\r\n');
+    const line = lines.filter((candidate) => candidate.includes('round.trip@example.com'));
+    expect(line).toHaveLength(1);
+    expect(line[0]).toContain("'+15551234567");
+    await env.DB.prepare('DELETE FROM people WHERE email = ?').bind(person.email).run();
+    const committed = await upload(COMMIT, admin, `${header}\r\n${line[0]}\r\n`);
+    expect(committed.status).toBe(201);
+    expect((await read()).results).toEqual([person]);
+  });
+});
+
 describe('people import commit semantics', () => {
   it('requires acknowledgement for an existing household name and then creates a separate household', async () => {
     const admin = await sessionCookie(1, 'admin@example.com');

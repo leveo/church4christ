@@ -165,10 +165,11 @@ describe('PostgreSQL-backed People export bytes and audit', () => {
       expect(canonical.errors).toEqual([]);
       const portable = canonical.model?.people.find((person) => person.email === 'pg.portable@example.com');
       expect(portable).toMatchObject({
-        displayName: "'=Portable PG Subject",
+        displayName: '=Portable PG Subject',
         role: 'member',
         active: true,
       });
+      expect(firstCanonical).toContain("'=Portable PG Subject");
       expect(firstCanonical).not.toContain('pg.deleted@example.com');
       expect(firstCanonical).not.toContain('PG_PRIVATE_FOLLOWUP_7391');
 
