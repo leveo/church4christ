@@ -162,7 +162,9 @@ household is atomic and is never split between parts. If a single household cann
 household has no live adult primary, or another bounded integrity or portability check
 fails, discovery reports `repair_required` and emits no partial CSV. Cells beginning with
 a spreadsheet formula prefix receive a leading apostrophe through the shared CSV safety
-encoder.
+encoder. Canonical and mapped import remove that one apostrophe when `=`, `+`, `-`, or `@`
+follows it, so an unchanged file stores the original text, such as a phone number that
+starts with `+`.
 
 The standard export contains current live records for active and inactive people, their
 live household membership, and live name-only dependents. It deliberately excludes

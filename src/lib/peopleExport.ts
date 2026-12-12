@@ -1,5 +1,5 @@
 import { isSupportedLocale, type SupportedLocale } from './locales';
-import { csvCell } from './csv';
+import { reversibleCsvCell } from './csv';
 import {
   PEOPLE_IMPORT_HEADERS,
   PEOPLE_IMPORT_LIMITS,
@@ -169,7 +169,7 @@ function dependentRow(
 }
 
 function serializeRow(row: CanonicalRow): string {
-  return PEOPLE_IMPORT_HEADERS.map((header) => csvCell(row[header])).join(',');
+  return PEOPLE_IMPORT_HEADERS.map((header) => reversibleCsvCell(row[header])).join(',');
 }
 
 function rowBytes(row: string): number {
