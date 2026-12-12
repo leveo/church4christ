@@ -59,6 +59,9 @@ than published to npm.
 - The module, grant and access maps for admin pages are checked against the real page files, and
   every D1 table with a `campus_id` column must be classified as campus-scoped or global. Two admin
   paths that never had a page were removed from the maps. No operator impact.
+- **Less CPU time per database query.** The multi-campus rewrite applied to each statement now skips
+  tables the statement does not name and reuses its compiled patterns. The resulting SQL is
+  byte-identical, so campus isolation is unchanged. No operator impact.
 
 ### Upgrade notes
 
