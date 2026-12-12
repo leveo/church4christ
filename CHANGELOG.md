@@ -35,6 +35,14 @@ than published to npm.
 
 ### Fixed
 
+- **A failed hourly job no longer lets the next ones start too early.** The attendance emails
+  and the community workflows start together; when one of them failed, the following jobs began
+  while the other was still running, and on Supabase the shared database connection could be
+  closed under it. Every job of a step now finishes before the next step starts. Operator
+  impact: none.
+- **The children's check-in kiosk no longer shows an error page for a request that names more
+  than 99 children.** Only a forged request can do that; it is now answered like any other,
+  checking in the household's own children and ignoring the rest. Operator impact: none.
 - **The Planning Center converter keeps sign-in emails that start with `+`, `=` or `-`.** It
   skipped those people as `email_invalid` although the import accepts them, and wrote an
   address that already began with an apostrophe in a way the import would have changed. An
@@ -148,6 +156,16 @@ than published to npm.
 
 ### Changed
 
+- **Confirmation prompts use one shared handler.** The last 30 forms that asked "are you sure"
+  through their own inline script (deleting an announcement, a bulletin, a person, a group
+  file and so on) now carry `data-confirm` like the other 16, and a test keeps inline handlers
+  from coming back. Contact-ownership changes classify a refused claim with the shared helpers
+  in `src/lib/dbErrors.ts`. Operator impact: none; the prompts read the same.
+- **Unit tests no longer time out on a busy machine.** Three upgrade-history tests reopened a
+  database file for every script and the installer's content tests replayed the whole migration
+  history for every case; both now do that work once. The `node` and `workers` test projects
+  allow 30 and 15 seconds per test instead of 5, so a loaded machine or CI runner does not fail
+  a test that is merely slow. Contributors: nothing to do.
 - **Scheduled jobs are registered in one place.** Cron expressions live in
   `config/schedules.json` and the jobs in `src/lib/scheduledJobs.ts`; setup and the doctor read
   the same schedule file, and the doctor no longer inspects `src/worker.ts`. Operator impact:
