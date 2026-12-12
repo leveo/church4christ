@@ -2,7 +2,7 @@
 // someone decides whether request databases must be scoped to the campus.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { CAMPUS_SCOPED_TABLES } from '../src/lib/campusScope';
+import { CAMPUS_SCOPED_TABLES, POSTGRES_ONLY_CAMPUS_SCOPED_TABLES } from '../src/lib/campusScope';
 
 /** Tables that have a campus_id but are read across campuses on purpose. */
 const GLOBAL_TABLES: Record<string, string> = {
@@ -31,5 +31,9 @@ describe('campus scope completeness', () => {
     // Equality, so an entry that becomes scoped or disappears has to leave GLOBAL_TABLES too.
     expect(withCampus.filter((name) => !scoped.has(name)))
       .toEqual(Object.keys(GLOBAL_TABLES).sort());
+
+    // A table that D1 gains later has to move to D1_CAMPUS_SCOPED_TABLES.
+    const onD1 = new Set(tables.results.map(({ name }) => name));
+    expect(POSTGRES_ONLY_CAMPUS_SCOPED_TABLES.filter((name) => onD1.has(name))).toEqual([]);
   });
 });

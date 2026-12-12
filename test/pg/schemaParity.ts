@@ -17,6 +17,9 @@ export type D1Constraint = {
   onUpdate?: D1ReferentialAction;
 };
 
+/** The expression inside one CHECK (...), with the column it was written on, or null for a table-level CHECK. */
+export type D1Check = { column: string | null; expression: string };
+
 export type D1ReferentialAction = 'no action' | 'restrict' | 'cascade' | 'set null' | 'set default';
 
 export type D1Index = {
@@ -39,7 +42,7 @@ export type D1Trigger = {
 };
 
 export type D1Schema = {
-  tables: Map<string, { columns: Map<string, D1Column>; constraints: D1Constraint[] }>;
+  tables: Map<string, { columns: Map<string, D1Column>; constraints: D1Constraint[]; checks: D1Check[] }>;
   indexes: Map<string, D1Index>;
   triggers: Map<string, D1Trigger>;
 };
@@ -685,6 +688,37 @@ function parseColumn(entry: string): { column: D1Column; constraints: D1Constrai
   };
 }
 
+/** Every CHECK expression written at the top level of a column or table entry. */
+function checkExpressions(entry: string): string[] {
+  const expressions: string[] = [];
+  let depth = 0;
+  let start: number | null = null;
+  for (let index = 0; index < entry.length; index += 1) {
+    const char = entry[index];
+    if (char === "'" || char === '"') {
+      for (index += 1; index < entry.length; index += 1) {
+        if (entry[index] !== char) continue;
+        if (entry[index + 1] !== char) break;
+        index += 1;
+      }
+      continue;
+    }
+    if (char === '(') {
+      if (depth === 0 && /\bCHECK\s*$/i.test(entry.slice(0, index))) start = index + 1;
+      depth += 1;
+    } else if (char === ')') {
+      depth -= 1;
+      if (depth === 0 && start !== null) {
+        expressions.push(entry.slice(start, index).trim());
+        start = null;
+      }
+    }
+  }
+  const written = topLevelSqlWords(entry, 'CHECK constraint').filter((word) => word === 'check').length;
+  if (written !== expressions.length) throw new Error(`cannot read every CHECK of: ${entry}`);
+  return expressions;
+}
+
 function hasTopLevelNotNull(value: string): boolean {
   const words = topLevelSqlWords(value, 'column constraint');
   return words.some((word, index) => word === 'not' && words[index + 1] === 'null');
@@ -750,6 +784,10 @@ export function parseFinalD1Schema(sources: string[]): D1Schema {
         throw new Error(`cannot drop key column ${tableName}.${columnName}`);
       }
       table.constraints = table.constraints.filter((constraint) => !constraint.columns.includes(columnName));
+      // A CHECK on the column itself goes with it. SQLite refuses the drop while any other CHECK names the column.
+      table.checks = table.checks.filter((check) => check.column !== columnName);
+      const naming = table.checks.find((check) => new RegExp(`\\b${columnName}\\b`, 'i').test(check.expression));
+      if (naming) throw new Error(`cannot drop column ${tableName}.${columnName} used in CHECK (${naming.expression})`);
       for (const [name, index] of schema.indexes) {
         if (index.table === tableName && index.columns.includes(columnName)) {
           throw new Error(`cannot drop indexed column ${tableName}.${columnName} (${name})`);
@@ -763,14 +801,17 @@ export function parseFinalD1Schema(sources: string[]): D1Schema {
     );
     if (createTable) {
       const name = identifier(createTable[1]);
-      const table = { columns: new Map<string, D1Column>(), constraints: [] as D1Constraint[] };
+      const table = { columns: new Map<string, D1Column>(), constraints: [] as D1Constraint[], checks: [] as D1Check[] };
       for (const entry of splitSql(createTable[2], ',')) {
         const parsed = parseColumn(entry);
         if (parsed) {
           table.columns.set(parsed.column.name, parsed.column);
           table.constraints.push(...parsed.constraints);
+          const column = parsed.column.name;
+          table.checks.push(...checkExpressions(entry).map((expression) => ({ column, expression })));
           continue;
         }
+        table.checks.push(...checkExpressions(entry).map((expression) => ({ column: null, expression })));
         const constraint = parseTableConstraint(entry);
         if (constraint) table.constraints.push(constraint);
         else if (!/^(?:CONSTRAINT\s+\S+\s+)?CHECK\b/i.test(entry)) {
@@ -792,6 +833,7 @@ export function parseFinalD1Schema(sources: string[]): D1Schema {
       if (!table || !parsed) throw new Error(`cannot apply ADD COLUMN to ${tableName}: ${statement}`);
       table.columns.set(parsed.column.name, parsed.column);
       table.constraints.push(...parsed.constraints);
+      table.checks.push(...checkExpressions(addColumn[2]).map((expression) => ({ column: parsed.column.name, expression })));
       continue;
     }
 

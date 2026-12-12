@@ -21,6 +21,7 @@ export const D1_CAMPUS_SCOPED_TABLES = [
   'email_log',
   'email_rules',
   'email_templates',
+  'event_admins',
   'event_i18n',
   'events',
   'external_ids',
@@ -170,7 +171,6 @@ export const POSTGRES_ONLY_CAMPUS_SCOPED_TABLES = [
   'recurring_gifts',
   'giving_statement_outbox',
   'giving_audit_events',
-  'event_admins',
   'church_private.stripe_webhook_events',
   'church_private.stripe_checkout_requests',
 ] as const;

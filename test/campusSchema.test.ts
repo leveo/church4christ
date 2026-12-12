@@ -41,6 +41,7 @@ const ALL_SCOPED_TABLES = [
   'email_log',
   'email_rules',
   'email_templates',
+  'event_admins',
   'event_i18n',
   'events',
   'external_ids',
