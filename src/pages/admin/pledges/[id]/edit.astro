@@ -11,7 +11,7 @@ import { getSetting } from '../../../../lib/settings';
 import { t } from '../../../../lib/i18n';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { btn, btnSecondary, card, errorText, lab, tin, noticeErr } from '../../../../lib/adminUi';
-import { formatCents } from '../../../../lib/money';
+import { formatCents, CHURCH_CURRENCY } from '../../../../lib/money';
 import {
   campaignSlugTaken,
   createCampaign,
@@ -67,10 +67,10 @@ if (Astro.request.method === 'POST') {
     try {
       // A new campaign uses the church's giving currency (the setting Giving uses), so pledges and
       // gifts are counted in the same currency. It stays fixed once pledges exist.
-      const rawCurrency = (await getSetting(db, 'giving.currency', 'usd')).trim().toLowerCase();
+      const rawCurrency = (await getSetting(db, 'giving.currency', CHURCH_CURRENCY)).trim().toLowerCase();
       const savedId = id
         ? (await updateCampaign(db, id, parsed.value), id)
-        : await createCampaign(db, { ...parsed.value, currency: /^[a-z]{3}$/.test(rawCurrency) ? rawCurrency : 'usd' });
+        : await createCampaign(db, { ...parsed.value, currency: /^[a-z]{3}$/.test(rawCurrency) ? rawCurrency : CHURCH_CURRENCY });
       return Astro.redirect(`/admin/pledges/${savedId}?saved=1`, 303);
     } catch (e) {
       console.error('pledge campaign save failed', e);
@@ -127,7 +127,7 @@ const heading = existing ? t(lang, 'pledges.admin.editCampaign') : t(lang, 'pled
       <label class="block sm:col-span-2">
         <span class={lab}>{t(lang, 'pledges.admin.field.giftGuide')}</span>
         <textarea name="gift_guide" rows="6" class={`${tin} font-mono`}>{v('gift_guide', giftGuideText(existing?.giftGuide ?? []))}</textarea>
-        <span class="block text-sm text-ink-muted">{t(lang, 'pledges.admin.field.giftGuideHelp', { example: `3 x ${formatCents(500000, 'usd', lang)}` })}</span>
+        <span class="block text-sm text-ink-muted">{t(lang, 'pledges.admin.field.giftGuideHelp', { example: `3 x ${formatCents(500000, CHURCH_CURRENCY, lang)}` })}</span>
         {err('gift_guide') && <span class={errorText}>{err('gift_guide')}</span>}
       </label>
     </fieldset>

@@ -18,6 +18,7 @@ import {
   type PledgePlan,
 } from './pledgePlan';
 import { isUniqueViolation } from './dbErrors';
+import { CHURCH_CURRENCY } from './money';
 
 export const PLEDGE_CAMPAIGN_STATUSES = ['draft', 'published', 'archived'] as const;
 export type PledgeCampaignStatus = (typeof PLEDGE_CAMPAIGN_STATUSES)[number];
@@ -46,7 +47,7 @@ export interface CampaignInput {
   text: Partial<Record<SupportedLocale, CampaignText>>;
   /** Giving fund link: a number or null to set it, undefined to keep the stored value. */
   fundId?: number | null;
-  /** ISO currency (lowercase), set once at creation from the church's giving currency. Default 'usd'. */
+  /** ISO currency (lowercase), set once at creation from the church's giving currency. Default CHURCH_CURRENCY. */
   currency?: string;
 }
 
@@ -109,7 +110,7 @@ export async function createCampaign(db: AppDb, input: CampaignInput): Promise<n
       input.householdGoal,
       JSON.stringify(input.giftGuide),
       input.fundId ?? null,
-      input.currency && /^[a-z]{3}$/.test(input.currency) ? input.currency : 'usd',
+      input.currency && /^[a-z]{3}$/.test(input.currency) ? input.currency : CHURCH_CURRENCY,
     )
     .first<{ id: number }>();
   const id = row!.id;

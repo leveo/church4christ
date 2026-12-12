@@ -19,6 +19,7 @@
 // its attached Checkout session id). Every other kind resolves to 'ignored'.
 import type { AppDb } from './appDb';
 import type { ModuleKey } from './modules';
+import { CHURCH_CURRENCY } from './money';
 import {
   findInvoiceIdsByPaymentIntent,
   livemodeMatches,
@@ -256,7 +257,7 @@ function recurringFromSub(sub: Record<string, unknown>): RecurringParams | null 
     personId,
     fundId,
     amountCents,
-    currency: strOr(price?.currency, 'usd'),
+    currency: strOr(price?.currency, CHURCH_CURRENCY),
     interval,
     status: mapStatus(sub.status),
     campusMeta: meta.campus_id,
@@ -359,7 +360,7 @@ async function recordPaymentSession(
     donorEmail: strOrNull(details?.email) ?? strOrNull(meta.donor_email),
     fundId,
     amountCents: amountTotal,
-    currency: strOr(session.currency, 'usd'),
+    currency: strOr(session.currency, CHURCH_CURRENCY),
     sessionId: strOrNull(session.id),
     paymentIntentId,
     method,
@@ -503,7 +504,7 @@ async function onInvoicePaid(
     donorEmail: strOrNull(invoice.customer_email),
     fundId: rec.fund_id,
     amountCents: amountPaid as number,
-    currency: strOr(invoice.currency, 'usd'),
+    currency: strOr(invoice.currency, CHURCH_CURRENCY),
     sessionId: null,
     paymentIntentId,
     invoiceId,

@@ -21,6 +21,7 @@ import {
 } from '../../../../lib/identityContinuationCookie';
 import { parseLocale, type Locale } from '../../../../lib/locales';
 import { getSetting } from '../../../../lib/settings';
+import { CHURCH_CURRENCY } from '../../../../lib/money';
 import { stripeConfiguredMode, type StripeEnv } from '../../../../lib/stripe';
 import { readFormData } from '../../../../lib/http';
 
@@ -55,7 +56,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const amount = Number(form.get('amount'));
       const amountCents = Number.isFinite(amount) ? Math.round(amount * 100) : NaN;
       const fund = await getFund(locals.db, locale, fundId);
-      const currency = await getSetting(locals.db, 'giving.currency', 'usd');
+      const currency = await getSetting(locals.db, 'giving.currency', CHURCH_CURRENCY);
       if (!fund || fund.active !== 1) throw new Error('identity_continuation_invalid');
       const begun = await beginGivingContinuation(locals.rawDb, vars, {
         campusId, intentId, requestContext, fundId, fundName: fund.name, amountCents, currency,
