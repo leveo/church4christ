@@ -18,13 +18,10 @@ import {
   type CanvasAllowedOriginsSource,
 } from '../../../../lib/learningCanvasOrigins';
 import { SESSION_COOKIE } from '../../../../lib/session';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
 
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 const MAX_FORM_BYTES = 3_072;
 
 interface CanvasOAuthStartDeps {

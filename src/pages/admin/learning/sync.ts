@@ -10,14 +10,11 @@ import {
   type LearningSynchronizationEnv,
 } from '../../../lib/learningSyncOrchestration';
 import { LEARNING_LIMITS } from '../../../lib/learningModel';
+import { SAFE_HEADERS } from '../../../lib/http';
 
 export const prerender = false;
 
 const MAX_BODY_BYTES = 16 * 1_024;
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 
 interface ManualSyncDeps {
   readonly startBackgroundSync: (input: {

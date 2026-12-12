@@ -9,13 +9,10 @@ import {
 } from '../../../../lib/learningGoogleAdmin';
 import { importLearningCredentialKeyRing } from '../../../../lib/learningCredentials';
 import { googleClassroomPushReadiness } from '../../../../lib/learningGoogleRegistrationLifecycle';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
 
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 const MAX_FORM_BYTES = 2_048;
 
 interface GoogleCourseMappingDeps {

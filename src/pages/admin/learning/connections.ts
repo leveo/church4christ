@@ -44,13 +44,9 @@ import {
   requireAllowedCanvasOrigin,
   type CanvasAllowedOriginsSource,
 } from '../../../lib/learningCanvasOrigins';
+import { SAFE_HEADERS } from '../../../lib/http';
 
 export const prerender = false;
-
-const SAFE_HEADERS = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-};
 
 type HealthResult =
   | { readonly ok: true; readonly errorCode: null; readonly connectionRevision?: number | null }

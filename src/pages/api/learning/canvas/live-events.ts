@@ -14,15 +14,12 @@ import {
   type AcceptedCanvasLiveEvent,
   type CanvasLiveEvent,
 } from '../../../../lib/learningCanvasLiveEvents';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
 
 const MAX_BODY_BYTES = 65_536;
 const BODY_READ_TIMEOUT_MS = 10_000;
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 
 interface CanvasLiveEventsRouteDeps {
   readonly now: () => number;

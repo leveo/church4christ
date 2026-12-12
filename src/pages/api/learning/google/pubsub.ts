@@ -16,14 +16,11 @@ import {
   type GooglePubSubDelivery,
   type GooglePubSubIdentity,
 } from '../../../../lib/learningGooglePubSub';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
 
 const MAX_BODY_BYTES = 65_536;
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 
 interface GooglePubSubRouteDeps {
   readonly audience: string | undefined;

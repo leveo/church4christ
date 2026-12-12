@@ -7,10 +7,9 @@ import {
 } from '../../../lib/serviceAttendanceDb';
 import { parseAdultCountForm } from '../../../lib/serviceAttendanceForms';
 import { readServiceAttendanceForm } from '../../../lib/serviceAttendanceHttp';
+import { SAFE_HEADERS } from '../../../lib/http';
 
 export const prerender = false;
-
-const SAFE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 function redirect(code: 'saved' | 'error', value: string): Response {
   return new Response(null, {

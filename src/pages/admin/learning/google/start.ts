@@ -12,13 +12,10 @@ import {
   type LearningCredentialKeyRing,
 } from '../../../../lib/learningCredentials';
 import { SESSION_COOKIE } from '../../../../lib/session';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
 
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 const MAX_FORM_BYTES = 1_024;
 
 interface GoogleOAuthStartDeps {

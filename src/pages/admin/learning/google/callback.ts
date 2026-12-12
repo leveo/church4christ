@@ -14,13 +14,9 @@ import {
   type LearningCredentialKeyRing,
 } from '../../../../lib/learningCredentials';
 import { SESSION_COOKIE } from '../../../../lib/session';
+import { SAFE_HEADERS } from '../../../../lib/http';
 
 export const prerender = false;
-
-const SAFE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
 
 interface GoogleOAuthCallbackDeps {
   readonly appOrigin: string | undefined | (() => string | undefined);
