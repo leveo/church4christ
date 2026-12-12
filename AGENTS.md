@@ -44,6 +44,9 @@ do not invent a second provisioning path or replace setup with raw seed commands
   selected features, completed checks, and unresolved operational items.
 - Local evaluation does not authorize production provisioning or deployment. Preserve
   existing configuration and data; follow the user's authorized scope for external actions.
+- To move people out of Planning Center through its official MCP server, follow
+  [docs/planning-center-mcp.md](docs/planning-center-mcp.md). Use read tools only, never write
+  CSV rows yourself, and keep the data under `.church/imports/planning-center/`.
 - Keep secrets in environment variables or documented bindings, outside prompts, source,
   screenshots, and logs. `.church/`, `.dev.vars`, and `superpowers/` are local artifacts.
 
