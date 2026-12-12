@@ -476,20 +476,20 @@ export async function acceptGooglePubSubDelivery(
     if (externalId(safeRegistration.external_course_id) !== delivery.externalCourseId) invalid();
     const marker = uuid(crypto.randomUUID());
     const claimExpiresAt = new Date(Date.parse(delivery.receivedAt) + RECEIPT_CLAIM_TTL_MS).toISOString();
-    const result = await db.prepare(`INSERT INTO learning_google_notification_receipts AS receipt
+    const result = await db.prepare(`INSERT INTO learning_google_notification_receipts
       (subscription_name,message_id,registration_id,external_course_id,collection_name,received_at,
        status,attempt_count,claim_marker,claim_expires_at,completed_at)
       VALUES(?1,?2,?3,?4,?5,?6,'pending',1,?7,?8,NULL)
       ON CONFLICT(subscription_name,message_id) DO UPDATE SET
-        status='pending',attempt_count=receipt.attempt_count+1,claim_marker=excluded.claim_marker,
+        status='pending',attempt_count=learning_google_notification_receipts.attempt_count+1,claim_marker=excluded.claim_marker,
         claim_expires_at=excluded.claim_expires_at,completed_at=NULL
-      WHERE receipt.registration_id=excluded.registration_id
-        AND receipt.external_course_id=excluded.external_course_id
-        AND receipt.collection_name=excluded.collection_name
+      WHERE learning_google_notification_receipts.registration_id=excluded.registration_id
+        AND learning_google_notification_receipts.external_course_id=excluded.external_course_id
+        AND learning_google_notification_receipts.collection_name=excluded.collection_name
         AND (
-          receipt.status='failed'
-          OR (receipt.status='pending' AND (
-            receipt.claim_expires_at IS NULL OR receipt.claim_expires_at<=excluded.received_at
+          learning_google_notification_receipts.status='failed'
+          OR (learning_google_notification_receipts.status='pending' AND (
+            learning_google_notification_receipts.claim_expires_at IS NULL OR learning_google_notification_receipts.claim_expires_at<=excluded.received_at
           ))
         )
       RETURNING registration_id,external_course_id,collection_name,status,attempt_count,

@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
+import { scopeDatabase } from '../src/lib/campusScope';
 import {
   acceptCanvasLiveEvent,
   finishCanvasLiveEvent,
@@ -137,6 +138,24 @@ describe('Canvas signed Live Events boundary', () => {
       ...event, receivedAt: '2026-08-17T12:00:04.000Z',
     });
     expect(reclaimed).toEqual(expect.objectContaining({ disposition: 'claimed', attemptCount: 3 }));
+  });
+
+  it('claims, retries and finishes a receipt through the campus-scoped request database', async () => {
+    // A Live Events delivery is an anonymous request, so the route's database is scoped to a campus.
+    const db = scopeDatabase(env.DB as AppDb, 1);
+    const event = await verifyCanvasLiveEventJwt({
+      compactJwt: 'eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.scoped-signature',
+      receivedAt: new Date(NOW).toISOString(), verifyToken: async () => ({ payload: claims() }),
+    });
+    const first = await acceptCanvasLiveEvent(db, event);
+    expect(first).toEqual(expect.objectContaining({ connectionId: 28202, disposition: 'claimed', attemptCount: 1 }));
+    await finishCanvasLiveEvent(db, { receipt: first, outcome: 'failed', completedAt: '2026-08-17T12:00:01.000Z' });
+    const retried = await acceptCanvasLiveEvent(db, { ...event, receivedAt: '2026-08-17T12:00:02.000Z' });
+    expect(retried).toEqual(expect.objectContaining({ disposition: 'claimed', attemptCount: 2 }));
+    await finishCanvasLiveEvent(db, { receipt: retried, outcome: 'succeeded', completedAt: '2026-08-17T12:00:03.000Z' });
+    expect(await env.DB.prepare(`SELECT campus_id,status,attempt_count FROM learning_canvas_event_receipts
+      WHERE connection_id=28202 AND source_event_id=?1`).bind(event.sourceEventId).first())
+      .toEqual({ campus_id: 1, status: 'succeeded', attempt_count: 2 });
   });
 
   it('rejects events outside the exact configured account, base hostname, or active mapped course', async () => {

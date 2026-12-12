@@ -12,6 +12,10 @@ than published to npm.
 
 ### Fixed
 
+- **Canvas Live Events and Google Classroom push deliveries can be recorded.** The statement that
+  claims a delivery used a form the multi-campus query rewrite rejects, and every anonymous request,
+  including a signed provider delivery, runs through that rewrite. Deliveries were refused as invalid
+  instead of being recorded. No operator action is needed; providers retry on their own schedule.
 - **Two identical submissions arriving together no longer send one of them to review.** When the
   same newcomer, group or import record was processed twice at once, the slower request could find
   the notification contact the faster one had just saved and stop with a contact-review error. It
