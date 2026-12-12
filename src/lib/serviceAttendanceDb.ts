@@ -1,5 +1,6 @@
 import type { AppDb } from './appDb';
 import { isValidDateStr } from './dates';
+import { databaseErrorMentions, isForeignKeyViolation, isUniqueViolation } from './dbErrors';
 import { type Locale, isSupportedLocale } from './locales';
 import { SERVICE_ATTENDANCE_LIMITS, type AdultCountInput, type AttendanceWindow } from './serviceAttendanceForms';
 
@@ -245,20 +246,12 @@ function validateLinkInput(serviceTypeId: number, eventIds: readonly number[], t
   return [...new Set(captured)].sort((left, right) => left - right);
 }
 
+/** A CHECK violation is not a conflict here; it stays a persistence error. */
 function isLinkConflict(error: unknown): boolean {
-  try {
-    const code = typeof error === 'object' && error !== null
-      ? (error as { code?: unknown }).code
-      : undefined;
-    const text = String(error);
-    return code === '23503'
-      || code === '23505'
-      || text.includes('FOREIGN KEY constraint failed')
-      || text.includes('UNIQUE constraint failed')
-      || text.includes('service_attendance_link_conflict');
-  } catch {
-    return false;
-  }
+  return isUniqueViolation(error)
+    || isForeignKeyViolation(error)
+    // The overlap trigger. Postgres raises it with the unique-violation code, D1 by name only.
+    || databaseErrorMentions(error, 'service_attendance_link_conflict');
 }
 
 const OPEN_LINKS_SQL = `

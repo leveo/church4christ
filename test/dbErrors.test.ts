@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isUniqueViolation } from '../src/lib/dbErrors';
+import {
+  databaseErrorMentions,
+  isCheckViolation,
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from '../src/lib/dbErrors';
 
 const D1 = 'D1_ERROR: UNIQUE constraint failed: people.email: SQLITE_CONSTRAINT';
 const PG = 'duplicate key value violates unique constraint "people_email_key"';
@@ -66,5 +71,51 @@ describe('isUniqueViolation', () => {
       },
     });
     expect(isUniqueViolation(hostile)).toBe(false);
+  });
+});
+
+describe('isForeignKeyViolation and isCheckViolation', () => {
+  const FOREIGN_KEY: unknown[] = [
+    new Error('D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT'),
+    { code: '23503' },
+    new Error('insert or update on table "a" violates foreign key constraint "a_b_fkey"'),
+  ];
+  const CHECK: unknown[] = [
+    new Error('D1_ERROR: CHECK constraint failed: revision >= 0: SQLITE_CONSTRAINT'),
+    { code: '23514' },
+    new Error('new row for relation "a" violates check constraint "a_check"'),
+  ];
+
+  it('each accept their own kind, also as a cause, and no other kind', () => {
+    for (const error of FOREIGN_KEY) {
+      expect([isForeignKeyViolation(error), isCheckViolation(error), isUniqueViolation(error)]).toEqual([true, false, false]);
+      expect(isForeignKeyViolation(new Error('batch failed', { cause: error }))).toBe(true);
+    }
+    for (const error of CHECK) {
+      expect([isForeignKeyViolation(error), isCheckViolation(error), isUniqueViolation(error)]).toEqual([false, true, false]);
+      expect(isCheckViolation(new Error('batch failed', { cause: error }))).toBe(true);
+    }
+    expect(isForeignKeyViolation(new Error(D1)) || isCheckViolation(new Error(D1))).toBe(false);
+  });
+
+  it.each([
+    ['null', null],
+    ['an unrelated error', new Error('boom')],
+    ['a NOT NULL violation', { code: '23502', message: 'violates not-null constraint' }],
+    ['a D1 NOT NULL violation', new Error('NOT NULL constraint failed: a.b: SQLITE_CONSTRAINT')],
+  ])('reject %s', (_name, error) => {
+    expect(isForeignKeyViolation(error)).toBe(false);
+    expect(isCheckViolation(error)).toBe(false);
+  });
+});
+
+describe('databaseErrorMentions', () => {
+  it('finds any of the texts in the error or its causes, and is exact about case', () => {
+    const error = new Error('batch failed', { cause: new Error('D1_ERROR: link_conflict: SQLITE_CONSTRAINT') });
+    expect(databaseErrorMentions(error, 'other', 'link_conflict')).toBe(true);
+    expect(databaseErrorMentions(error, 'LINK_CONFLICT')).toBe(false);
+    expect(databaseErrorMentions(error)).toBe(false);
+    expect(databaseErrorMentions(null, 'link_conflict')).toBe(false);
+    expect(databaseErrorMentions(Object.create(null), 'link_conflict')).toBe(false);
   });
 });
