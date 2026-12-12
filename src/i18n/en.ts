@@ -1117,8 +1117,6 @@ export default {
 
   'admin.peopleImportMapping.enum.record_type.person': 'Person',
   'admin.peopleImportMapping.enum.record_type.dependent': 'Dependent',
-  'admin.peopleImportMapping.enum.language.en': 'English',
-  'admin.peopleImportMapping.enum.language.zh': 'Chinese',
   'admin.peopleImportMapping.enum.membership_status.visitor': 'Visitor',
   'admin.peopleImportMapping.enum.membership_status.regular': 'Regular attender',
   'admin.peopleImportMapping.enum.membership_status.member': 'Member',

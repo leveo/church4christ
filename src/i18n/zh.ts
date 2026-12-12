@@ -1115,8 +1115,6 @@ export default {
 
   'admin.peopleImportMapping.enum.record_type.person': '会众',
   'admin.peopleImportMapping.enum.record_type.dependent': '家属',
-  'admin.peopleImportMapping.enum.language.en': '英文',
-  'admin.peopleImportMapping.enum.language.zh': '中文',
   'admin.peopleImportMapping.enum.membership_status.visitor': '新朋友',
   'admin.peopleImportMapping.enum.membership_status.regular': '稳定参加',
   'admin.peopleImportMapping.enum.membership_status.member': '正式会友',

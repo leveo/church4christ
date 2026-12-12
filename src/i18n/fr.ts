@@ -1060,8 +1060,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.peopleImportMapping.result.method_not_allowed": "Cette opération de correspondance n'est pas prise en charge.",
   "admin.peopleImportMapping.enum.record_type.person": "Personne",
   "admin.peopleImportMapping.enum.record_type.dependent": "Personne à charge",
-  "admin.peopleImportMapping.enum.language.en": "Anglais",
-  "admin.peopleImportMapping.enum.language.zh": "Chinois",
   "admin.peopleImportMapping.enum.membership_status.visitor": "Visiteur",
   "admin.peopleImportMapping.enum.membership_status.regular": "Participant régulier",
   "admin.peopleImportMapping.enum.membership_status.member": "Membre",

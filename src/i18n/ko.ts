@@ -1059,8 +1059,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.peopleImportMapping.result.method_not_allowed': '이 매핑 작업은 지원되지 않아요.',
   'admin.peopleImportMapping.enum.record_type.person': '사람',
   'admin.peopleImportMapping.enum.record_type.dependent': '어린이 구성원',
-  'admin.peopleImportMapping.enum.language.en': '영어',
-  'admin.peopleImportMapping.enum.language.zh': '중국어',
   'admin.peopleImportMapping.enum.membership_status.visitor': '방문자',
   'admin.peopleImportMapping.enum.membership_status.regular': '정기 출석자',
   'admin.peopleImportMapping.enum.membership_status.member': '교인',

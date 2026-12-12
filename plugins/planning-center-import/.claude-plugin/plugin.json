@@ -1,0 +1,13 @@
+{
+  "name": "planning-center-import",
+  "version": "0.1.0",
+  "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ.",
+  "author": {
+    "name": "Church4Christ contributors",
+    "url": "https://github.com/leveo/church4christ"
+  },
+  "homepage": "https://github.com/leveo/church4christ/blob/main/docs/planning-center-mcp.md",
+  "repository": "https://github.com/leveo/church4christ",
+  "license": "GPL-3.0-only",
+  "keywords": ["church4christ", "planning-center", "import", "people"]
+}

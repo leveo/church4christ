@@ -44,6 +44,10 @@ do not invent a second provisioning path or replace setup with raw seed commands
   selected features, completed checks, and unresolved operational items.
 - Local evaluation does not authorize production provisioning or deployment. Preserve
   existing configuration and data; follow the user's authorized scope for external actions.
+- To move people out of Planning Center, use the `import-people` skill of the
+  `planning-center-import` plugin; [docs/planning-center-mcp.md](docs/planning-center-mcp.md) has the
+  install commands and the reference. Use read tools only, never write CSV rows yourself, and keep
+  the data under `.church/imports/planning-center/`.
 - Keep secrets in environment variables or documented bindings, outside prompts, source,
   screenshots, and logs. `.church/`, `.dev.vars`, and `superpowers/` are local artifacts.
 
@@ -57,6 +61,7 @@ do not invent a second provisioning path or replace setup with raw seed commands
 | Shared readiness checks | `config/readiness.json` |
 | Generated deployment config template | `config/wrangler.template.jsonc` |
 | Feature behavior and visuals | `docs/features/` |
+| Agent plugins for Claude Code and Codex | `plugins/`; see [CONTRIBUTING.md](CONTRIBUTING.md#agent-plugins) |
 | D1 / PostgreSQL forward migrations | `migrations/` / `migrations-supabase/` |
 | UI copy per language | `src/i18n/<code>.ts` (12 languages; status in `config/i18n-status.json`) |
 | Language registry and settings | `src/lib/locales.ts`, `src/lib/localeSettings.ts`, `config/locales.json` |

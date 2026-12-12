@@ -146,7 +146,16 @@ application:
 links Planning Center person records to existing Church4Christ people, sending
 ambiguous matches to human review, so both systems can run side by side during a
 transition. People are brought across with the CSV importer and its reusable column
-mappings.
+mappings, or with the `planning-center-import` plugin for Claude Code and OpenAI Codex, which
+connects Planning Center's official MCP server and prepares the import files; see
+[Move people out of Planning Center](docs/planning-center-mcp.md).
+
+```text
+/plugin install planning-center-import --marketplace leveo/church4christ
+```
+
+That line is for Claude Code. In Codex, run `codex plugin marketplace add leveo/church4christ` and
+then `codex plugin add planning-center-import@church4christ`.
 
 **What it does not replace yet.** There is no native mobile app (members use the
 [installable member app](docs/features/member-app.md)), no two-way texting, and

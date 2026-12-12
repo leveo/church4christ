@@ -48,8 +48,11 @@ local file for later token generation and builds. Organization type and time zon
 remain customization context; the form does not change the application's runtime time zone.
 Saving the onboarding form does not provision resources, update an existing installation, or authorize
 production deployment. Preserve existing configuration and data, and use the upgrade or
-configuration workflow for subsequent changes. Keep credentials in environment variables
-or documented bindings, outside preferences, prompts, source, screenshots, and logs.
+configuration workflow for subsequent changes. To move people out of Planning Center,
+install the `planning-center-import` plugin and run `/planning-center-import:import-people`; see
+[docs/planning-center-mcp.md](docs/planning-center-mcp.md).
+Keep credentials in environment variables or documented bindings, outside preferences,
+prompts, source, screenshots, and logs.
 
 ## Implementation and validation
 

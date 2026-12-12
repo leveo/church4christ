@@ -1058,8 +1058,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.peopleImportMapping.result.method_not_allowed": "Thao tác ánh xạ này không được hỗ trợ.",
   "admin.peopleImportMapping.enum.record_type.person": "Người",
   "admin.peopleImportMapping.enum.record_type.dependent": "Người phụ thuộc",
-  "admin.peopleImportMapping.enum.language.en": "Tiếng Anh",
-  "admin.peopleImportMapping.enum.language.zh": "Tiếng Trung",
   "admin.peopleImportMapping.enum.membership_status.visitor": "Khách",
   "admin.peopleImportMapping.enum.membership_status.regular": "Người tham dự thường xuyên",
   "admin.peopleImportMapping.enum.membership_status.member": "Thành viên",

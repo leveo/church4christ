@@ -74,7 +74,8 @@ The upload limit is 256 KiB, 200 data rows, and 100 households. The two record t
 as follows:
 
 - A `person` row creates an account-bearing person. `display_name` and a valid, unique
-  `email` are required. Optional values include names, phone, `language` (`en` or `zh`),
+  `email` are required. Optional values include names, phone, `language` (any
+  [supported language code](../i18n.md), such as `en` or `zh`),
   `membership_status` (`visitor`, `regular`, `member`, or `inactive`), `YYYY-MM-DD` dates,
   address, and `active` (`true` or `false`). The person can sign in only while `active`
   is `true`; the imported application role is always `member`.
@@ -112,6 +113,10 @@ scans. A large D1 import therefore needs a plan/runtime with a paid-capable invo
 limit; otherwise reduce the file before previewing. Pricing and limits can change, so the
 current [Cloudflare D1 limits](https://developers.cloudflare.com/d1/platform/limits/) are
 authoritative.
+
+To bring people over from Planning Center with an AI agent, see
+[Move people out of Planning Center](../planning-center-mcp.md). Its converter produces files in
+this format.
 
 #### Saved source-column mappings
 

@@ -1,0 +1,16 @@
+{
+  "name": "church4christ",
+  "description": "Agent plugins for running a Church4Christ site.",
+  "owner": {
+    "name": "Church4Christ contributors",
+    "url": "https://github.com/leveo/church4christ"
+  },
+  "plugins": [
+    {
+      "name": "planning-center-import",
+      "version": "0.1.0",
+      "source": "./plugins/planning-center-import",
+      "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ."
+    }
+  ]
+}

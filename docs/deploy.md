@@ -663,6 +663,10 @@ prove that email delivery or contact ownership works.
 
 ## 9. (Optional) Configure Planning Center synchronization
 
+This read-only synchronization links Planning Center person records to people who already exist
+here; it does not create them. To bring the directory itself across first, see
+[Move people out of Planning Center with an AI agent](planning-center-mcp.md).
+
 Planning Center uses the official two-field Personal Access Token through Worker secrets:
 
 ```bash

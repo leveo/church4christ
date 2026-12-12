@@ -10,8 +10,21 @@ than published to npm.
 
 ## [Unreleased]
 
+### Added
+
+- **Planning Center people import, packaged as a plugin for Claude Code and OpenAI Codex.** Install
+  `planning-center-import` from this repository's marketplace. It connects Planning Center's official
+  MCP server with each operator's own sign-in and adds the `import-people` skill: the agent saves
+  the server's responses locally, and `npm run planning-center:convert` turns them into validated
+  files for **Admin → People → Import**, a list of skipped records with reasons, and a report that
+  holds counts only. Nothing is installed or changed on a deployed site: no migration, binding or
+  secret. See [docs/planning-center-mcp.md](docs/planning-center-mcp.md). Not yet exercised against
+  the live Planning Center server.
+
 ### Fixed
 
+- **Import column mappings accept every supported language.** A saved mapping could set a person's
+  language only to English or Chinese although the import itself accepts all twelve.
 - **Group attendance emails are retried.** When the email provider refuses an attendance email, the
   hourly job tries again for the group admins it has not reached, until 24 hours after the meeting
   ended; nobody is mailed twice. During an outage, or with no sender configured, the email log gains

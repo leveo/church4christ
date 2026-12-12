@@ -1059,8 +1059,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.peopleImportMapping.result.method_not_allowed": "Esta operação de mapeamento não é compatível.",
   "admin.peopleImportMapping.enum.record_type.person": "Pessoa",
   "admin.peopleImportMapping.enum.record_type.dependent": "Dependente",
-  "admin.peopleImportMapping.enum.language.en": "Inglês",
-  "admin.peopleImportMapping.enum.language.zh": "Chinês",
   "admin.peopleImportMapping.enum.membership_status.visitor": "Visitante",
   "admin.peopleImportMapping.enum.membership_status.regular": "Frequentador",
   "admin.peopleImportMapping.enum.membership_status.member": "Membro",

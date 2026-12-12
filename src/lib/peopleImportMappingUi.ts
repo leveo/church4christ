@@ -8,6 +8,7 @@ import {
   type PeopleImportUiPreviewPayload,
   type PeopleImportUiSuccessCounts,
 } from './peopleImportUi';
+import { LOCALE_REGISTRY, SUPPORTED_LOCALES, isSupportedLocale } from './locales';
 import type { PeopleImportHeader } from './peopleImport';
 import type { PeopleImportMappingIssueCode } from './peopleImportMapping';
 
@@ -46,12 +47,24 @@ export type PeopleImportMappingUiEnumField = (typeof PEOPLE_IMPORT_MAPPING_UI_EN
 
 export const PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES = {
   record_type: ['person', 'dependent'],
-  language: ['en', 'zh'],
+  language: SUPPORTED_LOCALES,
   membership_status: ['visitor', 'regular', 'member', 'inactive'],
   active: ['true', 'false'],
   household_role: ['adult', 'child'],
   household_primary: ['true', 'false'],
 } as const satisfies Record<PeopleImportMappingUiEnumField, readonly string[]>;
+
+/** Label for one allowed value. Languages show their own name from the registry, so a language
+ *  added there needs no extra dictionary keys. */
+export function peopleImportMappingUiEnumLabel(
+  field: PeopleImportMappingUiEnumField,
+  value: string,
+  translate: (key: string) => string,
+): string {
+  return field === 'language' && isSupportedLocale(value)
+    ? LOCALE_REGISTRY[value].nativeName
+    : translate(`admin.peopleImportMapping.enum.${field}.${value}`);
+}
 
 const FIELD_SET = new Set<string>(PEOPLE_IMPORT_MAPPING_UI_FIELDS);
 const ENUM_FIELD_SET = new Set<string>(PEOPLE_IMPORT_MAPPING_UI_ENUM_FIELDS);

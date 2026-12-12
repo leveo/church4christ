@@ -1,0 +1,24 @@
+{
+  "name": "planning-center-import",
+  "version": "0.1.0",
+  "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ.",
+  "author": {
+    "name": "Church4Christ contributors",
+    "url": "https://github.com/leveo/church4christ"
+  },
+  "homepage": "https://github.com/leveo/church4christ/blob/main/docs/planning-center-mcp.md",
+  "repository": "https://github.com/leveo/church4christ",
+  "license": "GPL-3.0-only",
+  "keywords": ["church4christ", "planning-center", "import", "people"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Planning Center import for Church4Christ",
+    "shortDescription": "Move people and households into Church4Christ",
+    "longDescription": "Reads people and households from Planning Center's official MCP server with your own sign-in, saves the responses locally, and converts them into files for the Church4Christ People import page. Run it inside a Church4Christ checkout. This is a community plugin, not a Planning Center product.",
+    "developerName": "Church4Christ contributors",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://github.com/leveo/church4christ"
+  }
+}

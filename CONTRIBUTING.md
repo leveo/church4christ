@@ -109,6 +109,27 @@ rewrite D1's `d1_migrations` table or Supabase/Postgres's `_migrations` table to
 look aligned. See [`docs/upgrade.md`](docs/upgrade.md) and
 [`docs/release-process.md`](docs/release-process.md).
 
+## Agent plugins
+
+An integration that an AI coding agent runs ships as a plugin that both Claude Code and OpenAI
+Codex can install. `plugins/planning-center-import/` is the pattern to copy:
+
+- One directory per integration, `plugins/<name>/`, listed under the same name in both marketplace
+  files: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`.
+- Two manifests, `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`. The name and version
+  agree in both manifests and both marketplace entries; raise the version with every change, because
+  installed copies are cached by version.
+- One `.mcp.json` at the plugin root for both tools. Give each remote server `"type": "http"` and an
+  `https` URL: Claude Code needs the type, and Codex accepts it and finds the sign-in details from
+  the server. Do not register the same server in a root `.mcp.json` too.
+- Skills in `skills/<skill>/SKILL.md`, shared by both tools, with only `name` and `description` in
+  the frontmatter. Name MCP tools without a prefix, because each tool adds its own.
+- No credentials, personal data, email addresses, or absolute local paths.
+
+`test/node/agentPlugins.test.ts` checks every directory under `plugins/`. Also run
+`claude plugin validate --strict plugins/<name>` and the same command on the repository root, then
+install the plugin with `./` as the marketplace in a separate `CODEX_HOME` and `CLAUDE_CONFIG_DIR`.
+
 ## Running the checks
 
 Run these before opening a PR — they are the same checks CI runs (CI spreads them over

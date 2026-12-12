@@ -50,6 +50,7 @@
     "setup": "node scripts/setup/index.mjs",
     "doctor": "node scripts/setup/index.mjs --doctor",
     "release:rehearse": "node scripts/release/rehearse-upgrade.mjs --d1",
+    "planning-center:convert": "node scripts/planning-center/index.mjs",
     "docs:generate": "node scripts/docs/generate-capabilities.mjs",
     "docs:check": "node scripts/docs/check-capabilities.mjs",
     "test": "vitest run",
