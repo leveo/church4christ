@@ -146,7 +146,7 @@ const h2 = 'font-display text-heading-sm font-bold';
                   <div class="flex flex-wrap gap-2">
                     <a href={`/admin/groups/${r.id}`} class={rowBtn}>{t(lang, 'admin.groups.manageAdmins')}</a>
                     <a href={`/admin/groups?edit=${r.id}#group-editor`} class={rowBtn}>{t(lang, 'admin.form.edit')}</a>
-                    <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.groups.deleteConfirm'))})`}>
+                    <form method="post" data-confirm={t(lang, 'admin.groups.deleteConfirm')}>
                       <input type="hidden" name="action" value="delete" />
                       <input type="hidden" name="id" value={r.id} />
                       <button type="submit" class={rowBtn}>{t(lang, 'admin.form.delete')}</button>

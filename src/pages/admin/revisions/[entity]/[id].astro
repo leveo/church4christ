@@ -131,7 +131,7 @@ const editorHref = EDITOR_URL[entity](entityId);
                 <form
                   method="post"
                   class="ml-auto"
-                  onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.revisions.restoreConfirm'))})`}
+                  data-confirm={t(lang, 'admin.revisions.restoreConfirm')}
                 >
                   <input type="hidden" name="_action" value="restore" />
                   <input type="hidden" name="revision_id" value={r.id} />

@@ -198,7 +198,7 @@ const h2 = 'font-display text-heading-sm font-bold';
   </section>
 
   <section class="mt-6 ">
-    <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.navigation.resetConfirm'))})`}>
+    <form method="post" data-confirm={t(lang, 'admin.navigation.resetConfirm')}>
       <input type="hidden" name="action" value="reset" />
       <button type="submit" class={btnDanger}>
         {t(lang, 'admin.navigation.reset')}

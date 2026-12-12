@@ -237,7 +237,7 @@ const err = (field: string) => (errors[field] ? t(locale, errors[field]) : null)
               </form>
             )}
             {s.status !== 'cancelled' && (
-              <form method="post" onsubmit={`return confirm(${JSON.stringify(t(locale, 'planning.sessions.confirmCancel'))})`}>
+              <form method="post" data-confirm={t(locale, 'planning.sessions.confirmCancel')}>
                 <input type="hidden" name="_action" value="cancel" /><input type="hidden" name="session_id" value={s.id} />
                 <button class={btnDanger}>{t(locale, 'planning.sessions.cancel')}</button>
               </form>

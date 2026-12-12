@@ -220,7 +220,7 @@ const copy = ministryCopy(locale);
                   </form>
                   <form
                     method="post"
-                    onsubmit={`return confirm(${JSON.stringify(t(locale, 'serve.teams.confirmRemove'))})`}
+                    data-confirm={t(locale, 'serve.teams.confirmRemove')}
                   >
                     <input type="hidden" name="_action" value="removeMember" />
                     <input type="hidden" name="person_id" value={m.person_id} />

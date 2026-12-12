@@ -140,7 +140,7 @@ const copy = careCopy(lang);
                     </span>
                     <span class="flex shrink-0 items-baseline gap-2">
                       <span class="text-xs text-ink-subtle">{cardDate(r.created_at)}</span>
-                      <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.prayerWall.deleteConfirm'))})`}>
+                      <form method="post" data-confirm={t(lang, 'admin.prayerWall.deleteConfirm')}>
                         <input type="hidden" name="_action" value="delete" />
                         <input type="hidden" name="id" value={r.id} />
                         <button type="submit" class="rounded border border-danger px-1.5 py-0.5 text-xs text-danger hover:bg-danger-soft">

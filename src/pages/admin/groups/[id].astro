@@ -156,7 +156,7 @@ const h2 = 'font-display text-heading-sm font-bold';
                         {t(lang, m.is_admin === 1 ? 'admin.groups.demote' : 'admin.groups.promote')}
                       </button>
                     </form>
-                    <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.groups.removeConfirm'))})`}>
+                    <form method="post" data-confirm={t(lang, 'admin.groups.removeConfirm')}>
                       <input type="hidden" name="action" value="remove" />
                       <input type="hidden" name="member_id" value={m.id} />
                       <button type="submit" class={rowBtn}>{t(lang, 'admin.groups.removeMember')}</button>

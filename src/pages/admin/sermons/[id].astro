@@ -185,7 +185,7 @@ const viewHref = publishedNow ? localePath(lang, '/sermons') : null;
       <form
         method="post"
         class="content-delete"
-        onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.sermons.deleteConfirm'))})`}
+        data-confirm={t(lang, 'admin.sermons.deleteConfirm')}
       >
         <input type="hidden" name="action" value="delete" />
         <button type="submit" class={btnDanger}>{t(lang, 'admin.form.delete')}</button>

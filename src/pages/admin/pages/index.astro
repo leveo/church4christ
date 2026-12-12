@@ -214,7 +214,7 @@ const editingBuilderPage = editingPage?.format === 'builder';
                         {r.published ? t(lang, 'admin.pages.unpublish') : t(lang, 'admin.pages.publish')}
                       </button>
                     </form>
-                    <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.pages.deleteConfirm'))})`}>
+                    <form method="post" data-confirm={t(lang, 'admin.pages.deleteConfirm')}>
                       <input type="hidden" name="action" value="delete" />
                       <input type="hidden" name="id" value={r.id} />
                       <button type="submit" class={rowBtn}>{t(lang, 'admin.form.delete')}</button>
