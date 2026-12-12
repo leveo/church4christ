@@ -347,14 +347,16 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
     expect(en['admin.peopleImportMapping.profileImmutable']).toMatch(/immutable|cannot be edited/i);
     expect(en['admin.peopleImportMapping.modeBoundary']).toMatch(/six|6/);
     expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/\b50\b/);
-    expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/\b500\b/);
+    expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/counts as a single query/);
+    expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/\b10 ms\b/);
     expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/atomic/i);
     expect(zh['admin.peopleImportMapping.privacy']).toMatch(/不会保留|不会保存/);
     expect(zh['admin.peopleImportMapping.createOnly']).toContain('仅创建');
     expect(zh['admin.peopleImportMapping.profileImmutable']).toMatch(/不可变|不能编辑/);
     expect(zh['admin.peopleImportMapping.modeBoundary']).toContain('6');
     expect(zh['admin.peopleImportMapping.d1Notice']).toContain('50');
-    expect(zh['admin.peopleImportMapping.d1Notice']).toContain('500');
+    expect(zh['admin.peopleImportMapping.d1Notice']).toContain('只算一次查询');
+    expect(zh['admin.peopleImportMapping.d1Notice']).toContain('10 毫秒');
     expect(zh['admin.peopleImportMapping.d1Notice']).toContain('原子');
     expect(zh['admin.peopleImportMapping.issue.header_drift']).toContain('顺序');
     expect(zh['admin.peopleImportMapping.issue.header_drift']).not.toContain('排序后的');
@@ -416,13 +418,16 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
   it('discloses D1 Free and maximum-import atomicity limits in both locales', () => {
     const enNotice = en['admin.peopleImport.d1Notice'];
     expect(enNotice).toMatch(/\b50\b/);
-    expect(enNotice).toMatch(/\b500\b/);
+    // One batch is one query (Cloudflare's D1 limits page); the Free plan's CPU time is the limit.
+    expect(enNotice).toMatch(/counts as a single query/);
+    expect(enNotice).toMatch(/\b10 ms\b/);
     expect(enNotice).toMatch(/atomic/i);
     expect(enNotice).toMatch(/no partial|never partially|never.*partial/i);
 
     const zhNotice = zh['admin.peopleImport.d1Notice'];
     expect(zhNotice).toContain('50');
-    expect(zhNotice).toContain('500');
+    expect(zhNotice).toContain('只算一次查询');
+    expect(zhNotice).toContain('10 毫秒');
     expect(zhNotice).toContain('原子');
     expect(zhNotice).toMatch(/不会.*部分|不.*部分写入/);
   });
