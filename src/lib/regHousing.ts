@@ -11,12 +11,12 @@
 // module is on. Writes also need the event's housing switch (else 'disabled').
 import type { AppDb } from './appDb';
 import { intLit } from './regAdminCore';
-import { isUniqueViolation } from './regDb';
 import {
   activityFor, allEligibleSql, cleanLabel, cleanReason, eligibility, fail, firstIneligible, getLogisticsSettings, inList, liveCountSql,
   liveSql, loadParty, loadPeople, logisticsWrite, needsConfirm, notInList, textLit,
   type LogisticsFailure, type LogisticsPerson, type LogisticsSettings,
 } from './regLogistics';
+import { isUniqueViolation } from './dbErrors';
 
 export const VENUE_KINDS = ['hotel', 'dorm', 'campsite', 'other'] as const;
 export type VenueKind = (typeof VENUE_KINDS)[number];

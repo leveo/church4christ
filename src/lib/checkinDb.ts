@@ -4,8 +4,8 @@
 // Children are household_members rows with role='child' and person_id NULL
 // (see migrations/0003_people.sql).
 import type { AppDb } from './appDb';
-import { isUniqueViolation } from './adminDb';
 import { addDays } from './dates';
+import { isUniqueViolation } from './dbErrors';
 
 export interface CheckinEvent {
   id: number;

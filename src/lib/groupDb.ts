@@ -6,7 +6,7 @@
 // (route policy / in-page checks); this module assumes the caller is allowed and
 // only maps the pre-check ↔ INSERT race to a clean result via isUniqueViolation.
 import type { AppDb, AppStatement } from './appDb';
-import { isUniqueViolation } from './adminDb';
+import { isUniqueViolation } from './dbErrors';
 
 /** Fellowship (open small group) vs Sunday-school class (term-scoped). Mirrors
  *  the groups.kind CHECK from migrations/0010_member_portal.sql. */

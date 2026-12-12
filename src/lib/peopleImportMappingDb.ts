@@ -5,6 +5,7 @@ import {
   snapshotPeopleImportMappingContract,
   type PeopleImportMappingContract,
 } from './peopleImportMapping';
+import { isUniqueViolation } from './dbErrors';
 
 export const PEOPLE_IMPORT_MAPPING_PROFILE_LIMITS = {
   maxProfiles: 100,
@@ -317,16 +318,6 @@ function profileFromRow(row: unknown): PeopleImportMappingProfile {
   } catch (error) {
     if (error instanceof PeopleImportMappingStructuralError) throw error;
     throw new PeopleImportMappingStructuralError();
-  }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  try {
-    return String(error).includes('UNIQUE constraint failed')
-      || String(error).includes('duplicate key value violates unique constraint')
-      || (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505');
-  } catch {
-    return false;
   }
 }
 

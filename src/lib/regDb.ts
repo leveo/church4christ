@@ -22,6 +22,7 @@ import type { DbBackend } from './dbProvider';
 import { eventPhase, type RegPhase } from './regPhase';
 import { parseCondition, validateConditions, type Condition, type ConditionScope, type DraftConditionQuestion } from './regConditions';
 import { logisticsReleaseNeeded, releaseLogisticsStatements } from './regLogisticsRelease';
+import { isUniqueViolation } from './dbErrors';
 
 export type { RegPhase } from './regPhase';
 
@@ -897,15 +898,6 @@ export function readRegistrationInsert(results: AppDbResult[], manageToken: stri
     | { id: number; status: RegStatus; confirmation_no: string | null }
     | undefined;
   return row ? { id: row.id, status: row.status, confirmationNo: row.confirmation_no, manageToken } : null;
-}
-
-/** A unique-constraint violation on either backend (Postgres 23505, SQLite message). */
-export function isUniqueViolation(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const e = error as { code?: unknown; message?: unknown; cause?: unknown };
-  if (e.code === '23505') return true;
-  if (typeof e.message === 'string' && /UNIQUE constraint failed/i.test(e.message)) return true;
-  return e.cause !== undefined && isUniqueViolation(e.cause);
 }
 
 async function findBySubmissionKey(db: AppDb, eventId: number, submissionKey: string): Promise<CreatedRegistration | null> {

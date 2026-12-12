@@ -1,5 +1,4 @@
 import type { AppDb, AppStatement } from './appDb';
-import { isUniqueViolation } from './adminDb';
 import { emailIdentityCollisionMask } from './identityCollision';
 import { normalizeEmail } from './identityNormalize';
 import type { DbBackend } from './dbProvider';
@@ -12,6 +11,7 @@ import {
   type PeopleImportPerson,
   type PeopleImportValidationResult,
 } from './peopleImport';
+import { isUniqueViolation } from './dbErrors';
 
 export type { PeopleImportValidationResult } from './peopleImport';
 

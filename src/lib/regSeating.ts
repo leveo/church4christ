@@ -8,13 +8,13 @@
 // module is on. Writes also need the event's seating switch (else 'disabled').
 import type { AppDb } from './appDb';
 import { intLit } from './regAdminCore';
-import { isUniqueViolation } from './regDb';
 import { planSeating, type PlanParty, type SeatingPlan, type SeatingRules, MAX_SPREAD_RULES } from './regSeatPlanner';
 import {
   activityFor, allEligibleSql, cleanLabel, eligibility, eligibleSql, fail, firstIneligible, getLogisticsSettings, inList,
   liveCountSql, liveSql, loadParty, loadPeople, logisticsWrite, needsConfirm, notInList, textLit,
   type LogisticsFailure, type LogisticsPerson,
 } from './regLogistics';
+import { isUniqueViolation } from './dbErrors';
 
 export const MAX_TABLES_PER_CALL = 200;
 export const MAX_SEATS_PER_TABLE = 100;
