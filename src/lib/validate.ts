@@ -13,6 +13,7 @@ import { validateLocaleSettings } from './localeSettings';
 import { THEMES } from './theme';
 import { MODULE_KEYS } from './modules';
 import { parseAmountToCents } from './givingCheckout';
+import { ROLES, type Role } from './types';
 
 export type FormResult<T> = { ok: true; data: T } | { ok: false; errors: Record<string, string> };
 
@@ -32,9 +33,6 @@ const ERR = {
   amount: 'errors.amountInvalid',
   slug: 'errors.slugInvalid',
 } as const;
-
-const ROLES = ['member', 'editor', 'admin'] as const;
-type Role = (typeof ROLES)[number];
 
 /** Membership lifecycle statuses (people.membership_status). Admin-set only. */
 export const MEMBERSHIP_STATUSES = ['visitor', 'regular', 'member', 'inactive'] as const;

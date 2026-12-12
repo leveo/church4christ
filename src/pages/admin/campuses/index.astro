@@ -6,6 +6,7 @@ import { t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
 import { GRANTABLE_AREAS, type GrantableArea } from '../../../lib/adminAreas';
 import { ADMIN_AREA_LABEL_KEYS } from '../../../lib/adminAreaUi';
+import { ROLES } from '../../../lib/types';
 import { listPeople } from '../../../lib/adminDb';
 import {
   createCampus,
@@ -53,7 +54,7 @@ if (Astro.request.method === 'POST') {
     if (action === 'membership') {
       const personId = positiveId(form.get('personId'));
       const role = String(form.get('role') ?? '') as CampusRole;
-      if (!personId || !(['member', 'editor', 'admin'] as const).includes(role)) {
+      if (!personId || !ROLES.includes(role)) {
         throw new Error('invalid_campus_membership');
       }
       await upsertCampusMembership(db, {
