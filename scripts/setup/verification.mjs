@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { groupReads } from './reads.mjs';
 import { missingRequiredTables, qualifiedBaseTableNames } from './checks/database.mjs';
 
 export async function verifyCanonicalDemoSeed(db) {
@@ -26,11 +27,16 @@ export async function verifyCanonicalDemoSeed(db) {
 export async function verifyMigrationCompleteness({ db, backend, catalog, root }) {
   try {
     if (backend === 'd1') {
-      const rows = (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).results;
+      // Before the first migration there is no history table, so the grouped read fails: not complete.
+      const [tables, applied] = groupReads(db, [
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"),
+        db.prepare('SELECT name FROM d1_migrations ORDER BY id'),
+      ]);
+      const rows = (await tables.all()).results;
       if (!Array.isArray(rows) || rows.some((row) => !row || typeof row.name !== 'string')) return false;
       if (missingRequiredTables(catalog, backend, new Set(rows.map((row) => row.name))).length !== 0) return false;
       const expected = (await readdir(resolve(root, 'migrations'))).filter((name) => name.endsWith('.sql')).sort();
-      const history = (await db.prepare('SELECT name FROM d1_migrations ORDER BY id').all()).results;
+      const history = (await applied.all()).results;
       return Array.isArray(history) && history.length === expected.length && history.every((row, index) => row?.name === expected[index]);
     }
     const tableRows = (await db.prepare(

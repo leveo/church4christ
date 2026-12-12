@@ -22,10 +22,14 @@ function parseRow(value) {
   return Number.isNaN(at.getTime()) ? null : { ...row, at };
 }
 
+/** Reads the two stored rows; separate so the doctor can send it along with its other reads. */
+export function backupStatusQuery(db) {
+  return db.prepare('SELECT key, value FROM settings WHERE key IN (?,?)').bind(BACKUP_SUCCESS_KEY, BACKUP_FAILURE_KEY);
+}
+
 /** Current state from the two stored rows. Anything malformed counts as absent. */
-export async function readBackupStatus(db, now = new Date()) {
-  const { results } = await db.prepare('SELECT key, value FROM settings WHERE key IN (?,?)')
-    .bind(BACKUP_SUCCESS_KEY, BACKUP_FAILURE_KEY).all();
+export async function readBackupStatus(db, now = new Date(), query = backupStatusQuery(db)) {
+  const { results } = await query.all();
   const rows = Object.fromEntries(results.map(({ key, value }) => [key, parseRow(value)]));
   const stored = rows[BACKUP_SUCCESS_KEY];
   const success = stored && /^backups\/\d{4}-\d{2}-\d{2}\.sql$/.test(stored.key)

@@ -1,10 +1,11 @@
 import { LEGACY_ENABLED_LOCALES } from './locales.mjs';
 import { fingerprintPlan } from './state.mjs';
-import { bootstrapFirstAdmin, initializeModuleSettings, isBootstrapAdminReady } from '../../src/lib/setupDb.mjs';
+import { bootstrapFirstAdmin, isBootstrapAdminReady, moduleSettingsStatement } from '../../src/lib/setupDb.mjs';
 import { ensureD1Database, ensureR2Bucket } from './providers/d1.mjs';
 import { ensureHyperdrive } from './providers/postgres.mjs';
 import { validateProviderResources } from './manifest.mjs';
 import { SetupApplyError } from './failure.mjs';
+import { groupReads, groupWrites } from './reads.mjs';
 export { SetupApplyError } from './failure.mjs';
 
 export const SETUP_ACTION_ORDER = Object.freeze(['verify-provider', 'ensure-resources', 'write-manifest', 'write-config', 'configure-secrets', 'migrate', 'seed', 'seed-media', 'initialize-branding', 'initialize-modules', 'bootstrap-admin', 'doctor']);
@@ -39,13 +40,20 @@ function commonDatabaseSteps(options) {
       // existing content. A changed plan resets its completion state, so neither
       // managed origin nor `recovering` proves that this database is new. Keep
       // legacy behavior when module settings already exist. Record the choice
-      // before module writes so an interrupted first initialization can resume.
+      // before module writes, or in one transaction with them, so an interrupted
+      // first initialization can resume.
+      const key = `site.name.${plan?.site?.locale}`;
+      const [modules, siteName] = groupReads(options.db, [
+        options.db.prepare("SELECT key FROM settings WHERE key LIKE 'module.%' LIMIT 1"),
+        options.db.prepare('SELECT value FROM settings WHERE key=?').bind(key),
+      ]);
+      const writes = groupWrites(options.db);
       if (managedInstallation && !recovering) {
-        const initialized = await options.db.prepare("SELECT key FROM settings WHERE key LIKE 'module.%' LIMIT 1").first();
+        const initialized = await modules.first();
         if (!initialized) {
-          await options.db.prepare(
+          await writes.add(options.db.prepare(
             'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',
-          ).bind('site.demo_content', String(Boolean(plan?.demoData))).run();
+          ).bind('site.demo_content', String(Boolean(plan?.demoData))));
           // First initialization also records the chosen languages (never overwrites
           // an existing choice, so an established installation keeps its settings).
           const languageRows = [
@@ -53,22 +61,22 @@ function commonDatabaseSteps(options) {
             ['locale.default', String(plan?.site?.locale)],
           ];
           for (const [languageKey, languageValue] of languageRows) {
-            await options.db.prepare(
+            await writes.add(options.db.prepare(
               'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',
-            ).bind(languageKey, languageValue).run();
+            ).bind(languageKey, languageValue));
           }
         }
       }
-      await initializeModuleSettings(options.db, options.moduleKeys, plan?.modules ?? []);
-      const key = `site.name.${plan?.site?.locale}`;
-      const current = await options.db.prepare('SELECT value FROM settings WHERE key=?').bind(key).first('value');
+      await writes.add(moduleSettingsStatement(options.db, options.moduleKeys, plan?.modules ?? []));
+      const current = await siteName.first('value');
       const validCurrent = typeof current === 'string' && current.trim() === current && current.length > 0 && current.length <= 200 && !/[\0-\x1f\x7f]/.test(current);
       const preserveImported = !managedInstallation;
       if (!(recovering || preserveImported) || !validCurrent) {
-        await options.db.prepare(
+        await writes.add(options.db.prepare(
           'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        ).bind(key, plan?.site?.name).run();
+        ).bind(key, plan?.site?.name));
       }
+      await writes.flush();
       return { changed: true };
     }, options.verify?.['initialize-modules'], 'initialize-modules'),
     'bootstrap-admin': providerStep(async ({ plan } = {}) => {

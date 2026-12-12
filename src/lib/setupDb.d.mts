@@ -1,5 +1,11 @@
-import type { AppDb } from './appDb';
+import type { AppDb, AppStatement } from './appDb';
 import type { ModuleKey } from './modules';
+
+export function moduleSettingsStatement(
+  db: AppDb,
+  moduleKeys: readonly ModuleKey[],
+  selectedModules: readonly ModuleKey[],
+): AppStatement;
 
 export function initializeModuleSettings(
   db: AppDb,

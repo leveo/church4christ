@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { groupReads } from './reads.mjs';
 
 const EXACT_MANIFEST_KEYS = ['version', 'generatedWith', 'contentType', 'uploadedBy', 'assets'];
 const EXACT_ASSET_KEYS = ['file', 'key', 'target'];
@@ -246,20 +247,27 @@ export async function applyMediaPlan({ mediaPlan, db, uploadObject }) {
   }
 }
 
+function storedTarget(db, { target }) {
+  if (target.type === 'setting') return db.prepare('SELECT value FROM settings WHERE key=?').bind(target.key);
+  if (target.type === 'event') return db.prepare('SELECT image_key AS value FROM events WHERE id=?').bind(target.id);
+  if (target.type === 'ministry') return db.prepare('SELECT cover_key AS value FROM ministries WHERE id=?').bind(target.id);
+  return db.prepare('SELECT avatar_url AS value FROM people WHERE id=?').bind(target.id);
+}
+
 export async function verifyMediaPlan({ mediaPlan, db, objectExists }) {
   if (!mediaPlan || !Array.isArray(mediaPlan.assets) || !Array.isArray(mediaPlan.objects) || !db || typeof db.prepare !== 'function' || typeof objectExists !== 'function') {
     throw new TypeError('media verification dependencies are required');
   }
   try {
-    for (const asset of mediaPlan.assets) {
-      const media = await db.prepare('SELECT r2_key, filename, content_type, size, uploaded_by FROM media WHERE r2_key=?').bind(asset.key).first();
+    const reads = groupReads(db, mediaPlan.assets.flatMap((asset) => [
+      db.prepare('SELECT r2_key, filename, content_type, size, uploaded_by FROM media WHERE r2_key=?').bind(asset.key),
+      storedTarget(db, asset),
+    ]));
+    for (const [index, asset] of mediaPlan.assets.entries()) {
+      const media = await reads[index * 2].first();
       if (!media || media.r2_key !== asset.key || media.filename !== asset.file || media.content_type !== asset.contentType ||
           Number(media.size) !== asset.size || media.uploaded_by !== mediaPlan.uploadedBy) return false;
-      let target;
-      if (asset.target.type === 'setting') target = await db.prepare('SELECT value FROM settings WHERE key=?').bind(asset.target.key).first();
-      else if (asset.target.type === 'event') target = await db.prepare('SELECT image_key AS value FROM events WHERE id=?').bind(asset.target.id).first();
-      else if (asset.target.type === 'ministry') target = await db.prepare('SELECT cover_key AS value FROM ministries WHERE id=?').bind(asset.target.id).first();
-      else target = await db.prepare('SELECT avatar_url AS value FROM people WHERE id=?').bind(asset.target.id).first();
+      const target = await reads[index * 2 + 1].first();
       const expected = asset.target.type === 'person' ? `/media/${asset.key}` : asset.key;
       if (target?.value !== expected || !await objectExists(asset.key)) return false;
     }
