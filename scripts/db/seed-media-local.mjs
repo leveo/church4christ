@@ -20,8 +20,10 @@ function readBucketName() {
 
 function command() {
   const configured = process.env.WRANGLER_BIN;
-  const local = join(root, 'node_modules/.bin', process.platform === 'win32' ? 'wrangler.cmd' : 'wrangler');
-  const file = configured || (existsSync(local) ? local : process.platform === 'win32' ? 'npx.cmd' : 'npx');
+  // The command runner starts this file on Windows too. npx has no such file to start
+  // there, so without `npm ci` the command fails by name instead of falling back to it.
+  const local = join(root, 'node_modules/.bin/wrangler');
+  const file = configured || (existsSync(local) || process.platform === 'win32' ? local : 'npx');
   return { file, prefix: /(?:^|[/\\])npx(?:\.cmd)?$/.test(file) ? ['wrangler'] : [] };
 }
 

@@ -1,12 +1,13 @@
 import { afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cp, lstat, mkdtemp, readdir, readFile, readlink, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
+import { resolveLaunch } from '../../scripts/setup/launch.mjs';
 import { DIRECTORY_LINK } from '../shared/platformLimits';
 
 const SOURCE_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -74,6 +75,7 @@ export async function workspaceHash(root: string) {
   return createHash('sha256').update(entries.join('\n')).digest('hex');
 }
 
+/** Relative paths with `/` separators on every platform. */
 export async function listRelativePaths(root: string) {
   const paths: string[] = [];
   async function visit(directory: string) {
@@ -83,7 +85,7 @@ export async function listRelativePaths(root: string) {
     for (const name of names.sort()) {
       const path = join(directory, name);
       const rel = relative(root, path);
-      paths.push(rel);
+      paths.push(rel.split(sep).join('/'));
       const stat = await lstat(path);
       if (stat.isDirectory() && !stat.isSymbolicLink()) await visit(path);
     }
@@ -111,8 +113,13 @@ export async function waitForHttp(url: string, child: RunningChild, output: () =
   throw new Error(`timed out waiting for ${url}\n${output()}`);
 }
 
+// Windows cannot start `npm` (a shell script) or `npm.cmd` without a shell, so start the
+// npm that is installed beside this Node binary.
+const NPM = process.platform === 'win32' ? join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js') : 'npm';
+
 export function spawnWorkspace(root: string, command: string, args: string[], env: Environment = {}) {
-  const child = spawn(command, args, {
+  const launch = resolveLaunch(command === 'npm' ? NPM : command, args, { cwd: root });
+  const child = spawn(launch.file, launch.args, {
     cwd: root,
     env: childEnvironment(env) as unknown as NodeJS.ProcessEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -169,7 +176,10 @@ export async function stopChild(child: RunningChild) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const signal = (name: NodeJS.Signals) => {
     try {
-      if (process.platform === 'win32') child.kill(name);
+      // Windows has no process groups or signals: end the child and everything it started.
+      if (process.platform === 'win32') {
+        if (child.pid) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      }
       else if (child.pid) process.kill(-child.pid, name);
       else return false;
       return true;

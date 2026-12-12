@@ -156,9 +156,10 @@ parallel jobs; see `.github/workflows/ci.yml`):
 
 On native Windows `npm run test:unit` runs as it does elsewhere, with one difference: the
 three tests that need a symbolic link to a file are reported as skipped unless the account
-may create one (Developer Mode, or an elevated shell). `npm run test:installer` needs
-Linux, macOS or WSL2 for now, because the installer cannot start Wrangler from PowerShell.
-Shared helpers for these differences live in `test/shared/platformLimits.ts`; a skip there
+may create one (Developer Mode, or an elevated shell). `npm run test:installer` runs there
+too. Start a tool from `node_modules/.bin` through the setup command runner or
+`resolveLaunch` (`scripts/setup/launch.mjs`), never with `shell: true`: Windows cannot
+start those files directly, and command arguments carry SQL and secret values. Shared helpers for these differences live in `test/shared/platformLimits.ts`; a skip there
 must stay limited to Windows, so that CI never loses a test.
 
 The screenshot manifest spans public, admin, D1, Supabase, and multiple member identities,
