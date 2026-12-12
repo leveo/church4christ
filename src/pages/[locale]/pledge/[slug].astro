@@ -30,6 +30,7 @@ import { parsePledgeForm, type FieldErrors } from '../../../lib/pledgeForms';
 import { planLine, sendPledgeConfirmation } from '../../../lib/pledgeNotify';
 import { GIVING_METHODS, PLEDGE_FREQUENCIES } from '../../../lib/pledgePlan';
 import { giveHref, linkedGivingFund } from '../../../lib/pledgeGiving';
+import { readFormData } from '../../../lib/http';
 
 export const prerender = false;
 
@@ -59,12 +60,8 @@ let saved: { pledge: PledgeRow; gifts: InstallmentRow[]; email: 'sent' | 'failed
 let formError = '';
 
 if (Astro.request.method === 'POST') {
-  let fd: FormData | null = null;
-  try {
-    fd = await Astro.request.formData();
-  } catch {
-    formError = 'pledges.err.expired';
-  }
+  const fd = await readFormData(Astro.request);
+  if (!fd) formError = 'pledges.err.expired';
   if (fd) {
     values = Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v)]));
     if (String(fd.get('website') ?? '') !== '') {

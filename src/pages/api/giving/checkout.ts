@@ -23,6 +23,7 @@ import {
 } from '../../../lib/givingCheckout';
 import { parseLocale, type Locale } from '../../../lib/locales';
 import { continuationPayloadDigest, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
+import { readFormData } from '../../../lib/http';
 
 export const prerender = false;
 
@@ -58,12 +59,8 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
     if (!locals.modules.has('giving')) return new Response('Not found', { status: 404 });
     const stripeMode = stripeConfiguredMode(deps.stripeEnv);
     if (stripeMode === null) return back(locals.locale, 'unavailable');
-    let form: FormData;
-    try {
-      form = await request.formData();
-    } catch {
-      return back(locals.locale, 'form');
-    }
+    const form = await readFormData(request);
+    if (!form) return back(locals.locale, 'form');
     const locale: Locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
     const user = locals.user;
     if (!user) return redirect(`/${locale}/signin?next=${encodeURIComponent(`/${locale}/give`)}`);

@@ -27,6 +27,7 @@ import { logisticsModuleEnabled } from '../../../lib/modules';
 import { getLogisticsSettings, saveLogisticsSettings } from '../../../lib/regLogistics';
 import { logisticsSettingsFromForm, personChoiceQuestions } from '../../../lib/regLogisticsPage';
 import { listQuestions } from '../../../lib/regDb';
+import { readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || hasAreaAccess(user, 'registration'))) return new Response(null, { status: 403 });
@@ -48,11 +49,8 @@ if (Astro.request.method === 'POST') {
     errors.poster = 'errors.imageTooLarge';
     failedId = '';
   } else {
-    try {
-      fd = await Astro.request.formData();
-    } catch {
-      badRequest = true;
-    }
+    fd = await readFormData(Astro.request);
+    if (!fd) badRequest = true;
   }
   if (fd) {
     const action = String(fd.get('action') ?? '');
