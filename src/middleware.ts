@@ -113,6 +113,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.locales = LEGACY_LOCALE_SETTINGS;
   context.locals.user = null;
   context.locals.assurance = null;
+  context.locals.theme = THEME_DEFAULT;
 
   // Per-request database seam. openDb is a zero-copy passthrough on the D1
   // default (env.DB IS the AppDb) and cannot throw when DB is bound, so it runs
@@ -240,15 +241,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // t() is synchronous: make sure the request language's dictionary is resident.
     await loadDict(context.locals.locale);
 
-    // Active theme from the `theme.name` setting, cached per-isolate (60s) in
-    // ./lib/theme. Guarded: an empty DB or a missing settings table (fresh install)
-    // falls back to THEME_DEFAULT rather than 500ing every page.
     const vars = env as unknown as AuthEnv;
-    try {
-      context.locals.theme = (await getActiveTheme(db)).theme;
-    } catch {
-      context.locals.theme = THEME_DEFAULT;
-    }
 
     // Module gating (spec addendum §A): the single choke point. A path owned by a
     // disabled module 404s — public and admin alike, anon or authed — before the
@@ -366,13 +359,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
       campusContext.mode === 'campus' ? campusContext.campus!.id : null,
     );
     context.locals.siteShell = createSiteShellReader(context.locals.db);
-    // Identity/theme settings are campus-local too. Re-evaluate after the
-    // request database is scoped; getActiveTheme maintains an independent cache
-    // entry per campus so one campus cannot visually rebrand another.
+    // Active theme from the campus's `theme.name` setting, cached per isolate (60s) in
+    // ./lib/theme with one entry per campus, so one campus cannot visually rebrand
+    // another. Guarded: a missing settings table (fresh install) keeps THEME_DEFAULT
+    // rather than 500ing every page. Nothing renders before this point: the module 404
+    // above rewrites, which runs this middleware again for /404.
     try {
       context.locals.theme = (await getActiveTheme(context.locals.db)).theme;
     } catch {
-      context.locals.theme = THEME_DEFAULT;
+      /* keep THEME_DEFAULT */
     }
 
     // Global/backend gates are the ceiling; a campus may turn additional modules
