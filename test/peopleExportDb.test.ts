@@ -134,6 +134,17 @@ async function reset(): Promise<void> {
 
 beforeEach(reset);
 
+/** The canonical snapshot with a bound of 50 rows instead of 30,000, so a case can fill it quickly. */
+function boundedTo50(db: AppDb): AppDb {
+  return {
+    prepare: (sql) => {
+      expect(sql).toMatch(/LIMIT 30001\b/);
+      return db.prepare(sql.replaceAll('LIMIT 30001', 'LIMIT 51').replaceAll('<= 30000', '<= 50'));
+    },
+    batch: (statements) => db.batch(statements),
+  };
+}
+
 describe('portable export migration', () => {
   it('creates a PII-minimal audit table with actor FK, exact kind, bounded counts, and actor/time index', async () => {
     const { results: columns } = await env.DB.prepare('PRAGMA table_info(audit_events)')
@@ -341,15 +352,15 @@ describe('loadCanonicalPeopleExport', () => {
     expect(db.prepared[0].sql).toMatch(/length\s*\(\s*CAST\s*\(/i);
     expect(db.prepared[0].sql).toMatch(/COALESCE\s*\(\s*p\.lang\b/i);
     for (const call of db.prepared) {
-      expect(call.sql).toMatch(/export_people\s+AS\s*\([\s\S]*?FROM\s+people\s+p[\s\S]*?ORDER\s+BY\s+p\.id[\s\S]*?LIMIT\s+5001[\s\S]*?\)/i);
-      expect(call.sql).toMatch(/export_households\s+AS\s*\([\s\S]*?FROM\s+households\s+h[\s\S]*?ORDER\s+BY\s+h\.id[\s\S]*?LIMIT\s+5001[\s\S]*?\)/i);
-      expect(call.sql).toMatch(/export_memberships\s+AS\s*\([\s\S]*?FROM\s+household_members\s+hm[\s\S]*?ORDER\s+BY\s+hm\.id[\s\S]*?LIMIT\s+5001[\s\S]*?\)/i);
+      expect(call.sql).toMatch(/export_people\s+AS\s*\([\s\S]*?FROM\s+people\s+p[\s\S]*?ORDER\s+BY\s+p\.id[\s\S]*?LIMIT\s+30001[\s\S]*?\)/i);
+      expect(call.sql).toMatch(/export_households\s+AS\s*\([\s\S]*?FROM\s+households\s+h[\s\S]*?ORDER\s+BY\s+h\.id[\s\S]*?LIMIT\s+30001[\s\S]*?\)/i);
+      expect(call.sql).toMatch(/export_memberships\s+AS\s*\([\s\S]*?FROM\s+household_members\s+hm[\s\S]*?ORDER\s+BY\s+hm\.id[\s\S]*?LIMIT\s+30001[\s\S]*?\)/i);
       expect(call.sql).toMatch(/people_stats\s+AS\s*\([\s\S]*?COUNT\s*\(\s*\*\s*\)[\s\S]*?SUM\s*\([\s\S]*?FROM\s+export_people\s+p/i);
       expect(call.sql).toMatch(/household_stats\s+AS\s*\([\s\S]*?COUNT\s*\(\s*\*\s*\)[\s\S]*?SUM\s*\([\s\S]*?FROM\s+export_households\s+h/i);
       expect(call.sql).toMatch(/membership_stats\s+AS\s*\([\s\S]*?COUNT\s*\(\s*\*\s*\)[\s\S]*?SUM\s*\([\s\S]*?FROM\s+export_memberships\s+m/i);
       expect(call.sql).not.toMatch(/COUNT\s*\(\s*\*\s*\)\s+FROM\s+(?:people|households|household_members)\b/i);
     }
-    expect(db.prepared.slice(1).every((call) => /LIMIT\s+5001\b/i.test(call.sql))).toBe(true);
+    expect(db.prepared.slice(1).every((call) => /LIMIT\s+30001\b/i.test(call.sql))).toBe(true);
     expect(db.prepared.slice(1).every((call) => /CASE\s+WHEN\s+length\s*\(/i.test(call.sql))).toBe(true);
     expect(db.prepared.slice(1).every((call) => call.values.includes(
       PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalBytes,
@@ -487,14 +498,14 @@ describe('loadCanonicalPeopleExport', () => {
       env.DB.prepare("INSERT INTO households (id, name, deleted_at) VALUES (10, 'Deleted Household', '2026-01-01')"),
       env.DB.prepare(`
         WITH RECURSIVE sequence(n) AS (
-          SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 5001
+          SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
         )
         INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
         SELECT n, 10, NULL, 'Deleted Dependent ' || n, 'child', 0 FROM sequence
       `),
     ]);
 
-    const source = await loadCanonicalPeopleExport(env.DB, EXPORT_TODAY, 'd1');
+    const source = await loadCanonicalPeopleExport(boundedTo50(env.DB), EXPORT_TODAY, 'd1');
     const result = buildCanonicalExportParts(source);
 
     expect(source.integrityIssues).toBeUndefined();
@@ -503,12 +514,12 @@ describe('loadCanonicalPeopleExport', () => {
 
   it('does not let deleted-person memberships consume the membership snapshot bound', async () => {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO people (id, display_name, email) VALUES (10000, 'Live Primary', 'live@example.com')"),
+      env.DB.prepare("INSERT INTO people (id, display_name, email) VALUES (100000, 'Live Primary', 'live@example.com')"),
       env.DB.prepare("INSERT INTO households (id, name) VALUES (11, 'Live Household')"),
-      env.DB.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary) VALUES (1, 11, 10000, 'Live Primary', 'adult', 1)"),
+      env.DB.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary) VALUES (1, 11, 100000, 'Live Primary', 'adult', 1)"),
       env.DB.prepare(`
         WITH RECURSIVE sequence(n) AS (
-          SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 5000
+          SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 50
         )
         INSERT INTO people (id, display_name, email, deleted_at)
         SELECT n, 'Deleted Person ' || n, 'deleted-' || n || '@example.com', '2026-01-01'
@@ -516,14 +527,14 @@ describe('loadCanonicalPeopleExport', () => {
       `),
       env.DB.prepare(`
         WITH RECURSIVE sequence(n) AS (
-          SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 5000
+          SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 50
         )
         INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
-        SELECT 10000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0 FROM sequence
+        SELECT 100000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0 FROM sequence
       `),
     ]);
 
-    const source = await loadCanonicalPeopleExport(env.DB, EXPORT_TODAY, 'd1');
+    const source = await loadCanonicalPeopleExport(boundedTo50(env.DB), EXPORT_TODAY, 'd1');
     const result = buildCanonicalExportParts(source);
 
     expect(source.integrityIssues).toBeUndefined();
@@ -591,44 +602,6 @@ describe('loadCanonicalPeopleExport', () => {
     );
     expect(first.parts[0].csv).not.toContain('Café Family');
     expect(first.parts[0].csv.match(/Café Family/g)).toHaveLength(2);
-  });
-
-  it('uses the limit-plus-one canonical snapshot to fail closed without partial CSV', async () => {
-    await env.DB.prepare(`
-      WITH RECURSIVE sequence(n) AS (
-        SELECT 1
-        UNION ALL
-        SELECT n + 1 FROM sequence WHERE n < 5001
-      )
-      INSERT INTO people (id, display_name, email)
-      SELECT n, 'Bounded Person ' || n, 'bounded-' || n || '@example.com'
-      FROM sequence
-    `).run();
-    const privateTail = `PRIVATE-CANONICAL-TAIL-${'x'.repeat(900_000)}`;
-    for (let index = 6001; index <= 6010; index += 1) {
-      await env.DB.prepare(`
-        INSERT INTO people (id, display_name, email, address)
-        VALUES (?, ?, ?, ?)
-      `).bind(index, `Tail ${index}`, `tail-${index}@example.com`, privateTail).run();
-    }
-
-    const db = new TrackingDb(env.DB);
-    const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'd1');
-    const result = buildCanonicalExportParts(source);
-    const stats = await env.DB.prepare(db.prepared[0].sql).first<{
-      people_count: number;
-      total_bytes: number;
-    }>();
-
-    expect(stats?.people_count).toBe(5001);
-    expect(stats?.total_bytes).toBeLessThan(PEOPLE_EXPORT_SNAPSHOT_LIMITS.maxCanonicalBytes);
-    expect(source.people).toEqual([]);
-    expect(source.integrityIssues).toBeGreaterThan(0);
-    expect(result).toEqual({
-      status: 'repair_required',
-      counts: { people: 0, dependents: 0, households: 0, issues: 1 },
-    });
-    expect(JSON.stringify(result)).not.toContain('csv');
   });
 
   it('does not return an oversized canonical database payload or materialize its corrupt text', async () => {

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../../src/lib/appDb';
 import {
@@ -22,7 +21,7 @@ import { CANVAS_REQUIRED_SCOPES } from '../../src/lib/learningCanvasProvider';
 import { encryptLearningCredential, importLearningCredentialKeyRing } from '../../src/lib/learningCredentials';
 import { getLearningConnection, updateLearningConnection } from '../../src/lib/learningConnectionDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 const NOW = Date.parse('2026-08-17T12:00:00.000Z');
 const BASE_URL = 'https://canvas-pg.church.example';
@@ -64,10 +63,6 @@ describe.skipIf(!hasPg)('Canvas OAuth, mapping, and Live Events parity (real Pos
   let dbB: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sqlA);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     dbA = new PgAdapter(sqlA);
     dbB = new PgAdapter(sqlB);
     await sqlA.unsafe(`

@@ -63,14 +63,18 @@ function isUniqueViolation(error) {
   return /UNIQUE constraint failed:\s*(?:main\.)?people\.email(?:\s|$|:)/.test(message);
 }
 
-/** Explicitly persist every supported module toggle in one atomic SQL statement. */
-export async function initializeModuleSettings(db, moduleKeys, selectedModules) {
+/** One atomic SQL statement that explicitly sets every supported module toggle. */
+export function moduleSettingsStatement(db, moduleKeys, selectedModules) {
   const enabled = validatedKeys(moduleKeys, selectedModules);
   const rows = moduleKeys.map((key) => [`module.${key}`, enabled.has(key) ? '1' : '0']);
   const placeholders = rows.map(() => '(?, ?)').join(', ');
-  await db.prepare(
+  return db.prepare(
     `INSERT INTO settings (key, value) VALUES ${placeholders} ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).bind(...rows.flat()).run();
+  ).bind(...rows.flat());
+}
+
+export async function initializeModuleSettings(db, moduleKeys, selectedModules) {
+  await moduleSettingsStatement(db, moduleKeys, selectedModules).run();
 }
 
 /** The setup checkpoint proves progress, never current identity ownership. */

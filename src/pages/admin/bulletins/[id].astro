@@ -304,7 +304,7 @@ const viewHref = publishedNow ? `${localePath(lang, `/bulletin/${v.bulletinDate}
       <form
         method="post"
         class="content-delete"
-        onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.bulletins.deleteConfirm'))})`}
+        data-confirm={t(lang, 'admin.bulletins.deleteConfirm')}
       >
         <input type="hidden" name="action" value="delete" />
         <button type="submit" class={btnDanger}>{t(lang, 'admin.form.delete')}</button>

@@ -78,7 +78,7 @@ interface IdentifierRow {
   identifier: string;
 }
 
-const IDENTIFIER_PAGE_SIZE = 500;
+const IDENTIFIER_PAGE_SIZE = 5_000;
 
 const canonicalIdentity = (value: string): string =>
   value.trim().normalize('NFC').toLowerCase();
@@ -100,18 +100,18 @@ function householdRow(household: PeopleImportHousehold): number {
 function firstPageSql(kind: IdentifierKind): string {
   switch (kind) {
     case 'email':
-      return 'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 500';
+      return 'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 5000';
     case 'household_name':
-      return 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL ORDER BY id LIMIT 500';
+      return 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL ORDER BY id LIMIT 5000';
   }
 }
 
 function nextPageSql(kind: IdentifierKind): string {
   switch (kind) {
     case 'email':
-      return 'SELECT id, email AS identifier FROM people WHERE id > ? ORDER BY id LIMIT 500';
+      return 'SELECT id, email AS identifier FROM people WHERE id > ? ORDER BY id LIMIT 5000';
     case 'household_name':
-      return 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL AND id > ? ORDER BY id LIMIT 500';
+      return 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL AND id > ? ORDER BY id LIMIT 5000';
   }
 }
 

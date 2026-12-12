@@ -230,7 +230,7 @@ const copy = ministryCopy(locale);
                               <form
                                 method="post"
                                 class="ml-auto"
-                                onsubmit={`return confirm(${JSON.stringify(t(locale, 'serve.plans.confirmRemove'))})`}
+                                data-confirm={t(locale, 'serve.plans.confirmRemove')}
                               >
                                 <input type="hidden" name="_action" value="removeAssignment" />
                                 <input type="hidden" name="assignment_id" value={a.assignment_id} />

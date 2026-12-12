@@ -1,17 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 
 describe.skipIf(!hasPg)('member identity foundation (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
 
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
-  });
   beforeEach(async () => {
     // contact_points is an independent root (not a descendant of people), so
     // clear both fixture roots before reusing explicit ids across tests.

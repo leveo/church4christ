@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { softDeletePerson } from '../../src/lib/adminDb';
 import { appendAuditEvent } from '../../src/lib/auditDb';
 import { buildCanonicalExportParts } from '../../src/lib/peopleExport';
@@ -10,25 +9,33 @@ import {
   PEOPLE_EXPORT_SNAPSHOT_LIMITS,
 } from '../../src/lib/peopleExportDb';
 import { buildPastoralNotesExport } from '../../src/lib/pastoralNotesExport';
+import type { AppDb } from '../../src/lib/appDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import {
   EXPORT_TODAY,
   expectedCanonicalPeopleExportSource,
   seedPortableExportFixture,
 } from '../fixtures/peopleExportDb';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
+
+/**
+ * The canonical snapshot with a bound of 50 rows instead of 30,000. Every inserted person takes a
+ * lock, so tens of thousands in one transaction would exhaust the lock table that all suites share.
+ */
+function boundedTo50(db: PgAdapter): AppDb {
+  return {
+    prepare: (text) => {
+      expect(text).toMatch(/LIMIT 30001\b/);
+      return db.prepare(text.replaceAll('LIMIT 30001', 'LIMIT 51').replaceAll('<= 30000', '<= 50'));
+    },
+    batch: (statements) => db.batch(statements),
+    snapshotBatch: (statements) => db.snapshotBatch(statements),
+  };
+}
 
 describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = new PgAdapter(sql);
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-  });
 
   beforeEach(async () => {
     await sql.unsafe(
@@ -263,15 +270,30 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
     });
   });
 
+  it('computes the snapshot totals once, also on tables without planner statistics', async () => {
+    const statements: string[] = [];
+    await loadCanonicalPeopleExport({
+      prepare: (text) => { statements.push(text); return db.prepare(text); },
+      batch: (items) => db.batch(items),
+      snapshotBatch: (items) => db.snapshotBatch(items),
+    }, EXPORT_TODAY, 'supabase');
+
+    expect(statements).toHaveLength(4);
+    for (const text of statements) {
+      const plan = await sql.unsafe(`EXPLAIN ${text.replaceAll('?', '1000')}`);
+      expect(plan.map((row) => row['QUERY PLAN']).join('\n')).toContain('CTE export_stats');
+    }
+  });
+
   it('does not let a deleted household consume the membership snapshot bound', async () => {
     await db.prepare("INSERT INTO households (id, name, deleted_at) VALUES (10, 'Deleted Household', '2026-01-01')").run();
     await sql.unsafe(`
       INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
       SELECT n, 10, NULL, 'Deleted Dependent ' || n, 'child', 0
-      FROM generate_series(1, 5001) AS sequence(n)
+      FROM generate_series(1, 51) AS sequence(n)
     `);
 
-    const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'supabase');
+    const source = await loadCanonicalPeopleExport(boundedTo50(db), EXPORT_TODAY, 'supabase');
     const result = buildCanonicalExportParts(source);
 
     expect(source.integrityIssues).toBeUndefined();
@@ -280,22 +302,22 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
 
   it('does not let deleted-person memberships consume the membership snapshot bound', async () => {
     await db.batch([
-      db.prepare("INSERT INTO people (id, display_name, email) VALUES (10000, 'Live Primary', 'live@example.com')"),
+      db.prepare("INSERT INTO people (id, display_name, email) VALUES (100000, 'Live Primary', 'live@example.com')"),
       db.prepare("INSERT INTO households (id, name) VALUES (11, 'Live Household')"),
-      db.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary) VALUES (1, 11, 10000, 'Live Primary', 'adult', 1)"),
+      db.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary) VALUES (1, 11, 100000, 'Live Primary', 'adult', 1)"),
     ]);
     await sql.unsafe(`
       INSERT INTO people (id, display_name, email, deleted_at)
       SELECT n, 'Deleted Person ' || n, 'deleted-' || n || '@example.com', '2026-01-01'
-      FROM generate_series(1, 5000) AS sequence(n)
+      FROM generate_series(1, 50) AS sequence(n)
     `);
     await sql.unsafe(`
       INSERT INTO household_members (id, household_id, person_id, display_name, role, is_primary)
-      SELECT 10000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0
-      FROM generate_series(1, 5000) AS sequence(n)
+      SELECT 100000 + n, 11, n, 'Deleted Person ' || n, 'adult', 0
+      FROM generate_series(1, 50) AS sequence(n)
     `);
 
-    const source = await loadCanonicalPeopleExport(db, EXPORT_TODAY, 'supabase');
+    const source = await loadCanonicalPeopleExport(boundedTo50(db), EXPORT_TODAY, 'supabase');
     const result = buildCanonicalExportParts(source);
 
     expect(source.integrityIssues).toBeUndefined();

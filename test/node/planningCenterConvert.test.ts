@@ -208,6 +208,20 @@ describe('Planning Center conversion: field mapping', () => {
     expect(skippedCsv).toContain(csvCell('@Example Example'));
   });
 
+  it('keeps every address the import accepts, and protects it in the file', () => {
+    const addresses = ['+tag@example.test', '=1+1@example.test', '-dash@example.test', "'+quoted@example.test", "o'hara@example.test"];
+    const { people, files, report } = convert(addresses.map((email, index) => ({ id: index + 1, emails: [email] })));
+    expect(people.map((person) => person.email)).toEqual(addresses);
+    expect(report.skipped.people).toEqual({});
+    expect(csvRows(files[0].text).map((row) => row.email)).toEqual([
+      "'+tag@example.test", "'=1+1@example.test", "'-dash@example.test", "''+quoted@example.test", "o'hara@example.test",
+    ]);
+    // A leading @ is no exception of the converter: the import refuses such an address too.
+    const refused = files[0].text.replace("'+tag@example.test", "'@tag@example.test");
+    expect(parsePeopleImport(new TextEncoder().encode(refused), { today: report.as_of }).errors)
+      .toEqual([expect.objectContaining({ code: 'invalid_email', field: 'email' })]);
+  });
+
   it('decides adult or child from the flag, and from the birthday only when the flag is blank', () => {
     const born = (birthdate: string | null, child: boolean | null) => ({ birthdate, child });
     const { people, dependents, report } = convert([
@@ -265,7 +279,7 @@ describe('Planning Center conversion: skipped records', () => {
       { id: 3, emails: [{ address: ' ' }] },
       { id: 4, emails: ['not-an-email'] },
       { id: 5, emails: ['dot@example.com.'] }, // accepted by the file check, refused at commit
-      { id: 6, emails: ['=1+1@example.com'] },
+      { id: 6, emails: ['@person6@example.com'] }, // no email rule accepts a leading @
       { id: 7, emails: ['PERSON1@example.com'] },
       { id: 8, first: null, last: ' ' },
       { id: 9, first: 'x'.repeat(81) },
@@ -554,7 +568,7 @@ describe('Planning Center conversion: command', () => {
   const contents = (directory: string) => Object.fromEntries(readdirSync(directory).sort().map((name) => [name, readFileSync(join(directory, name), 'utf8')]));
 
   const people: PersonSpec[] = [
-    { id: 1, first: 'Zelda', last: 'Placeholder', emails: ['zelda@example.com'], phones: [{ international: '+1 202-555-0111' }], addresses: [{ street_line_1: '9 Nowhere Rd', city: 'Springfield', state: 'TX', zip: '75000' }], attributes: { membership: 'Friend' } },
+    { id: 1, first: 'Zelda', last: 'Placeholder', emails: ['+zelda@example.com'], phones: [{ international: '+1 202-555-0111' }], addresses: [{ street_line_1: '9 Nowhere Rd', city: 'Springfield', state: 'TX', zip: '75000' }], attributes: { membership: 'Friend' } },
     { id: 2, first: 'Yorick', last: 'Placeholder', emails: [] },
     { id: 3, first: '小美', last: 'Placeholder', attributes: { child: true } },
   ];
@@ -600,9 +614,12 @@ describe('Planning Center conversion: command', () => {
       })),
     });
     if (exported.status !== 'success') throw new Error(exported.status);
-    mkdirSync(join(root, 'existing'));
-    writeFileSync(join(root, 'existing', 'export.csv'), exported.parts[0].csv);
+    // A ZIP export opens into a directory of its own on most systems.
+    mkdirSync(join(root, 'existing', 'people-2026-06-01'), { recursive: true });
+    expect(command(root, '--input', 'raw', '--output', 'out', '--existing', 'existing').stderr).toMatch(/no CSV files/);
+    writeFileSync(join(root, 'existing', 'people-2026-06-01', 'export.csv'), exported.parts[0].csv);
     expect(command(root, '--input', 'raw', '--output', 'out', '--existing', 'existing').status).toBe(0);
+    expect(exported.parts[0].csv).toContain("'+zelda@example.com");
     expect(Object.keys(contents(out))).toEqual(['report.json', 'skipped-records.csv']);
     writeFileSync(join(root, 'existing', 'export.csv'), 'email\nzelda@example.com\n');
     expect(command(root, '--input', 'raw', '--output', 'out', '--existing', 'existing').stderr).toMatch(/not an unchanged file/);

@@ -147,7 +147,7 @@ describe('community management in the built Worker', () => {
     'shows %s failures in the reader\'s language without the internal error text',
     async (path) => {
       const admin = await cookie(1, 'admin@example.com');
-      // An unparseable body makes the runtime throw its own internal message.
+      // An unparseable body is answered like a failed save, never with the runtime's own message.
       const send = async () => {
         const res = await post(path, 'x', {
           cookie: admin,

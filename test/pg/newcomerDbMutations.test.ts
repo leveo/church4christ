@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb, AppStatement } from '../../src/lib/appDb';
 import {
@@ -15,7 +14,7 @@ import {
 } from '../../src/lib/newcomerDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { SessionUser } from '../../src/lib/types';
-import { DATABASE_URL, hasPg, inFlight, pgClient, resetSchema } from './helpers';
+import { hasPg, inFlight, pgClient } from './helpers';
 
 const worker: SessionUser = {
   id: 9901,
@@ -57,11 +56,6 @@ describe.skipIf(!hasPg)('newcomer mutation parity and races (PostgreSQL)', () =>
   }
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
 
@@ -906,7 +900,10 @@ describe.skipIf(!hasPg)('newcomer mutation parity and races (PostgreSQL)', () =>
       (id,key,type,required,active,sort,fixed) VALUES (8,'fault_answer','text',1,1,8,0)`);
     const reset = async (needsSubmission: boolean) => {
       await sql.unsafe(`
-        TRUNCATE newcomer_activity,newcomer_notes,newcomer_answers,newcomer_submissions RESTART IDENTITY CASCADE;
+        DELETE FROM newcomer_activity;
+        DELETE FROM newcomer_notes;
+        DELETE FROM newcomer_answers;
+        DELETE FROM newcomer_submissions;
         DELETE FROM people WHERE id NOT IN (9901,9902,9903,9904);
         UPDATE people SET phone=CASE WHEN id=9903 THEN '+1 (312) 555-0131' ELSE phone END,
           active=1,deleted_at=NULL;

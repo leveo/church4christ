@@ -16,16 +16,6 @@ import { registrationSummary } from '../../src/lib/regManage';
 
 describe.skipIf(!hasPg)('Postgres registration schema', () => {
   const sql = hasPg ? pgClient() : (null as never);
-  const migrate = () =>
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    migrate();
-  });
   afterAll(async () => {
     await sql?.end();
   });

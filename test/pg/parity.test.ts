@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
@@ -35,8 +35,6 @@ describe.skipIf(!hasPg)('cross-backend parity (Postgres)', () => {
     });
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
     clearModuleCache();

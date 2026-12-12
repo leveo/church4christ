@@ -119,7 +119,7 @@ const blockouts = await listBlockouts(db, user.id, todayInTz());
               </span>
             )}
             <span class="flex w-full flex-wrap items-center gap-x-3 sm:ml-auto sm:w-auto">
-              <form method="post" onsubmit={`return confirm(${JSON.stringify(t(locale, 'my.confirmDelete'))})`}>
+              <form method="post" data-confirm={t(locale, 'my.confirmDelete')}>
                 <input type="hidden" name="_action" value="delete" />
                 <input type="hidden" name="id" value={b.id} />
                 <button type="submit" class="inline-flex min-h-11 items-center px-2 text-sm text-danger hover:underline">
@@ -127,7 +127,7 @@ const blockouts = await listBlockouts(db, user.id, todayInTz());
                 </button>
               </form>
               {b.recurrence_group && (
-                <form method="post" onsubmit={`return confirm(${JSON.stringify(t(locale, 'my.confirmDelete'))})`}>
+                <form method="post" data-confirm={t(locale, 'my.confirmDelete')}>
                   <input type="hidden" name="_action" value="delete_series" />
                   <input type="hidden" name="group" value={b.recurrence_group} />
                   <button type="submit" class="inline-flex min-h-11 items-center px-2 text-sm text-danger hover:underline">

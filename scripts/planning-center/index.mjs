@@ -26,8 +26,8 @@ Reads local files only. See docs/planning-center-mcp.md.
   --output DIR           Where to write the files (default ${BASE}/csv)
   --membership-map FILE  JSON object: your Planning Center membership value -> visitor,
                          regular, member, or inactive
-  --existing PATH        People export CSV, or a directory of them, from Church4Christ; people
-                         already there are left out. Can be repeated
+  --existing PATH        People export CSV, or the unzipped export directory, from
+                         Church4Christ; people already there are left out. Can be repeated
   --max-rows NUMBER      Rows per file, 1 to 200 (default 200)
   --as-of YYYY-MM-DD     Export date for age and birthday checks (default: the newest
                          date in the saved responses)
@@ -104,9 +104,9 @@ function readExistingEmails(paths, contract) {
   for (const path of paths) {
     if (!existsSync(path)) fail('An --existing path does not exist.');
     const files = statSync(path).isDirectory()
-      ? readdirSync(path).filter((name) => /\.csv$/i.test(name)).sort().map((name) => join(path, name))
+      ? readdirSync(path, { recursive: true }).filter((name) => /\.csv$/i.test(name)).sort().map((name) => join(path, name))
       : [path];
-    if (files.length === 0) fail('An --existing directory has no CSV files.');
+    if (files.length === 0) fail('An --existing directory has no CSV files. Unzip a downloaded export there first.');
     for (const file of files) {
       // The date check is irrelevant here, so the latest possible day keeps every row valid.
       const { model, errors } = contract.parsePeopleImport(readFileSync(file), { today: '9999-12-31' });

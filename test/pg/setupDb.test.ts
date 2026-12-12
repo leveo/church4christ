@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { MODULE_KEYS } from '../../src/lib/modules';
@@ -6,7 +5,7 @@ import { PgAdapter } from '../../src/lib/pgAdapter';
 import { bootstrapFirstAdmin, initializeModuleSettings } from '../../src/lib/setupDb.mjs';
 import { beginSignin, completeSigninLink } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 import { setupIdentityContracts } from '../helpers/setupIdentityContracts';
 
 // Recovery delivery uses the Worker-only email binding; sign-in below exercises
@@ -20,11 +19,6 @@ describe.skipIf(!hasPg)('setup database operations on Postgres', () => {
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
 

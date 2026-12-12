@@ -13,12 +13,18 @@ import { get, ORIGIN, post } from './helpers';
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const DISCOVERY = '/admin/people/export';
 const DOWNLOAD = '/admin/people/export.csv';
+const ARCHIVE = '/admin/people/export.zip';
 const NOTES = '/admin/people/export-notes';
 const ENCODER = new TextEncoder();
 
 async function sessionCookie(id: number, email: string): Promise<string> {
   const jwt = await mintSession(SECRET, { id, email, sessionEpoch: 0 });
   return `${SESSION_COOKIE}=${jwt}`;
+}
+
+// Entries are stored, so the parts are readable inside the archive's bytes.
+async function archiveText(response: Response): Promise<string> {
+  return new TextDecoder().decode(await response.arrayBuffer());
 }
 
 function todayInChicago(): string {
@@ -93,7 +99,7 @@ afterEach(async () => {
 
 describe('People export access and module boundary', () => {
   it('enforces anonymous, role, People-grant, and super-admin access across all three routes', async () => {
-    for (const path of [DISCOVERY, `${DOWNLOAD}?part=1`, NOTES]) {
+    for (const path of [DISCOVERY, `${DOWNLOAD}?part=1`, ARCHIVE, NOTES]) {
       const anonymous = await get(path);
       expect(anonymous.status).toBe(303);
       expect(anonymous.headers.get('location')).toContain('/en/signin?next=');
@@ -105,7 +111,7 @@ describe('People export access and module boundary', () => {
       await sessionCookie(60, 'lena.export-limited@example.com'),
     ];
     for (const cookie of denied) {
-      for (const path of [DISCOVERY, `${DOWNLOAD}?part=1`, NOTES]) {
+      for (const path of [DISCOVERY, `${DOWNLOAD}?part=1`, ARCHIVE, NOTES]) {
         expect((await get(path, { cookie })).status).toBe(403);
       }
     }
@@ -113,6 +119,7 @@ describe('People export access and module boundary', () => {
     const peopleAdmin = await sessionCookie(61, 'paula.export-people@example.com');
     expect((await get(DISCOVERY, { cookie: peopleAdmin })).status).toBe(200);
     expect((await get(`${DOWNLOAD}?part=1`, { cookie: peopleAdmin })).status).toBe(200);
+    expect((await get(ARCHIVE, { cookie: peopleAdmin })).status).toBe(200);
     expect((await get(NOTES, { cookie: peopleAdmin })).status).toBe(403);
 
     const superAdmin = await sessionCookie(1, 'admin@example.com');
@@ -127,6 +134,7 @@ describe('People export access and module boundary', () => {
       expect((await post('/admin/settings', modulesBody(['people']), { cookie: admin })).status).toBe(303);
       expect((await get(DISCOVERY, { cookie: admin })).status).toBe(404);
       expect((await get(`${DOWNLOAD}?part=1`, { cookie: admin })).status).toBe(404);
+      expect((await get(ARCHIVE, { cookie: admin })).status).toBe(404);
       expect((await get(NOTES, { cookie: admin })).status).toBe(404);
 
       const directory = await get('/admin/people', { cookie: admin });
@@ -160,6 +168,7 @@ describe('canonical People export through the built worker', () => {
     expect(discoveryHtml).toContain(`${DOWNLOAD}?part=1`);
     expect(discoveryHtml).toContain(`${DOWNLOAD}?part=2`);
     expect(discoveryHtml).not.toContain(`${DOWNLOAD}?part=3`);
+    expect(discoveryHtml).toContain(ARCHIVE);
     expect(discoveryHtml).not.toContain('portable-1000@example.com');
     expect(discoveryHtml).not.toContain('Export Example 1000');
 
@@ -176,6 +185,12 @@ describe('canonical People export through the built worker', () => {
 
     const observedPeople: string[] = [];
     const observedDependents: string[] = [];
+    const archive = await get(ARCHIVE, { cookie: admin });
+    expect(archive.status).toBe(200);
+    expect(archive.headers.get('content-type')).toBe('application/zip');
+    expect(archive.headers.get('cache-control')).toContain('no-store');
+    // Entries are stored, so each part must appear in the archive byte for byte.
+    const archived = await archiveText(archive);
     for (const partNumber of [1, 2]) {
       const response = await get(`${DOWNLOAD}?part=${partNumber}`, { cookie: admin });
       expect(response.status).toBe(200);
@@ -187,6 +202,7 @@ describe('canonical People export through the built worker', () => {
       expect(response.headers.get('x-people-export-part')).toBe(String(partNumber));
       expect(response.headers.get('x-people-export-parts')).toBe('2');
       const csv = await response.text();
+      expect(archived).toContain(csv);
       expect(csv.split('\r\n')[0]).toBe(PEOPLE_IMPORT_HEADERS.join(','));
       expect(csv).not.toContain('Met with David');
       expect(csv).not.toContain('session_epoch');
@@ -236,6 +252,44 @@ describe('canonical People export through the built worker', () => {
     } finally {
       await env.DB.prepare('DELETE FROM household_members WHERE household_id = ?').bind(householdId).run();
       await env.DB.prepare('DELETE FROM households WHERE id = ?').bind(householdId).run();
+    }
+  });
+});
+
+describe('People export and campuses', () => {
+  it('keeps each campus to its own people, in a part and in the archive', async () => {
+    const admin = await sessionCookie(1, 'admin@example.com');
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO campuses (id, slug, name) VALUES (9101, 'export-north', 'Export North')"),
+      env.DB.prepare(`
+        INSERT INTO people (id, first_name, last_name, display_name, email, role, active, home_campus_id)
+        VALUES (9150, 'Nora', 'North', 'Nora North Only', 'nora.north-only@example.com', 'member', 1, 9101)
+      `),
+    ]);
+    try {
+      const downloads = async (campus: string): Promise<string[]> => {
+        const cookie = `${admin}; c4c_campus=${campus}`;
+        const part = await get(`${DOWNLOAD}?part=1`, { cookie });
+        const archive = await get(ARCHIVE, { cookie });
+        expect(part.status).toBe(200);
+        expect(archive.status).toBe(200);
+        return [await part.text(), await archiveText(archive)];
+      };
+      // Person 61 belongs to the default campus only, person 9150 to the other one only.
+      for (const text of await downloads('main')) {
+        expect(text.includes('paula.export-people@example.com')).toBe(true);
+        expect(text.includes('nora.north-only@example.com')).toBe(false);
+      }
+      for (const text of await downloads('export-north')) {
+        expect(text.includes('nora.north-only@example.com')).toBe(true);
+        expect(text.includes('paula.export-people@example.com')).toBe(false);
+      }
+    } finally {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM campus_memberships WHERE campus_id = 9101'),
+        env.DB.prepare('DELETE FROM people WHERE id = 9150'),
+        env.DB.prepare('DELETE FROM campuses WHERE id = 9101'),
+      ]);
     }
   });
 });

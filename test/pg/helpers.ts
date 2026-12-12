@@ -1,59 +1,64 @@
 // Shared helpers for the Postgres test layer. All test/pg suites are skipped
 // when DATABASE_URL is unset so `npm test` works with no Postgres around.
+import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
+import { inject } from 'vitest';
+
+declare module 'vitest' {
+  interface ProvidedContext { pgRunId: string }
+}
 
 const BASE_DATABASE_URL = process.env.DATABASE_URL ?? '';
 export const hasPg = BASE_DATABASE_URL.length > 0;
 
-// Roles Supabase provides and the migrations revoke from when they exist. They
-// are cluster-wide, so suites running in parallel must not create and drop them
-// around each other; they are created once here and left in place.
-const CLIENT_ROLES = ['anon', 'authenticated'];
-// Serializes the one-time bootstrap below across Vitest workers.
-const BOOTSTRAP_LOCK = 'church4christ:vitest-pg-bootstrap';
+const BASE_NAME = hasPg
+  ? decodeURIComponent(new URL(BASE_DATABASE_URL).pathname.replace(/^\//, '')) || 'postgres'
+  : '';
 
-/** The database this Vitest worker owns. Suites reset their database with
- *  `DROP SCHEMA public CASCADE`, so files can only run in parallel when no two
- *  workers share one: each worker gets `<database>_vitest_<VITEST_POOL_ID>`,
- *  created on first use next to the database named in DATABASE_URL and reused by
- *  later runs. The database named in DATABASE_URL itself is never reset here.
- *  Suites and the scripts they spawn (migrate-supabase.mjs, seed-supabase.mjs)
- *  must take the URL from this export, never from process.env. */
-export const DATABASE_URL = hasPg ? await workerDatabaseUrl(BASE_DATABASE_URL) : '';
+/** Every database a run creates is named `<database>_vitest_…`, next to the one in
+ *  DATABASE_URL. test/pg/globalSetup.ts allows one run at a time per base database
+ *  and drops all of them when the run ends. */
+export const runId = hasPg && process.env.VITEST_POOL_ID ? inject('pgRunId') : randomBytes(6).toString('hex');
+export const SCRATCH_PREFIX = `${BASE_NAME}_vitest_${runId}_`;
+/** Holds the fully migrated schema. Built once per run by test/pg/globalSetup.ts. */
+export const TEMPLATE_DATABASE = `${SCRATCH_PREFIX}template`;
 
-async function workerDatabaseUrl(baseUrl: string): Promise<string> {
-  const poolId = process.env.VITEST_POOL_ID ?? '';
-  // Outside a Vitest worker there is nothing to isolate from.
-  if (!/^\d+$/.test(poolId)) return baseUrl;
+export const quoteName = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
-  const url = new URL(baseUrl);
-  const baseName = decodeURIComponent(url.pathname.replace(/^\//, '')) || 'postgres';
-  const name = `${baseName}_vitest_${poolId}`;
-  const admin = postgres(baseUrl, { max: 1, fetch_types: false, onnotice: () => {} });
+/** The DATABASE_URL server and login, on another database. */
+export function databaseUrl(name: string): string {
+  const url = new URL(BASE_DATABASE_URL);
+  url.pathname = `/${encodeURIComponent(name)}`;
+  return url.toString();
+}
+
+/** One connection to the database named in DATABASE_URL, for creating and dropping
+ *  the others. That database's own contents are never touched. */
+export function adminClient() {
+  return postgres(BASE_DATABASE_URL, { max: 1, fetch_types: false, onnotice: () => {} });
+}
+
+/** This test file's own database, already migrated: a new copy of the template, with
+ *  the schema and rows that every file in migrations-supabase/ leaves behind. Vitest
+ *  loads this module again for each test file, so no file sees another one's rows,
+ *  whether they run side by side or one after another. Suites about the migration
+ *  history empty it with resetSchema and apply the files they need. Suites and the
+ *  scripts they spawn (migrate-supabase.mjs, seed-supabase.mjs) must take the URL from
+ *  this export, never from process.env. It is empty outside a Vitest worker. */
+export const DATABASE_URL = hasPg && process.env.VITEST_POOL_ID ? await createFileDatabase() : '';
+
+async function createFileDatabase(): Promise<string> {
+  const name = `${SCRATCH_PREFIX}${randomBytes(4).toString('hex')}`;
+  const admin = adminClient();
   try {
-    // `max: 1` keeps the session-level advisory lock and the statements it
-    // guards on one connection; closing the connection releases the lock.
-    await admin`SELECT pg_advisory_lock(hashtext(${BOOTSTRAP_LOCK}))`;
-    const [{ exists }] = await admin<{ exists: boolean }[]>`
-      SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ${name}) AS exists`;
-    if (!exists) await admin.unsafe(`CREATE DATABASE "${name.replaceAll('"', '""')}"`);
-    const roles = await admin<{ rolname: string }[]>`
-      SELECT rolname FROM pg_roles WHERE rolname = ANY(${CLIENT_ROLES})`;
-    for (const role of CLIENT_ROLES) {
-      if (roles.some((row) => row.rolname === role)) continue;
-      try {
-        await admin.unsafe(`CREATE ROLE ${role} NOLOGIN`);
-      } catch (error) {
-        // A login without CREATEROLE still runs every suite that does not need
-        // the Supabase client roles; those that do report the missing role.
-        if ((error as { code?: string }).code !== '42501') throw error;
-      }
-    }
+    // Copying takes a fraction of a second where replaying the migrations takes
+    // seconds. Do not drop the database when the file ends: DROP DATABASE forces a
+    // checkpoint, which under the load of a parallel run takes longer than a replay.
+    await admin.unsafe(`CREATE DATABASE ${quoteName(name)} TEMPLATE ${quoteName(TEMPLATE_DATABASE)}`);
   } finally {
     await admin.end();
   }
-  url.pathname = `/${encodeURIComponent(name)}`;
-  return url.toString();
+  return databaseUrl(name);
 }
 
 /** A fresh postgres.js client for one suite. Callers must `await sql.end()`.
@@ -77,8 +82,8 @@ export function inFlight<T>(work: PromiseLike<T>): Promise<T> {
   return running;
 }
 
-export function pgClient() {
-  return postgres(DATABASE_URL, {
+export function pgClient(url = DATABASE_URL) {
+  return postgres(url, {
     max: 2,
     fetch_types: false,
     onnotice: () => {},
@@ -93,7 +98,8 @@ export function pgClient() {
 // Tables dropped per transaction by resetSchema.
 const RESET_BATCH = 20;
 
-/** Drop private state, then recreate public — every suite starts from nothing.
+/** Drop private state, then recreate public, for a suite that starts from nothing
+ *  and applies migrations itself.
  *  A single `DROP SCHEMA … CASCADE` locks every table, index, sequence, trigger
  *  and constraint of the full schema in one transaction (a few thousand locks).
  *  With several workers resetting at once that overflows the server's shared

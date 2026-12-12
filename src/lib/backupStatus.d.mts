@@ -1,4 +1,4 @@
-import type { AppDb } from './appDb';
+import type { AppDb, AppStatement } from './appDb';
 
 export const BACKUP_SUCCESS_KEY: 'backup.last_success';
 export const BACKUP_FAILURE_KEY: 'backup.last_failure';
@@ -14,4 +14,5 @@ export type BackupStatus =
   | { state: 'never'; success: null; failure: null }
   | { state: 'ok' | 'stale'; success: BackupSuccess; failure: null };
 
-export function readBackupStatus(db: AppDb, now?: Date): Promise<BackupStatus>;
+export function backupStatusQuery(db: AppDb): AppStatement;
+export function readBackupStatus(db: AppDb, now?: Date, query?: Pick<AppStatement, 'all'>): Promise<BackupStatus>;

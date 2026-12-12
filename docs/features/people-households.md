@@ -63,6 +63,12 @@ plainly on its face that leaders never see it.
 Admins with full People access can open `/admin/people/import`, download the canonical
 `church4christ-people-import.csv` template from
 `/admin/people/import/template.csv`, select a completed UTF-8 CSV, and choose **Preview**.
+You can select several files at once, such as all parts of an export. The page takes them in name
+order: preview one, review it, commit it, and the next preview opens by itself. Every file keeps its
+own limits, its own warnings to acknowledge, and its own atomic commit. The page stops at a file that
+has an error or whose result is unknown; preview it again or skip it. Files already imported stay.
+Keep the page open until the list is finished, because the selection is lost when you leave.
+
 Use the downloaded template rather than renaming or omitting columns: the header contract
 is exactly these 18 fields (the template keeps them in this order):
 
@@ -70,7 +76,7 @@ is exactly these 18 fields (the template keeps them in this order):
 record_type,display_name,email,first_name,last_name,phone,language,membership_status,birthday,joined_on,address,active,household_key,household_name,household_address,household_phone,household_role,household_primary
 ```
 
-The upload limit is 256 KiB, 200 data rows, and 100 households. The two record types work
+The limit for each file is 256 KiB, 200 data rows, and 100 households. The two record types work
 as follows:
 
 - A `person` row creates an account-bearing person. `display_name` and a valid, unique
@@ -106,11 +112,9 @@ submission is checked again and conflicts instead of updating existing rows.
 
 All writes are one atomic database operation on both D1 and PostgreSQL: either every
 person, household, and membership is committed, or none is. The importer never chunks a
-file into partial commits. This matters for D1 capacity: D1 Free currently permits 50
-queries per Worker invocation, while the largest accepted import can require about 500
-batch statements (up to 200 people, 100 households, and 200 memberships) plus preflight
-scans. A large D1 import therefore needs a plan/runtime with a paid-capable invocation
-limit; otherwise reduce the file before previewing. Pricing and limits can change, so the
+file into partial commits. On D1 the preflight queries grow with the directory and the batch with
+the file; see [D1 capacity for People CSV imports](../deploy.md#d1-capacity-for-people-csv-imports)
+before you import thousands of people. Pricing and limits can change, so the
 current [Cloudflare D1 limits](https://developers.cloudflare.com/d1/platform/limits/) are
 authoritative.
 
@@ -157,7 +161,14 @@ record_type,display_name,email,first_name,last_name,phone,language,membership_st
 ```
 
 Each part is limited to 200 data rows, 100 households, and 256 KiB including the header.
-One export can contain at most 25 parts, 5,000 data rows, and about 6.25 MiB of CSV. A
+One export can contain at most 300 parts, 30,000 data rows (people and name-only dependents
+together), and 16 MiB of CSV, from at most 8 MiB of stored text. That covers a church of 20,000
+people. The limits exist because the server builds and checks the whole export in memory for each
+request: at 20,000 people that took about 0.5 seconds of CPU time and about 70 MB of memory in a
+local measurement, and a Worker has 128 MB. Choose **Download all parts (ZIP)** when there is more
+than one part. It builds the export once, and all its parts come from the same moment; parts
+downloaded one by one each read the directory again, so a change in between can move a person to a
+part you already saved. A
 household is atomic and is never split between parts. If a single household cannot fit, a
 household has no live adult primary, or another bounded integrity or portability check
 fails, discovery reports `repair_required` and emits no partial CSV. Cells beginning with
@@ -263,8 +274,8 @@ leader reaches out first with a logged invite.
 - **Module gating:** the pre-existing `/profile` and `/admin/people` surfaces remain core
   routes, and the board stays under the `serve` module. The exact
   `/admin/people/import`, `/admin/people/import/map`, `/admin/people/export`,
-  `/admin/people/export.csv`, and `/admin/people/export-notes` routes belong to the `people`
-  module. Canonical or mapped import and standard export require the full People admin area;
+  `/admin/people/export.csv`, `/admin/people/export.zip`, and `/admin/people/export-notes` routes
+  belong to the `people` module. Canonical or mapped import and standard export require the full People admin area;
   notes export requires a super admin. Each
   other added panel checks
   `Astro.locals.modules.has('people')`. Turning the module off hides the depth without

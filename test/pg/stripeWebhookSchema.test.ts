@@ -1,6 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { afterAll, describe, expect, it } from 'vitest';
+import { hasPg, pgClient } from './helpers';
 
 function normalizeDefault(value: string | null): string | null {
   if (value === null) return null;
@@ -31,14 +30,6 @@ describe('private schema assertion helpers', () => {
 
 describe.skipIf(!hasPg)('private Stripe reliability schema', () => {
   const sql = hasPg ? pgClient() : (null as never);
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-  });
 
   afterAll(async () => {
     await sql?.end();

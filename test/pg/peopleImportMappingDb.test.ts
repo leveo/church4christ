@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PEOPLE_IMPORT_HEADERS, type PeopleImportHeader } from '../../src/lib/peopleImport';
 import {
   PeopleImportMappingConflictError,
@@ -11,7 +10,7 @@ import {
   type CreatePeopleImportMappingInput,
 } from '../../src/lib/peopleImportMappingDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 const fieldMappings = (overrides: Partial<Record<PeopleImportHeader, number | null>> = {}) =>
   Object.fromEntries(PEOPLE_IMPORT_HEADERS.map((header) => [
@@ -34,14 +33,6 @@ const validInput = (name: string): CreatePeopleImportMappingInput => ({
 describe.skipIf(!hasPg)('people import mapping profiles (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = new PgAdapter(sql);
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-  });
 
   beforeEach(async () => {
     await sql.unsafe('TRUNCATE people_import_mappings, people RESTART IDENTITY CASCADE');

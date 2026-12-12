@@ -16,7 +16,7 @@ import {
   resolveRegistrationCheckoutRequest,
   type RegistrationCheckoutRequestInput,
 } from '../../src/lib/stripeCheckoutRequests';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 const REQUEST_A = '00000000-0000-4000-8000-000000000801';
 const REQUEST_B = '00000000-0000-4000-8000-000000000802';
@@ -27,11 +27,6 @@ describe.skipIf(!hasPg)('durable registration Checkout requests (Postgres)', () 
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     execFileSync('node', ['scripts/db/seed-supabase.mjs'], {
       env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
       encoding: 'utf8',

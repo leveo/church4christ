@@ -1,17 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { runSql, selectLines } from './sqliteFile';
+import { openUpgradeDatabase } from './upgradeDatabase';
 
 describe('Learning 0017 to 0018 D1 history upgrade', () => {
   it('terminalizes legacy running work and clears sync and credential crash markers', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'c4c-learning-0018-d1-'));
-    const database = join(directory, 'upgrade.sqlite3');
+    const db = openUpgradeDatabase();
     try {
-      runSql(database, readFileSync('migrations/0001_init.sql', 'utf8'));
-      runSql(database, readFileSync('migrations/0017_learning.sql', 'utf8'));
-      runSql(database, `
+      db.run(readFileSync('migrations/0001_init.sql', 'utf8'));
+      db.run(readFileSync('migrations/0017_learning.sql', 'utf8'));
+      db.run(`
         CREATE TABLE _migrations (name TEXT PRIMARY KEY);
         INSERT INTO _migrations(name) VALUES ('0001_init.sql'),('0017_learning.sql');
         INSERT INTO learning_provider_connections
@@ -29,10 +26,10 @@ describe('Learning 0017 to 0018 D1 history upgrade', () => {
         VALUES (1801,1801,NULL,'scheduled','running','2026-08-17T12:00:00.000Z');
       `);
 
-      runSql(database, readFileSync('migrations/0018_learning_sync_leases.sql', 'utf8'));
-      runSql(database, `INSERT INTO _migrations(name) VALUES ('0018_learning_sync_leases.sql');`);
+      db.run(readFileSync('migrations/0018_learning_sync_leases.sql', 'utf8'));
+      db.run(`INSERT INTO _migrations(name) VALUES ('0018_learning_sync_leases.sql');`);
 
-      expect(selectLines(database, `
+      expect(db.lines(`
         SELECT r.status,r.finished_at,r.error_code,
           COALESCE(r.lease_marker,'NULL'),COALESCE(r.lease_expires_at,'NULL'),
           COALESCE(r.finalization_marker,'NULL'),
@@ -50,7 +47,7 @@ describe('Learning 0017 to 0018 D1 history upgrade', () => {
         '0001_init.sql,0017_learning.sql,0018_learning_sync_leases.sql',
       ].join('|'));
     } finally {
-      rmSync(directory, { recursive: true, force: true });
+      db.close();
     }
   });
 });

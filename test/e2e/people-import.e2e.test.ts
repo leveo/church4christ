@@ -187,7 +187,11 @@ describe('people import access boundary', () => {
     for (const actor of actors) {
       const page = await get(PAGE, { cookie: actor.cookie });
       expect(page.status).toBe(200);
-      expect(await page.text()).toContain(TEMPLATE);
+      const html = await page.text();
+      expect(html).toContain(TEMPLATE);
+      expect(html).toMatch(/<input[^>]*id="people-import-file"[^>]*\smultiple[\s>]/);
+      expect(html).toContain('id="people-import-queue-files"');
+      expect(html).toContain('id="people-import-skip-button"');
       expect((await get(TEMPLATE, { cookie: actor.cookie })).status).toBe(200);
 
       const preview = await upload(PREVIEW, actor.cookie, actor.csv);

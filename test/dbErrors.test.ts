@@ -79,6 +79,9 @@ describe('isForeignKeyViolation and isCheckViolation', () => {
     new Error('D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT'),
     { code: '23503' },
     new Error('insert or update on table "a" violates foreign key constraint "a_b_fkey"'),
+    // PostgreSQL 18 reports a RESTRICT violation with its own code and wording.
+    { code: '23001' },
+    new Error('update or delete on table "b" violates RESTRICT setting of foreign key constraint "a_b_fkey" on table "a"'),
   ];
   const CHECK: unknown[] = [
     new Error('D1_ERROR: CHECK constraint failed: revision >= 0: SQLITE_CONSTRAINT'),

@@ -17,7 +17,7 @@ import {
 } from '../../src/lib/stripeWebhookInbox';
 import { processStripeWebhookEvent, type StripeWebhookProcessorDeps } from '../../src/lib/stripeWebhookProcessor';
 import { signedStripeRequest, stripeEvent } from '../stripeFixtures';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 const T0 = new Date('2026-07-13T12:00:00.000Z');
 const NOW_SECONDS = Math.floor(T0.getTime() / 1000);
@@ -188,10 +188,6 @@ describe.skipIf(!hasPg)('Stripe crash and concurrency reliability (Postgres)', (
   }
 
   beforeAll(async () => {
-    await resetSchema(sqlA);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     execFileSync('node', ['scripts/db/seed-supabase.mjs'], {
       env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
     });

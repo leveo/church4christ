@@ -5,6 +5,7 @@ import { redact } from '../../../scripts/setup/redact.mjs';
 import { checkManifest } from '../../../scripts/setup/checks/manifest.mjs';
 import { checkConfig } from '../../../scripts/setup/checks/config.mjs';
 import { ALWAYS_REQUIRED_TABLES, PRIVATE_TABLES_BY_CAPABILITY, SUPABASE_TABLES_BY_CAPABILITY, TABLES_BY_CAPABILITY, checkDatabase, missingRequiredTables, qualifiedBaseTableNames } from '../../../scripts/setup/checks/database.mjs';
+import { createCommandRunner } from '../../../scripts/setup/commands.mjs';
 import { checkServices } from '../../../scripts/setup/checks/services.mjs';
 import { runDoctor } from '../../../scripts/setup/doctor.mjs';
 import { preservedStripeMode, renderWrangler } from '../../../scripts/setup/render-wrangler.mjs';
@@ -393,18 +394,14 @@ describe('doctor database check', () => {
     expect(stale[0].message).toContain(STRIPE_API_VERSION);
   });
 
-  it('uses machine-readable D1 migration output when Wrangler advertises it and fails on pending files', async () => {
-    const calls: string[][] = [];
-    const runner = { run: async (_file: string, args: string[]) => {
-      calls.push(args);
-      return calls.length === 1
-        ? { stdout: 'OPTIONS\n  --json  machine output\n', stderr: '', exitCode: 0 }
-        : { stdout: '["0008_member_portal.sql"]', stderr: '', exitCode: 0 };
-    } };
-    const pending = await checkDatabase({ db: fakeDb(), catalog, manifest: baseManifest, readDir: async () => [], runner, wranglerBin: 'wrangler', configPath: 'wrangler.jsonc' });
-    expect(pending.map((entry) => entry.code)).toEqual(['database.migrations']);
-    expect(calls[1]).toEqual(['d1', 'migrations', 'list', 'DB', '--local', '--json', '--config', 'wrangler.jsonc']);
-  });
+  // The doctor reports a fixed answer instead of asking on every run. When this fails,
+  // Wrangler can list pending migrations as JSON: make checkDatabase use it.
+  it('matches the installed Wrangler, which has no machine-readable D1 migration list', async () => {
+    const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_API_BASE_URL: 'http://127.0.0.1:9' };
+    const help = await createCommandRunner().run('node_modules/.bin/wrangler', ['d1', 'migrations', 'list', '--help'], { env });
+    expect(help.stdout).toMatch(/^\s*--local\b/m);
+    expect(help.stdout).not.toMatch(/^\s*--json\b/m);
+  }, 60_000);
 
   it('fails closed on connectivity, malformed rows, module drift, missing admin/tables, and migration drift', async () => {
     const malformed = fakeDb(baseManifest, { moduleRows: [{ key: 'module.sermons', value: '2' }], admin: { count: 0 }, tables: [{ name: 'people' }] });

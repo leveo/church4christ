@@ -430,7 +430,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
                     </button>
                   </form>
                 )}
-                <form method="post" class="inline" onsubmit={`return confirm(${JSON.stringify(t(locale, 'groups.manage.members.removeConfirm'))})`}>
+                <form method="post" class="inline" data-confirm={t(locale, 'groups.manage.members.removeConfirm')}>
                   <input type="hidden" name="action" value="remove-member" />
                   <input type="hidden" name="member_id" value={m.id} />
                   <button type="submit" class={`${rowBtn} text-danger`}>{t(locale, 'groups.manage.members.remove')}</button>
@@ -519,7 +519,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
                   <a href={localePath(locale, `/groups/${group.id}/files/${f.id}`)} class="font-medium text-primary hover:underline">{f.file_name}</a>
                   <p class="text-xs text-ink-subtle">{fileSize(f.size_bytes)} · {t(locale, 'groups.manage.files.uploadedBy', { name: f.uploader_name })}</p>
                 </div>
-                <form method="post" class="inline" onsubmit={`return confirm(${JSON.stringify(t(locale, 'groups.manage.files.deleteConfirm'))})`}>
+                <form method="post" class="inline" data-confirm={t(locale, 'groups.manage.files.deleteConfirm')}>
                   <input type="hidden" name="action" value="delete-file" />
                   <input type="hidden" name="file_id" value={f.id} />
                   <button type="submit" class={`${rowBtn} text-danger`}>{t(locale, 'groups.manage.files.delete')}</button>
@@ -557,7 +557,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
               </div>
               <div class="flex flex-wrap gap-2">
                 <a href={`${localePath(locale, `/groups/${group.id}/manage`)}?edit=${e.id}#event-editor`} class={rowBtn}>{t(locale, 'groups.manage.events.edit')}</a>
-                <form method="post" class="inline" onsubmit={`return confirm(${JSON.stringify(t(locale, 'groups.manage.events.deleteConfirm'))})`}>
+                <form method="post" class="inline" data-confirm={t(locale, 'groups.manage.events.deleteConfirm')}>
                   <input type="hidden" name="action" value="delete-event" />
                   <input type="hidden" name="event_id" value={e.id} />
                   <button type="submit" class={`${rowBtn} text-danger`}>{t(locale, 'groups.manage.events.delete')}</button>
@@ -691,7 +691,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <a href={localePath(locale, `/register/${s.id}`)} class="text-sm text-primary hover:underline">{t(locale, 'groups.manage.special.view')}</a>
-                  <form method="post" class="inline" onsubmit={`return confirm(${JSON.stringify(t(locale, 'groups.manage.special.unlinkConfirm'))})`}>
+                  <form method="post" class="inline" data-confirm={t(locale, 'groups.manage.special.unlinkConfirm')}>
                     <input type="hidden" name="action" value="unlink-special" />
                     <input type="hidden" name="reg_event_id" value={s.id} />
                     <button type="submit" class={`${rowBtn} text-danger`}>{t(locale, 'groups.manage.special.unlink')}</button>

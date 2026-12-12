@@ -5,6 +5,7 @@ import { badge, badgeActive, badgeInactive, badgeScheduled, btnSecondary, card, 
 import { t } from '../../../../../lib/i18n';
 import { createIdentityMergeOperation } from '../../../../../lib/identityMergeExecution';
 import type { Locale } from '../../../../../lib/locales';
+import { badForm, readFormData } from '../../../../../lib/http';
 
 const user = Astro.locals.user!;
 if (!user.isSuperAdmin) return new Response(null, { status: 403 });
@@ -22,8 +23,9 @@ const formId = (form: FormData, name: string) => {
 };
 
 if (Astro.request.method === 'POST') {
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   try {
-    const form = await Astro.request.formData();
     if (String(form.get('action') ?? '') !== 'create') throw new Error('identity_merge_form_invalid');
     const result = await createIdentityMergeOperation(db, {
       backend: Astro.locals.dbBackend,

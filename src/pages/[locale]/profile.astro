@@ -421,7 +421,7 @@ if (hasGroups) {
                         <form
                           method="post"
                           class="inline"
-                          onsubmit={`return confirm(${JSON.stringify(t(locale, 'profile.household.removeConfirm'))})`}
+                          data-confirm={t(locale, 'profile.household.removeConfirm')}
                         >
                           <input type="hidden" name="_action" value="removeDependent" />
                           <input type="hidden" name="member_id" value={m.id} />
@@ -486,7 +486,7 @@ if (hasGroups) {
               <form
                 method="post"
                 class="border-t border-border pt-5"
-                onsubmit={`return confirm(${JSON.stringify(t(locale, 'profile.household.leaveConfirm'))})`}
+                data-confirm={t(locale, 'profile.household.leaveConfirm')}
               >
                 <input type="hidden" name="_action" value="leaveHousehold" />
                 <p class="text-sm text-ink-muted">{t(locale, 'profile.household.leaveHint')}</p>

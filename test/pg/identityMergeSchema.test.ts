@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IDENTITY_MERGE_RISK_FACT_CATEGORIES } from '../../src/lib/identityMergeModel';
-import { DATABASE_URL, hasPg, inFlight, pgClient, resetSchema } from './helpers';
+import { hasPg, inFlight, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -269,10 +268,6 @@ describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
   };
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     await sql.unsafe(`INSERT INTO people(id,display_name,email,role,super_admin) VALUES
       (189101,'PG Merge A','pg-merge-a@example.test','member',0),
       (189102,'PG Merge B','pg-merge-b@example.test','member',0),

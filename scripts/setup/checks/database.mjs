@@ -1,6 +1,7 @@
 import { result } from '../readiness.mjs';
 import { redact } from '../redact.mjs';
-import { readBackupStatus } from '../../../src/lib/backupStatus.mjs';
+import { groupReads } from '../reads.mjs';
+import { backupStatusQuery, readBackupStatus } from '../../../src/lib/backupStatus.mjs';
 
 const FINAL_SHARED_TABLES = Object.freeze(['checkins', 'custom_pages']);
 const ALWAYS_REQUIRED_TABLES = Object.freeze([
@@ -119,24 +120,20 @@ function issue(code, message, remediation) {
   return result(code, 'error', message, remediation);
 }
 
-async function queryAll(db, sql, binds = []) {
-  let statement = db.prepare(sql);
+function query(db, sql, binds = []) {
+  const statement = db.prepare(sql);
   if (!statement || typeof statement !== 'object') throw new Error('database prepare returned an invalid statement');
-  if (binds.length) {
-    if (typeof statement.bind !== 'function') throw new Error('database statement does not support binding');
-    statement = statement.bind(...binds);
-  }
+  if (!binds.length) return statement;
+  if (typeof statement.bind !== 'function') throw new Error('database statement does not support binding');
+  return statement.bind(...binds);
+}
+
+async function queryAll(statement) {
   if (!statement || typeof statement.all !== 'function') throw new Error('database statement does not support all');
   return rows(await statement.all(), 'database query');
 }
 
-async function queryFirst(db, sql, binds = []) {
-  let statement = db.prepare(sql);
-  if (!statement || typeof statement !== 'object') throw new Error('database prepare returned an invalid statement');
-  if (binds.length) {
-    if (typeof statement.bind !== 'function') throw new Error('database statement does not support binding');
-    statement = statement.bind(...binds);
-  }
+async function queryFirst(statement) {
   if (!statement || typeof statement.first !== 'function') throw new Error('database statement does not support first');
   return statement.first();
 }
@@ -179,42 +176,17 @@ export function missingRequiredTables(catalog, database, createdTables) {
   return [...required].filter((table) => !createdTables.has(table)).sort();
 }
 
-function commandResult(value) {
-  return value && typeof value === 'object' && !Array.isArray(value) &&
-    typeof value.stdout === 'string' && typeof value.stderr === 'string' && Number.isInteger(value.exitCode);
-}
-
-async function d1MigrationReadiness(options) {
-  if (options.runner === undefined) {
-    return result('database.d1-migrations-unavailable', 'info', 'This Wrangler version has no injected machine-readable D1 migration-list capability; final shared schema tables were probed instead.', 'Upgrade Wrangler when a stable machine-readable migration list becomes available.');
-  }
-  if (!options.runner || typeof options.runner.run !== 'function') throw new TypeError('database check runner.run must be a function');
-  if (typeof options.wranglerBin !== 'string' || !options.wranglerBin) throw new TypeError('database check wranglerBin is required with runner');
-  if (typeof options.configPath !== 'string' || !options.configPath) throw new TypeError('database check configPath is required with runner');
-  if (!['local', 'deploy'].includes(options.manifest.mode)) throw new TypeError('database check D1 mode is invalid');
-  const help = await options.runner.run(options.wranglerBin, ['d1', 'migrations', 'list', '--help'], { allowNonzero: true });
-  if (!commandResult(help) || help.exitCode !== 0) throw new Error('Wrangler D1 migration-list help failed');
-  if (!/^\s*--json\b/m.test(help.stdout)) {
-    return result('database.d1-migrations-unavailable', 'info', 'This Wrangler version has no machine-readable D1 migration-list output; final shared schema tables were probed instead.', 'Upgrade Wrangler when a stable machine-readable migration list becomes available.');
-  }
-  const location = options.manifest.mode === 'deploy' ? '--remote' : '--local';
-  const listed = await options.runner.run(options.wranglerBin, ['d1', 'migrations', 'list', 'DB', location, '--json', '--config', options.configPath]);
-  if (!commandResult(listed) || listed.exitCode !== 0 || listed.stderr !== '') throw new Error('Wrangler D1 migration list failed');
-  let pending;
-  try { pending = JSON.parse(listed.stdout); } catch { throw new Error('Wrangler D1 migration list returned malformed JSON'); }
-  if (!Array.isArray(pending) || pending.some((name) => typeof name !== 'string' || !/^\d+_[a-z0-9_-]+\.sql$/.test(name)) || new Set(pending).size !== pending.length) {
-    throw new Error('Wrangler D1 migration list returned invalid JSON');
-  }
-  return pending.length
-    ? issue('database.migrations', 'D1 has unapplied migrations.', 'Apply all D1 migrations before running the site.')
-    : null;
-}
+// Wrangler cannot list D1 migrations as JSON, so the tables stand in for the history here;
+// setup itself compares the recorded history (verifyMigrationCompleteness). A test asks the
+// installed Wrangler for `--json`, so an upgrade that adds it is noticed there, instead of
+// every doctor run starting a process to ask.
+const D1_MIGRATIONS_UNAVAILABLE = Object.freeze(result('database.d1-migrations-unavailable', 'info', 'This Wrangler version has no machine-readable D1 migration-list output; final shared schema tables were probed instead.', 'Upgrade Wrangler when a stable machine-readable migration list becomes available.'));
 
 // The outcome of the Worker's nightly D1 backup. Advisory, and silent when no run
 // was ever recorded: the doctor cannot see whether the deployed Worker has backups on.
-async function backupReadiness(db) {
+async function backupReadiness(db, query) {
   let status;
-  try { status = await readBackupStatus(db); } catch { return []; }
+  try { status = await readBackupStatus(db, new Date(), query); } catch { return []; }
   const last = status.success
     ? `Last successful backup: ${status.success.at.toISOString()} (${status.success.key}${status.success.size === null ? '' : `, ${status.success.size} bytes`}).`
     : 'No backup has succeeded yet.';
@@ -235,8 +207,20 @@ export async function checkDatabase(options) {
   }
   if (typeof options.readDir !== 'function') throw new TypeError('database check readDir is required');
   const secrets = options.secrets ?? [];
+  const isD1 = options.manifest.database === 'd1';
+  let reads;
   try {
-    const connectivity = await queryFirst(options.db, 'SELECT 1 AS ok');
+    const [connectivityRead, modules, admin, tables, ...backup] = groupReads(options.db, [
+      query(options.db, 'SELECT 1 AS ok'),
+      query(options.db, "SELECT key, value FROM settings WHERE key LIKE 'module.%' ORDER BY key"),
+      query(options.db, 'SELECT COUNT(*) AS count FROM people WHERE role=? AND active=? AND deleted_at IS NULL', ['admin', 1]),
+      isD1
+        ? query(options.db, 'SELECT name FROM sqlite_master WHERE type=? ORDER BY name', ['table'])
+        : query(options.db, 'SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema IN (?,?) AND table_type=? ORDER BY table_schema, table_name', ['public', 'church_private', 'BASE TABLE']),
+      ...(isD1 ? [backupStatusQuery(options.db)] : []),
+    ], { isolateFailures: true });
+    reads = { modules, admin, tables, backup: backup[0] };
+    const connectivity = await queryFirst(connectivityRead);
     if (!plainRow(connectivity) || Object.keys(connectivity).length !== 1 || connectivity.ok !== 1) {
       return [issue('database.connectivity', 'The database connectivity probe returned malformed data.', 'Verify the selected database and provider binding.')];
     }
@@ -246,7 +230,7 @@ export async function checkDatabase(options) {
 
   const checks = [];
   try {
-    const moduleRows = await queryAll(options.db, "SELECT key, value FROM settings WHERE key LIKE 'module.%' ORDER BY key");
+    const moduleRows = await queryAll(reads.modules);
     const expectedKeys = options.catalog.order.map((key) => `module.${key}`);
     const selected = new Set(options.manifest.modules);
     const found = new Map();
@@ -268,7 +252,7 @@ export async function checkDatabase(options) {
   }
 
   try {
-    const admin = await queryFirst(options.db, 'SELECT COUNT(*) AS count FROM people WHERE role=? AND active=? AND deleted_at IS NULL', ['admin', 1]);
+    const admin = await queryFirst(reads.admin);
     if (!plainRow(admin) || Object.keys(admin).length !== 1 || !Number.isSafeInteger(admin.count) || admin.count < 1) {
       checks.push(issue('database.admin', 'No active, nondeleted administrator is available.', 'Bootstrap or reactivate an administrator explicitly.'));
     }
@@ -277,9 +261,7 @@ export async function checkDatabase(options) {
   }
 
   try {
-    const tableRows = options.manifest.database === 'd1'
-      ? await queryAll(options.db, 'SELECT name FROM sqlite_master WHERE type=? ORDER BY name', ['table'])
-      : await queryAll(options.db, 'SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema IN (?,?) AND table_type=? ORDER BY table_schema, table_name', ['public', 'church_private', 'BASE TABLE']);
+    const tableRows = await queryAll(reads.tables);
     const names = options.manifest.database === 'supabase' ? qualifiedBaseTableNames(tableRows) : new Set();
     let valid = true;
     if (options.manifest.database === 'd1') {
@@ -300,7 +282,7 @@ export async function checkDatabase(options) {
       const files = await options.readDir('migrations-supabase');
       if (!Array.isArray(files) || files.some((file) => typeof file !== 'string')) throw new Error('migration directory returned malformed data');
       const expected = files.filter((file) => file.endsWith('.sql')).sort();
-      const migrationRows = await queryAll(options.db, 'SELECT name FROM _migrations ORDER BY name');
+      const migrationRows = await queryAll(query(options.db, 'SELECT name FROM _migrations ORDER BY name'));
       const actual = migrationRows.map((row) => plainRow(row) && Object.keys(row).length === 1 && typeof row.name === 'string' ? row.name : null);
       if (actual.includes(null) || new Set(actual).size !== actual.length || actual.length !== expected.length || expected.some((name, index) => actual[index] !== name)) {
         checks.push(issue('database.migrations', 'Supabase migration history does not exactly match the sorted migration files.', 'Run the Supabase migration command and investigate any unexpected history rows.'));
@@ -309,12 +291,7 @@ export async function checkDatabase(options) {
       checks.push(issue('database.migrations', 'Supabase migration history could not be verified.', 'Verify _migrations and the migrations-supabase directory.'));
     }
   } else {
-    try {
-      const migration = await d1MigrationReadiness(options);
-      if (migration) checks.push(migration);
-    } catch {
-      checks.push(issue('database.migrations', 'D1 migration readiness could not be verified safely.', 'Verify the Wrangler version and apply all D1 migrations.'));
-    }
+    checks.push(D1_MIGRATIONS_UNAVAILABLE);
   }
 
   // Stripe events recorded at an API version other than the one this release pins
@@ -322,7 +299,7 @@ export async function checkDatabase(options) {
   // differ from what the handlers read. Advisory only; never blocks readiness.
   if (options.manifest.database === 'supabase' && options.manifest.modules.some((key) => key === 'giving' || key === 'registration')) {
     try {
-      const versions = await queryAll(options.db, 'SELECT DISTINCT api_version FROM church_private.stripe_webhook_events WHERE api_version IS NOT NULL AND api_version <> ? ORDER BY api_version LIMIT 5', [STRIPE_PINNED_API_VERSION]);
+      const versions = await queryAll(query(options.db, 'SELECT DISTINCT api_version FROM church_private.stripe_webhook_events WHERE api_version IS NOT NULL AND api_version <> ? ORDER BY api_version LIMIT 5', [STRIPE_PINNED_API_VERSION]));
       if (versions.length > 0) {
         checks.push(result('database.stripe-api-version', 'warning', `Stored Stripe webhook events use an API version other than the pinned ${STRIPE_PINNED_API_VERSION}.`, `Create or update the Stripe webhook endpoint at API version ${STRIPE_PINNED_API_VERSION} (see the go-live checklist in docs/supabase-setup.md).`));
       }
@@ -335,7 +312,7 @@ export async function checkDatabase(options) {
     checks.push(result('database.ok', 'info', 'Database connectivity, modules, administrator, tables, and available migration history are ready.', 'No action is required.'));
   }
   // After database.ok: an old backup says nothing about the schema.
-  if (options.manifest.database === 'd1') checks.push(...await backupReadiness(options.db));
+  if (isD1) checks.push(...await backupReadiness(options.db, reads.backup));
   return redact(checks, secrets);
 }
 

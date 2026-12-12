@@ -1,4 +1,5 @@
 import type { AppDb } from './appDb';
+import { databaseErrorMentions, isUniqueViolation } from './dbErrors';
 import { hasIdentityControlCharacters, normalizeEmail, normalizeName, normalizePhone, type PhoneNormalizationOptions } from './identityNormalize';
 import { resolveIdentity, type IdentityCandidate } from './identityResolution';
 
@@ -91,6 +92,14 @@ export function validateIdentityAuditMetadata(value: unknown): Record<string, un
   return Object.freeze({ ...metadata });
 }
 
+/**
+ * True when the database refused an ownership claim because another change got there
+ * first: the claim guard's trigger, or the unique generation behind it.
+ */
+function ownerClaimRefused(error: unknown): boolean {
+  return databaseErrorMentions(error, 'contact_owner_mutation_conflict') || isUniqueViolation(error);
+}
+
 export async function assignVerifiedContactOwner(db: AppDb, input: {
   campusId: number; contactPointId: number; personId: number; transfer?: boolean;
   proof: { kind: 'admin'; actorPersonId: number; reasonCode: 'admin_review' }
@@ -155,9 +164,7 @@ export async function assignVerifiedContactOwner(db: AppDb, input: {
   if (challengeId !== null) statements.push(db.prepare('UPDATE identity_challenges SET ownership_consumed_at=datetime(\'now\') WHERE id=?1 AND ownership_consumed_at IS NULL').bind(challengeId));
   try { await db.batch(statements); }
   catch (error) {
-    if (String(error).includes('contact_owner_mutation_conflict') || String(error).includes('UNIQUE constraint') || String(error).includes('unique constraint')) {
-      throw new Error('identity_owner_mutation_conflict');
-    }
+    if (ownerClaimRefused(error)) throw new Error('identity_owner_mutation_conflict');
     throw error;
   }
 }
@@ -184,7 +191,7 @@ export async function revokeVerifiedContactOwner(db: AppDb, input: { campusId: n
     db.prepare(`INSERT INTO identity_audit_events(campus_id,event_type,actor_person_id,subject_person_id,contact_point_id,metadata_json)
       VALUES(?1,'contact_owner_revoked',?2,?3,?4,?5)`).bind(input.campusId, input.proof.actorPersonId, prior.person_id, input.contactPointId, JSON.stringify(metadata)),
   ]); } catch (error) {
-    if (String(error).includes('contact_owner_mutation_conflict') || String(error).includes('UNIQUE constraint') || String(error).includes('unique constraint')) return false;
+    if (ownerClaimRefused(error)) return false;
     throw error;
   }
   return true;

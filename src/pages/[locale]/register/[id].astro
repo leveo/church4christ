@@ -47,6 +47,7 @@ import {
 import { jsonForScript, renderQuestionField, renderTicketPicker, submissionErrorKey, toConditionQuestions, toViewQuestion, type TicketChoice } from '../../../lib/regViewHtml';
 import { formatCents } from '../../../lib/money';
 import { mediaPath } from '../../../lib/mediaRef';
+import { badForm, readFormData } from '../../../lib/http';
 import { btn, btnSecondary, lab, tin, noticeErr, errorText, badge, badgeInactive } from '../../../lib/adminUi';
 import {
   isCheckoutRequestId,
@@ -106,11 +107,9 @@ const maxParty = partyRowCount(event?.max_party_size);
 const posted = Astro.request.method === 'POST' && event?.phase === 'open' && !ownsWaitingSeat;
 let bag: FieldBag = {};
 if (posted) {
-  try {
-    bag = bagFromFormData(await Astro.request.formData());
-  } catch {
-    bag = {};
-  }
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
+  bag = bagFromFormData(form);
 }
 const postedStep = bagFirst(bag, 'step');
 const checkoutRequestId = isCheckoutRequestId(bagFirst(bag, 'checkoutRequestId')) ? bagFirst(bag, 'checkoutRequestId') : renderedCheckoutId;

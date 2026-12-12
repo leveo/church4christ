@@ -4,7 +4,7 @@ import { openPostgresSetupDb } from '../../scripts/setup/providers/postgres.mjs'
 import { bootstrapFirstAdmin, isBootstrapAdminReady } from '../../src/lib/setupDb.mjs';
 import { beginSignin, completeSigninLink } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 vi.mock('../../src/lib/identityRecoveryOutbox', () => ({
   prepareIdentityRecoveryNotification: () => { throw new Error('unexpected recovery notification'); },
@@ -14,10 +14,7 @@ describe.skipIf(!hasPg)('demo administrator identity on the PostgreSQL setup ada
   const sql = hasPg ? pgClient() : (null as never);
   let connection: ReturnType<typeof openPostgresSetupDb>;
   beforeAll(async () => {
-    await resetSchema(sql);
-    for (const script of ['scripts/db/migrate-supabase.mjs', 'scripts/db/seed-supabase.mjs']) {
-      execFileSync(process.execPath, [script], { env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8' });
-    }
+    execFileSync(process.execPath, ['scripts/db/seed-supabase.mjs'], { env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8' });
     connection = openPostgresSetupDb(DATABASE_URL);
   });
   afterAll(async () => { await connection?.close(); await sql?.end(); });

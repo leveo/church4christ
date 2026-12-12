@@ -369,3 +369,62 @@ export function rejectPeopleImportRequest(
     success: null,
   };
 }
+
+export type PeopleImportQueueStatus = 'waiting' | 'current' | 'imported' | 'skipped';
+
+/** The files of one visit. Each is still previewed, confirmed, and committed on its own. */
+export interface PeopleImportQueue {
+  files: readonly { name: string; status: PeopleImportQueueStatus }[];
+  /** Totals over the files whose commit was confirmed. */
+  imported: PeopleImportUiSuccessCounts & { files: number };
+}
+
+/** Name order with numbers read as numbers, so part 2 comes before part 10. */
+export function orderPeopleImportFiles<T extends { name: string }>(files: readonly T[]): T[] {
+  return [...files].sort((left, right) => left.name.localeCompare(right.name, 'en', { numeric: true }));
+}
+
+export function createPeopleImportQueue(names: readonly string[]): PeopleImportQueue {
+  return {
+    files: names.map((name, index) => ({ name, status: index === 0 ? 'current' : 'waiting' })),
+    imported: { files: 0, people: 0, households: 0, dependents: 0 },
+  };
+}
+
+/** Position of the file being handled, or -1 when none is left. */
+export function peopleImportQueuePosition(queue: PeopleImportQueue): number {
+  return queue.files.findIndex((file) => file.status === 'current');
+}
+
+/** Close the current file, as imported with its counts or as skipped (null), and move to the next. */
+export function advancePeopleImportQueue(
+  queue: PeopleImportQueue,
+  counts: PeopleImportUiSuccessCounts | null,
+): PeopleImportQueue {
+  const position = peopleImportQueuePosition(queue);
+  if (position < 0) return queue;
+  return {
+    files: queue.files.map((file, index) => {
+      if (index === position) return { ...file, status: counts === null ? 'skipped' : 'imported' };
+      return index === position + 1 ? { ...file, status: 'current' } : file;
+    }),
+    imported: counts === null ? queue.imported : {
+      files: queue.imported.files + 1,
+      people: queue.imported.people + counts.people,
+      households: queue.imported.households + counts.households,
+      dependents: queue.imported.dependents + counts.dependents,
+    },
+  };
+}
+
+/** The state for the file that is now current. After the last one, the totals if anything was imported. */
+export function nextPeopleImportFileState(
+  state: PeopleImportUiState,
+  queue: PeopleImportQueue,
+): PeopleImportUiState {
+  const remaining = peopleImportQueuePosition(queue) >= 0;
+  const next = selectPeopleImportFile(state, remaining);
+  if (remaining || queue.imported.files === 0) return next;
+  const { people, households, dependents } = queue.imported;
+  return { ...next, success: { people, households, dependents } };
+}

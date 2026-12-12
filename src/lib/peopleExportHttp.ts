@@ -3,12 +3,14 @@ import { AUDIT_EVENT_KIND, type AppendAuditEventInput } from './auditDb';
 import { hasAreaAccess } from './adminAreas';
 import { isValidDateStr } from './dates';
 import type { DbBackend } from './dbProvider';
-import type {
-  CanonicalExportPart,
-  CanonicalExportResult,
-  CanonicalPeopleExportSource,
+import {
+  PEOPLE_EXPORT_LIMITS,
+  type CanonicalExportPart,
+  type CanonicalExportResult,
+  type CanonicalPeopleExportSource,
 } from './peopleExport';
 import { PEOPLE_IMPORT_HEADERS, PEOPLE_IMPORT_LIMITS } from './peopleImport';
+import { storedZip } from './zip';
 import {
   PASTORAL_NOTES_EXPORT_HEADERS,
   PASTORAL_NOTES_EXPORT_LIMITS,
@@ -248,7 +250,7 @@ export function validateCanonicalExportResult(input: unknown): CanonicalExportRe
       !Array.isArray(partsInput)
       || Object.getPrototypeOf(partsInput) !== Array.prototype
       || partsInput.length < 1
-      || partsInput.length > 25
+      || partsInput.length > PEOPLE_EXPORT_LIMITS.maxParts
     ) return null;
     const parts: CanonicalExportPart[] = [];
     for (let index = 0; index < partsInput.length; index += 1) {
@@ -374,19 +376,24 @@ export async function loadPeopleExportDiscovery(
   }
 }
 
-export async function handlePeopleExport(
-  context: PeopleExportContext,
-  runtime: StandardPeopleExportRuntime,
-): Promise<Response> {
+function deniedPeopleExport(context: PeopleExportContext): Response | null {
   const denied = accessResponse(canManagePeopleExport(context.user, context.modules));
   if (denied) return denied;
-  if (context.request.method !== 'GET') {
-    return peopleExportJson(405, { ok: false, code: 'method_not_allowed' }, { Allow: 'GET' });
-  }
-  const selected = requestedPart(context.request);
-  if (selected === null) return peopleExportJson(400, { ok: false, code: 'invalid_part' });
-  if (!validToday(context.today)) return peopleExportJson(500, { ok: false, code: 'export_failed' });
+  return context.request.method === 'GET'
+    ? null
+    : peopleExportJson(405, { ok: false, code: 'method_not_allowed' }, { Allow: 'GET' });
+}
 
+const partFilename = (context: PeopleExportContext, part: number, parts: number): string =>
+  `people-${context.today}-part-${part}-of-${parts}.csv`;
+
+/** Take one snapshot and hand its validated parts to the response. */
+async function respondWithParts(
+  context: PeopleExportContext,
+  runtime: StandardPeopleExportRuntime,
+  respond: (parts: CanonicalExportPart[]) => Response,
+): Promise<Response> {
+  if (!validToday(context.today)) return peopleExportJson(500, { ok: false, code: 'export_failed' });
   try {
     const source = await runtime.loadCanonical(context.db, context.today, context.backend);
     const result = validateCanonicalExportResult(runtime.buildCanonical(source));
@@ -403,21 +410,52 @@ export async function handlePeopleExport(
         },
       });
     }
-    if (selected > result.parts.length) {
-      return peopleExportJson(400, { ok: false, code: 'invalid_part' });
-    }
-    const part = result.parts[selected - 1];
-    const headers = csvHeaders(
-      `people-${context.today}-part-${part.number}-of-${result.parts.length}.csv`,
-    );
-    headers.set('x-people-export-part', String(part.number));
-    headers.set('x-people-export-parts', String(result.parts.length));
-    headers.set('x-people-export-rows', String(part.rowCount));
-    headers.set('x-people-export-households', String(part.householdCount));
-    return new Response(part.csv, { status: 200, headers });
+    return respond(result.parts);
   } catch {
     return peopleExportJson(500, { ok: false, code: 'export_failed' });
   }
+}
+
+export async function handlePeopleExport(
+  context: PeopleExportContext,
+  runtime: StandardPeopleExportRuntime,
+): Promise<Response> {
+  const denied = deniedPeopleExport(context);
+  if (denied) return denied;
+  const selected = requestedPart(context.request);
+  if (selected === null) return peopleExportJson(400, { ok: false, code: 'invalid_part' });
+  return respondWithParts(context, runtime, (parts) => {
+    if (selected > parts.length) return peopleExportJson(400, { ok: false, code: 'invalid_part' });
+    const part = parts[selected - 1];
+    const headers = csvHeaders(partFilename(context, part.number, parts.length));
+    headers.set('x-people-export-part', String(part.number));
+    headers.set('x-people-export-parts', String(parts.length));
+    headers.set('x-people-export-rows', String(part.rowCount));
+    headers.set('x-people-export-households', String(part.householdCount));
+    return new Response(part.csv, { status: 200, headers });
+  });
+}
+
+/**
+ * Every part in one file, all from the same snapshot. Parts downloaded one by one each read the
+ * directory again, so a change in between can move a person to a part that was already saved.
+ */
+export async function handlePeopleExportArchive(
+  context: PeopleExportContext,
+  runtime: StandardPeopleExportRuntime,
+): Promise<Response> {
+  const denied = deniedPeopleExport(context);
+  if (denied) return denied;
+  return respondWithParts(context, runtime, (parts) => {
+    const headers = privateHeaders({ 'content-type': 'application/zip' });
+    headers.set('content-disposition', `attachment; filename="people-${context.today}.zip"`);
+    headers.set('x-people-export-parts', String(parts.length));
+    const archive = storedZip(parts.map((part) => ({
+      name: partFilename(context, part.number, parts.length),
+      text: part.csv,
+    })), context.today);
+    return new Response(archive, { status: 200, headers });
+  });
 }
 
 type NotesFormResult =

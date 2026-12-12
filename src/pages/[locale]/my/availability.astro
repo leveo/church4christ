@@ -97,7 +97,7 @@ const saved = Astro.url.searchParams.has('saved');
               <span class="block text-ink-muted">{weekdayLabel(days)} · {formatHM(w.start_minute)}–{formatHM(w.end_minute)}</span>
               {w.note && <span class="block text-ink-subtle">{w.note}</span>}
             </span>
-            <form method="post" onsubmit={`return confirm(${JSON.stringify(t(locale, 'my.confirmDelete'))})`}>
+            <form method="post" data-confirm={t(locale, 'my.confirmDelete')}>
               <input type="hidden" name="_action" value="delete" /><input type="hidden" name="id" value={w.id} />
               <button class={`${btnSecondary} text-danger`}>{t(locale, 'my.delete')}</button>
             </form>

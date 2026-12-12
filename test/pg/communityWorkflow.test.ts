@@ -1,6 +1,5 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import {
@@ -19,11 +18,6 @@ describe.skipIf(!hasPg)('community workflow PostgreSQL parity', () => {
   const sql = hasPg ? pgClient() : null;
   let db: AppDb;
   beforeAll(async () => {
-    await resetSchema(sql!);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      stdio: 'pipe',
-    });
     db = scopeDatabase(new PgAdapter(sql!), 1);
     await db
       .prepare(

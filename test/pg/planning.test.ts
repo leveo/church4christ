@@ -17,7 +17,7 @@ vi.mock('../../src/lib/email', async () => {
   };
 });
 
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import {
@@ -61,8 +61,6 @@ describe.skipIf(!hasPg)('service planning (Postgres)', () => {
     });
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
     clearModuleCache();

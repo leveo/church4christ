@@ -99,8 +99,10 @@ so on. Save the response even when there are no households.
 ## 6. Convert
 
 If anyone in the site could also be in Planning Center, including the first administrator, ask the
-operator to download every part from Admin -> People -> Export (`/admin/people/export`) into
-`.church/imports/planning-center/existing/`, then run:
+operator to open Admin -> People -> Export (`/admin/people/export`), choose "Download all parts
+(ZIP)", or the single part if there is only one, and unzip it into
+`.church/imports/planning-center/existing/`. An older export must not stay there. If the site shows
+no ZIP button although there are several parts, every part must be downloaded. Then run:
 
 ```sh
 npm run planning-center:convert -- --existing .church/imports/planning-center/existing
@@ -135,10 +137,11 @@ operator opens them.
 
 ## 8. Hand over the upload
 
-Tell the operator to open Admin -> People -> Import (`/admin/people/import`), choose
-`.church/imports/planning-center/csv/people-001.csv`, select **Preview**, review it, and commit.
-Then the next file, in order. They must upload the files unchanged and not save them from a
-spreadsheet program. Do not upload for them.
+Tell the operator to open Admin -> People -> Import (`/admin/people/import`), choose all
+`people-*.csv` files in `.church/imports/planning-center/csv/` together, select **Preview**, review
+the first file, and commit. The next file then opens by itself; they review and commit each one and
+keep the page open until the list is finished. An older site takes one file at a time, in order. They
+must upload the files unchanged and not save them from a spreadsheet program. Do not upload for them.
 
 ## 9. Clean up
 

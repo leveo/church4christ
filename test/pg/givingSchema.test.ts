@@ -3,22 +3,11 @@
 // against a freshly reset schema (the way an operator ships it), so this suite
 // exercises migrations-supabase/0002_giving.sql end to end. Self-skips without
 // DATABASE_URL, like every test/pg suite.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { describe, it, expect, afterAll } from 'vitest';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('Postgres giving schema', () => {
   const sql = hasPg ? pgClient() : (null as never);
-  const migrate = () =>
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    migrate();
-  });
   afterAll(async () => {
     await sql?.end();
   });

@@ -2,7 +2,7 @@
 import Base from '../../../layouts/Base.astro';
 import AttendanceSheet from '../../../components/AttendanceSheet.astro';
 import { t } from '../../../lib/i18n';
-import { DEFAULT_LOCALE, type Locale } from '../../../lib/locales';
+import type { Locale } from '../../../lib/locales';
 import { userLocale } from '../../../lib/localeSettings';
 import { getOccurrenceWithEvent } from '../../../lib/groupEventDb';
 import { listMembers } from '../../../lib/groupDb';
@@ -27,7 +27,7 @@ if (!occurrence) {
 }
 
 const user = Astro.locals.user;
-if (!user) return Astro.redirect(`/${DEFAULT_LOCALE}/signin`, 303);
+if (!user) return Astro.redirect(`/${Astro.locals.locales.default}/signin`, 303);
 
 if (!(await canRecordAttendance(db, occurrence.id, user))) {
   Astro.response.status = 404;

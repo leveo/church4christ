@@ -12,6 +12,17 @@ than published to npm.
 
 ### Added
 
+- **People export and import for larger churches.** The export now covers 30,000 rows (was
+  5,000) and offers every part in one ZIP, all taken at the same moment. The import page takes
+  several files at once and previews them in turn, in name order; each file is still reviewed
+  and committed on its own, and a blocked file can be skipped. Checking a file against a large
+  directory uses far fewer queries (12 for a preview and 25 for a commit at 20,000 people,
+  measured on a local D1; they were 99 and 199), and an export from a new or restored PostgreSQL
+  database no longer takes tens of seconds. The Planning Center converter's `--existing` option
+  reads an unzipped export folder, so it can cover a whole large directory; update the plugin to
+  0.1.2. Operator impact: no migration or setting. Plan for Workers Paid when importing or
+  exporting thousands of people: CPU time and memory on a deployed Worker were not measured.
+  The pastoral notes export is unchanged and still stops at 5,000 people.
 - **The admin dashboard shows whether nightly D1 backups work.** Super administrators see when the last backup succeeded, and a warning with the reason when the latest run failed or when nothing has succeeded for more than two days. `npm run doctor` reports the same from a deploy-mode checkout; a failed or old backup is a warning, so `--strict` exits 1. Operator impact: no migration and no new configuration. Two rows (`backup.last_success`, `backup.last_failure`) are added to `settings`. After upgrading, the dashboard says no backup has run until the next nightly run. Supabase installations and sites without backup credentials see no change.
 - **Planning Center people import, packaged as a plugin for Claude Code and OpenAI Codex.** Install
   `planning-center-import` from this repository's marketplace. It connects Planning Center's official
@@ -24,6 +35,37 @@ than published to npm.
 
 ### Fixed
 
+- **Calendar subscriptions work for members of a campus other than the default one.** The
+  link on **My calendar** did not name the campus, and a calendar app sends no cookie, so the
+  feed answered "Not found". The link now carries the campus; in the default campus it is
+  unchanged. Operator impact: members of other campuses who tried to subscribe before should
+  copy the link again from **My calendar**.
+- **A failed hourly job no longer lets the next ones start too early.** The attendance emails
+  and the community workflows start together; when one of them failed, the following jobs began
+  while the other was still running, and on Supabase the shared database connection could be
+  closed under it. Every job of a step now finishes before the next step starts. Operator
+  impact: none.
+- **The children's check-in kiosk no longer shows an error page for a request that names more
+  than 99 children.** Only a forged request can do that; it is now answered like any other,
+  checking in the household's own children and ignoring the rest. Operator impact: none.
+- **The Planning Center converter keeps sign-in emails that start with `+`, `=` or `-`.** It
+  skipped those people as `email_invalid` although the import accepts them, and wrote an
+  address that already began with an apostrophe in a way the import would have changed. An
+  address that starts with `@` is still refused, as the import refuses it. Operator impact:
+  rerun the converter if people were skipped for this reason.
+- **The import pages no longer give a wrong reason for needing a paid plan.** The notice said a
+  full import needs about 500 statements against D1 Free's 50 queries. A full file is one batch
+  of 900 statements, and Cloudflare counts a batch as a single query; what a large import can
+  exceed on the Free plan is CPU time. The notice now says so in all twelve languages.
+- **Four small faults on pages people reach by a link or a stray request.** The admin dashboard
+  no longer lists recent revisions of a module that is switched off, so its links stop leading
+  to a 404. The email-change, attendance and serving-reply pages and sign-out now follow the
+  site's default language for a person with no saved language, where they showed English. A
+  post whose body is not a form now gets a 400 on Activity Score, the identity merge pages, My
+  follow-up tasks, My events and event registration, where it got a 200; Community and
+  Workflows no longer write it to the error log. A continuation cookie that cannot be decoded
+  is treated as missing and no longer fails the request. Operator impact: none. No migration,
+  setting or manual step.
 - **A valid email code could be refused when another person was being added at the same moment.**
   The guest saw "invalid code" although nothing was wrong, and entering the same code again
   worked. This affected event registration, giving, team applications, sign-up and email
@@ -119,6 +161,26 @@ than published to npm.
 
 ### Changed
 
+- Local D1 setup groups reads and handles demo media in one process per operation.
+  Remote provisioning is unchanged. PostgreSQL tests now migrate a template once and
+  copy it per file. Use a disposable test container with room for those copies.
+
+- **Foreign-key errors from PostgreSQL 18 are recognised.** PostgreSQL 18 reports a delete or
+  update refused by a `RESTRICT` rule with code 23001 where earlier versions used 23503; the
+  shared classifier in `src/lib/dbErrors.ts` now accepts both, so newcomer and
+  service-attendance conflicts keep their messages after a database upgrade. Taken from the
+  PostgreSQL 18 release notes; the test suite still runs on PostgreSQL 16. Operator impact:
+  none.
+- **Confirmation prompts use one shared handler.** The last 30 forms that asked "are you sure"
+  through their own inline script (deleting an announcement, a bulletin, a person, a group
+  file and so on) now carry `data-confirm` like the other 16, and a test keeps inline handlers
+  from coming back. Contact-ownership changes classify a refused claim with the shared helpers
+  in `src/lib/dbErrors.ts`. Operator impact: none; the prompts read the same.
+- **Unit tests no longer time out on a busy machine.** Three upgrade-history tests reopened a
+  database file for every script and the installer's content tests replayed the whole migration
+  history for every case; both now do that work once. The `node` and `workers` test projects
+  allow 30 and 15 seconds per test instead of 5, so a loaded machine or CI runner does not fail
+  a test that is merely slow. Contributors: nothing to do.
 - **Scheduled jobs are registered in one place.** Cron expressions live in
   `config/schedules.json` and the jobs in `src/lib/scheduledJobs.ts`; setup and the doctor read
   the same schedule file, and the doctor no longer inspects `src/worker.ts`. Operator impact:

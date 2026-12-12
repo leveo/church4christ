@@ -5,8 +5,7 @@
 // SAME JS types as D1 (numbers for integer entities, strings for UUIDs).
 // Self-skips (like every test/pg suite) when DATABASE_URL is unset.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import {
@@ -25,11 +24,6 @@ describe.skipIf(!hasPg)('custom pages parity (Postgres)', () => {
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
   afterAll(async () => {

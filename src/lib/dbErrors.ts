@@ -2,27 +2,29 @@
 
 interface Violation {
   /** SQLSTATE, which postgres.js sets as `.code`. */
-  code: string;
+  codes: readonly string[];
   /** SQLite's own wording, part of every D1 message for this constraint. */
   sqliteText: RegExp;
   /** Postgres's wording, for an error that reached us without its code. */
-  postgresText: string;
+  postgresTexts: readonly string[];
 }
 
 const UNIQUE: Violation = {
-  code: '23505',
+  codes: ['23505'],
   sqliteText: /UNIQUE constraint failed/i,
-  postgresText: 'duplicate key value violates unique constraint',
+  postgresTexts: ['duplicate key value violates unique constraint'],
 };
 const FOREIGN_KEY: Violation = {
-  code: '23503',
+  // 23001 and the second wording are what PostgreSQL 18 reports when a RESTRICT rule
+  // refuses a delete or update; earlier versions report 23503 for it.
+  codes: ['23503', '23001'],
   sqliteText: /FOREIGN KEY constraint failed/i,
-  postgresText: 'violates foreign key constraint',
+  postgresTexts: ['violates foreign key constraint', 'violates RESTRICT setting of foreign key constraint'],
 };
 const CHECK: Violation = {
-  code: '23514',
+  codes: ['23514'],
   sqliteText: /CHECK constraint failed/i,
-  postgresText: 'violates check constraint',
+  postgresTexts: ['violates check constraint'],
 };
 
 // Each read is guarded on its own, so one property that throws cannot hide a match
@@ -60,10 +62,10 @@ function someText(current: unknown, matches: (text: string) => boolean): boolean
   return (typeof message === 'string' && matches(message)) || matches(stringOf(current));
 }
 
-function isViolation(error: unknown, { code, sqliteText, postgresText }: Violation): boolean {
+function isViolation(error: unknown, { codes, sqliteText, postgresTexts }: Violation): boolean {
   return someInChain(error, (current) =>
-    read(current, 'code') === code
-    || someText(current, (text) => sqliteText.test(text) || text.includes(postgresText)));
+    codes.includes(read(current, 'code') as string)
+    || someText(current, (text) => sqliteText.test(text) || postgresTexts.some((wording) => text.includes(wording))));
 }
 
 /**
@@ -81,7 +83,7 @@ export function isUniqueViolation(error: unknown): boolean {
   return isViolation(error, UNIQUE);
 }
 
-/** Like isUniqueViolation, for a missing parent or a child that still needs its parent (23503). */
+/** Like isUniqueViolation, for a missing parent or a child that still needs its parent (23503, or 23001 from PostgreSQL 18). */
 export function isForeignKeyViolation(error: unknown): boolean {
   return isViolation(error, FOREIGN_KEY);
 }

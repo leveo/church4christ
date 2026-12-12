@@ -19,7 +19,7 @@ import { buildActivityScoreReport, type ActivityScoreReport } from '../../../lib
 import { formatDate, todayInTz } from '../../../lib/dates';
 import { t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
-import { SAFE_HEADERS } from '../../../lib/http';
+import { readFormData, SAFE_HEADERS } from '../../../lib/http';
 
 const modules = Astro.locals.modules;
 if (!modules.has('activity-score')) return new Response(null, { status: 404, headers: SAFE_HEADERS });
@@ -46,8 +46,10 @@ let formError: 'invalid' | 'unavailable' | 'conflict' | 'failed' | null = null;
 
 if (method === 'POST') {
   if (!user!.isSuperAdmin) return new Response(null, { status: 403, headers: SAFE_HEADERS });
+  const form = await readFormData(Astro.request);
+  if (!form) return new Response(null, { status: 400, headers: SAFE_HEADERS });
   try {
-    const parsed = parseActivityScoreConfigForm(await Astro.request.formData());
+    const parsed = parseActivityScoreConfigForm(form);
     if (!parsed.ok) {
       formError = 'invalid';
     } else {

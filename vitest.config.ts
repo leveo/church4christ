@@ -50,6 +50,10 @@ export default defineConfig(async () => {
             name: 'node',
             include: NODE_ONLY,
             environment: 'node',
+            // These tests write, lock and flush real files and start real processes.
+            // Vitest's 5 s default is enough on a quiet machine and not on a busy one
+            // (several took 5 to 16 s while other suites ran beside them).
+            testTimeout: 30_000,
           },
         },
         {
@@ -78,6 +82,9 @@ export default defineConfig(async () => {
             include: ['test/**/*.test.ts'],
             exclude: ['test/e2e/**', 'test/e2e-pg/**', 'test/pg/**', ...NODE_ONLY, ...INSTALLER],
             setupFiles: ['./test/setup.ts'],
+            // A handful of cases crossed the 5 s default when other suites shared the
+            // machine; none of them hangs, so they get room to finish.
+            testTimeout: 15_000,
           },
         },
         {
@@ -85,19 +92,21 @@ export default defineConfig(async () => {
             name: 'pg',
             include: ['test/pg/**/*.test.ts'],
             environment: 'node',
+            // Applies migrations-supabase/ once per run to a template database, and
+            // drops every database the run created when it ends.
+            globalSetup: ['./test/pg/globalSetup.ts'],
             testTimeout: 20_000,
-            // A suite's beforeAll drops its schema and replays every migration in a
-            // child process. That takes a few seconds alone and has crossed Vitest's
-            // 10 s default on a busy runner, failing whole files that never ran a
-            // test. The bound stays finite so a hung migration still fails the job.
+            // Every file starts from a copy of the template, but the suites about the
+            // migration history replay it in a child process in beforeAll. That takes a few
+            // seconds alone and has crossed Vitest's 10 s default on a busy runner,
+            // failing whole files that never ran a test. The bound stays finite so a
+            // hung migration still fails the job.
             hookTimeout: 60_000,
-            // Suites reset their database with `DROP SCHEMA public CASCADE` in
-            // beforeAll, so two files must never share one. test/pg/helpers.ts
-            // gives every Vitest worker its own scratch database (named after
-            // VITEST_POOL_ID), which is what makes file parallelism safe here.
-            // Never more workers than cores: every suite rebuilds a whole schema, and
-            // oversubscribing a small runner only trades parallelism for CPU
-            // contention. The upper bound of six keeps the
+            // Every file has its own database: test/pg/helpers.ts creates it when the
+            // file imports the module, so files must not share module state.
+            isolate: true,
+            // Never more workers than cores: oversubscribing a small runner only
+            // trades parallelism for CPU contention. The upper bound of six keeps the
             // connection count well under Postgres's default max_connections on
             // many-core machines.
             maxWorkers: Math.min(6, availableParallelism()),

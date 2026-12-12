@@ -1,19 +1,16 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { runSql, selectLines } from './sqliteFile';
+import { openUpgradeDatabase } from './upgradeDatabase';
 
 describe('Activity Score 0016 to 0026 D1 history upgrade', () => {
   it('preserves the complete existing model and adds Learning disabled with weight zero', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'c4c-activity-learning-d1-'));
-    const database = join(directory, 'upgrade.sqlite3');
+    const db = openUpgradeDatabase();
     try {
-      runSql(database, readFileSync('migrations/0001_init.sql', 'utf8'));
-      runSql(database, readFileSync('migrations/0003_people.sql', 'utf8'));
-      runSql(database, readFileSync('migrations/0016_activity_score.sql', 'utf8'));
-      runSql(database, readFileSync('migrations/0017_learning.sql', 'utf8'));
-      runSql(database, `
+      db.run(readFileSync('migrations/0001_init.sql', 'utf8'));
+      db.run(readFileSync('migrations/0003_people.sql', 'utf8'));
+      db.run(readFileSync('migrations/0016_activity_score.sql', 'utf8'));
+      db.run(readFileSync('migrations/0017_learning.sql', 'utf8'));
+      db.run(`
         INSERT INTO people (id,display_name,email) VALUES (26,'Config owner','owner-26@example.test');
         UPDATE activity_score_config SET window_days=60, active_threshold=80,
           watch_threshold=25, revision=7, last_mutation_id='preserved', updated_by_person_id=26
@@ -22,9 +19,9 @@ describe('Activity Score 0016 to 0026 D1 history upgrade', () => {
         UPDATE activity_score_dimensions SET enabled=1,weight=30,target_count=9 WHERE dimension_key='serving';
       `);
 
-      runSql(database, readFileSync('migrations/0026_activity_score_learning.sql', 'utf8'));
+      db.run(readFileSync('migrations/0026_activity_score_learning.sql', 'utf8'));
 
-      expect(selectLines(database, `
+      expect(db.lines(`
         SELECT window_days,active_threshold,watch_threshold,revision,last_mutation_id,updated_by_person_id
           FROM activity_score_config WHERE id=1;
       `, `
@@ -38,7 +35,7 @@ describe('Activity Score 0016 to 0026 D1 history upgrade', () => {
         'serving|1|30|9',
       ].join('\n'));
     } finally {
-      rmSync(directory, { recursive: true, force: true });
+      db.close();
     }
   });
 });

@@ -3,10 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
 
-// The pg project runs serially (fileParallelism: false) and every other suite
-// drops/recreates the public schema in its own beforeAll, so this suite must
-// not assume any schema state — it resets first, then drives the real scripts
-// end to end via execFileSync (the way an operator runs them).
+// Most suites start from a copy of the template database that globalSetup.ts migrated.
+// This one proves the scripts themselves: it empties its database first, then drives
+// them end to end via execFileSync (the way an operator runs them).
 describe.skipIf(!hasPg)('Supabase migration runner + seed script', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const migrationFiles = () =>

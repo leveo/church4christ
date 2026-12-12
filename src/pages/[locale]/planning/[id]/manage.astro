@@ -147,7 +147,6 @@ const errMsg = (field: string) => (errors[field] ? t(locale, errors[field]) : nu
 const val = (key: string, fallback: string | number | null) => echo[key] ?? (fallback ?? '');
 const kindLabel = (k: string) => t(locale, `planning.kind.${k}`);
 const rev = event.revision;
-const confirmAttr = (key: string) => `return confirm(${JSON.stringify(t(locale, key))})`;
 ---
 <Member active="planning" title={pickPair(locale, event.title_en, event.title_zh)} locale={locale} noindex>
   <div class="member-content planning-page">
@@ -172,7 +171,7 @@ const confirmAttr = (key: string) => `return confirm(${JSON.stringify(t(locale, 
           <form method="post"><input type="hidden" name="_action" value="status" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="status" value="draft" /><button class={btnSecondary}>{t(locale, 'planning.status.reopen')}</button></form>
         )}
         {event.status !== 'cancelled' && (
-          <form method="post" onsubmit={confirmAttr('planning.status.confirmCancel')}><input type="hidden" name="_action" value="status" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="status" value="cancelled" /><button class={btnDanger}>{t(locale, 'planning.status.cancel')}</button></form>
+          <form method="post" data-confirm={t(locale, 'planning.status.confirmCancel')}><input type="hidden" name="_action" value="status" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="status" value="cancelled" /><button class={btnDanger}>{t(locale, 'planning.status.cancel')}</button></form>
         )}
       </div>
       <p class="mt-2 text-xs text-ink-subtle">{t(locale, 'planning.status.hint')}</p>
@@ -225,7 +224,7 @@ const confirmAttr = (key: string) => `return confirm(${JSON.stringify(t(locale, 
             <div class="mt-2 flex flex-wrap gap-2">
               <form method="post"><input type="hidden" name="_action" value="move_item" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="item_id" value={r.item.id} /><input type="hidden" name="dir" value="up" /><button class={`${rowBtn} planning-touch`} disabled={index === 0} aria-label={t(locale, 'planning.rs.moveUp')}>↑ {t(locale, 'planning.rs.moveUp')}</button></form>
               <form method="post"><input type="hidden" name="_action" value="move_item" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="item_id" value={r.item.id} /><input type="hidden" name="dir" value="down" /><button class={`${rowBtn} planning-touch`} disabled={index === rows.length - 1} aria-label={t(locale, 'planning.rs.moveDown')}>↓ {t(locale, 'planning.rs.moveDown')}</button></form>
-              <form method="post" onsubmit={confirmAttr('planning.rs.confirmDelete')}><input type="hidden" name="_action" value="delete_item" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="item_id" value={r.item.id} /><button class={`${rowBtn} planning-touch text-danger`}>{t(locale, 'planning.rs.delete')}</button></form>
+              <form method="post" data-confirm={t(locale, 'planning.rs.confirmDelete')}><input type="hidden" name="_action" value="delete_item" /><input type="hidden" name="rev" value={rev} /><input type="hidden" name="item_id" value={r.item.id} /><button class={`${rowBtn} planning-touch text-danger`}>{t(locale, 'planning.rs.delete')}</button></form>
             </div>
             <details class="mt-2" open={editingItem === r.item.id}>
               <summary class="cursor-pointer text-sm font-semibold text-primary">{t(locale, 'planning.rs.edit')}</summary>

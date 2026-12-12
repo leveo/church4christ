@@ -205,6 +205,14 @@ describe('check-in/out, roster, and weekly stats', () => {
   });
 
   describe('checkInChildren', () => {
+    // D1 refuses a statement with more than 100 bound values, and the kiosk form is public.
+    it('checks in the household\'s children however many ids the request carries', async () => {
+      const forged = Array.from({ length: 150 }, (_, index) => 900_000 + index);
+      const result = await checkInChildren(env.DB, { eventId, householdId: chenId, memberIds: [...forged, ethanId, ethanId], date });
+      expect(result.checkedIn).toHaveLength(1);
+      await expect(checkInChildren(env.DB, { eventId, householdId: chenId, memberIds: forged, date })).rejects.toThrow('no_children');
+    });
+
     it('inserts rows, siblings share one code, names returned', async () => {
       const result = await checkInChildren(env.DB, { eventId, householdId: chenId, memberIds: [ethanId, miaId], date });
       expect(result.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);

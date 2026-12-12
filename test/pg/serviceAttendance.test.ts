@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb, AppDbResult, AppStatement } from '../../src/lib/appDb';
 import {
@@ -9,18 +8,13 @@ import {
   upsertServiceAttendance,
 } from '../../src/lib/serviceAttendanceDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('service attendance schema and DB (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
 

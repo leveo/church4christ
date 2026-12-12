@@ -2,8 +2,7 @@
 // immutable party_json, conditions are re-applied when the guest verifies (a required question that is
 // hidden must not invalidate the continuation), and a paid party is billed one line item per ticket type.
 // Self-skips without DATABASE_URL.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/lib/identityRecoveryOutbox', () => ({
   prepareIdentityRecoveryNotification: async () => null,
@@ -13,7 +12,7 @@ import { PgAdapter } from '../../src/lib/pgAdapter';
 import { beginRegistrationContinuation, completeRegistrationContinuation } from '../../src/lib/identityBusinessContinuation';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { listQuestions, listTicketTypesAdmin, saveEventForm, TERMS_ACCEPTED } from '../../src/lib/regDb';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('guest registration continuation with the event builder (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -24,12 +23,6 @@ describe.skipIf(!hasPg)('guest registration continuation with the event builder 
     IDENTITY_SOURCE_KEY_ID: 'v1',
   };
 
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
-  });
   afterAll(async () => { await sql?.end(); });
 
   const builtEvent = async (title: string, price: number) => {

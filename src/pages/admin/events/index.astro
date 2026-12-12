@@ -211,7 +211,7 @@ const h2 = 'font-display text-heading-sm font-bold';
                         {r.active ? t(lang, 'admin.events.deactivate') : t(lang, 'admin.events.activate')}
                       </button>
                     </form>
-                    <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.events.deleteConfirm'))})`}>
+                    <form method="post" data-confirm={t(lang, 'admin.events.deleteConfirm')}>
                       <input type="hidden" name="action" value="delete" />
                       <input type="hidden" name="id" value={r.id} />
                       <button type="submit" class={rowBtn}>{t(lang, 'admin.form.delete')}</button>

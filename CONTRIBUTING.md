@@ -184,9 +184,9 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5434/postgres npx vitest run
 
 Keep this on its **own** port and container, separate from the dev Postgres in
 [`docs/supabase-setup.md`](docs/supabase-setup.md#9-local-development). The `pg` project runs
-its files in parallel: each Vitest worker creates and reuses its own scratch database next to
-the one in `DATABASE_URL` (named `<database>_vitest_<n>`) and resets that database's schema
-(`DROP SCHEMA public CASCADE`) between suites, so the role in `DATABASE_URL` needs `CREATEDB`.
+its files in parallel. Each run migrates a template once and copies it into a separate
+database per file. The login needs `CREATEDB`. Teardown removes only databases from this
+run (`<database>_vitest_<run-id>_*`). An interrupted run can leave copies in the test container.
 The Postgres end-to-end smoke test (`DATABASE_URL=… npm run test:e2e:pg`) still resets the
 database named in `DATABASE_URL` itself, so never point any of these at a server that holds
 data you care about.

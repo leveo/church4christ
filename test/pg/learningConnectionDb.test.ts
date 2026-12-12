@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import {
@@ -12,7 +11,7 @@ import {
 } from '../../src/lib/learningConnectionDb';
 import { encryptLearningCredential, importLearningCredentialKeyRing } from '../../src/lib/learningCredentials';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('Learning provider connection persistence (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -20,10 +19,6 @@ describe.skipIf(!hasPg)('Learning provider connection persistence (PostgreSQL)',
   const actor = 8_601;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
   beforeEach(async () => {

@@ -7,8 +7,7 @@
 // feature-detection: stripeFdwAvailable true with the schema present, false after
 // it is dropped. Self-skips without DATABASE_URL, like every test/pg suite.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { saveFund } from '../../src/lib/fundDb';
@@ -22,15 +21,7 @@ describe.skipIf(!hasPg)('reconcile (Postgres, stub stripe schema)', () => {
   let mismatchGiftId: number;
   let driftGiftId: number;
 
-  const migrate = () =>
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-
   beforeAll(async () => {
-    await resetSchema(sql);
-    migrate();
     db = new PgAdapter(sql);
     fund = await saveFund(db, { fund_number: 'R100', name_en: 'General', name_zh: '总奉献', active: 1, sort: 1 });
 

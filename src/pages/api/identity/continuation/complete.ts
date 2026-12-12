@@ -25,7 +25,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const form = await readFormData(request);
   if (!form) return redirect(`/${locals.locale}/identity/continue?error=invalid`, headers);
   const locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
-  const pending = await openIdentityContinuationCookie(String(vars.IDENTITY_VERIFICATION_SECRET ?? ''), request.headers.get('cookie')?.match(/(?:^|;\s*)c4_identity_continuation=([^;]+)/u)?.[1] ? decodeURIComponent(request.headers.get('cookie')!.match(/(?:^|;\s*)c4_identity_continuation=([^;]+)/u)![1]) : null);
+  const pending = await openIdentityContinuationCookie(String(vars.IDENTITY_VERIFICATION_SECRET ?? ''), continuationCookieValue(request.headers.get('cookie')));
   const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
   const code = String(form.get('code') ?? '').trim();
   if (!pending || !campusId || pending.locale !== locale || !/^\d{6}$/u.test(code)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
@@ -67,6 +67,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return redirect(`/${locale}/identity/continue?error=invalid`, headers);
   }
 };
+
+/** The cookie is client input: one that cannot be decoded counts as missing. */
+function continuationCookieValue(header: string | null): string | null {
+  const raw = header?.match(/(?:^|;\s*)c4_identity_continuation=([^;]+)/u)?.[1];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
 
 function businessRedirect(
   pending: { kind: 'giving' | 'registration'; returnPath: string },

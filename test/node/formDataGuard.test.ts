@@ -6,14 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 /** Calls left bare because a `try` around the whole action already answers for them. */
 const INSIDE_A_TRY: Record<string, number> = {
-  '[locale]/my/events/[id].astro': 1,
-  '[locale]/my/workflows.astro': 1,
-  '[locale]/register/[id].astro': 1,
-  'admin/activity-score/index.astro': 1,
-  'admin/community/index.astro': 1,
-  'admin/people/identity/merge/[operationId].astro': 1,
-  'admin/people/identity/merge/index.astro': 1,
-  'admin/workflows/index.astro': 1,
+  // The body is optional here: it only names the language to return in.
   'api/giving/portal.ts': 1,
 };
 

@@ -758,7 +758,7 @@ const copy = careCopy(lang);
                       </li>
                     ))}
                   </ul>
-                  <form method="post" onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.person.household.unlinkConfirm'))})`}>
+                  <form method="post" data-confirm={t(lang, 'admin.person.household.unlinkConfirm')}>
                     <input type="hidden" name="action" value="unlinkHousehold" />
                     <button type="submit" class="text-sm font-semibold text-danger hover:underline">{t(lang, 'admin.person.household.unlink')}</button>
                   </form>
@@ -822,7 +822,7 @@ const copy = careCopy(lang);
                         <form
                           method="post"
                           class="ml-auto"
-                          onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.person.notes.deleteConfirm'))})`}
+                          data-confirm={t(lang, 'admin.person.notes.deleteConfirm')}
                         >
                           <input type="hidden" name="action" value="deleteNote" />
                           <input type="hidden" name="note_id" value={n.id} />
@@ -947,7 +947,7 @@ const copy = careCopy(lang);
           <form
             method="post"
             class="mt-6 max-w-2xl"
-            onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.person.deleteConfirm'))})`}
+            data-confirm={t(lang, 'admin.person.deleteConfirm')}
           >
             <input type="hidden" name="action" value="delete" />
             <button type="submit" class={btnDanger}>{t(lang, 'admin.person.delete')}</button>

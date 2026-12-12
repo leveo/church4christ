@@ -17,6 +17,9 @@ export default defineConfig(async () => {
       }),
     ],
     test: {
+      // Each file starts a built Worker and seeds D1. Limit concurrent startups on
+      // many-core hosts so the first requests do not starve each other.
+      maxWorkers: 6,
       include: ['test/e2e/**/*.test.ts'],
       setupFiles: ['./test/e2e/knownUnhandled.ts', './test/e2e/setup.ts'],
       // The worker pool reports this dependency rejection to Vitest's host

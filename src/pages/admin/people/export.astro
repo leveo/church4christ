@@ -3,7 +3,7 @@ import Admin from '../../../layouts/Admin.astro';
 import CareWorkspace from '../../../components/admin/care/CareWorkspace.astro';
 import { careToolsCopy } from '../../../i18n/designCareTools';
 import Icon from '../../../components/ui/Icon.astro';
-import { btnSecondary } from '../../../lib/adminUi';
+import { btn, btnSecondary } from '../../../lib/adminUi';
 import { todayInTz } from '../../../lib/dates';
 import { t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
@@ -66,6 +66,7 @@ const copy = careToolsCopy(lang);
         </section>
         <section class="care-export-downloads" aria-labelledby="export-download-heading">
           <div class="care-panel-heading"><div><h2 id="export-download-heading">{copy.exportParts}</h2><p class="care-intro">{copy.exportPartsIntro}</p></div></div>
+          {result.partCount > 1 && <div class="mt-4"><a href="/admin/people/export.zip" class={btn}>{t(lang, 'admin.peopleExport.downloadAll')}</a><p class="care-intro">{t(lang, 'admin.peopleExport.downloadAllHint')}</p></div>}
           <ol class="care-export-parts">{result.parts.map((part) => <li>
             <article><span class="care-export-file" aria-hidden="true"><Icon name="book" /></span><div class="care-export-part-copy"><h3>{t(lang, 'admin.peopleExport.discoveryPart')} {part.number} / {result.partCount}</h3><p>{t(lang, 'admin.peopleExport.discoveryRows')}: {part.rowCount}{' · '}{t(lang, 'admin.peopleExport.discoveryHouseholds')}: {part.householdCount}</p></div><a href={part.href} class={btnSecondary}>{t(lang, 'admin.peopleExport.discoveryDownload')} {part.number} <Icon name="arrow" size={16} /></a></article>
           </li>)}</ol>

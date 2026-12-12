@@ -17,6 +17,7 @@ import { createCommandRunner } from './commands.mjs';
 import { applySetup, createD1Steps, createResourceStep, createSupabaseSteps, SetupApplyError } from './apply.mjs';
 import { buildSetupRerunCommand } from './failure.mjs';
 import { D1CliDb } from './providers/d1.mjs';
+import { createLocalR2 } from './providers/r2-local.mjs';
 import { openPostgresSetupDb } from './providers/postgres.mjs';
 import { createStateStore, identityVerificationAttestationIsFresh } from './state.mjs';
 import { acquireApprovedContentLease, classifyConfig, writeAtomic } from './files.mjs';
@@ -29,6 +30,7 @@ import { applyMediaPlan, loadMediaPlan, verifyMediaPlan } from './media.mjs';
 import { probeDeployResourcePresence, probeDeployResources, probeR2Object } from './probes.mjs';
 import { probeIdentityVerificationRuntime } from './identity-verification-probe.mjs';
 import { isBootstrapAdminReady } from '../../src/lib/setupDb.mjs';
+import { groupReads } from './reads.mjs';
 import { verifyCanonicalDemoSeed, verifyMigrationCompleteness } from './verification.mjs';
 import { assertLocalD1PathFits, resolveLocalPersistence } from './persistence.mjs';
 import { inspectBaselineLocalD1Installation, inspectLegacyInstallation } from './import-existing.mjs';
@@ -389,10 +391,14 @@ async function applyDefaultSetup(plan, options, catalog) {
     seed: () => verifyCanonicalDemoSeed(db),
     'initialize-modules': async ({ plan: activePlan, recovering = false, managedInstallation = false }) => {
       try {
-        const rows = (await db.prepare("SELECT key, value FROM settings WHERE key LIKE 'module.%'").all()).results;
+        const [moduleRows, siteName] = groupReads(db, [
+          db.prepare("SELECT key, value FROM settings WHERE key LIKE 'module.%'"),
+          db.prepare('SELECT value FROM settings WHERE key=?').bind(`site.name.${activePlan.site.locale}`),
+        ]);
+        const rows = (await moduleRows.all()).results;
         const found = new Map(rows.map((row) => [row.key, row.value]));
         const enabled = new Set(activePlan.modules);
-        const identity = await db.prepare('SELECT value FROM settings WHERE key=?').bind(`site.name.${activePlan.site.locale}`).first('value');
+        const identity = await siteName.first('value');
         const validIdentity = typeof identity === 'string' && identity.trim() === identity && identity.length > 0 && identity.length <= 200 && !/[\0-\x1f\x7f]/.test(identity);
         const preserveImported = !managedInstallation;
         const identityReady = (recovering || preserveImported) ? validIdentity : identity === activePlan.site.name;
@@ -426,7 +432,7 @@ async function applyDefaultSetup(plan, options, catalog) {
     return runDoctor({
       checkManifest: () => checkManifest({ catalog, manifest }),
       checkConfig: () => checkConfig({ manifest, template, config, hostEnv: process.env }),
-      checkDatabase: () => checkDatabase({ db, catalog, manifest, readDir: (path) => readdir(resolve(root, path)), ...(manifest.database === 'd1' ? { runner, wranglerBin, configPath } : {}), secrets: dbUrl ? [dbUrl] : [] }),
+      checkDatabase: () => checkDatabase({ db, catalog, manifest, readDir: (path) => readdir(resolve(root, path)), secrets: dbUrl ? [dbUrl] : [] }),
       checkServices: async () => checkServices({ catalog, manifest, presence: await buildServicePresence(manifest, { runner, wranglerBin, configPath, localSupabaseUrlAvailable: options.secretContext?.source === 'environment', localSecretsValid: await readLocalSecretsStatus(resolve(root, '.dev.vars'), activePlan.adminEmail), localIdentityVerificationSecretValid: await readLocalIdentityVerificationSecretStatus(resolve(root, '.dev.vars')), localIdentitySourceKeyValid: await readLocalIdentitySourceKeyStatus(resolve(root, '.dev.vars')), localIdentityRecoveryKeyValid: await readLocalIdentityRecoveryKeyStatus(resolve(root, '.dev.vars')), identityVerificationSecretAttestation, identityVerificationRuntimeStatus: runtime.status, localSecretNames: await readLocalSecretNames(resolve(root, '.dev.vars')), localStripeClassification: await readLocalStripeClassification(resolve(root, '.dev.vars')), stripeModeTest: effectiveStripeTestMode(config, manifest.mode === 'local' ? await readLocalStripeModeOverride(resolve(root, '.dev.vars')) : undefined), stripeModeLive: preservedStripeMode(config) === 'live' }) }),
     }, { strict: false });
   };
@@ -529,11 +535,19 @@ async function applyDefaultSetup(plan, options, catalog) {
     'seed-media': step(async ({ plan: activePlan }) => {
       const mediaPlan = loadMediaPlan({ root, includePortalFiles: activePlan.modules.includes('portal') });
       const bucket = activePlan.resources?.r2BucketName ?? `${activePlan.site.slug}-media`;
-      return applyMediaPlan({ mediaPlan, db, uploadObject: ({ key, filePath, contentType }) => runner.run(wranglerBin, ['r2', 'object', 'put', `${bucket}/${key}`, '--file', filePath, '--content-type', contentType, activePlan.mode === 'local' ? '--local' : '--remote', '--config', configPath, ...(activePlan.mode === 'local' && persistTo ? ['--persist-to', persistTo] : [])]) });
+      if (activePlan.mode === 'local') return applyMediaPlan({ mediaPlan, db, uploadObjects: createLocalR2({ runner, bucket, persistTo }).put });
+      return applyMediaPlan({ mediaPlan, db, uploadObject: ({ key, filePath, contentType }) => runner.run(wranglerBin, ['r2', 'object', 'put', `${bucket}/${key}`, '--file', filePath, '--content-type', contentType, '--remote', '--config', configPath]) });
     }, async ({ plan: activePlan }) => {
       const mediaPlan = loadMediaPlan({ root, includePortalFiles: activePlan.modules.includes('portal') });
       const bucket = activePlan.resources?.r2BucketName ?? `${activePlan.site.slug}-media`;
-      return verifyMediaPlan({ mediaPlan, db, objectExists: (key) => probeR2Object({ runner, wranglerBin, configPath, bucket, key, mode: activePlan.mode, ...(persistTo ? { persistTo } : {}) }) });
+      if (activePlan.mode === 'local') {
+        let stored;
+        return verifyMediaPlan({ mediaPlan, db, objectExists: async (key) => {
+          stored ??= createLocalR2({ runner, bucket, persistTo }).check([...mediaPlan.assets, ...mediaPlan.objects].map((object) => object.key));
+          return (await stored).has(key);
+        } });
+      }
+      return verifyMediaPlan({ mediaPlan, db, objectExists: (key) => probeR2Object({ runner, wranglerBin, configPath, bucket, key, mode: activePlan.mode }) });
     }),
     doctor: step(async ({ plan: activePlan }) => { latestDoctor = await runInstallationDoctor(activePlan); return { changed: false }; }, async ({ plan: activePlan }) => { latestDoctor ??= await runInstallationDoctor(activePlan); return true; }),
   };
@@ -570,8 +584,12 @@ async function applyDefaultSetup(plan, options, catalog) {
           beforeMutation: async () => { if (configLease) await configLease.assertUnchanged(); },
         });
         latestDoctor ??= await runInstallationDoctor(plan);
-        const moduleRows = Number((await db.prepare("SELECT COUNT(*) AS count FROM settings WHERE key LIKE 'module.%'").first())?.count ?? 0);
-        const admin = await db.prepare('SELECT role, active FROM people WHERE lower(email)=lower(?)').bind(plan.adminEmail).first();
+        const [moduleCount, adminRow] = groupReads(db, [
+          db.prepare("SELECT COUNT(*) AS count FROM settings WHERE key LIKE 'module.%'"),
+          db.prepare('SELECT role, active FROM people WHERE lower(email)=lower(?)').bind(plan.adminEmail),
+        ]);
+        const moduleRows = Number((await moduleCount.first())?.count ?? 0);
+        const admin = await adminRow.first();
         return {
           backend: plan.backend,
           enabledModules: plan.modules,
@@ -886,7 +904,7 @@ async function createDefaultDeps() {
         checkConfig: () => checkConfig({ manifest, template, config, hostEnv: process.env }),
         checkDatabase: () => {
           if (!db) throw new Error('database connection is unavailable');
-          return checkDatabase({ db, catalog, manifest, readDir: (path) => readdir(resolve(root, path)), ...(runner ? { runner, wranglerBin, configPath } : {}), secrets: doctorDbUrl ? [doctorDbUrl] : [] });
+          return checkDatabase({ db, catalog, manifest, readDir: (path) => readdir(resolve(root, path)), secrets: doctorDbUrl ? [doctorDbUrl] : [] });
         },
         checkServices: async () => {
           const runtime = manifest?.mode === 'deploy'
