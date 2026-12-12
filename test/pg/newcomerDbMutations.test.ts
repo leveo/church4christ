@@ -15,7 +15,7 @@ import {
 } from '../../src/lib/newcomerDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { SessionUser } from '../../src/lib/types';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, inFlight, pgClient, resetSchema } from './helpers';
 
 const worker: SessionUser = {
   id: 9901,
@@ -508,11 +508,11 @@ describe.skipIf(!hasPg)('newcomer mutation parity and races (PostgreSQL)', () =>
       await releasePromise;
     });
     await lockedPromise;
-    const linkAttempt = linkNewcomerPerson(db, worker, { operationId: '74000000-0000-4000-8000-000000000011',
+    const linkAttempt = inFlight(linkNewcomerPerson(db, worker, { operationId: '74000000-0000-4000-8000-000000000011',
       submissionId: '71000000-0000-4000-8000-000000000001', expectedVersion: 0, personId: 9903,
     }, runtime([
       '74000000-0000-4000-8000-000000000012',
-    ]));
+    ])));
     await waitForBlockedTargetMutation();
     release();
     await blocker;
@@ -536,11 +536,11 @@ describe.skipIf(!hasPg)('newcomer mutation parity and races (PostgreSQL)', () =>
       await releaseDeletePromise;
     });
     await deleteLockedPromise;
-    const deletedLinkAttempt = linkNewcomerPerson(db, worker, { operationId: '74000000-0000-4000-8000-000000000013',
+    const deletedLinkAttempt = inFlight(linkNewcomerPerson(db, worker, { operationId: '74000000-0000-4000-8000-000000000013',
       submissionId: '71000000-0000-4000-8000-000000000001', expectedVersion: 0, personId: 9903,
     }, runtime([
       '74000000-0000-4000-8000-000000000014',
-    ]));
+    ])));
     await waitForBlockedTargetMutation();
     releaseDelete();
     await deleteBlocker;
@@ -567,11 +567,11 @@ describe.skipIf(!hasPg)('newcomer mutation parity and races (PostgreSQL)', () =>
       await releasePromise;
     });
     await lockedPromise;
-    const assignmentAttempt = assignNewcomer(db, worker, { operationId: '74100000-0000-4000-8000-000000000011',
+    const assignmentAttempt = inFlight(assignNewcomer(db, worker, { operationId: '74100000-0000-4000-8000-000000000011',
       submissionId: '71000000-0000-4000-8000-000000000001', expectedVersion: 0, assigneePersonId: 9902,
     }, runtime([
       '74100000-0000-4000-8000-000000000012',
-    ]));
+    ])));
     await waitForBlockedTargetMutation();
     release();
     await blocker;

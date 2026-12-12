@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 // Configure the Workers runtime through Cloudflare's Vitest plugin.
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
@@ -79,9 +80,12 @@ export default defineConfig(async () => {
             // beforeAll, so two files must never share one. test/pg/helpers.ts
             // gives every Vitest worker its own scratch database (named after
             // VITEST_POOL_ID), which is what makes file parallelism safe here.
-            // The cap keeps the connection count well under Postgres's default
-            // max_connections on many-core machines.
-            maxWorkers: 6,
+            // Never more workers than cores: these suites are bounded by 10 s hooks
+            // that rebuild a whole schema, and oversubscribing a small runner turns
+            // CPU contention into hook timeouts. The upper bound of six keeps the
+            // connection count well under Postgres's default max_connections on
+            // many-core machines.
+            maxWorkers: Math.min(6, availableParallelism()),
           },
         },
       ],

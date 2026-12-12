@@ -60,6 +60,23 @@ async function workerDatabaseUrl(baseUrl: string): Promise<string> {
  *  int8 is parsed as a JS number (not the default string) so a PgAdapter built
  *  over this client matches production (src/lib/dbProvider.ts) — the schema has
  *  no true bigint columns, and the *Db modules read COUNT results as numbers. */
+/**
+ * Start `work` now and mark its outcome as observed, then hand it back unchanged.
+ *
+ * Concurrency tests start a statement that is meant to fail, keep awaiting another
+ * connection, and only later assert on it with `expect(...).rejects`. Both replies
+ * can reach the process in one event-loop turn in either order, and when the failing
+ * one is read first Node reports an unhandled rejection before the assertion attaches
+ * its handler — Vitest then fails the run although every test passed. Wrapping the
+ * statement here keeps the assertion (the returned promise still rejects) and removes
+ * that ordering dependence. postgres.js queries are lazy, so this also starts them.
+ */
+export function inFlight<T>(work: PromiseLike<T>): Promise<T> {
+  const running = Promise.resolve(work);
+  running.catch(() => undefined);
+  return running;
+}
+
 export function pgClient() {
   return postgres(DATABASE_URL, {
     max: 2,
