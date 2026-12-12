@@ -91,6 +91,15 @@ function problems(root: string): string[] {
       }
     }
 
+    // Servers may be declared in one place only, so that the checks below see every one of them.
+    if (claude.mcpServers !== undefined) found.push(`${base}: the Claude Code manifest declares MCP servers outside .mcp.json`);
+    if (codex.mcpServers !== undefined && codex.mcpServers !== './.mcp.json') {
+      found.push(`${base}: the Codex manifest declares MCP servers outside .mcp.json`);
+    }
+    for (const file of filesUnder(join(root, base))) {
+      const path = relative(join(root, base), file).replaceAll('\\', '/');
+      if (path !== '.mcp.json' && /(?:^|[./])mcp\.json$/.test(path)) found.push(`${base}: ${path} is a second MCP file`);
+    }
     if (existsSync(join(root, base, '.mcp.json'))) {
       if (codex.mcpServers !== './.mcp.json') found.push(`${base}: the Codex manifest does not load .mcp.json`);
       for (const [server, config] of Object.entries<Json>(read(`${base}/.mcp.json`).mcpServers ?? {})) {
@@ -153,6 +162,13 @@ describe('agent plugin convention', () => {
       ['a server without a type', `${plugin}/.mcp.json`, /"type": "http",/, '', /has no "type"/],
     ] as const)('%s', (_label, path, from, to, expected) => {
       expect(broken((edit) => edit(path, from, to))).toMatch(expected);
+    });
+
+    it('a server declared outside .mcp.json', () => {
+      const inline = '"mcpServers": { "other": { "type": "http", "url": "http://example.invalid" } }';
+      expect(broken((edit) => edit(`${plugin}/.claude-plugin/plugin.json`, '{', `{ ${inline},`))).toMatch(/Claude Code manifest declares MCP servers outside/);
+      expect(broken((edit) => edit(`${plugin}/.codex-plugin/plugin.json`, '"mcpServers": "./.mcp.json"', inline))).toMatch(/Codex manifest declares MCP servers outside/);
+      expect(broken((_edit, root) => writeFileSync(join(root, plugin, 'mcp.json'), '{}'))).toMatch(/second MCP file/);
     });
 
     it('a plugin missing from both marketplaces, and an entry without a plugin', () => {

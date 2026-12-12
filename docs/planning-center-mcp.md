@@ -81,6 +81,9 @@ current Church4Christ checkout with `npm ci` done, because the skill runs the co
    `planning-center-import:import-people`, and send it.
 4. When the import is finished, run `codex mcp logout planning-center`.
 
+While the plugin is installed, Codex contacts the server's address when a session starts, even if
+you have not signed in. Remove the plugin after the import to stop that.
+
 In either tool you can give `./` instead of `leveo/church4christ` to install from the checkout you
 are in. When you no longer need the plugin, remove it with `claude plugin uninstall` or
 `codex plugin remove`, followed by `planning-center-import@church4christ`.
