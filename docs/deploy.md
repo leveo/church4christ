@@ -113,7 +113,7 @@ create everything in that account. Check with `npx wrangler whoami` before you s
   Then complete sections 2–5 of [`supabase-setup.md`](./supabase-setup.md#2-create-the-supabase-project)
   for the project, Hyperdrive configuration, Postgres migrations, and session secret.
   Return to this page at [step 5, Set up email](#5-set-up-email), then continue through
-  deploy, domain, sign-in, and the go-live checklist. Skip the D1-only backup step 9.
+  deploy, domain, sign-in, and the go-live checklist. Skip the D1-only backup step 10.
 
 ## 1. Create the database (D1) and media bucket (R2) — D1 path only
 

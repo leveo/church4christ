@@ -12,6 +12,7 @@ than published to npm.
 
 ### Added
 
+- **The admin dashboard shows whether nightly D1 backups work.** Super administrators see when the last backup succeeded, and a warning with the reason when the latest run failed or when nothing has succeeded for more than two days. `npm run doctor` reports the same from a deploy-mode checkout; a failed or old backup is a warning, so `--strict` exits 1. Operator impact: no migration and no new configuration. Two rows (`backup.last_success`, `backup.last_failure`) are added to `settings`. After upgrading, the dashboard says no backup has run until the next nightly run. Supabase installations and sites without backup credentials see no change.
 - **Planning Center people import, packaged as a plugin for Claude Code and OpenAI Codex.** Install
   `planning-center-import` from this repository's marketplace. It connects Planning Center's official
   MCP server with each operator's own sign-in and adds the `import-people` skill: the agent saves
