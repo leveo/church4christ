@@ -34,15 +34,15 @@ try {
   const givingStatements = existsSync('seed/giving-seed.sql')
     ? seedStatements(readFileSync('seed/giving-seed.sql', 'utf8'))
     : [];
-  // The registration module is likewise Supabase-only, so its demo data lives in
+  // Registration demo data (it includes paid events, which need Postgres) lives in
   // its own seed that only this Postgres path loads. Applied after giving-seed.sql
   // and before the sequence reset, same existsSync tolerance.
   const registrationStatements = existsSync('seed/registration-seed.sql')
     ? seedStatements(readFileSync('seed/registration-seed.sql', 'utf8'))
     : [];
-  // Portal-only tables (group_files, event_admins, prayer_items) are absent
-  // from D1, so their rows live in a dedicated Postgres seed. It must follow
-  // registration-seed.sql because event fixtures reference registration events.
+  // Portal demo rows (group_files, event_admins, prayer_items) live in a dedicated
+  // seed that only this Postgres path loads. It must follow registration-seed.sql
+  // because event fixtures reference registration events.
   const portalStatements = existsSync('seed/portal-seed.sql')
     ? seedStatements(readFileSync('seed/portal-seed.sql', 'utf8'))
     : [];

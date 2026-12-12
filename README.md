@@ -620,6 +620,9 @@ Contributions are welcome — bug reports, translations, new features. Start wit
 [`CONTRIBUTING.md`](CONTRIBUTING.md) for the dev setup and the project's five rules, and
 [`SECURITY.md`](SECURITY.md) if you have found a security issue.
 
+Engineering work that is known and not done yet — reliability, performance, hardcoded values,
+and build time — is listed in [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
+
 **On the horizon (not built yet):** a between-churches "swap marketplace" for sharing
 themes and content is an idea we are considering, not a promise. If it matters to your
 church, open an issue and let's talk.
