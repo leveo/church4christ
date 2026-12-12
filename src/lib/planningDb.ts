@@ -23,6 +23,7 @@ import {
   type RunItemKind,
   type SlotStatus,
 } from './planningModel';
+import { compareText, queryInChunks } from './sqlIn';
 
 export const EVENT_STATUSES = ['draft', 'published', 'cancelled'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
@@ -346,12 +347,15 @@ export async function listTeamMemberIds(db: AppDb, teamId: number): Promise<numb
 
 export async function listPeopleByIds(db: AppDb, ids: readonly number[]): Promise<PersonLite[]> {
   const unique = [...new Set(ids)].slice(0, MAX_IN);
-  if (unique.length === 0) return [];
-  const { results } = await db
-    .prepare(`SELECT id, display_name FROM people WHERE id IN (${placeholders(unique.length)}) ORDER BY display_name`)
-    .bind(...unique)
-    .all<PersonLite>();
-  return results;
+  return queryInChunks(
+    unique,
+    (marks, chunk) =>
+      db
+        .prepare(`SELECT id, display_name FROM people WHERE id IN (${marks}) ORDER BY display_name`)
+        .bind(...chunk)
+        .all<PersonLite>(),
+    (a, b) => compareText(a.display_name, b.display_name) || a.id - b.id,
+  );
 }
 
 // ── Coordinators ──
@@ -713,13 +717,13 @@ export async function addSessionPeople(
   const room = MAX_CALLED_PEOPLE - (current?.n ?? 0);
   const unique = [...new Set(personIds)].slice(0, Math.max(0, room));
   if (unique.length === 0) return 0;
-  const valid = await db
-    .prepare(
-      `SELECT id FROM people WHERE deleted_at IS NULL AND active = 1 AND id IN (${placeholders(unique.length)})`,
-    )
-    .bind(...unique)
-    .all<{ id: number }>();
-  const ids = valid.results.map((r) => r.id);
+  const valid = await queryInChunks(unique, (marks, chunk) =>
+    db
+      .prepare(`SELECT id FROM people WHERE deleted_at IS NULL AND active = 1 AND id IN (${marks})`)
+      .bind(...chunk)
+      .all<{ id: number }>(),
+  );
+  const ids = valid.map((r) => r.id);
   if (ids.length === 0) return 0;
   await db.batch(
     ids.map((id) =>
@@ -835,50 +839,57 @@ export async function loadPersonFacts(
   const facts = new Map<number, { blockouts: BlockoutFact[]; busy: BusyFact[]; windows: AvailabilityRow[] }>();
   for (const id of ids) facts.set(id, { blockouts: [], busy: [], windows: [] });
   if (ids.length === 0) return facts as unknown as Map<number, PersonFacts>;
-  const marks = placeholders(ids.length);
 
   const [blockouts, windows, sessions, roster] = await Promise.all([
-    db
-      .prepare(
-        `SELECT person_id, start_date, end_date, start_time, end_time FROM blockout_dates
-         WHERE person_id IN (${marks}) AND end_date >= ? AND start_date <= ?`,
-      )
-      .bind(...ids, dateFrom, dateTo)
-      .all<BlockoutRowFact>(),
-    db
-      .prepare(
-        // The private note is deliberately not selected: planners only ever see status.
-        `SELECT id, person_id, starts_on, ends_on, weekdays, start_minute, end_minute FROM availability_windows
-         WHERE person_id IN (${marks}) AND ends_on >= ? AND starts_on <= ?`,
-      )
-      .bind(...ids, dateFrom, dateTo)
-      .all<AvailabilityRow>(),
-    db
-      .prepare(
-        `SELECT sp.person_id AS person_id, s.session_date AS date, s.start_time AS start_time, s.end_time AS end_time
-         FROM planning_session_people sp
-         JOIN planning_sessions s ON s.id = sp.session_id AND s.status = 'scheduled'
-         WHERE sp.person_id IN (${marks}) AND s.session_date >= ? AND s.session_date <= ? AND s.id <> ?`,
-      )
-      .bind(...ids, dateFrom, dateTo, excludeSessionId ?? -1)
-      .all<{ person_id: number; date: string; start_time: string; end_time: string }>(),
-    db
-      .prepare(
-        `SELECT ra.person_id AS person_id, plans.plan_date AS date, st.start_time AS start_time, st.end_time AS end_time
-         FROM roster_assignments ra
-         JOIN plans ON plans.id = ra.plan_id AND plans.deleted_at IS NULL
-         JOIN service_types st ON st.id = plans.service_type_id
-         WHERE ra.person_id IN (${marks}) AND ra.status <> 'D' AND ra.deleted_at IS NULL
-           AND plans.plan_date >= ? AND plans.plan_date <= ?
-           AND st.start_time IS NOT NULL AND st.end_time IS NOT NULL`,
-      )
-      .bind(...ids, dateFrom, dateTo)
-      .all<{ person_id: number; date: string; start_time: string; end_time: string }>(),
+    queryInChunks(ids, (marks, chunk) =>
+      db
+        .prepare(
+          `SELECT person_id, start_date, end_date, start_time, end_time FROM blockout_dates
+           WHERE person_id IN (${marks}) AND end_date >= ? AND start_date <= ?`,
+        )
+        .bind(...chunk, dateFrom, dateTo)
+        .all<BlockoutRowFact>(),
+    ),
+    queryInChunks(ids, (marks, chunk) =>
+      db
+        .prepare(
+          // The private note is deliberately not selected: planners only ever see status.
+          `SELECT id, person_id, starts_on, ends_on, weekdays, start_minute, end_minute FROM availability_windows
+           WHERE person_id IN (${marks}) AND ends_on >= ? AND starts_on <= ?`,
+        )
+        .bind(...chunk, dateFrom, dateTo)
+        .all<AvailabilityRow>(),
+    ),
+    queryInChunks(ids, (marks, chunk) =>
+      db
+        .prepare(
+          `SELECT sp.person_id AS person_id, s.session_date AS date, s.start_time AS start_time, s.end_time AS end_time
+           FROM planning_session_people sp
+           JOIN planning_sessions s ON s.id = sp.session_id AND s.status = 'scheduled'
+           WHERE sp.person_id IN (${marks}) AND s.session_date >= ? AND s.session_date <= ? AND s.id <> ?`,
+        )
+        .bind(...chunk, dateFrom, dateTo, excludeSessionId ?? -1)
+        .all<{ person_id: number; date: string; start_time: string; end_time: string }>(),
+    ),
+    queryInChunks(ids, (marks, chunk) =>
+      db
+        .prepare(
+          `SELECT ra.person_id AS person_id, plans.plan_date AS date, st.start_time AS start_time, st.end_time AS end_time
+           FROM roster_assignments ra
+           JOIN plans ON plans.id = ra.plan_id AND plans.deleted_at IS NULL
+           JOIN service_types st ON st.id = plans.service_type_id
+           WHERE ra.person_id IN (${marks}) AND ra.status <> 'D' AND ra.deleted_at IS NULL
+             AND plans.plan_date >= ? AND plans.plan_date <= ?
+             AND st.start_time IS NOT NULL AND st.end_time IS NOT NULL`,
+        )
+        .bind(...chunk, dateFrom, dateTo)
+        .all<{ person_id: number; date: string; start_time: string; end_time: string }>(),
+    ),
   ]);
 
-  for (const b of blockouts.results) facts.get(b.person_id)?.blockouts.push(b);
-  for (const w of windows.results) facts.get(w.person_id)?.windows.push(w);
-  for (const row of [...sessions.results, ...roster.results]) {
+  for (const b of blockouts) facts.get(b.person_id)?.blockouts.push(b);
+  for (const w of windows) facts.get(w.person_id)?.windows.push(w);
+  for (const row of [...sessions, ...roster]) {
     const start = parseHM(row.start_time);
     const end = parseHM(row.end_time);
     if (start === null || end === null || end <= start) continue;

@@ -19,6 +19,7 @@ import { todayInTz } from './dates';
 import type { SupportedLocale } from './locales';
 import { loadExtraI18n, saveExtraI18n, type ExtraTexts } from './i18nExtras';
 import { listPlans, type PlanListRow } from './planDb';
+import { compareText, queryInChunks } from './sqlIn';
 
 const TZ = 'America/Chicago';
 
@@ -410,8 +411,7 @@ export async function listPendingApplicationsForTeams(
   if (teamIds.length === 0) return [];
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
   const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], locale);
-  const placeholders = teamIds.map(() => '?').join(',');
-  const { results } = await db
+  return queryInChunks(teamIds, (marks, chunk) => db
     .prepare(
       `SELECT ta.id AS id, ta.person_id AS person_id, people.display_name AS person_name,
               people.email AS person_email, ta.team_id AS team_id,
@@ -425,12 +425,23 @@ export async function listPendingApplicationsForTeams(
        ${tmJ.joins}
        LEFT JOIN positions pos ON pos.id = ta.position_id
        ${posJ.joins}
-       WHERE ta.status = 'P' AND ta.team_id IN (${placeholders})
+       WHERE ta.status = 'P' AND ta.team_id IN (${marks})
        ORDER BY ta.created_at, ta.id`,
     )
-    .bind(...teamIds)
-    .all<ApplicationRow>();
-  return results;
+    .bind(...chunk)
+    .all<ApplicationRow>(),
+  (a, b) => compareText(a.created_at, b.created_at) || a.id - b.id);
+}
+
+/** Number of pending applications for the given teams (the console's badge). */
+export async function countPendingApplicationsForTeams(db: AppDb, teamIds: number[]): Promise<number> {
+  const counts = await queryInChunks(teamIds, (marks, chunk) =>
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM team_applications WHERE status = 'P' AND team_id IN (${marks})`)
+      .bind(...chunk)
+      .all<{ n: number }>(),
+  );
+  return counts.reduce((sum, row) => sum + row.n, 0);
 }
 
 export interface PersonApplicationRow {
@@ -704,9 +715,7 @@ export interface PlanFill {
 
 /** Per-plan filled/needed totals for the plans list. */
 export async function listPlanFills(db: AppDb, planIds: number[]): Promise<PlanFill[]> {
-  if (planIds.length === 0) return [];
-  const placeholders = planIds.map(() => '?').join(',');
-  const { results } = await db
+  return queryInChunks(planIds, (marks, chunk) => db
     .prepare(
       `SELECT pp.plan_id AS plan_id, SUM(pp.needed) AS needed,
               SUM(MIN(pp.needed,
@@ -714,10 +723,9 @@ export async function listPlanFills(db: AppDb, planIds: number[]): Promise<PlanF
                  WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                    AND ra.status != 'D' AND ra.deleted_at IS NULL))) AS filled
        FROM plan_positions pp
-       WHERE pp.plan_id IN (${placeholders})
+       WHERE pp.plan_id IN (${marks})
        GROUP BY pp.plan_id`,
     )
-    .bind(...planIds)
-    .all<PlanFill>();
-  return results;
+    .bind(...chunk)
+    .all<PlanFill>());
 }

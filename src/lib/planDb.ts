@@ -17,6 +17,7 @@ import { i18nJoin } from './db';
 import { editorialEligible } from './editorialLocale';
 import { addDays, nextWeekday, todayInTz } from './dates';
 import type { Locale } from './locales';
+import { queryInChunks } from './sqlIn';
 import type { SessionUser } from './types';
 
 const TZ = 'America/Chicago';
@@ -476,28 +477,31 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
   const planIds = plans.map((p) => p.id);
   const memberIds = members.map((m) => m.person_id);
   const planPh = planIds.map(() => '?').join(',');
-  const memberPh = memberIds.map(() => '?').join(',');
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
 
-  const [{ results: assignments }, { results: blockouts }] = await Promise.all([
-    db
-      .prepare(
-        `SELECT ra.plan_id, ra.person_id, COALESCE(pos_l.name, pos_d.name) AS position_name
-         FROM roster_assignments ra
-         JOIN positions pos ON pos.id = ra.position_id
-         ${posJ.joins}
-         WHERE ra.plan_id IN (${planPh}) AND ra.person_id IN (${memberPh})
-           AND ra.status != 'D' AND ra.deleted_at IS NULL`,
-      )
-      .bind(...planIds, ...memberIds)
-      .all<{ plan_id: number; person_id: number; position_name: string }>(),
-    db
-      .prepare(
-        `SELECT person_id, start_date, end_date, start_time, end_time, reason
-         FROM blockout_dates WHERE person_id IN (${memberPh})`,
-      )
-      .bind(...memberIds)
-      .all<{ person_id: number; start_date: string; end_date: string; start_time: string | null; end_time: string | null; reason: string | null }>(),
+  const [assignments, blockouts] = await Promise.all([
+    queryInChunks(memberIds, (marks, chunk) =>
+      db
+        .prepare(
+          `SELECT ra.plan_id, ra.person_id, COALESCE(pos_l.name, pos_d.name) AS position_name
+           FROM roster_assignments ra
+           JOIN positions pos ON pos.id = ra.position_id
+           ${posJ.joins}
+           WHERE ra.plan_id IN (${planPh}) AND ra.person_id IN (${marks})
+             AND ra.status != 'D' AND ra.deleted_at IS NULL`,
+        )
+        .bind(...planIds, ...chunk)
+        .all<{ plan_id: number; person_id: number; position_name: string }>(),
+    ),
+    queryInChunks(memberIds, (marks, chunk) =>
+      db
+        .prepare(
+          `SELECT person_id, start_date, end_date, start_time, end_time, reason
+           FROM blockout_dates WHERE person_id IN (${marks})`,
+        )
+        .bind(...chunk)
+        .all<{ person_id: number; start_date: string; end_date: string; start_time: string | null; end_time: string | null; reason: string | null }>(),
+    ),
   ]);
 
   const rows = members.map((m) => ({

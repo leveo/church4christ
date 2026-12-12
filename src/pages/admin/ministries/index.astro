@@ -26,6 +26,7 @@ import { getTeamAvailability } from '../../../lib/planDb';
 import {
   decideApplication,
   listActivePeople,
+  countPendingApplicationsForTeams,
   listAllTeamIds,
   listPendingApplicationsForTeams,
   listTeamSummaries,
@@ -223,9 +224,7 @@ if (url.searchParams.get('err') === 'needName') errKey = 'admin.console.wiz.need
 
 // Pending-application badge (independent of the active tab).
 const badgeTeamIds = scopeAdmin ? await listAllTeamIds(db) : user.leaderTeamIds;
-const pendingBadge = badgeTeamIds.length === 0
-  ? 0
-  : (await db.prepare(`SELECT COUNT(*) AS n FROM team_applications WHERE status = 'P' AND team_id IN (${badgeTeamIds.map(() => '?').join(',')})`).bind(...badgeTeamIds).first<{ n: number }>())?.n ?? 0;
+const pendingBadge = await countPendingApplicationsForTeams(db, badgeTeamIds);
 
 let overviewData: Awaited<ReturnType<typeof loadOverview>> | null = null;
 let appsData: Awaited<ReturnType<typeof loadApps>> | null = null;
