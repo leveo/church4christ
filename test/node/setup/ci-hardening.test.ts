@@ -19,7 +19,7 @@ function rejectionEvent(reason: unknown): Event & { reason: unknown } {
 }
 
 const EXPECTED_CI_WORKFLOW_SHA256 =
-  '1da31025de4f04898ae18a3f16a242914f8a0969579b1747457931a4013538fe';
+  'f202fd5c6eb57f88e59235b9bbead861efb7723ed3bb0b5bb7d258b21f7d531b';
 
 function normalizeWorkflowSource(source: string): string {
   return source.replaceAll('\r\n', '\n');

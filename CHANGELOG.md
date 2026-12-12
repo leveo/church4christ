@@ -27,7 +27,7 @@ than published to npm.
   advisory `npm audit` reported. TypeScript stays on 6.0.3 until the Astro checker supports 7, and
   Vitest on 4.x until the Cloudflare test plugin runs the end-to-end suite on Vitest 5; see the
   [dependency compatibility notes](docs/upgrade.md#1-identify-what-will-change).
-- **Continuous integration runs as parallel jobs** and finishes in a few minutes instead of
+- **Continuous integration runs as parallel jobs** and finishes in about 6 minutes instead of
   21–37. The required `build-test` check keeps its name and now gathers the other jobs.
   Maintainers get `npm run test:unit` (Node and Workers projects, the fast loop) and
   `npm run test:installer` (the clean-room setup proofs); `npm test` still runs everything.
