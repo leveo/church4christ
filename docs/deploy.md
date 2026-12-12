@@ -725,6 +725,11 @@ The nightly D1 → R2 backup is off until you configure it. To turn it on:
    bucket (reachable only by you — never through the public `/media` route). If any of the
    three values is missing, the backup logs a line and skips, so nothing breaks.
 
+The Worker waits up to about 4.5 minutes for Cloudflare to prepare the export, then streams it to
+R2, so the dump can be larger than the Worker's memory. A run that fails stores nothing for that
+night and only writes `backup failed: …` to the Worker log; include that line in your monitoring.
+Cloudflare notes that D1 cannot answer queries while it prepares an export.
+
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
 token scoped to the minimum and treat the bucket as private — see [`SECURITY.md`](../SECURITY.md).
 
