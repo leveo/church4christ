@@ -4,9 +4,8 @@
 // Both layers use native disclosures and need no navigation JavaScript.
 import { isChinese, localePath } from '../lib/locales';
 import { t } from '../lib/i18n';
-import { getSiteIdentity, getLogoImageKey } from '../lib/settings';
 import { mediaPath } from '../lib/mediaRef';
-import { groupNavLinks, resolveDefaultNav, resolveNav } from '../lib/nav';
+import { groupNavLinks, resolveDefaultNav, resolveNavSetting } from '../lib/nav';
 import Icon from './ui/Icon.astro';
 import DesignImage from './ui/DesignImage.astro';
 import type { DesignImage as DesignImageKey } from '../lib/designAssets';
@@ -31,11 +30,10 @@ let siteName = t(locale, 'site.name');
 let logoSrc = '';
 let links = resolveDefaultNav(locale, navModules);
 try {
-  const identity = await getSiteIdentity(db, locale);
+  const { identity, logoImageKey, navSetting } = await Astro.locals.siteShell(locale);
   siteName = identity.name || t(locale, 'site.name');
-  const logoKey = await getLogoImageKey(db);
-  logoSrc = logoKey ? (mediaPath(logoKey) ?? '') : '';
-  links = await resolveNav(db, locale, navModules);
+  logoSrc = logoImageKey ? (mediaPath(logoImageKey) ?? '') : '';
+  links = await resolveNavSetting(db, navSetting, locale, navModules);
 } catch {
   /* keep the hardcoded site name, no logo, and the default nav when settings are unavailable */
 }

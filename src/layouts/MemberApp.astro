@@ -15,7 +15,6 @@ import Icon from '../components/ui/Icon.astro';
 import { localeMeta, localePath, pathWithoutLocale, type Locale } from '../lib/locales';
 import { getActiveTheme, THEME_DEFAULT, THEME_DEFAULT_MODE, type Theme } from '../lib/theme';
 import { THEME_META } from '../lib/themeMeta.generated';
-import { getLogoImageKey, getSiteIdentity } from '../lib/settings';
 import { mediaPath } from '../lib/mediaRef';
 import { t } from '../lib/i18n';
 import { APPLE_TOUCH_ICON, APP_TAB_PATH, appScope, type AppTab } from '../lib/memberApp';
@@ -47,10 +46,9 @@ const themeColor = (THEME_META.find((m) => m.name === theme) ?? THEME_META[0]).s
 let siteName = t(locale, 'site.name');
 let logoSrc = '';
 try {
-  const identity = await getSiteIdentity(db, locale);
+  const { identity, logoImageKey } = await Astro.locals.siteShell(locale);
   if (identity.name) siteName = identity.name;
-  const logoKey = await getLogoImageKey(db);
-  logoSrc = logoKey ? (mediaPath(logoKey) ?? '') : '';
+  logoSrc = logoImageKey ? (mediaPath(logoImageKey) ?? '') : '';
 } catch {
   /* keep the built-in name and the default mark */
 }

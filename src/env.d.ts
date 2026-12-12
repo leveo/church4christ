@@ -56,6 +56,8 @@ declare namespace App {
     // Raw shared backend for master-only campus management. Feature routes use
     // the campus-scoped `db` above and must not reach through this seam.
     rawDb: import('./lib/appDb').AppDb;
+    /** Site name, contact details, logo and menu, read once per request from `db`. */
+    siteShell: import('./lib/siteShell').SiteShellReader;
     dbBackend: 'd1' | 'supabase';
     campusMode: 'all' | 'campus';
     campus: import('./lib/campusDb').CampusRow | null;

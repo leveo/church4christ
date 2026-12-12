@@ -39,6 +39,7 @@ import {
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
+import { createSiteShellReader } from './lib/siteShell';
 
 // Baseline security headers (spec §14) live in ./lib/securityHeaders; the route
 // authorization policy lives in ./lib/routePolicy (both dependency-free +
@@ -122,6 +123,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { db, backend, end } = openDb(env as unknown as DbEnv);
   context.locals.db = db;
   context.locals.rawDb = db;
+  context.locals.siteShell = createSiteShellReader(db);
   context.locals.dbBackend = backend;
   // Defer draining the db client until after the response is handed off, without
   // blocking the streamed body. cfContext is the adapter's ExecutionContext
@@ -363,6 +365,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       db,
       campusContext.mode === 'campus' ? campusContext.campus!.id : null,
     );
+    context.locals.siteShell = createSiteShellReader(context.locals.db);
     // Identity/theme settings are campus-local too. Re-evaluate after the
     // request database is scoped; getActiveTheme maintains an independent cache
     // entry per campus so one campus cannot visually rebrand another.

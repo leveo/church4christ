@@ -155,10 +155,20 @@ export function resolveDefaultNav(locale: Locale, modules: Set<string>): Resolve
   return out;
 }
 
-/** The links Header actually renders: setting parsed, builtins module-gated,
+/** The links the menu setting renders: setting parsed, builtins module-gated,
  *  page items resolved to published titles (drafts drop out), link items as-is. */
 export async function resolveNav(db: AppDb, locale: Locale, modules: Set<string>): Promise<ResolvedNavLink[]> {
-  const items = parseNavItems(await getSetting(db, NAV_SETTING_KEY, ''));
+  return resolveNavSetting(db, await getSetting(db, NAV_SETTING_KEY, ''), locale, modules);
+}
+
+/** {@link resolveNav} over an already-read `nav.items` value; only page items need the database. */
+export async function resolveNavSetting(
+  db: AppDb,
+  raw: string,
+  locale: Locale,
+  modules: Set<string>,
+): Promise<ResolvedNavLink[]> {
+  const items = parseNavItems(raw);
   const navKeyModule = buildNavKeyModuleMap();
   const slugs = items.flatMap((x) => (x.type === 'page' ? [x.slug] : []));
   const titles = slugs.length ? await listPublishedPageTitles(db, slugs, locale) : new Map<string, string>();
