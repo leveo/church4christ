@@ -22,6 +22,11 @@ async function sessionCookie(id: number, email: string): Promise<string> {
   return `${SESSION_COOKIE}=${jwt}`;
 }
 
+// Entries are stored, so the parts are readable inside the archive's bytes.
+async function archiveText(response: Response): Promise<string> {
+  return new TextDecoder().decode(await response.arrayBuffer());
+}
+
 function todayInChicago(): string {
   const values = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
@@ -185,7 +190,7 @@ describe('canonical People export through the built worker', () => {
     expect(archive.headers.get('content-type')).toBe('application/zip');
     expect(archive.headers.get('cache-control')).toContain('no-store');
     // Entries are stored, so each part must appear in the archive byte for byte.
-    const archived = await archive.text();
+    const archived = await archiveText(archive);
     for (const partNumber of [1, 2]) {
       const response = await get(`${DOWNLOAD}?part=${partNumber}`, { cookie: admin });
       expect(response.status).toBe(200);
@@ -247,6 +252,44 @@ describe('canonical People export through the built worker', () => {
     } finally {
       await env.DB.prepare('DELETE FROM household_members WHERE household_id = ?').bind(householdId).run();
       await env.DB.prepare('DELETE FROM households WHERE id = ?').bind(householdId).run();
+    }
+  });
+});
+
+describe('People export and campuses', () => {
+  it('keeps each campus to its own people, in a part and in the archive', async () => {
+    const admin = await sessionCookie(1, 'admin@example.com');
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO campuses (id, slug, name) VALUES (9101, 'export-north', 'Export North')"),
+      env.DB.prepare(`
+        INSERT INTO people (id, first_name, last_name, display_name, email, role, active, home_campus_id)
+        VALUES (9150, 'Nora', 'North', 'Nora North Only', 'nora.north-only@example.com', 'member', 1, 9101)
+      `),
+    ]);
+    try {
+      const downloads = async (campus: string): Promise<string[]> => {
+        const cookie = `${admin}; c4c_campus=${campus}`;
+        const part = await get(`${DOWNLOAD}?part=1`, { cookie });
+        const archive = await get(ARCHIVE, { cookie });
+        expect(part.status).toBe(200);
+        expect(archive.status).toBe(200);
+        return [await part.text(), await archiveText(archive)];
+      };
+      // Person 61 belongs to the default campus only, person 9150 to the other one only.
+      for (const text of await downloads('main')) {
+        expect(text.includes('paula.export-people@example.com')).toBe(true);
+        expect(text.includes('nora.north-only@example.com')).toBe(false);
+      }
+      for (const text of await downloads('export-north')) {
+        expect(text.includes('nora.north-only@example.com')).toBe(true);
+        expect(text.includes('paula.export-people@example.com')).toBe(false);
+      }
+    } finally {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM campus_memberships WHERE campus_id = 9101'),
+        env.DB.prepare('DELETE FROM people WHERE id = 9150'),
+        env.DB.prepare('DELETE FROM campuses WHERE id = 9101'),
+      ]);
     }
   });
 });
