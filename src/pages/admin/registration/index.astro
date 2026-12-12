@@ -13,6 +13,7 @@ import { gatheringsCopy } from '../../../i18n/designGatherings';
 import Admin from '../../../layouts/Admin.astro';
 import { env } from 'cloudflare:workers';
 import { t } from '../../../lib/i18n';
+import { canTakePayments } from '../../../lib/backendCapabilities';
 import { applyEventAction, saveEventFromForm } from '../../../lib/regAdminActions';
 import { eventHasPricedTicket, eventIdsWithActiveTickets, listEventsAdmin, listTemplatesAdmin, type RegPhase } from '../../../lib/regDb';
 import { utcToDatetimeLocal, toUtcSql } from '../../../lib/dates';
@@ -38,7 +39,7 @@ let errors: Record<string, string> = {};
 let fd: FormData | null = null;
 let failedId: string | null = null; // id whose form failed ('' = the create form)
 let badRequest = false; // unparseable POST body -> generic localized banner, not a 500
-const isD1 = Astro.locals.dbBackend === 'd1';
+const isD1 = !canTakePayments(Astro.locals.dbBackend);
 // The Logistics section (housing, tables, groups) shows only with the event-logistics module on.
 const logisticsOn = logisticsModuleEnabled(Astro.locals.modules);
 

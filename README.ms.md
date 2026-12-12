@@ -145,6 +145,17 @@ yang pilihan dan baca sahaja memaut rekod individu Planning Center kepada indivi
 padanan yang kabur untuk semakan manusia, supaya kedua-dua sistem boleh berjalan seiring semasa
 peralihan. Individu dibawa masuk dengan pengimport CSV dan pemetaan lajurnya yang boleh digunakan semula.
 
+**Import ahli dengan pembantu AI.** Plugin `planning-center-import` untuk Claude Code dan OpenAI Codex menyambung ke pelayan MCP rasmi Planning Center. Anda log masuk dengan akaun Planning Center anda sendiri; plugin ini hanya meminta akses baca kepada People dan tidak menyimpan sebarang kelayakan. Pembantu menyimpan data ahli dan isi rumah pada komputer anda di `.church/imports/planning-center/` (diabaikan oleh Git, tiada apa-apa dihantar ke repositori ini), `npm run planning-center:convert` menukarnya kepada fail import yang telah disemak, dan anda sendiri memuat naiknya di `/admin/people/import`, dengan pratonton sebelum apa-apa disimpan. Nama dan maklumat hubungan melalui pembekal AI anda, jadi semak dasar gereja anda dahulu. Belum diuji dengan akaun Planning Center sebenar. Lihat [panduan memindahkan ahli dari Planning Center](docs/planning-center-mcp.md) (dalam bahasa Inggeris).
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **Apa yang belum digantikannya.** Tiada aplikasi mudah alih asli, tiada pesanan SMS, dan
 tiada pustaka lagu atau perancangan lagu penyembahan (Perancangan Kebaktian meliputi lembaran aturan acara dan
 latihan). Pemberian dalam talian melalui Stripe (kad dan debit bank)

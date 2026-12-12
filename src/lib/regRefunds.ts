@@ -9,6 +9,7 @@
 // the same refund (a timeout, a double click) returns the original refund instead of paying twice.
 import type { AppDb } from './appDb';
 import { getBackend, type DbEnv } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import { StripeError, createRefund, stripeConfiguredMode, type StripeEnv } from './stripe';
 import { adminCancelRegistration } from './regAdmin';
 import { notifyAfterRelease, type RegNotifyEnv } from './regNotify';
@@ -46,7 +47,7 @@ export async function refundRegistration(
   input: RefundInput,
   deps: { fetcher?: typeof fetch } = {},
 ): Promise<StripeRefundResult> {
-  if (getBackend(env) !== 'supabase' || stripeConfiguredMode(env) === null) return { ok: false, code: 'unavailable' };
+  if (!canTakePayments(getBackend(env)) || stripeConfiguredMode(env) === null) return { ok: false, code: 'unavailable' };
   const { registrationId, amountCents } = input;
   if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > MAX_REFUND_CENTS) return { ok: false, code: 'invalid_amount' };
   try {

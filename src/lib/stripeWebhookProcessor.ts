@@ -1,5 +1,6 @@
 import type { DbEnv } from './dbProvider';
 import { openDb } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import { handleStripeEvent } from './givingWebhook';
 import { getEnabledModules } from './modules';
 import { stripeConfiguredMode, type StripeEnv } from './stripe';
@@ -46,7 +47,7 @@ export async function processStripeWebhookEvent(
 
   try {
     opened = (deps.openDb ?? openDb)(deps.env);
-    if (opened.backend !== 'supabase') return { state: 'not_claimed' };
+    if (!canTakePayments(opened.backend)) return { state: 'not_claimed' };
 
     const leaseToken = deps.newLeaseToken ? deps.newLeaseToken() : crypto.randomUUID();
     claim = await claimStripeEvent(
@@ -132,7 +133,7 @@ export async function drainStripeWebhookInbox(
 
   try {
     opened = (deps.openDb ?? openDb)(deps.env);
-    if (opened.backend !== 'supabase') return [];
+    if (!canTakePayments(opened.backend)) return [];
     const limit = Number.isSafeInteger(deps.limit) && (deps.limit as number) > 0
       ? Math.min(deps.limit as number, 25)
       : STRIPE_DRAIN_LIMIT;
@@ -180,7 +181,7 @@ export async function replayStripeWebhookEvent(
   const opened = (deps.openDb ?? openDb)(deps.env);
   let queued = false;
   try {
-    if (opened.backend !== 'supabase') return { state: 'not_claimed' };
+    if (!canTakePayments(opened.backend)) return { state: 'not_claimed' };
     queued = await (deps.replay ?? queueStripeEventReplay)(
       opened.db,
       eventId,
@@ -204,7 +205,7 @@ export async function dismissStripeWebhookEvent(
   }
   const opened = (deps.openDb ?? openDb)(deps.env);
   try {
-    if (opened.backend !== 'supabase') return { state: 'not_dismissed' };
+    if (!canTakePayments(opened.backend)) return { state: 'not_dismissed' };
     const dismissed = await (deps.dismiss ?? dismissStoredStripeEvent)(
       opened.db,
       eventId,

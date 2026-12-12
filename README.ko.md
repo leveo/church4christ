@@ -87,6 +87,17 @@ Planning Center, Breeze, Church Community Builder 같은 호스팅형 교회 관
 
 **Planning Center에서 점진적으로 옮겨 오기.** 선택 사항인 읽기 전용 [Planning Center People 동기화](docs/deploy.md#9-optional-configure-planning-center-synchronization)는 Planning Center의 인물 기록을 Church4Christ에 이미 있는 사람과 연결하고, 모호한 일치는 사람이 검토하도록 넘깁니다. 그래서 전환 기간에 두 시스템을 나란히 운영할 수 있습니다. 사람 정보는 CSV 가져오기 도구와 재사용 가능한 열 매핑으로 옮겨 옵니다.
 
+**AI 도우미로 교인 정보 가져오기.** Claude Code와 OpenAI Codex용 `planning-center-import` 플러그인은 Planning Center의 공식 MCP 서버에 연결합니다. 본인의 Planning Center 계정으로 로그인하며, 플러그인은 People 읽기 권한만 요청하고 인증 정보를 저장하지 않습니다. 도우미는 교인과 가정 정보를 내 컴퓨터의 `.church/imports/planning-center/`(Git이 무시하는 폴더이며 이 저장소로 전송되지 않습니다)에 저장하고, `npm run planning-center:convert`가 이를 검증된 가져오기 파일로 변환합니다. 그다음 직접 `/admin/people/import`에서 업로드하며, 저장 전에 미리보기로 확인할 수 있습니다. 이름과 연락처는 사용하는 AI 업체를 거치므로 먼저 교회의 방침을 확인하세요. 실제 Planning Center 계정으로는 아직 검증하지 않았습니다. 자세한 내용은 [Planning Center에서 교인 정보를 옮기는 안내서](docs/planning-center-mcp.md)(영문)를 참고하세요.
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **아직 대체하지 못하는 부분.** 네이티브 모바일 앱, 문자 메시지, 찬양곡 라이브러리, 예배 찬양곡 계획은 없습니다(예배 흐름 모듈은 예배 순서지와 리허설을 다룹니다). Stripe를 통한 온라인 헌금(카드와 계좌 이체)은 서비스 시작 체크리스트를 마칠 때까지 테스트 모드로 실행되며, 유료 행사 등록도 같은 Stripe 모드를 씁니다. 헌금 모듈은 수표와 현금도 오프라인 장부에 기록하고 연간 헌금 내역서를 만들어 줍니다. Church4Christ는 우리 팀이 직접 운영하고 유지 관리하는 기반이며, 업체의 지원이 따르는 호스팅형 서비스가 아닙니다.
 
 Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소유자의 상표입니다. Church4Christ는 독립된 프로젝트이며 이들과 제휴 관계가 없습니다.

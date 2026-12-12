@@ -11,6 +11,7 @@ import WorkspaceNavigation from '../components/admin/WorkspaceNavigation.astro';
 import Icon from '../components/ui/Icon.astro';
 import { groupAdminLinks } from '../lib/adminNavigation';
 import { localePath } from '../lib/locales';
+import { PRODUCT_NAME } from '../lib/product';
 import '@fontsource-variable/fraunces';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/bricolage-grotesque';
@@ -222,7 +223,7 @@ const navigationGroups = groupAdminLinks(sections.flatMap(section => section.chi
     <aside class="workspace-sidebar">
       <a href="/admin" class="workspace-brand">
         {logoSrc ? <img src={logoSrc} alt="" class="h-8 w-auto" /> : <Icon name="leaf" size={28} />}
-        <span>Church4Christ<small>{t(lang, 'design.nav.context')}</small></span>
+        <span>{PRODUCT_NAME}<small>{t(lang, 'design.nav.context')}</small></span>
       </a>
       <div class="workspace-desktop-nav"><WorkspaceNavigation groups={navigationGroups} current={current} label={t(lang, 'admin.nav.label')} /></div>
       <details class="workspace-mobile-nav">

@@ -13,6 +13,7 @@ import type { EmailEnv } from './email';
 import { sendEmail } from './email';
 import { toUtcSql } from './dates';
 import { openDb, type DbEnv } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import { getRuntimeDefaultLocale, isSupportedLocale, type Locale } from './locales';
 import { bilingualEmail } from './notify';
 import { emailLanguagesFor } from './emailLocales';
@@ -256,7 +257,7 @@ export async function runStatementDrain(
 ): Promise<StatementDrainResult | null> {
   const opened = (deps.openDb ?? openDb)(env);
   try {
-    if (opened.backend !== 'supabase') return null;
+    if (!canTakePayments(opened.backend)) return null;
     return await drainStatementOutbox(env, opened.db, { now: deps.now });
   } finally {
     try {

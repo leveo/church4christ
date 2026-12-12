@@ -9,11 +9,14 @@
 
 import { localeMeta, type Locale } from './locales';
 
+/** The currency the church gives and pays in (lowercase ISO 4217, as stored and as Stripe takes it). */
+export const CHURCH_CURRENCY: string = 'usd';
+
 /** Format integer `cents` as display money. USD → `$1,234.56` / `-$1,234.56`;
  *  any other currency → `CAD 12.34` (uppercase code prefix). `locale` (optional)
  *  selects digit grouping and the decimal mark through Intl; omitted, or for en
  *  and zh, the output is the classic `1,234.56`. */
-export function formatCents(cents: number, currency = 'usd', locale?: Locale): string {
+export function formatCents(cents: number, currency = CHURCH_CURRENCY, locale?: Locale): string {
   const abs = Math.abs(cents);
   const intl = locale ? localeMeta(locale).intl : 'en-US';
   const major = Math.floor(abs / 100).toLocaleString(intl); // grouping per locale

@@ -334,6 +334,7 @@ describe('sidebar and dashboard reflect grants', () => {
     for (const href of ['/admin/sermons', '/admin/settings', '/admin/navigation', '/admin/groups']) {
       expect(html).toContain(`href="${href}"`);
     }
+    expect(html).toMatch(/>Church4Christ<small[ >]/);
   });
 });
 

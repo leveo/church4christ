@@ -1,5 +1,6 @@
 import type { DbEnv } from './dbProvider';
 import { openDb } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import type { StripeEnv } from './stripe';
 import {
   drainStripeCheckoutRecovery,
@@ -42,7 +43,7 @@ export async function pruneStripeWebhookRetention(
 ): Promise<StripePayloadPruneResult> {
   const opened = (deps.openDb ?? openDb)(deps.env);
   try {
-    if (opened.backend !== 'supabase') return { processedOrIgnored: 0, failed: 0 };
+    if (!canTakePayments(opened.backend)) return { processedOrIgnored: 0, failed: 0 };
     return await pruneStripeWebhookPayloads(opened.db, (deps.now ?? (() => new Date()))());
   } finally {
     try {

@@ -87,6 +87,17 @@ Church4Christ 面向中小型教会、团契和非营利组织，尤其是多语
 
 **从 Planning Center 逐步迁移。** 可选的只读 [Planning Center People 同步](docs/deploy.md#9-optional-configure-planning-center-synchronization)会把 Planning Center 的人员记录与 Church4Christ 现有的会友关联起来，对不确定的匹配则交由人工审核，因此在过渡期间两个系统可以并行运行。人员数据则通过 CSV 导入工具及其可重复使用的栏位映射导入。
 
+**用 AI 助手导入会友。** 适用于 Claude Code 和 OpenAI Codex 的 `planning-center-import` 插件会连接 Planning Center 官方的 MCP 服务器。你用自己的 Planning Center 账号登录授权；插件只申请 People 的只读权限，本身不保存任何凭据。AI 助手把会友和家庭资料保存在你电脑上的 `.church/imports/planning-center/`（Git 会忽略该目录，资料不会进入本仓库），`npm run planning-center:convert` 把它们转换成已通过校验的导入文件，然后由你自己在 `/admin/people/import` 上传，每个文件在写入前都可以先预览。姓名和联系方式会经过你所用的 AI 服务商，请先确认教会的规定。目前尚未在真实的 Planning Center 账号上验证。详见[用 AI 助手把会友迁出 Planning Center](docs/planning-center-mcp.md)（英文）。
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **目前尚未取代的部分。** 没有原生手机应用（会友可使用[可安装的会友应用](docs/features/member-app.md)），没有双向短信，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
 
 Planning Center 及上文提到的其他产品名称均为其各自所有者的商标。Church4Christ 是独立项目，与它们没有任何关联。

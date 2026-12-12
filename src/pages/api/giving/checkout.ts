@@ -13,6 +13,7 @@ import { newCheckoutRequestId, parseCheckoutRequestId } from '../../../lib/strip
 import { getFund } from '../../../lib/fundDb';
 import { getStripeCustomer } from '../../../lib/givingDb';
 import { getSetting } from '../../../lib/settings';
+import { CHURCH_CURRENCY } from '../../../lib/money';
 import {
   givingCheckoutRequestDigest,
   normalizeGivingCheckoutInput,
@@ -89,7 +90,7 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
 
     const fund = await deps.getFund(locals.db, locale, fundId);
     if (!fund || fund.active !== 1) return back(locale, 'fund');
-    const currency = await deps.getSetting(locals.db, 'giving.currency', 'usd');
+    const currency = await deps.getSetting(locals.db, 'giving.currency', CHURCH_CURRENCY);
 
     let personId: number | null;
     let donorName: string;

@@ -282,6 +282,7 @@ const errorCount = Object.keys(errors).length + (formError ? 1 : 0);
 
 <script>
   import { calculatePledgePlan } from '../../../lib/pledgePlan';
+  import { CHURCH_CURRENCY } from '../../../lib/money';
 
   // Progressive enhancement only: the form works without this. It shows and hides
   // the fields that apply, and previews the plan with the server's own arithmetic.
@@ -291,7 +292,7 @@ const errorCount = Object.keys(errors).length + (formError ? 1 : 0);
     const copy = JSON.parse(out.dataset.copy ?? '{}');
     const bounds = JSON.parse(out.dataset.bounds ?? '{}');
     const lang = out.dataset.locale ?? 'en';
-    const money = new Intl.NumberFormat(lang, { style: 'currency', currency: (out.dataset.currency ?? 'usd').toUpperCase() });
+    const money = new Intl.NumberFormat(lang, { style: 'currency', currency: (out.dataset.currency ?? CHURCH_CURRENCY).toUpperCase() });
     const dates = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' });
     const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
     const day = (s: string) => dates.format(new Date(`${s}T00:00:00Z`));

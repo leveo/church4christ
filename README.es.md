@@ -147,6 +147,17 @@ opcional y de solo lectura vincula los registros de personas de Planning Center 
 las coincidencias ambiguas a revisión humana, de modo que ambos sistemas puedan funcionar en paralelo durante la
 transición. Las personas se traen con el importador CSV y sus asignaciones de columnas reutilizables.
 
+**Importar personas con un asistente de IA.** El plugin `planning-center-import` para Claude Code y OpenAI Codex conecta el servidor MCP oficial de Planning Center. Inicias sesión con tu propia cuenta de Planning Center; el plugin solo solicita acceso de lectura a People y no guarda credenciales. El asistente guarda las personas y los hogares en tu equipo, en `.church/imports/planning-center/` (Git ignora esa carpeta y nada se envía a este repositorio), `npm run planning-center:convert` los convierte en archivos de importación ya validados y tú mismo los subes en `/admin/people/import`, con una vista previa antes de guardar nada. Los nombres y datos de contacto pasan por tu proveedor de IA, así que revisa primero la política de tu iglesia. Aún no se ha probado con una cuenta real de Planning Center. Consulta la [guía para traer a las personas desde Planning Center](docs/planning-center-mcp.md) (en inglés).
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **Lo que todavía no reemplaza.** No hay una aplicación móvil nativa, ni mensajería SMS, ni
 biblioteca de canciones ni planificación de canciones de adoración (Service Planning cubre guiones y
 ensayos). Las donaciones en línea con Stripe (tarjetas y débitos bancarios)

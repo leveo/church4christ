@@ -194,13 +194,17 @@ describe('Planning Center conversion: field mapping', () => {
     expect(dependents[0].displayName).toBe('Grace 恩典 陳');
   });
 
-  it('neutralizes spreadsheet formulas in text but stores a "+" phone number unchanged', () => {
-    const { people, skippedCsv } = convert([
+  it('neutralizes spreadsheet formulas in the file, and the import stores the original text', () => {
+    const { people, files, skippedCsv } = convert([
       { id: 1, first: '=HYPERLINK(1)', last: 'Example', phones: [{ international: '+1 202-555-0105' }] },
       { id: 2, first: '@Example', emails: [] },
+      { id: 3, first: "'=Quoted" },
     ]);
-    expect(people[0].displayName).toBe("'=HYPERLINK(1) Example");
-    expect(people[0].phone).toBe('+1 202-555-0105');
+    const [row, quoted] = csvRows(files[0].text);
+    expect(row).toMatchObject({ display_name: "'=HYPERLINK(1) Example", first_name: "'=HYPERLINK(1)", phone: '+1 202-555-0105' });
+    expect(quoted.display_name).toBe("''=Quoted Example");
+    expect(people[0]).toMatchObject({ displayName: '=HYPERLINK(1) Example', firstName: '=HYPERLINK(1)', phone: '+1 202-555-0105' });
+    expect(people[1].displayName).toBe("'=Quoted Example");
     expect(skippedCsv).toContain(csvCell('@Example Example'));
   });
 

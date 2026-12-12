@@ -4,6 +4,7 @@
 // duplicate button. The pages only translate the result into a redirect or banner.
 import type { AppDb } from './appDb';
 import type { DbBackend } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import { datetimeLocalToUtc } from './dates';
 import { parseRegEventForm } from './regForms';
 import { cloneEvent, createFromTemplate, deleteTemplate, saveAsTemplate, saveEvent, setEventLifecycle, type RegLifecycleAction } from './regDb';
@@ -31,7 +32,7 @@ export async function saveEventFromForm(
   const data = { ...parsed.data };
   if (opts.poster !== undefined) data.poster = opts.poster;
   if (data.poster !== undefined && data.poster !== null && !POSTER_KEY.test(data.poster)) data.poster = null;
-  if (backend === 'd1' && data.price_cents !== null) {
+  if (!canTakePayments(backend) && data.price_cents !== null) {
     return { ok: false, errors: { price: 'admin.reg.priceD1Error' } };
   }
   try {

@@ -1,4 +1,5 @@
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
+import { GOOGLE_RESOURCE_ORIGINS } from './learningProviderUrls';
 import {
   LEARNING_LIMITS,
   learningValidation,
@@ -17,10 +18,6 @@ const MAX_LEARNER_COURSES = 100;
 const MAX_LEARNER_ACTIVITIES = 1_000;
 const MAX_LEARNER_RESOURCES = 1_000;
 export const LEARNING_DEFAULT_FRESHNESS_WINDOW_MS = 24 * 60 * 60 * 1_000;
-
-const GOOGLE_PROVIDER_LAUNCH_ORIGINS = Object.freeze(['https://classroom.google.com']);
-const GOOGLE_PROVIDER_FILE_ORIGINS = Object.freeze(['https://drive.google.com', 'https://docs.google.com']);
-const GOOGLE_EXTERNAL_LINK_ORIGINS = Object.freeze(['https://forms.gle', 'https://forms.google.com']);
 
 export class LearningLearnerDataError extends Error {
   readonly code = 'learning_learner_data_invalid' as const;
@@ -170,9 +167,7 @@ function policyFor(row: DataRow): LearningConnectionUrlPolicy {
       connectionId,
       provider,
       baseUrl: null,
-      providerLaunchOrigins: GOOGLE_PROVIDER_LAUNCH_ORIGINS,
-      providerFileOrigins: GOOGLE_PROVIDER_FILE_ORIGINS,
-      externalLinkOrigins: GOOGLE_EXTERNAL_LINK_ORIGINS,
+      ...GOOGLE_RESOURCE_ORIGINS,
     });
   }
   if (provider !== 'canvas' || typeof row.base_url !== 'string') invalid();

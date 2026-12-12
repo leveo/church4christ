@@ -18,7 +18,7 @@ import { env } from 'cloudflare:workers';
 import { stripeMode, type StripeEnv } from '../../../lib/stripe';
 import { listPeople } from '../../../lib/adminDb';
 import { isValidDateStr, todayInTz, monthRange, formatMonth } from '../../../lib/dates';
-import { formatCents } from '../../../lib/money';
+import { formatCents, CHURCH_CURRENCY } from '../../../lib/money';
 import { tin, lab, errorText, btn, badge, badgeActive, badgeInactive, badgeScheduled, th, td, noticeOk, noticeErr } from '../../../lib/adminUi';
 import { type Locale, pickPair } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
@@ -32,8 +32,8 @@ const db = Astro.locals.db;
 const METHODS = ['check', 'cash', 'card', 'us_bank_account'] as const;
 
 // Manual gifts use the church's configured giving currency (never hard-coded).
-const rawCurrency = (await getSetting(db, 'giving.currency', 'usd')).trim().toLowerCase();
-const givingCurrency = /^[a-z]{3}$/.test(rawCurrency) ? rawCurrency : 'usd';
+const rawCurrency = (await getSetting(db, 'giving.currency', CHURCH_CURRENCY)).trim().toLowerCase();
+const givingCurrency = /^[a-z]{3}$/.test(rawCurrency) ? rawCurrency : CHURCH_CURRENCY;
 const mode = stripeMode(env as unknown as StripeEnv);
 // A test-mode deployment shows rehearsal Stripe gifts in totals; live shows real money only.
 const includeTest = mode !== 'live';

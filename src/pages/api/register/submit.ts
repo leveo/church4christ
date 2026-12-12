@@ -23,6 +23,7 @@ import {
 import { restrictAttendeePersons, validateSubmission } from '../../../lib/regManage';
 import { bagFromFormData, manageLanding, replayLanding, submissionFromBag } from '../../../lib/regPublic';
 import { parseLocale, type Locale } from '../../../lib/locales';
+import { canTakePayments } from '../../../lib/backendCapabilities';
 import { continuationPayloadDigest, signedInExistingIdentitySourceContext, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
 import { classifyRegistrationCheckoutFailure } from '../../../lib/registrationCheckoutFailure';
 import { sendConfirmation, type RegNotifyEnv } from '../../../lib/regNotify';
@@ -162,7 +163,7 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
     // With active ticket types the event price is ignored: what is paid is decided from the chosen types below.
     let paid = ticketTypes.length === 0 && event.price_cents !== null && event.price_cents > 0;
     // Paid registration needs Stripe + Postgres: on D1 a priced event is refused.
-    if (paid && locals.dbBackend === 'd1') return back(locale, eventId, 'paid_unavailable');
+    if (paid && !canTakePayments(locals.dbBackend)) return back(locale, eventId, 'paid_unavailable');
 
     let personId: number | null;
     let name: string;
@@ -197,7 +198,7 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
     const tickets = ticketTypes.length > 0 ? ticketTypes.map((t) => ({ ticketTypeId: t.id, unitAmountCents: t.price_cents, label: t.label })) : undefined;
     if (tickets) {
       paid = pricing.amountCents > 0;
-      if (paid && locals.dbBackend === 'd1') return back(locale, eventId, 'paid_unavailable');
+      if (paid && !canTakePayments(locals.dbBackend)) return back(locale, eventId, 'paid_unavailable');
     }
 
     let requestId: string;

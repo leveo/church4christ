@@ -82,6 +82,7 @@ describe('/cal/[token].ics (public token feed)', () => {
     const ics = await res.text();
     expect(ics).toContain('BEGIN:VCALENDAR');
     expect(ics).toContain('BEGIN:VEVENT');
+    expect(ics).toContain('X-WR-CALNAME:Church4Christ Serve — ');
     // UID host derives from APP_ORIGIN (https://church.example in e2e vars).
     expect(ics).toMatch(/UID:c4c-assignment-\d+@church\.example/);
     // Sarah's seeded assignment: Worship Leader on the English service (timed).

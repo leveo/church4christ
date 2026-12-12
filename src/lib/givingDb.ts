@@ -26,6 +26,7 @@
 import type { AppDb } from './appDb';
 import type { Locale } from './db';
 import { CHURCH_TZ } from './dates';
+import { CHURCH_CURRENCY } from './money';
 import { recordGivingAudit } from './givingAudit';
 import { isUniqueViolation } from './dbErrors';
 
@@ -269,7 +270,7 @@ export async function fundTotals(
   locale: Locale,
   filter: { from?: string; to?: string; includeTest?: boolean; defaultCurrency?: string },
 ): Promise<FundTotalRow[]> {
-  const binds: (string | number)[] = [locale, filter.defaultCurrency ?? 'usd'];
+  const binds: (string | number)[] = [locale, filter.defaultCurrency ?? CHURCH_CURRENCY];
   let dateFilter = filter.includeTest ? '' : ` AND ${LIVE_ONLY}`;
   if (filter.from !== undefined) {
     dateFilter += ` AND ${EFFECTIVE_DATE} >= ?`;

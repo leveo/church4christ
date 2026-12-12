@@ -14,17 +14,6 @@ const GLOBAL_TABLES: Record<string, string> = {
   planning_center_connections: 'Super admins and the sync job manage every campus connection on the raw database.',
 };
 
-/**
- * Not yet classified: these tables are neither scoped nor confirmed as global. Their
- * queries pass campus_id or an unguessable id themselves. Do not add to this list;
- * classify a new table in campusScope.ts or in GLOBAL_TABLES.
- */
-const NOT_YET_CLASSIFIED = [
-  'identity_business_intent_receipts',
-  'identity_business_intents',
-  'identity_otp_failure_claims',
-];
-
 describe('campus scope completeness', () => {
   it('classifies every D1 table that has a campus_id column', async () => {
     const tables = await env.DB.prepare(
@@ -39,8 +28,8 @@ describe('campus scope completeness', () => {
     expect(withCampus.length).toBeGreaterThan(100);
 
     const scoped = new Set<string>(CAMPUS_SCOPED_TABLES);
-    // Equality, so an entry that becomes scoped or disappears has to leave these lists too.
+    // Equality, so an entry that becomes scoped or disappears has to leave GLOBAL_TABLES too.
     expect(withCampus.filter((name) => !scoped.has(name)))
-      .toEqual([...Object.keys(GLOBAL_TABLES), ...NOT_YET_CLASSIFIED].sort());
+      .toEqual(Object.keys(GLOBAL_TABLES).sort());
   });
 });

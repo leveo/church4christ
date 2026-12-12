@@ -21,6 +21,8 @@ import {
 } from '../../../../lib/identityContinuationCookie';
 import { parseLocale, type Locale } from '../../../../lib/locales';
 import { getSetting } from '../../../../lib/settings';
+import { canTakePayments } from '../../../../lib/backendCapabilities';
+import { CHURCH_CURRENCY } from '../../../../lib/money';
 import { stripeConfiguredMode, type StripeEnv } from '../../../../lib/stripe';
 import { readFormData } from '../../../../lib/http';
 
@@ -55,7 +57,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const amount = Number(form.get('amount'));
       const amountCents = Number.isFinite(amount) ? Math.round(amount * 100) : NaN;
       const fund = await getFund(locals.db, locale, fundId);
-      const currency = await getSetting(locals.db, 'giving.currency', 'usd');
+      const currency = await getSetting(locals.db, 'giving.currency', CHURCH_CURRENCY);
       if (!fund || fund.active !== 1) throw new Error('identity_continuation_invalid');
       const begun = await beginGivingContinuation(locals.rawDb, vars, {
         campusId, intentId, requestContext, fundId, fundName: fund.name, amountCents, currency,
@@ -77,7 +79,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const event = await getOpenEvent(locals.db, locale, eventId);
       if (!event) throw new Error('identity_continuation_invalid');
       // Paid registration needs Stripe + Postgres; on D1 a priced event is refused.
-      if (locals.dbBackend === 'd1' && event.price_cents !== null && event.price_cents > 0) {
+      if (!canTakePayments(locals.dbBackend) && event.price_cents !== null && event.price_cents > 0) {
         return redirect(`/${locale}/register/${event.id}?error=paid_unavailable`, headers);
       }
       const questions = await listQuestions(locals.db, locale, eventId);

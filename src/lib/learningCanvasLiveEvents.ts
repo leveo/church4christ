@@ -5,9 +5,9 @@ import {
   learningValidation,
   normalizeCanvasBaseUrl,
 } from './learningModel';
+import { CANVAS_LIVE_EVENTS_JWKS_URL } from './learningProviderUrls';
 
-export const CANVAS_LIVE_EVENTS_JWKS_URL =
-  'https://8axpcl50e4.execute-api.us-east-1.amazonaws.com/main/jwks' as const;
+export { CANVAS_LIVE_EVENTS_JWKS_URL };
 
 const MAX_COMPACT_JWT_BYTES = 65_536;
 const MAX_JWKS_BYTES = 131_072;

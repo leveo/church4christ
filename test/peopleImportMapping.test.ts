@@ -348,6 +348,22 @@ describe('people import mapping transform', () => {
     });
   });
 
+  it('stores protected text without its spreadsheet apostrophe', () => {
+    const contract = mappedContract(['name', 'mail', 'cell'], { display_name: 0, email: 1, phone: 2 }, {
+      constants: { record_type: 'person' },
+    });
+    const result = transformPeopleImportMapping(
+      encode("Name,Mail,Cell\n'=Ada Sample,'+ada@example.test,'+15551234567\nO'Neil Sample,oneil@example.test,+15551234568\n"),
+      contract,
+      { today: '2026-08-12' },
+    );
+    expect(result.validation?.errors).toEqual([]);
+    expect(result.validation?.model?.people).toEqual([
+      expect.objectContaining({ displayName: '=Ada Sample', email: '+ada@example.test', phone: '+15551234567' }),
+      expect.objectContaining({ displayName: "O'Neil Sample", email: 'oneil@example.test', phone: '+15551234568' }),
+    ]);
+  });
+
   it('accepts NFC-equivalent headers but blocks ordered header drift by column only', () => {
     const nfcContract = mappedContract(['náme', 'email'], { display_name: 0, email: 1 }, {
       constants: { record_type: 'person' },

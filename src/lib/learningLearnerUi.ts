@@ -1,5 +1,6 @@
 import { CHURCH_TZ } from './dates';
 import { localeMeta, pickByLocale, type Locale } from './locales';
+import { YOUTUBE_EMBED_ORIGIN } from './learningProviderUrls';
 
 export const LEARNING_LEARNER_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -10,7 +11,7 @@ export const LEARNING_LEARNER_CONTENT_SECURITY_POLICY = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  'frame-src https://www.youtube-nocookie.com',
+  `frame-src ${YOUTUBE_EMBED_ORIGIN}`,
   "connect-src 'self'",
   "media-src 'none'",
 ].join('; ');

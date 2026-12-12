@@ -32,8 +32,10 @@ const clean = (value) => (value ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim().norm
 const membershipKey = (value) => clean(value).toLowerCase();
 const quote = (value) => (/[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
 const FORMULA = /^[=+\-@]/;
-/** Same protection as src/lib/csv.ts: a crafted name must not run when a person opens the file. */
+/** Same protection as csvCell in src/lib/csv.ts: a crafted name must not run when a person opens the file. */
 const neutral = (value) => (FORMULA.test(value) ? `'${value}` : value);
+/** For the upload files, as reversibleCsvCell: the import drops one apostrophe, so text that has its own gets one more. */
+const importCell = (value) => (/^'+[=+\-@]/.test(value) ? `'${value}` : neutral(value));
 const sorted = (counts) => Object.fromEntries(Object.entries(counts).sort(([left], [right]) => (left < right ? -1 : 1)));
 
 function ageOn(birthday, day) {
@@ -98,7 +100,7 @@ export function convertExport(source, contract, options = {}) {
   const skip = (type, id, name, householdId, { reason, detail = '' }) => {
     skipped.push({ type, id, name: clean(name), householdId, reason, detail });
   };
-  const textCell = (value) => neutral(clean(value));
+  const textCell = (value) => importCell(clean(value));
 
   /** Ask the application's validator about one row; null when it accepts the row. */
   const problem = (row) => {
@@ -161,8 +163,8 @@ export function convertExport(source, contract, options = {}) {
       email,
       first_name: textCell(person.firstName),
       last_name: textCell(person.lastName),
-      // The importer stores cells as they are, so a "+1 ..." number must not gain an apostrophe.
-      phone: /^\+[\d\s().-]+$/.test(phone) ? phone : neutral(phone),
+      // A "+1 ..." number is not a formula. The import accepts it with or without an apostrophe.
+      phone: /^\+[\d\s().-]+$/.test(phone) ? phone : importCell(phone),
       membership_status: membership.get(membershipKey(person.membership)) ?? '',
       birthday: clean(person.birthdate),
       address: textCell(address),

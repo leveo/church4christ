@@ -1,4 +1,5 @@
 import type { AppDb } from './appDb';
+import type { DbBackend } from './dbProvider';
 import { beginSignup, claimSignupSessionDelivery, completeVerifiedSignup } from './identityAccount';
 import { createNewcomerSubmission } from './newcomerDb';
 import type { ValidatedNewcomerIntake } from './newcomerValidation';
@@ -353,7 +354,7 @@ function newcomerDigestPayload(intake: ValidatedNewcomerIntake): string {
 export async function createNewcomerObservationIntent(db: AppDb, env: BusinessEnv, input: {
   campusId: number;
   intentId: string;
-  backend: 'd1' | 'supabase';
+  backend: DbBackend;
   intake: ValidatedNewcomerIntake;
 }): Promise<{ status: 'consumed'; submissionId: string; provisionalPersonId: number; createdProvisional: boolean }
   | { status: 'review' }> {

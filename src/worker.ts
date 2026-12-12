@@ -10,6 +10,7 @@ import { type EmailEnv } from './lib/email';
 import { runBackup, type MaybeBackupEnv } from './lib/backup';
 import { clearModuleCache } from './lib/modules';
 import { getBackend, openDb } from './lib/dbProvider';
+import { canTakePayments, hasBuiltInBackup } from './lib/backendCapabilities';
 import { runStripeRecovery } from './lib/stripeRecovery';
 import { runStatementDrain } from './lib/givingStatements';
 import { runGoogleClassroomRegistrationRenewalPass } from './lib/learningGoogleRegistrationCron';
@@ -117,7 +118,7 @@ export default {
         // The key date comes from the cron's scheduledTime, not wall clock, so
         // jitter can't shift the date. The outcome is recorded through env.DB, the
         // raw binding, for the dashboard and the doctor.
-        if (getBackend(env as never) !== 'd1') {
+        if (!hasBuiltInBackup(getBackend(env as never))) {
           console.log(
             'backup skipped: Supabase needs manual off-site exports or backups from the selected Supabase plan',
           );
@@ -126,7 +127,7 @@ export default {
         ctx.waitUntil(runBackup(env as unknown as MaybeBackupEnv, new Date(controller.scheduledTime)));
         break;
       case STRIPE_RECOVERY_CRON:
-        if (getBackend(env as never) !== 'supabase') break;
+        if (!canTakePayments(getBackend(env as never))) break;
         // The annual giving-statement outbox rides this existing tick (no extra
         // cron): a bounded batch drains after Stripe recovery, in its own
         // try/finally so a recovery failure never starves statement delivery.

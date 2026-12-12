@@ -1,6 +1,7 @@
 import type { AppDb } from './appDb';
 import type { DbEnv } from './dbProvider';
 import { openDb } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import {
   applyClaimedRegistrationCheckoutSession,
   attachClaimedRegistrationCheckoutSessionId,
@@ -269,7 +270,7 @@ async function processRequest(
   const requestId = parseCheckoutRequestId(requestIdValue);
   const opened = (deps.openDb ?? openDb)(deps.env);
   try {
-    if (opened.backend !== 'supabase') return { requestId, state: 'not_claimed' };
+    if (!canTakePayments(opened.backend)) return { requestId, state: 'not_claimed' };
     const now = (deps.now ?? (() => new Date()))();
     const claimed = await claim(opened.db, requestId, now, options.force, options.actorId, true);
     if (!claimed) return { requestId, state: 'not_claimed' };
@@ -287,7 +288,7 @@ export async function drainStripeCheckoutRecovery(
   const opened = (deps.openDb ?? openDb)(deps.env);
   let ids: string[];
   try {
-    if (opened.backend !== 'supabase') return [];
+    if (!canTakePayments(opened.backend)) return [];
     if (!(await getEnabledModules(opened.db, 'supabase')).has('registration')) return [];
     ids = await listDueRegistrationCheckoutRequestIds(
       opened.db,
@@ -328,7 +329,7 @@ export async function attachVerifiedCheckoutSession(
   if (!Number.isSafeInteger(actorId) || actorId <= 0) throw new Error('checkout_actor_invalid');
   const opened = (deps.openDb ?? openDb)(deps.env);
   try {
-    if (opened.backend !== 'supabase') return { state: 'not_claimed' };
+    if (!canTakePayments(opened.backend)) return { state: 'not_claimed' };
     const now = (deps.now ?? (() => new Date()))();
     const claimed = await claim(opened.db, requestId, now, true, actorId, false, true);
     if (!claimed) return { state: 'not_claimed' };
@@ -367,7 +368,7 @@ export async function cancelPendingCheckoutRequest(
   if (!Number.isSafeInteger(actorId) || actorId <= 0) throw new Error('checkout_actor_invalid');
   const opened = (deps.openDb ?? openDb)(deps.env);
   try {
-    if (opened.backend !== 'supabase') return { state: 'not_claimed' };
+    if (!canTakePayments(opened.backend)) return { state: 'not_claimed' };
     const identity = await opened.db
       .prepare(
         `SELECT q.registration_id AS registration_id
