@@ -77,6 +77,9 @@ describe('runD1Backup', () => {
     expect(calls[0].init?.method).toBe('POST');
     expect(new Headers(calls[0].init?.headers).get('authorization')).toBe('Bearer token789');
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ output_format: 'polling' });
+    // One overall deadline covers every request, the dump download included.
+    expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal);
+    expect(calls.every((call) => call.init?.signal === calls[0].init?.signal)).toBe(true);
     // Polls carry the bookmark forward.
     expect(JSON.parse(String(calls[1].init?.body))).toEqual({ output_format: 'polling', current_bookmark: 'bm-1' });
     expect(JSON.parse(String(calls[2].init?.body))).toEqual({ output_format: 'polling', current_bookmark: 'bm-1' });

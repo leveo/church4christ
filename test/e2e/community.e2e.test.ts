@@ -157,11 +157,16 @@ describe('community management in the built Worker', () => {
         return (await res.text()).match(/<p role="alert"[^>]*>([^<]*)</)?.[1];
       };
       expect(await send()).toBe('Save failed — check the fields and try again.');
+      const lang = await env.DB.prepare(
+        'SELECT lang FROM people WHERE id=1',
+      ).first<string>('lang');
       await env.DB.prepare("UPDATE people SET lang='zh' WHERE id=1").run();
       try {
         expect(await send()).toBe('保存失败——请检查字段后重试。');
       } finally {
-        await env.DB.prepare("UPDATE people SET lang='en' WHERE id=1").run();
+        await env.DB.prepare('UPDATE people SET lang=? WHERE id=1')
+          .bind(lang)
+          .run();
       }
       // Guidance written for people is not an internal error and still shows.
       const guidance = await post(path, 'action=bogus', { cookie: admin });

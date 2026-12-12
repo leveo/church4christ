@@ -67,9 +67,13 @@ function approvedPath(pathname: string): boolean {
   return APPROVED_PATHS.has(pathname) || EXACT_PERSON_PATH.test(pathname);
 }
 
-/** Name a failure caused by the request deadline; `signal` covers the headers and the body. */
+/** Reject at the request deadline even if `work` ignores the abort; `signal` covers headers and body. */
 async function beforeDeadline<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
-  try { return await work; } catch (error) { if (signal.aborted) throw new PlanningCenterTimeoutError(); throw error; }
+  const expired = new Promise<never>((_resolve, reject) => {
+    const expire = () => reject(new PlanningCenterTimeoutError());
+    if (signal.aborted) expire(); else signal.addEventListener('abort', expire, { once: true });
+  });
+  try { return await Promise.race([work, expired]); } catch (error) { if (signal.aborted) throw new PlanningCenterTimeoutError(); throw error; }
 }
 
 export async function fetchPlanningCenterOrganization(input: {

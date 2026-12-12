@@ -115,6 +115,11 @@ describe('Planning Center bounded client', () => {
     await expect(calls[kind](fetcher)).rejects.toMatchObject({ name: 'PlanningCenterTimeoutError' });
   });
 
+  it.each(['page', 'organization'] as const)('times out a %s response whose body ignores the abort', async (kind) => {
+    const fetcher = (async () => new Response(new ReadableStream({}))) as typeof fetch;
+    await expect(calls[kind](fetcher)).rejects.toMatchObject({ name: 'PlanningCenterTimeoutError' });
+  });
+
   it('passes other network failures through unchanged', async () => {
     await expect(calls.page(async () => { throw new TypeError('network down'); })).rejects.toThrow('network down');
   });
