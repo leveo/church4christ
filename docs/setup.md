@@ -28,8 +28,11 @@ installer skips that step there (each file is still flushed before it replaces t
 one), and Windows has no permission bits, so `.dev.vars` is protected by the access rules
 of its folder, not by mode `0600`. Keep the checkout inside your user folder
 (`C:\Users\<you>`), which other standard accounts cannot read; a folder created directly
-under a drive such as `C:\` or `D:\` is usually readable by every account on the computer. The repository keeps setup scripts, SQL files and its
-Wrangler baseline in LF format through `.gitattributes`.
+under a drive such as `C:\` or `D:\` is usually readable by every account on the
+computer. Keep the path short too: local D1 files must stay below the 260-character Windows
+limit, so setup stops when the checkout's own path is longer than about 100 characters. The
+repository keeps setup scripts, SQL files and its Wrangler baseline in LF format through
+`.gitattributes`.
 
 ## People: start in the browser
 
@@ -260,6 +263,7 @@ content, module settings, and the administrator's audited identity together.
 | Unrecognized or modified Wrangler config | Inspect the proposed diff and existing installation; use `--force-config` only for an intentional replacement |
 | Unresolved placeholders on a fresh Windows checkout | Ensure `wrangler.jsonc` has the LF line endings specified in `.gitattributes`; do not substitute fake resource IDs |
 | `wrangler` `failed to start` (`ENOENT`) on native Windows | Run `npm ci` in the same environment that runs setup: a `node_modules` folder installed from WSL or Linux does not work in PowerShell, and the other way round. Then rerun the same plan; do not delete the database |
+| `path is … characters too long for Wrangler's local database` on Windows | Move the project to a shorter folder and rerun setup; nothing was installed yet |
 | SQL files show CRLF line endings on a Windows checkout made before they were pinned to LF | Delete the `.sql` files and run `git checkout -- "*.sql"`; `test/node/lineEndings.test.ts` names the files |
 | Interrupted setup | Keep `.church/setup-state.json` and rerun the same plan; inspect any error before changing inputs |
 | Existing people block demo seeding | Use a fresh workspace/database for demo evaluation; preserve existing people |

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCommandRunner } from '../../../scripts/setup/commands.mjs';
 import { resolveLaunch } from '../../../scripts/setup/launch.mjs';
+import { assertLocalD1PathFits } from '../../../scripts/setup/persistence.mjs';
 import { _errorHeadline } from '../../../scripts/setup/secrets.mjs';
 
 // What npm 11 and older npm versions write to node_modules/.bin/wrangler on Windows.
@@ -102,6 +103,16 @@ process.stdin.on('data', (chunk) => { input += chunk; }).on('end', () => {
     const result = await createCommandRunner().run(resolve('node_modules/.bin/wrangler'), ['--version'], { env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } });
     expect(result.stdout).toContain(version);
   }, 60_000);
+});
+
+describe('local D1 path length', () => {
+  // Measured with Wrangler 4.172.1: a 146-character persistence folder works, 147 does not.
+  it('stops on Windows exactly where the database can no longer be opened', () => {
+    const folder = (length: number) => `C:\\${'p'.repeat(length - 3)}`;
+    expect(() => assertLocalD1PathFits(folder(146), 'win32')).not.toThrow();
+    expect(() => assertLocalD1PathFits(folder(147), 'win32')).toThrow(/1 characters too long.*shorter folder/);
+    for (const platform of ['linux', 'darwin']) expect(() => assertLocalD1PathFits(folder(400), platform)).not.toThrow();
+  });
 });
 
 describe('Wrangler error marks', () => {

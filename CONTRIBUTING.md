@@ -159,8 +159,9 @@ three tests that need a symbolic link to a file are reported as skipped unless t
 may create one (Developer Mode, or an elevated shell). `npm run test:installer` runs there
 too. Start a tool from `node_modules/.bin` through the setup command runner or
 `resolveLaunch` (`scripts/setup/launch.mjs`), never with `shell: true`: Windows cannot
-start those files directly, and command arguments carry SQL and secret values. Shared helpers for these differences live in `test/shared/platformLimits.ts`; a skip there
-must stay limited to Windows, so that CI never loses a test.
+start those files directly, and command arguments carry SQL and secret values. Shared
+helpers for these differences live in `test/shared/platformLimits.ts`; a skip there must
+stay limited to Windows, so that CI never loses a test.
 
 The screenshot manifest spans public, admin, D1, Supabase, and multiple member identities,
 so the harness rejects a bare `npm run screenshots` before writing files. Start the seeded

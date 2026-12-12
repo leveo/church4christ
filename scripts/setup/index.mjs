@@ -30,7 +30,7 @@ import { probeDeployResourcePresence, probeDeployResources, probeR2Object } from
 import { probeIdentityVerificationRuntime } from './identity-verification-probe.mjs';
 import { isBootstrapAdminReady } from '../../src/lib/setupDb.mjs';
 import { verifyCanonicalDemoSeed, verifyMigrationCompleteness } from './verification.mjs';
-import { resolveLocalPersistence } from './persistence.mjs';
+import { assertLocalD1PathFits, resolveLocalPersistence } from './persistence.mjs';
 import { inspectBaselineLocalD1Installation, inspectLegacyInstallation } from './import-existing.mjs';
 import { createProviderConfig } from './provider-config.mjs';
 import { applyAfterProviderPreflight, assertDemoSeedTarget } from './provider-verification.mjs';
@@ -543,7 +543,9 @@ async function applyDefaultSetup(plan, options, catalog) {
     providerConfig = await createProviderConfig(root, renderProspectiveWrangler(template, plan, catalog).content);
     providerConfigPath = providerConfig.configPath;
     if (plan.backend === 'd1' && plan.mode === 'local') {
-      proofDb = new D1CliDb({ runner, wranglerBin, configPath: providerConfigPath, mode: 'local', persistTo: join(providerConfig.directory, 'state') });
+      const proofPersistTo = join(providerConfig.directory, 'state');
+      for (const path of [persistTo, proofPersistTo]) if (path) assertLocalD1PathFits(path);
+      proofDb = new D1CliDb({ runner, wranglerBin, configPath: providerConfigPath, mode: 'local', persistTo: proofPersistTo });
     }
     return await applyAfterProviderPreflight({
       providerOptions: {
