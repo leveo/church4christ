@@ -148,7 +148,7 @@ parallel jobs; see `.github/workflows/ci.yml`):
 | `npm run test:unit` | Unit + integration tests (node + Workers test pool), incl. dictionary parity — the fast loop |
 | `npm run test:installer` | Installer proofs: runs the real setup CLI against clean copies of the repo (several minutes) |
 | `npm test` | Everything above in one run, plus the Postgres layer when `DATABASE_URL` is set |
-| `npm run check` | TypeScript / Astro type checking |
+| `npm run check` | TypeScript / Astro type checking. In a fresh checkout run `npm run cf-typegen` once first: it generates the Git-ignored Worker types, and without them the check reports thousands of errors |
 | `npm run build` | Production build (also rebuilds tokens) |
 | `bash scripts/smoke.sh` | Boots the built worker; checks routing, i18n, health, security headers |
 | `npm run test:e2e` | End-to-end tests against the actual built worker |

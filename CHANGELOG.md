@@ -30,15 +30,20 @@ than published to npm.
   changes, mostly on PostgreSQL. The request now completes; a wrong or expired code is still
   refused, and the database guard still runs on every attempt. Operator impact: none. No
   migration, setting or manual step.
-- **Setup no longer fails on native Windows when it flushes a directory, and two scripts find
-  their files there.** Windows cannot flush a directory, so every installer write ended in
-  `EPERM`; that step is now skipped on Windows only. `seed-media-local.mjs` and the readiness
-  catalog validator built file paths that do not exist on Windows. `.gitattributes` pins
-  `*.sql` to LF, so a Windows checkout no longer sends carriage returns to the database inside
-  multi-line values. Operator impact: on a Windows checkout made before this change, delete
-  the `.sql` files and run `git checkout -- "*.sql"` once. The installer still cannot start
-  Wrangler from PowerShell, so WSL2 remains the supported environment for a complete install;
-  see [docs/setup.md](docs/setup.md).
+- **Local setup, the doctor and `npm run db:seed-media:local` work in native Windows
+  PowerShell.** Four things stopped them. The installer flushed the directory after every
+  write, which Windows cannot do (`EPERM`); that step is skipped on Windows only. It could not
+  start `node_modules/.bin/wrangler`, which is a shell script there; it now starts the same
+  program with Node, never through a shell. Local D1 files in a long folder path failed with an
+  unexplained error; setup now stops first and says so. Two scripts built file paths that do
+  not exist on Windows. `.gitattributes` also pins `*.sql` to LF, so a Windows checkout no
+  longer sends carriage returns to the database inside multi-line values. Operator impact:
+  none on Linux, macOS or WSL2, and no migration or configuration change. On a Windows
+  checkout made before this change, delete the `.sql` files and run `git checkout -- "*.sql"`
+  once. Keep a Windows checkout in a short path inside your user folder: `.dev.vars` has no
+  `0600` protection there and inherits the access rules of its folder. Deploy mode from
+  native Windows is tested only against a stand-in for Wrangler, not a real Cloudflare
+  account; see [docs/setup.md](docs/setup.md).
 - **A People export can be imported back unchanged.** Phone numbers, names, addresses and sign-in emails that start with `=`, `+`, `-` or `@` no longer gain an apostrophe when the exported file is imported, and a maximum-length value of this kind no longer blocks the export. The export still protects these values against running as spreadsheet formulas; the import now removes that protection again. Operator impact: mapped imports of other files also drop one apostrophe in front of these characters. Values already stored with an extra apostrophe are not repaired; correct them by hand, sign-in emails first. No migration.
 - **The emailed sign-in link follows the site's languages.** People with no saved language, or one that is switched off, land on the site default instead of English, and the confirmation page does the same. Operator impact: none.
 - **The Planning Center plugin asks for read access to People only.** Version 0.1.0 named no
@@ -125,9 +130,9 @@ than published to npm.
 - **The two database schemas are compared more strictly, and the unit tests run on Windows.**
   Tests now compare every `CHECK` on tables shared by D1 and PostgreSQL, require a new
   migration to name its twin, and fail on outdated exceptions; the known differences are
-  listed in `test/pg/checkDifferences.ts`. The `node` test project no longer needs the
-  `sqlite3` command and passes on Windows, where three tests that need a symbolic link to a
-  file are skipped for accounts that may not create one. Operator impact: none.
+  listed in `test/pg/checkDifferences.ts`. The `node` and `installer` test projects pass on
+  Windows and no longer need the `sqlite3` command; three tests that need a symbolic link to
+  a file are skipped for Windows accounts that may not create one. Operator impact: none.
 - **More values have one definition each**: the default currency (`CHURCH_CURRENCY` in `src/lib/money.ts`), the database backend type and the checks that decide what a backend offers (`src/lib/backendCapabilities.ts`), the learning provider URLs, and the product-name default. No behaviour change. Operator impact: none.
 - **Business intents, their receipts and failed-code records are covered by campus scoping** like the other identity tables. The functions that use them already filtered by campus; tests now show that one campus cannot read, consume or expire another's. Operator impact: none.
 - **Unit tests set up their database faster.** Each Workers test file now creates the finished D1

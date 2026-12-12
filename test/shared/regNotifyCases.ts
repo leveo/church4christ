@@ -223,7 +223,8 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(SWEEP_LIMIT);
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(5);
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(0);
-      });
+        // 55 registrations and three sweeps: about a second alone, over 5 s on a loaded machine.
+      }, 30_000);
     });
   });
 }
