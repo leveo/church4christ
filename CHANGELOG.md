@@ -161,6 +161,12 @@ than published to npm.
 
 ### Changed
 
+- **Foreign-key errors from PostgreSQL 18 are recognised.** PostgreSQL 18 reports a delete or
+  update refused by a `RESTRICT` rule with code 23001 where earlier versions used 23503; the
+  shared classifier in `src/lib/dbErrors.ts` now accepts both, so newcomer and
+  service-attendance conflicts keep their messages after a database upgrade. Taken from the
+  PostgreSQL 18 release notes; the test suite still runs on PostgreSQL 16. Operator impact:
+  none.
 - **Confirmation prompts use one shared handler.** The last 30 forms that asked "are you sure"
   through their own inline script (deleting an announcement, a bulletin, a person, a group
   file and so on) now carry `data-confirm` like the other 16, and a test keeps inline handlers
