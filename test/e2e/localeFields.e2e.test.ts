@@ -4,6 +4,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
 import { get, ORIGIN } from './helpers';
+import { t } from '../../src/lib/i18n';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -115,6 +116,45 @@ describe('a third language end to end (es, ja)', () => {
     expect(html).toContain('name="site.tagline.es"');
     expect(html).toContain('name="site.service_times.es"');
     expect(html).not.toContain('name="site.name.ja"');
+  });
+});
+
+describe('admin language', () => {
+  // The sidebar's Attendance link is layout chrome; the heading is page body. Attendance and
+  // Reports once resolved the language differently from each other.
+  const render = async (path: string) => {
+    const html = await (await get(path, { cookie: await adminCookie() })).text();
+    return {
+      html: /<html[^>]*\slang="([^"]+)"/.exec(html)?.[1],
+      signOut: /<form method="post" action="\/signout"><button type="submit">([^<]+)</.exec(html)?.[1],
+      heading: /<h1[^>]*>\s*([^<]+?)\s*</.exec(html)?.[1],
+    };
+  };
+  const inLanguage = (code: 'en' | 'zh', headingKey: string) => ({
+    html: code === 'zh' ? 'zh-Hans' : 'en', signOut: t(code, 'common.signOut'), heading: t(code, headingKey),
+  });
+  afterEach(async () => {
+    await env.DB.prepare("UPDATE people SET lang = 'en' WHERE id = 1").run();
+  });
+
+  it('uses the site default for layout and page when the person chose no language', async () => {
+    await saveLanguages(['en', 'zh'], 'zh');
+    await env.DB.prepare('UPDATE people SET lang = NULL WHERE id = 1').run();
+    expect(await render('/admin/attendance')).toEqual(inLanguage('zh', 'admin.attendance.title'));
+    expect(await render('/admin/reports')).toEqual(inLanguage('zh', 'admin.reports.title'));
+  });
+
+  it('uses the site default for layout and page when the chosen language is switched off', async () => {
+    await saveLanguages(['en'], 'en');
+    await env.DB.prepare("UPDATE people SET lang = 'zh' WHERE id = 1").run();
+    expect(await render('/admin/attendance')).toEqual(inLanguage('en', 'admin.attendance.title'));
+    expect(await render('/admin/reports')).toEqual(inLanguage('en', 'admin.reports.title'));
+  });
+
+  it('keeps an enabled personal choice over the site default', async () => {
+    await saveLanguages(['en', 'zh'], 'zh');
+    expect(await render('/admin/attendance')).toEqual(inLanguage('en', 'admin.attendance.title'));
+    expect(await render('/admin/reports')).toEqual(inLanguage('en', 'admin.reports.title'));
   });
 });
 

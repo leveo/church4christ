@@ -23,6 +23,8 @@ export type SessionUser = {
   finance: number;
   memberTeamIds: number[];
   leaderTeamIds: number[];
+  // As stored (null = no choice) when loaded; on `locals.user` the middleware has already
+  // resolved it to an enabled language.
   lang: SupportedLocale | null;
   // Validated grants loaded from people.admin_areas. Admins may carry any
   // GrantableArea; member/editor scoped staff may carry only `newcomers`.

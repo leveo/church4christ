@@ -4,7 +4,8 @@ import { localeMeta } from '../lib/locales';
 // + checkbox-hack disclosure on mobile), a repeat-row editor island
 // (progressive enhancement for the content forms), and a sidebar-bottom block
 // showing the signed-in email + a signout POST. Admin UI language follows
-// the signed-in person's `lang` (falling back to English). Fonts are imported
+// the signed-in person's `lang`, which the middleware resolves to an enabled
+// language (falling back to the site default). Fonts are imported
 // the same way Base.astro does so admin renders in the brand faces.
 import WorkspaceNavigation from '../components/admin/WorkspaceNavigation.astro';
 import Icon from '../components/ui/Icon.astro';
