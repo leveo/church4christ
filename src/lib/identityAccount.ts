@@ -14,6 +14,7 @@ import {
 import { findVerifiedContactOwner, normalizeIdentityContact, type ContactPoint, type VerifiedOwner } from './identityDb';
 import { hasIdentityControlCharacters, normalizeName } from './identityNormalize';
 import { hasRecentStepUp, RECENT_STEP_UP_SECONDS, type SessionAssurance } from './sessionAssurance';
+import { databaseErrorMentions } from './dbErrors';
 import { exactIdentityPersonCanonicalKeyStatement, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
 import type { IdentityRecoveryKeyEnv } from './identityRecoveryKey';
 import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
@@ -203,7 +204,7 @@ const CLEAN_GUARD_ATTEMPTS = 3;
  * found no conflict. Every other failure keeps its single attempt.
  */
 function rejectedByCleanGuard(error: unknown, guard: 'identity_signup_review_required' | 'identity_contact_change_review_required'): boolean {
-  return error instanceof Error && error.message.includes(guard);
+  return databaseErrorMentions(error, guard);
 }
 
 async function createReview(db: AppDb, op: OperationRow, reason: AmbiguityReason): Promise<{ status: 'review'; reviewCaseId: number }> {
