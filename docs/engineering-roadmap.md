@@ -150,12 +150,13 @@ branches exist. The risks are in keeping the two schemas and test suites honest.
 
 ## 8. Tests and build time
 
-Continuous integration is six parallel jobs behind one required check. Three runs on the
-pull request that introduced it took 6.1, 3.8 and 5.3 minutes of wall-clock time, down from
-21–37 minutes in one serial job; the pushes to `main` that followed took between 4.6 and
-5.4 minutes. The slowest jobs were the unit tests (about 5 minutes) and
-the two longest installer proofs (4–5 minutes each). If a run takes much longer than that,
-compare job times against these before changing anything.
+Continuous integration is nine parallel jobs behind one required check. Before they were
+split, one serial job took 21–37 minutes. The eight most recent pushes to `main` took
+between 3.7 and 5.5 minutes of wall-clock time. In the latest of them the slowest jobs were
+the two longest installer proofs (3.6 and 3.7 minutes), the end-to-end tests (2.9), the
+Postgres tests (2.9) and the unit tests (2.6, down from about 5 since the Workers tests
+create the finished schema directly). If a run takes much longer than that, compare job
+times against these before changing anything.
 
 | Item | Status | Where |
 |---|---|---|
