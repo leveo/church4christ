@@ -164,7 +164,7 @@ Each part is limited to 200 data rows, 100 households, and 256 KiB including the
 One export can contain at most 300 parts, 30,000 data rows (people and name-only dependents
 together), and 16 MiB of CSV, from at most 8 MiB of stored text. That covers a church of 20,000
 people. The limits exist because the server builds and checks the whole export in memory for each
-request: at 20,000 people that took about 0.5 seconds of CPU time and less than 64 MB of memory in a
+request: at 20,000 people that took about 0.5 seconds of CPU time and about 70 MB of memory in a
 local measurement, and a Worker has 128 MB. Choose **Download all parts (ZIP)** when there is more
 than one part. It builds the export once, and all its parts come from the same moment; parts
 downloaded one by one each read the directory again, so a change in between can move a person to a

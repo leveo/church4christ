@@ -108,7 +108,9 @@ function canonicalStatsCtesSql(backend: DbBackend): string {
              COALESCE(SUM(${membershipBytes}), 0) + COUNT(*) * 5 AS membership_bytes
       FROM export_memberships m
     ),
-    export_stats AS (
+    -- Computed once: on tables without planner statistics (a new or restored database), Postgres
+    -- otherwise computes it again for every row of the query that joins it.
+    export_stats AS MATERIALIZED (
       SELECT people_count, households_count, memberships_count,
              people_bytes + household_bytes + membership_bytes AS total_bytes
       FROM people_stats CROSS JOIN household_stats CROSS JOIN membership_stats
@@ -169,7 +171,7 @@ function notesStatsCtesSql(backend: DbBackend): string {
              COALESCE(SUM(${orderMembershipBytes}), 0) + COUNT(*) * 12 AS order_membership_bytes
       FROM export_order_memberships m
     ),
-    export_stats AS (
+    export_stats AS MATERIALIZED (
       SELECT notes_count, order_people_count, order_memberships_count,
              notes_bytes + order_people_bytes + order_membership_bytes AS total_bytes
       FROM notes_stats CROSS JOIN order_people_stats CROSS JOIN order_membership_stats

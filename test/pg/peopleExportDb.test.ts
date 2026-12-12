@@ -279,6 +279,21 @@ describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
     });
   });
 
+  it('computes the snapshot totals once, also on tables without planner statistics', async () => {
+    const statements: string[] = [];
+    await loadCanonicalPeopleExport({
+      prepare: (text) => { statements.push(text); return db.prepare(text); },
+      batch: (items) => db.batch(items),
+      snapshotBatch: (items) => db.snapshotBatch(items),
+    }, EXPORT_TODAY, 'supabase');
+
+    expect(statements).toHaveLength(4);
+    for (const text of statements) {
+      const plan = await sql.unsafe(`EXPLAIN ${text.replaceAll('?', '1000')}`);
+      expect(plan.map((row) => row['QUERY PLAN']).join('\n')).toContain('CTE export_stats');
+    }
+  });
+
   it('does not let a deleted household consume the membership snapshot bound', async () => {
     await db.prepare("INSERT INTO households (id, name, deleted_at) VALUES (10, 'Deleted Household', '2026-01-01')").run();
     await sql.unsafe(`
