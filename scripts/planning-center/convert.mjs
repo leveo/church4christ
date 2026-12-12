@@ -142,9 +142,10 @@ export function convertExport(source, contract, options = {}) {
   const readAdult = (person, name) => {
     if (name === '') return { reason: 'name_missing' };
     if (person.email === null || clean(person.email.address) === '') return { reason: 'email_missing' };
-    // The commit step compares addresses with normalizeEmail, which is stricter than the file check.
+    // The commit step stores addresses through normalizeEmail, which is stricter than the file check.
+    // Nothing else decides: the import accepts "+name@..." and drops the apostrophe importCell adds.
     const email = normalizeEmail(person.email.address);
-    if (email === null || FORMULA.test(email)) return { reason: 'email_invalid', detail: 'email' };
+    if (email === null) return { reason: 'email_invalid', detail: 'email' };
     if (existingEmails.has(email)) {
       existingPeople.add(person.id);
       return { reason: 'already_in_church4christ' };
@@ -160,7 +161,7 @@ export function convertExport(source, contract, options = {}) {
     const row = {
       record_type: 'person',
       display_name: textCell(name),
-      email,
+      email: importCell(email),
       first_name: textCell(person.firstName),
       last_name: textCell(person.lastName),
       // A "+1 ..." number is not a formula. The import accepts it with or without an apostrophe.
