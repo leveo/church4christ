@@ -3,20 +3,16 @@
 // db:seed:supabase path rather than the portable dev-seed D1 harness.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('member portal demo seed (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    const run = (script: string) =>
-      execFileSync('node', [`scripts/db/${script}`], {
-        env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-        encoding: 'utf8',
-      });
-    run('migrate-supabase.mjs');
-    run('seed-supabase.mjs');
+    execFileSync('node', ['scripts/db/seed-supabase.mjs'], {
+      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
+      encoding: 'utf8',
+    });
   });
 
   afterAll(async () => {

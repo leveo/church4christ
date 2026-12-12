@@ -5,7 +5,7 @@
 // test-mode only when asked). Self-skips without DATABASE_URL.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { saveFund } from '../../src/lib/fundDb';
@@ -23,8 +23,6 @@ describe.skipIf(!hasPg)('pledge giving progress (Postgres)', () => {
     execFileSync('node', [`scripts/db/${script}`], { env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8' });
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
     fund = await saveFund(db, { fund_number: 'B300', name_en: 'Building', name_zh: '建堂', active: 1, sort: 3 });

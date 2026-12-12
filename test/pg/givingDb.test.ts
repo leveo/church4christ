@@ -6,7 +6,7 @@
 // refund flip). Money is integer cents throughout. Self-skips without DATABASE_URL.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { saveFund } from '../../src/lib/fundDb';
@@ -50,8 +50,6 @@ describe.skipIf(!hasPg)('givingDb (Postgres)', () => {
     });
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
     generalFund = await saveFund(db, { fund_number: 'G100', name_en: 'General', name_zh: '总奉献', active: 1, sort: 1 });

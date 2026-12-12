@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AppDb, AppDbResult, AppStatement } from '../../src/lib/appDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
@@ -14,7 +13,7 @@ import {
   executeIdentityMergeRollback,
   submitIdentityMergeForApproval,
 } from '../../src/lib/identityMergeExecution';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 class DriftBeforeCoreMutationDb implements AppDb {
   constructor(
@@ -47,11 +46,6 @@ describe.skipIf(!hasPg)('identity merge execution and rollback (PostgreSQL)', ()
   const db = hasPg ? new PgAdapter(sql) : (null as never);
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
   }, 60_000);
   afterAll(async () => { await sql?.end(); });
 

@@ -15,7 +15,7 @@ describe('member pages on a phone', () => {
     expect(blockouts).toMatch(/@supports selector\(:has\(a\)\)/);
     expect(blockouts).toContain('formatDateWithWeekday(b.start_date');
     expect(blockouts).toContain('min-h-11');
-    expect(blockouts).toContain('confirm(');
+    expect(blockouts.match(/data-confirm=\{t\(locale, 'my\.confirmDelete'\)\}/g)).toHaveLength(2);
   });
 
   it('shows the agenda first on phones, dots-only grid, and richer subscribe options', () => {

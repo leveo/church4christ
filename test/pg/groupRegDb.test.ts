@@ -7,7 +7,7 @@
 // event 910) from seed/registration-seed.sql. Self-skips without DATABASE_URL.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { saveEvent, createRegistration } from '../../src/lib/regDb';
@@ -40,8 +40,6 @@ describe.skipIf(!hasPg)('groupRegDb (Postgres)', () => {
     });
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
   });

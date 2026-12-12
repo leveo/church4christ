@@ -160,7 +160,11 @@ across without hand-built spreadsheets.
   people and households, saves each response on your computer, and runs
   `npm run planning-center:convert`. That writes import files that already pass the import's rules,
   a list of skipped records with reasons, and a report that holds counts only. You upload the files
-  yourself under **Admin → People → Import**, where each file is previewed before anything is saved.
+  yourself under **Admin → People → Import**. Select all `people-*.csv` files together, then
+  preview and commit each file in turn. If you stop, resume with the remaining files only.
+  For a later conversion, download the current People export (up to 30,000 rows), unzip any
+  multipart ZIP into `.church/imports/planning-center/existing/`, and follow
+  [Importing again](docs/planning-center-mcp.md#importing-again) to exclude known emails.
 - **Access.** When the tool asks, you sign in to Planning Center in the browser with your own
   account. The plugin asks for read access to People only and holds no credentials.
 - **Where the data goes.** Everything stays under `.church/imports/planning-center/` in your

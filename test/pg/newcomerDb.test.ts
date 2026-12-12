@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import {
@@ -13,7 +12,7 @@ import {
 } from '../../src/lib/newcomerDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { SessionUser } from '../../src/lib/types';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 const superAdmin: SessionUser = {
   id: 9701,
@@ -35,11 +34,6 @@ describe.skipIf(!hasPg)('newcomer read and settings models (PostgreSQL)', () => 
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
 

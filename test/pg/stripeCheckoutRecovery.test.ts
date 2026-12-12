@@ -15,7 +15,7 @@ import {
   attachRegistrationCheckoutRequest,
   resolveRegistrationCheckoutRequest,
 } from '../../src/lib/stripeCheckoutRequests';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 import { clearModuleCache } from '../../src/lib/modules';
 
 const ENV: StripeEnv & DbEnv = {
@@ -37,10 +37,6 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
   let sequence = 0;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     execFileSync('node', ['scripts/db/seed-supabase.mjs'], {
       env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
     });

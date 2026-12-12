@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import {
@@ -29,7 +28,7 @@ import {
   importLearningCredentialKeyRing,
 } from '../../src/lib/learningCredentials';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 const NOW = Date.parse('2026-08-17T12:00:00.000Z');
 const SUBSCRIPTION = 'projects/church-project/subscriptions/classroom';
@@ -65,10 +64,6 @@ describe.skipIf(!hasPg)('Google Classroom receipt and reconciliation parity (rea
   let dbB: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sqlA);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     dbA = new PgAdapter(sqlA);
     dbB = new PgAdapter(sqlB);
     await sqlA.unsafe(`

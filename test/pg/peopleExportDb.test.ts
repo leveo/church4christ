@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { softDeletePerson } from '../../src/lib/adminDb';
 import { appendAuditEvent } from '../../src/lib/auditDb';
 import { buildCanonicalExportParts } from '../../src/lib/peopleExport';
@@ -17,7 +16,7 @@ import {
   expectedCanonicalPeopleExportSource,
   seedPortableExportFixture,
 } from '../fixtures/peopleExportDb';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 /**
  * The canonical snapshot with a bound of 50 rows instead of 30,000. Every inserted person takes a
@@ -37,14 +36,6 @@ function boundedTo50(db: PgAdapter): AppDb {
 describe.skipIf(!hasPg)('portable people exports (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = new PgAdapter(sql);
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-  });
 
   beforeEach(async () => {
     await sql.unsafe(

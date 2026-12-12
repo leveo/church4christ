@@ -1,5 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { afterAll, describe, expect, it } from 'vitest';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { assignVerifiedContactOwner, ensureActivePersonContactLink, revokeVerifiedContactOwner, upsertContactPoint } from '../../src/lib/identityDb';
@@ -7,7 +6,7 @@ import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { beginSourceClaim, completeSourceClaim } from '../../src/lib/identityClaim';
 import { attachIdentitySourceForSignedInSession, createProvisionalPersonForObservation,
   identityGatewaySessionContext, registerIdentitySource } from '../../src/lib/identityGateway';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('identity source gateway (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -38,12 +37,6 @@ describe.skipIf(!hasPg)('identity source gateway (PostgreSQL)', () => {
     await mutation;
     return Promise.allSettled([attaching]).then(([result]) => result);
   }
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
-  });
   afterAll(async () => { await sql?.end(); });
 
   it('rejects forged direct source inserts with provisional people or inconsistent observation bindings', async () => {

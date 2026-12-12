@@ -13,7 +13,7 @@ vi.mock('../../src/lib/email', () => ({
   escapeHtml: (value: string) => value,
 }));
 
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import type { AppDb } from '../../src/lib/appDb';
@@ -109,8 +109,6 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
   );
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
     await sql.unsafe("INSERT INTO campuses(id,slug,name) VALUES(2,'east','East Campus')");

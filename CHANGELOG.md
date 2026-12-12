@@ -161,6 +161,10 @@ than published to npm.
 
 ### Changed
 
+- Local D1 setup groups reads and handles demo media in one process per operation.
+  Remote provisioning is unchanged. PostgreSQL tests now migrate a template once and
+  copy it per file. Use a disposable test container with room for those copies.
+
 - **Foreign-key errors from PostgreSQL 18 are recognised.** PostgreSQL 18 reports a delete or
   update refused by a `RESTRICT` rule with code 23001 where earlier versions used 23503; the
   shared classifier in `src/lib/dbErrors.ts` now accepts both, so newcomer and

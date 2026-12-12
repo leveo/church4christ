@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import {
   getEffectiveCampusModules,
@@ -9,7 +8,7 @@ import {
   upsertCampusMembership,
 } from '../../src/lib/campusDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 // resolveCampusContext decides which campus a request sees and with what rights. Its one
 // statement has four shapes (with or without a signed-in member, with or without a requested
@@ -18,14 +17,6 @@ describe.skipIf(!hasPg)('campus of a request (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = new PgAdapter(sql);
   const member = { personId: 78002, isMasterAdmin: false };
-
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
-  });
 
   beforeEach(async () => {
     await sql.unsafe(`

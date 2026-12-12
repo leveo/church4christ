@@ -1,21 +1,16 @@
 // Team recruiting reads through the real Postgres adapter. These used to fail
 // before rendering the leader's team page because json_each is SQLite-only.
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { getMatrix, listPotentialVolunteers } from '../../src/lib/teamDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('team recruiting candidates (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = new PgAdapter(sql);
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     await sql.unsafe("INSERT INTO campuses (id,slug,name) VALUES (2,'other','Other Campus')");
   });
   afterAll(async () => { await sql?.end(); });

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb, AppDbResult, AppStatement } from '../../src/lib/appDb';
 import {
@@ -13,7 +12,7 @@ import {
   parsePeopleImportRecords,
   peopleImportFixture,
 } from '../fixtures/peopleImport';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 interface PreparedCall {
   sql: string;
@@ -144,11 +143,6 @@ describe.skipIf(!hasPg)('people import persistence (Postgres)', () => {
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
 

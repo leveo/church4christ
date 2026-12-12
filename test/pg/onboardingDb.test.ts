@@ -1,18 +1,13 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acknowledgeOnboardingCheck, listOnboardingReadiness } from '../../src/lib/onboardingDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('onboarding acknowledgements (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = new PgAdapter(sql);
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     await sql.unsafe("INSERT INTO people (id,display_name,email,role,super_admin) VALUES (9901,'Release admin','release@example.test','admin',1)");
   });
   afterAll(async () => { await sql?.end(); });

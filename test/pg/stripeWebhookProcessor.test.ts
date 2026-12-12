@@ -22,7 +22,7 @@ import {
   type StripeWebhookProcessorDeps,
 } from '../../src/lib/stripeWebhookProcessor';
 import { runStripeRecovery } from '../../src/lib/stripeRecovery';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 const NOW = new Date('2026-07-13T12:00:00.000Z');
 const addMs = (date: Date, milliseconds: number) => new Date(date.getTime() + milliseconds);
@@ -128,11 +128,6 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
   };
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     execFileSync('node', ['scripts/db/seed-supabase.mjs'], {
       env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
       encoding: 'utf8',

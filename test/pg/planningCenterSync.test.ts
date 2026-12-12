@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { claimPlanningCenterSyncJob, enqueuePlanningCenterSyncJob, failPlanningCenterSyncJob } from '../../src/lib/planningCenterSync';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 vi.mock('cloudflare:workers', () => ({
   env: {
@@ -17,12 +16,6 @@ describe.skipIf(!hasPg)('Planning Center synchronization (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = hasPg ? new PgAdapter(sql) : (null as never);
 
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
-  });
   afterAll(async () => { await sql?.end(); });
   afterEach(() => vi.unstubAllGlobals());
 

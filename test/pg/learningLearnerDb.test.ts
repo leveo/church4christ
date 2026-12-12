@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import {
@@ -6,7 +5,7 @@ import {
   listLearningCoursesForLearner,
 } from '../../src/lib/learningLearnerDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 const NOW = '2026-08-17T12:00:00.000Z';
 
@@ -15,11 +14,6 @@ describe.skipIf(!hasPg)('Learning learner read parity (PostgreSQL)', () => {
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL },
-      encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
     await sql.unsafe(`
       INSERT INTO people (id,display_name,email,role,active) VALUES

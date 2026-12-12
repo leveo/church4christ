@@ -3,8 +3,7 @@
 // per-type capacity in the paid writer) and true two-connection concurrency for the last seat of a
 // ticket type. Self-skips without DATABASE_URL.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import type { AppDb } from '../../src/lib/appDb';
@@ -33,10 +32,6 @@ describe.skipIf(!hasPg)('registration builder (Postgres)', () => {
   let db: AppDb;
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     db = new PgAdapter(sql);
   });
   afterAll(async () => {

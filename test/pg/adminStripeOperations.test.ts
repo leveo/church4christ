@@ -11,7 +11,7 @@ import {
 import { listRegistrationCheckoutRequests } from '../../src/lib/stripeCheckoutRequests';
 import { dismissStripeWebhookEvent, replayStripeWebhookEvent } from '../../src/lib/stripeWebhookProcessor';
 import { stripeAdminActionAllowed, type StripeEnv } from '../../src/lib/stripe';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 const NOW = new Date('2026-07-13T12:00:00.000Z');
 const DAY = 24 * 60 * 60_000;
@@ -132,10 +132,6 @@ describe.skipIf(!hasPg)('Stripe admin operations (Postgres)', () => {
   const db = hasPg ? new PgAdapter(sql) : (null as never);
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync('node', ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
     execFileSync('node', ['scripts/db/seed-supabase.mjs'], {
       env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
     });

@@ -5,7 +5,7 @@
 // DATABASE_URL is unset, like every test/pg suite.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
+import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
 import { listFunds, getFund, saveFund, toggleFundActive, listFundsAdmin } from '../../src/lib/fundDb';
@@ -21,8 +21,6 @@ describe.skipIf(!hasPg)('fundDb (Postgres)', () => {
     });
 
   beforeAll(async () => {
-    await resetSchema(sql);
-    run('migrate-supabase.mjs');
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
   });

@@ -1,5 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/lib/identityRecoveryOutbox', () => ({
   prepareIdentityRecoveryNotification: async () => null,
@@ -17,7 +16,7 @@ import {
 } from '../../src/lib/identityBusinessContinuation';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { registerIdentitySource } from '../../src/lib/identityGateway';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('identity business continuation claims (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -28,12 +27,6 @@ describe.skipIf(!hasPg)('identity business continuation claims (PostgreSQL)', ()
     IDENTITY_SOURCE_KEY_ID: 'v1',
   };
 
-  beforeAll(async () => {
-    await resetSchema(sql);
-    execFileSync(process.execPath, ['scripts/db/migrate-supabase.mjs'], {
-      env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8',
-    });
-  });
   afterAll(async () => { await sql?.end(); });
 
   it('projects only the result column that exists on each continuation child table', async () => {
