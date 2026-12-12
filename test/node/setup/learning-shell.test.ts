@@ -154,12 +154,12 @@ describe('Learning capability shell', () => {
   it('registers Learning in admin navigation, dashboard, grants, dictionaries, and generated docs', () => {
     const adminLayout = read('src/layouts/Admin.astro');
     const dashboard = read('src/pages/admin/index.astro');
-    const personEditor = read('src/pages/admin/people/[id].astro');
+    const areaLabels = read('src/lib/adminAreaUi.ts');
     expect(adminLayout).toContain("href: '/admin/learning'");
     expect(adminLayout).toContain("module: 'learning', area: 'learning'");
     expect(dashboard).toContain("modules.has('learning')");
     expect(dashboard).toContain("href: '/admin/learning'");
-    expect(personEditor).toContain("learning: 'admin.nav.learning'");
+    expect(areaLabels).toContain("learning: 'admin.nav.learning'");
 
     const keys = [
       'nav.learn',

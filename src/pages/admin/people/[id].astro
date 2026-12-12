@@ -29,9 +29,8 @@ import {
   GRANTABLE_AREAS,
   hasAreaAccess,
   parseAdminAreasForRole,
-  type GrantableArea,
 } from '../../../lib/adminAreas';
-import { grantCheckboxStateForRole } from '../../../lib/adminAreaUi';
+import { ADMIN_AREA_LABEL_KEYS, grantCheckboxStateForRole } from '../../../lib/adminAreaUi';
 import { parsePersonForm, MEMBERSHIP_STATUSES } from '../../../lib/validate';
 import { saveImageUpload, uploadErrorKey, type MediaBucket } from '../../../lib/mediaUpload';
 import { normalizeAvatarUrl } from '../../../lib/mediaRef';
@@ -107,31 +106,6 @@ const isSuper = user.isSuperAdmin;
 // alone is insufficient for privilege or identity mutations.
 const canSensitivePeopleAction = isSuper
   && await canPerformSensitivePersonAction(db, user.id, Astro.locals.assurance);
-// Per-module grant labels for the areas fieldset — reuses each area's existing
-// nav/section title so there is no new translated string per area.
-const AREA_LABEL_KEYS: Record<GrantableArea, string> = {
-  bulletins: 'admin.nav.bulletins',
-  sermons: 'admin.nav.sermons',
-  'prayer-sheets': 'admin.nav.prayerSheets',
-  testimonies: 'admin.nav.testimonies',
-  pages: 'admin.nav.pages',
-  events: 'admin.nav.news',
-  people: 'admin.areas.people',
-  groups: 'admin.nav.groups',
-  children: 'admin.nav.children',
-  attendance: 'admin.nav.attendance',
-  'activity-score': 'admin.nav.activityScore',
-  learning: 'admin.nav.learning',
-  planning: 'admin.nav.planning',
-  pledges: 'admin.nav.pledges',
-  missions: 'admin.nav.missions',
-  announcements: 'admin.nav.messages',
-  giving: 'admin.giving.title',
-  registration: 'admin.reg.title',
-  'payment-operations': 'admin.areas.paymentOperations',
-  serve: 'admin.areas.serve',
-  newcomers: 'admin.areas.newcomers',
-};
 const availableGrantAreas = GRANTABLE_AREAS.filter((area) => {
   if (area === 'giving') return hasGiving;
   if (area === 'registration') return hasRegistration;
@@ -675,7 +649,7 @@ const copy = careCopy(lang);
                       checked={initialState.checked}
                       disabled={initialState.roleDisabled || backendDisabled}
                     />
-                    <span class="text-sm">{t(lang, AREA_LABEL_KEYS[a])}</span>
+                    <span class="text-sm">{t(lang, ADMIN_AREA_LABEL_KEYS[a])}</span>
                   </label>
                 );
               })}

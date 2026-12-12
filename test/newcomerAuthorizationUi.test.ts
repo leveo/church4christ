@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ADMIN_AREA_LABEL_KEYS } from '../src/lib/adminAreaUi';
 import peoplePageSource from '../src/pages/admin/people/[id].astro?raw';
 
 describe('Newcomers scoped grant management source boundaries', () => {
@@ -41,7 +42,8 @@ describe('Newcomers scoped grant management source boundaries', () => {
   });
 
   it('renders Newcomers only as a grant checkbox and exposes no unregistered route entry', () => {
-    expect(peoplePageSource).toContain("newcomers: 'admin.areas.newcomers'");
+    expect(peoplePageSource).toContain('t(lang, ADMIN_AREA_LABEL_KEYS[a])');
+    expect(ADMIN_AREA_LABEL_KEYS.newcomers).toBe('admin.areas.newcomers');
     expect(peoplePageSource).not.toContain('href="/admin/newcomers"');
   });
 });
