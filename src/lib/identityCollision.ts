@@ -3,7 +3,8 @@ import { normalizeEmail } from './identityNormalize';
 
 type IdentifierRow = { id: number; identifier: string; display_value?: string };
 
-const PAGE_SIZE = 500;
+// Every page is one query of the request, and D1 Free allows 50. A check reads the whole directory.
+const PAGE_SIZE = 5_000;
 
 function comparisonForm(value: string): string {
   return value.trim().normalize('NFC').toLocaleLowerCase('und');
@@ -68,16 +69,16 @@ export async function emailIdentityCollisionMask(
 
   await scanRows(
     db,
-    'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 500',
-    'SELECT id, email AS identifier FROM people WHERE id > ? ORDER BY id LIMIT 500',
+    'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 5000',
+    'SELECT id, email AS identifier FROM people WHERE id > ? ORDER BY id LIMIT 5000',
     remaining,
     collisions,
   );
   if (remaining.size === 0) return collisions;
   await scanRows(
     db,
-    "SELECT id, normalized_value AS identifier, display_value FROM contact_points WHERE kind = 'email' ORDER BY id LIMIT 500",
-    "SELECT id, normalized_value AS identifier, display_value FROM contact_points WHERE kind = 'email' AND id > ? ORDER BY id LIMIT 500",
+    "SELECT id, normalized_value AS identifier, display_value FROM contact_points WHERE kind = 'email' ORDER BY id LIMIT 5000",
+    "SELECT id, normalized_value AS identifier, display_value FROM contact_points WHERE kind = 'email' AND id > ? ORDER BY id LIMIT 5000",
     remaining,
     collisions,
   );

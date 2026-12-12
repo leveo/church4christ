@@ -423,7 +423,7 @@ describe('preflightPeopleImport bounded canonical scans', () => {
 
     const emailQueries = db.prepared.filter((call) => call.sql.includes('FROM people'));
     expect(emailQueries).toHaveLength(count === 0 ? 0 : 1);
-    expect(emailQueries.every((call) => call.sql.includes('ORDER BY id LIMIT 500'))).toBe(true);
+    expect(emailQueries.every((call) => call.sql.includes('ORDER BY id LIMIT 5000'))).toBe(true);
     expect(emailQueries.every((call) => !call.sql.includes('LOWER(') && !call.sql.includes(' IN ('))).toBe(true);
     expect(result.errors).toHaveLength(issueCount);
     expect(result.errors.at(-1)?.code === 'issues_truncated').toBe(truncated);
@@ -434,8 +434,8 @@ describe('preflightPeopleImport bounded canonical scans', () => {
     expect(db.batchCalls).toBe(0);
   });
 
-  it('uses fixed 500-row id-keyset pages for both identifier kinds', async () => {
-    await seedPagedIdentifiers(501, 501);
+  it('uses fixed 5,000-row id-keyset pages for both identifier kinds', async () => {
+    await seedPagedIdentifiers(5_001, 5_001);
     const parsed = parsePeopleImportRecords([
       householdPrimaryRecord(999, {
         email: 'target@example.com',
@@ -453,29 +453,29 @@ describe('preflightPeopleImport bounded canonical scans', () => {
     const emailPages = db.prepared.filter((call) => call.sql.includes('FROM people'));
     expect(emailPages).toEqual([
       expect.objectContaining({
-        sql: 'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 500',
+        sql: 'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 5000',
         values: [],
       }),
       expect.objectContaining({
-        sql: 'SELECT id, email AS identifier FROM people WHERE id > ? ORDER BY id LIMIT 500',
-        values: [500],
+        sql: 'SELECT id, email AS identifier FROM people WHERE id > ? ORDER BY id LIMIT 5000',
+        values: [5000],
       }),
     ]);
     const householdPages = db.prepared.filter((call) => call.sql.includes('FROM households'));
     expect(householdPages).toEqual([
       expect.objectContaining({
-        sql: 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL ORDER BY id LIMIT 500',
+        sql: 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL ORDER BY id LIMIT 5000',
         values: [],
       }),
       expect.objectContaining({
-        sql: 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL AND id > ? ORDER BY id LIMIT 500',
-        values: [500],
+        sql: 'SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL AND id > ? ORDER BY id LIMIT 5000',
+        values: [5000],
       }),
     ]);
   });
 
   it('stops after the first page once every imported identity is found', async () => {
-    await seedPagedIdentifiers(600, 1);
+    await seedPagedIdentifiers(5_001, 1);
     const parsed = parsePeopleImportRecords([personRecord(999, { email: 'target@example.com' })]);
     const db = new RecordingDb(env.DB);
 
@@ -486,7 +486,7 @@ describe('preflightPeopleImport bounded canonical scans', () => {
     ]);
     expect(db.prepared.filter((call) => call.sql.includes('FROM people'))).toEqual([
       expect.objectContaining({
-        sql: 'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 500',
+        sql: 'SELECT id, email AS identifier FROM people ORDER BY id LIMIT 5000',
         values: [],
       }),
     ]);
@@ -526,7 +526,7 @@ describe('preflightPeopleImport Unicode parity scan', () => {
     })));
     expect(db.prepared).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        sql: expect.stringMatching(/^SELECT id, email AS identifier FROM people ORDER BY id LIMIT 500$/),
+        sql: expect.stringMatching(/^SELECT id, email AS identifier FROM people ORDER BY id LIMIT 5000$/),
         values: [],
       }),
     ]));
@@ -552,7 +552,7 @@ describe('preflightPeopleImport Unicode parity scan', () => {
     })));
     expect(db.prepared).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        sql: expect.stringMatching(/^SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL ORDER BY id LIMIT 500$/),
+        sql: expect.stringMatching(/^SELECT id, name AS identifier FROM households WHERE deleted_at IS NULL ORDER BY id LIMIT 5000$/),
         values: [],
       }),
     ]));
