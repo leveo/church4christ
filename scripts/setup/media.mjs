@@ -189,10 +189,15 @@ function decodeObject(object) {
   return bytes;
 }
 
-export async function applyMediaPlan({ mediaPlan, db, uploadObject }) {
+/**
+ * `uploadObjects`, when given, receives every staged file at once in place of one
+ * `uploadObject` call per file.
+ * @param {{ mediaPlan: any, db: any, uploadObject?: (object: any) => Promise<any>, uploadObjects?: (objects: any[]) => Promise<any> }} options
+ */
+export async function applyMediaPlan({ mediaPlan, db, uploadObject, uploadObjects }) {
   if (!mediaPlan || !Array.isArray(mediaPlan.assets) || !Array.isArray(mediaPlan.objects)) throw new TypeError('validated media plan is required');
   if (!db || typeof db.prepare !== 'function' || typeof db.batch !== 'function') throw new TypeError('AppDb with batch is required');
-  if (typeof uploadObject !== 'function') throw new TypeError('uploadObject is required');
+  if (typeof (uploadObjects ?? uploadObject) !== 'function') throw new TypeError('uploadObject is required');
   const relational = mediaPlan.assets.map((asset) => ({ asset, statement: preflightStatement(db, asset) })).filter((entry) => entry.statement);
   if (relational.length) {
     const found = await db.batch(relational.map((entry) => entry.statement));
@@ -225,9 +230,9 @@ export async function applyMediaPlan({ mediaPlan, db, uploadObject }) {
       if (stagedBytes.length !== object.size || digest !== object.sha256) throw new Error(`Staged object verification failed for ${object.file}`);
       staged.push({ asset: object, filePath });
     }
-    for (const { asset, filePath } of staged) {
-      await uploadObject({ key: asset.key, filePath, contentType: asset.contentType });
-    }
+    const uploads = staged.map(({ asset, filePath }) => ({ key: asset.key, filePath, contentType: asset.contentType }));
+    if (uploadObjects) await uploadObjects(uploads);
+    else for (const upload of uploads) await uploadObject(upload);
     const statements = mediaPlan.assets.flatMap((asset) => [
       db.prepare('INSERT INTO media (r2_key, filename, content_type, size, uploaded_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(r2_key) DO UPDATE SET filename = excluded.filename, content_type = excluded.content_type, size = excluded.size, uploaded_by = excluded.uploaded_by')
         .bind(asset.key, asset.file, asset.contentType, asset.size, mediaPlan.uploadedBy),

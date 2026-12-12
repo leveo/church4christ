@@ -1,12 +1,16 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import catalog from '../../../config/capabilities.json';
 import { createD1Steps } from '../../../scripts/setup/apply.mjs';
 import { checkDatabase } from '../../../scripts/setup/checks/database.mjs';
+import { createCommandRunner } from '../../../scripts/setup/commands.mjs';
 import { applyMediaPlan, loadMediaPlan, verifyMediaPlan } from '../../../scripts/setup/media.mjs';
 import { D1CliDb } from '../../../scripts/setup/providers/d1.mjs';
+import { createLocalR2 } from '../../../scripts/setup/providers/r2-local.mjs';
 import { verifyMigrationCompleteness } from '../../../scripts/setup/verification.mjs';
 
 // Local setup answers several statements with one Wrangler process. These tests run the
@@ -15,7 +19,11 @@ import { verifyMigrationCompleteness } from '../../../scripts/setup/verification
 // which keeps one command per statement.
 const SEPARATOR = '\n;\n';
 const databases: DatabaseSync[] = [];
-afterEach(() => { for (const db of databases.splice(0)) db.close(); });
+const directories: string[] = [];
+afterEach(async () => {
+  for (const db of databases.splice(0)) db.close();
+  for (const path of directories.splice(0)) await rm(path, { recursive: true, force: true, maxRetries: 3 });
+});
 
 function emptyDatabase(mode: 'local' | 'deploy') {
   const sqlite = new DatabaseSync(':memory:');
@@ -154,9 +162,13 @@ describe('doctor database check', () => {
 describe('demo media', () => {
   const mediaPlan = loadMediaPlan({ root: process.cwd(), includePortalFiles: true });
 
-  it('verifies every record in one local process', async () => {
+  it('uploads every file in one call and verifies every record in one local process', async () => {
     const opened = migratedDatabase('local', { seeded: true });
-    await applyMediaPlan({ mediaPlan, db: opened.db, uploadObject: async () => {} });
+    const uploads: any[][] = [];
+    await applyMediaPlan({ mediaPlan, db: opened.db, uploadObjects: async (objects) => { uploads.push(objects); } });
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].map(({ key, contentType }) => ({ key, contentType })))
+      .toEqual([...mediaPlan.assets, ...mediaPlan.objects].map(({ key, contentType }) => ({ key, contentType })));
 
     const verify = (missing?: string) => verifyMediaPlan({ mediaPlan, db: opened.db, objectExists: async (key: string) => key !== missing });
     opened.commands.length = 0; opened.lengths.length = 0;
@@ -179,6 +191,37 @@ describe('demo media', () => {
       expect(await verify(), JSON.stringify(target)).toBe(false);
       opened.sqlite.prepare(sql).run(target.type === 'person' ? `/media/${key}` : key, id);
       expect(await verify()).toBe(true);
+    }
+  });
+
+  it('stores and finds objects in the local bucket that Wrangler itself reads', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'c4c-r2-'));
+    directories.push(root);
+    const persistTo = join(root, 'state');
+    const runner = createCommandRunner();
+    const bucket = createLocalR2({ runner, bucket: 'test-media', persistTo });
+    const filePath = join(root, 'a file.txt');
+    await writeFile(filePath, 'stored bytes');
+    const key = "group-files/1/it's 100% ok.txt";
+    await bucket.put([{ key, filePath, contentType: 'text/plain' }]);
+    expect(await bucket.check([key, 'uploads/missing.webp'])).toEqual(new Set([key]));
+    expect(await createLocalR2({ runner, bucket: 'other-media', persistTo }).check([key])).toEqual(new Set());
+    const config = join(root, 'wrangler.json');
+    await writeFile(config, JSON.stringify({ name: 'reader', compatibility_date: '2026-06-01' }));
+    const read = await runner.run('node_modules/.bin/wrangler', ['r2', 'object', 'get', `test-media/${key}`, '--pipe', '--local', '--persist-to', persistTo, '--config', config]);
+    expect(read.stdout).toBe('stored bytes');
+
+    await expect(bucket.put([{ key: 'uploads/x', filePath: join(root, 'absent'), contentType: 'text/plain' }])).rejects.toThrow(/absent/);
+    // A record whose content is gone does not count as a stored object.
+    const blobs = join(persistTo, 'v3/r2/test-media/blobs');
+    for (const blob of await readdir(blobs)) await rm(join(blobs, blob));
+    expect(await bucket.check([key])).toEqual(new Set());
+  }, 120_000);
+
+  it('rejects an answer that does not come from the requested keys', async () => {
+    for (const stdout of ['', 'not json', '{"found":["uploads/other"]}', '{}']) {
+      const bucket = createLocalR2({ runner: { run: async () => ({ stdout, stderr: '', exitCode: 0 }) }, bucket: 'test-media', persistTo: 'state' });
+      await expect(bucket.check(['uploads/a'])).rejects.toThrow(/local R2 check/);
     }
   });
 });

@@ -17,6 +17,7 @@ import { createCommandRunner } from './commands.mjs';
 import { applySetup, createD1Steps, createResourceStep, createSupabaseSteps, SetupApplyError } from './apply.mjs';
 import { buildSetupRerunCommand } from './failure.mjs';
 import { D1CliDb } from './providers/d1.mjs';
+import { createLocalR2 } from './providers/r2-local.mjs';
 import { openPostgresSetupDb } from './providers/postgres.mjs';
 import { createStateStore, identityVerificationAttestationIsFresh } from './state.mjs';
 import { acquireApprovedContentLease, classifyConfig, writeAtomic } from './files.mjs';
@@ -534,11 +535,19 @@ async function applyDefaultSetup(plan, options, catalog) {
     'seed-media': step(async ({ plan: activePlan }) => {
       const mediaPlan = loadMediaPlan({ root, includePortalFiles: activePlan.modules.includes('portal') });
       const bucket = activePlan.resources?.r2BucketName ?? `${activePlan.site.slug}-media`;
-      return applyMediaPlan({ mediaPlan, db, uploadObject: ({ key, filePath, contentType }) => runner.run(wranglerBin, ['r2', 'object', 'put', `${bucket}/${key}`, '--file', filePath, '--content-type', contentType, activePlan.mode === 'local' ? '--local' : '--remote', '--config', configPath, ...(activePlan.mode === 'local' && persistTo ? ['--persist-to', persistTo] : [])]) });
+      if (activePlan.mode === 'local') return applyMediaPlan({ mediaPlan, db, uploadObjects: createLocalR2({ runner, bucket, persistTo }).put });
+      return applyMediaPlan({ mediaPlan, db, uploadObject: ({ key, filePath, contentType }) => runner.run(wranglerBin, ['r2', 'object', 'put', `${bucket}/${key}`, '--file', filePath, '--content-type', contentType, '--remote', '--config', configPath]) });
     }, async ({ plan: activePlan }) => {
       const mediaPlan = loadMediaPlan({ root, includePortalFiles: activePlan.modules.includes('portal') });
       const bucket = activePlan.resources?.r2BucketName ?? `${activePlan.site.slug}-media`;
-      return verifyMediaPlan({ mediaPlan, db, objectExists: (key) => probeR2Object({ runner, wranglerBin, configPath, bucket, key, mode: activePlan.mode, ...(persistTo ? { persistTo } : {}) }) });
+      if (activePlan.mode === 'local') {
+        let stored;
+        return verifyMediaPlan({ mediaPlan, db, objectExists: async (key) => {
+          stored ??= createLocalR2({ runner, bucket, persistTo }).check([...mediaPlan.assets, ...mediaPlan.objects].map((object) => object.key));
+          return (await stored).has(key);
+        } });
+      }
+      return verifyMediaPlan({ mediaPlan, db, objectExists: (key) => probeR2Object({ runner, wranglerBin, configPath, bucket, key, mode: activePlan.mode }) });
     }),
     doctor: step(async ({ plan: activePlan }) => { latestDoctor = await runInstallationDoctor(activePlan); return { changed: false }; }, async ({ plan: activePlan }) => { latestDoctor ??= await runInstallationDoctor(activePlan); return true; }),
   };
