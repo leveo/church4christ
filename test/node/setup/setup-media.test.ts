@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { applyMediaPlan, loadMediaPlan } from '../../../scripts/setup/media.mjs';
+import { WINDOWS_WITHOUT_SYMLINKS } from '../../shared/platformLimits';
 
 function fakeDb() {
   const writes: Array<{ sql: string; values: unknown[] }> = [];
@@ -98,15 +99,13 @@ describe('shared media setup', () => {
     expect(db.db.batch).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects traversal, symlinks, invalid keys, content types, and targets', async () => {
+  it('rejects traversal, invalid keys, content types, and targets', async () => {
     const root = await mkdtemp(join(tmpdir(), 'c4c-media-'));
     await mkdir(join(root, 'seed/media'), { recursive: true });
     await writeFile(join(root, 'outside.webp'), 'x');
-    await symlink(join(root, 'outside.webp'), join(root, 'seed/media/link.webp'));
     const writeManifest = (asset: unknown, contentType = 'image/webp') => writeFile(join(root, 'seed/media/manifest.json'), JSON.stringify({ version: 1, generatedWith: 'test', contentType, uploadedBy: 'a@b.test', assets: [asset] }));
     for (const asset of [
       { file: '../outside.webp', key: 'uploads/bad-outside.webp', target: { type: 'setting', key: 'x' } },
-      { file: 'link.webp', key: 'uploads/bad-link.webp', target: { type: 'setting', key: 'x' } },
       { file: 'x.webp', key: '../bad', target: { type: 'setting', key: 'x' } },
       { file: 'x.webp', key: 'uploads/bad-x.webp', target: { type: 'event', id: 0 } },
     ]) {
@@ -115,6 +114,19 @@ describe('shared media setup', () => {
     }
     await writeManifest({ file: 'x.webp', key: 'uploads/bad-x.webp', target: { type: 'setting', key: 'x' } }, 'text/html');
     await expect(async () => loadMediaPlan({ root })).rejects.toThrow(/content type/i);
+    expect(await readFile(join(root, 'outside.webp'), 'utf8')).toBe('x');
+  });
+
+  it.skipIf(WINDOWS_WITHOUT_SYMLINKS)('rejects an asset that is a symbolic link', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'c4c-media-'));
+    await mkdir(join(root, 'seed/media'), { recursive: true });
+    await writeFile(join(root, 'outside.webp'), 'x');
+    await symlink(join(root, 'outside.webp'), join(root, 'seed/media/link.webp'));
+    await writeFile(join(root, 'seed/media/manifest.json'), JSON.stringify({
+      version: 1, generatedWith: 'test', contentType: 'image/webp', uploadedBy: 'a@b.test',
+      assets: [{ file: 'link.webp', key: 'uploads/bad-link.webp', target: { type: 'setting', key: 'x' } }],
+    }));
+    await expect(async () => loadMediaPlan({ root })).rejects.toThrow();
     expect(await readFile(join(root, 'outside.webp'), 'utf8')).toBe('x');
   });
 

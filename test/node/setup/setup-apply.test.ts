@@ -7,6 +7,7 @@ import { acquireApprovedContentLease } from '../../../scripts/setup/files.mjs';
 import { createStateStore, fingerprintPlan, identityVerificationAttestationIsFresh } from '../../../scripts/setup/state.mjs';
 import { configureSecrets, hasDeploySecret, listDeploySecrets } from '../../../scripts/setup/secrets.mjs';
 import { probeR2Object } from '../../../scripts/setup/probes.mjs';
+import { HAS_PERMISSION_BITS } from '../../shared/platformLimits';
 
 const ORDER = ['verify-provider', 'ensure-resources', 'write-manifest', 'write-config', 'configure-secrets', 'migrate', 'seed', 'seed-media', 'initialize-modules', 'bootstrap-admin', 'doctor'];
 
@@ -472,7 +473,7 @@ describe('setup secrets', () => {
     expect(text).toMatch(/^IDENTITY_RECOVERY_KEY_SECRET=[A-Za-z0-9_-]{43}$/m);
     expect(text).toMatch(/^IDENTITY_RECOVERY_KEY_ID=v1$/m);
     expect(text).toContain('AUTH_DEV_BYPASS_EMAIL=admin@example.com');
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    if (HAS_PERMISSION_BITS) expect((await stat(path)).mode & 0o777).toBe(0o600);
     expect(JSON.stringify(result)).not.toContain(existingSecret);
   });
 
@@ -485,7 +486,7 @@ describe('setup secrets', () => {
     expect(text).toContain('OTHER=preserved');
     expect(text).toContain('STRIPE_SECRET_KEY=sk_test_setup_local');
     expect(text).toContain('STRIPE_WEBHOOK_SECRET=whsec_setup_local');
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    if (HAS_PERMISSION_BITS) expect((await stat(path)).mode & 0o777).toBe(0o600);
     expect(JSON.stringify(result)).not.toContain('sk_test_setup_local');
     expect(JSON.stringify(result)).not.toContain('whsec_setup_local');
   });

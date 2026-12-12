@@ -1,23 +1,17 @@
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-function sqlite(database: string, sql: string): string {
-  return execFileSync('sqlite3', ['-batch', '-noheader', '-separator', '|', database], {
-    encoding: 'utf8', input: sql,
-  });
-}
+import { runSql, selectLines } from './sqliteFile';
 
 describe('Learning 0017 to 0018 D1 history upgrade', () => {
   it('terminalizes legacy running work and clears sync and credential crash markers', () => {
     const directory = mkdtempSync(join(tmpdir(), 'c4c-learning-0018-d1-'));
     const database = join(directory, 'upgrade.sqlite3');
     try {
-      sqlite(database, readFileSync('migrations/0001_init.sql', 'utf8'));
-      sqlite(database, readFileSync('migrations/0017_learning.sql', 'utf8'));
-      sqlite(database, `
+      runSql(database, readFileSync('migrations/0001_init.sql', 'utf8'));
+      runSql(database, readFileSync('migrations/0017_learning.sql', 'utf8'));
+      runSql(database, `
         CREATE TABLE _migrations (name TEXT PRIMARY KEY);
         INSERT INTO _migrations(name) VALUES ('0001_init.sql'),('0017_learning.sql');
         INSERT INTO learning_provider_connections
@@ -35,10 +29,10 @@ describe('Learning 0017 to 0018 D1 history upgrade', () => {
         VALUES (1801,1801,NULL,'scheduled','running','2026-08-17T12:00:00.000Z');
       `);
 
-      sqlite(database, readFileSync('migrations/0018_learning_sync_leases.sql', 'utf8'));
-      sqlite(database, `INSERT INTO _migrations(name) VALUES ('0018_learning_sync_leases.sql');`);
+      runSql(database, readFileSync('migrations/0018_learning_sync_leases.sql', 'utf8'));
+      runSql(database, `INSERT INTO _migrations(name) VALUES ('0018_learning_sync_leases.sql');`);
 
-      expect(sqlite(database, `
+      expect(selectLines(database, `
         SELECT r.status,r.finished_at,r.error_code,
           COALESCE(r.lease_marker,'NULL'),COALESCE(r.lease_expires_at,'NULL'),
           COALESCE(r.finalization_marker,'NULL'),
@@ -50,7 +44,7 @@ describe('Learning 0017 to 0018 D1 history upgrade', () => {
         JOIN learning_provider_connections sync ON sync.id=1801
         JOIN learning_provider_connections credential ON credential.id=1802
         WHERE r.id=1801;
-      `).trim()).toBe([
+      `)).toBe([
         'failed', '2026-08-17T12:00:00.000Z', 'internal_error',
         'NULL', 'NULL', 'NULL', 'NULL', 'NULL', 'NULL', 'NULL', '1',
         '0001_init.sql,0017_learning.sql,0018_learning_sync_leases.sql',

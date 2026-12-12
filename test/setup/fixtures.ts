@@ -7,6 +7,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
+import { DIRECTORY_LINK } from '../shared/platformLimits';
 
 const SOURCE_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const cleanupRoots = new Set<string>();
@@ -44,7 +45,7 @@ export async function createCleanWorkspace(): Promise<CleanWorkspace> {
     dereference: false,
     filter: canCopy,
   });
-  await symlink(join(SOURCE_ROOT, 'node_modules'), join(root, 'node_modules'), 'dir');
+  await symlink(join(SOURCE_ROOT, 'node_modules'), join(root, 'node_modules'), DIRECTORY_LINK);
   return {
     root,
     execNode: (args, env = {}, timeout = 120_000) => runProcess(root, process.execPath, [join(root, 'scripts/setup/index.mjs'), ...args], env, timeout, 16 * 1024 * 1024),
