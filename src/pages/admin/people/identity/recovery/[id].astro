@@ -9,6 +9,7 @@ import { approveIdentityRecovery, getIdentityRecoveryCase, getIdentityRecoveryTa
 import { deliverIdentityRecoveryNotifications } from '../../../../../lib/identityRecoveryOutbox';
 import { t } from '../../../../../lib/i18n';
 import type { Locale } from '../../../../../lib/locales';
+import { badForm, readFormData } from '../../../../../lib/http';
 
 const user = Astro.locals.user!;
 if (!user.isSuperAdmin) return new Response(null, { status: 403 });
@@ -31,7 +32,8 @@ const riskCategoryLabel = (risk: 'super_admin' | 'finance' | 'scoped_admin') => 
   : risk === 'finance' ? t(lang, 'admin.identityRecovery.riskFinance') : t(lang, 'admin.identityRecovery.riskScopedAdmin');
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   const confirmed = String(form.get('confirm_review') ?? '') === 'confirmed';
   const targetRaw = String(form.get('target_person_id') ?? '').trim();
   const targetPersonId = targetRaw ? Number(targetRaw) : undefined;

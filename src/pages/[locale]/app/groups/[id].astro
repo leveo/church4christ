@@ -22,6 +22,7 @@ import { listUpcomingOccurrencesForGroup, type UpcomingOccurrence } from '../../
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { resolveAppTabs } from '../../../../lib/memberApp';
 import { badge, badgeRole } from '../../../../lib/adminUi';
+import { badForm, readFormData } from '../../../../lib/http';
 
 // Same display zone as the website group page.
 const GROUP_TZ = CHURCH_TZ;
@@ -54,7 +55,8 @@ if (group.is_public !== 1 && !isMember && !isSiteAdmin) {
 
 const here = localePath(locale, `/app/groups/${group.id}`);
 if (Astro.request.method === 'POST' && user && !isMember) {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   if (String(form.get('action') ?? '') === 'join') {
     await createJoinRequest(db, group.id, user.id);
     return Astro.redirect(here, 303);

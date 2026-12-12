@@ -22,6 +22,7 @@ import {
 import { parseLocale, type Locale } from '../../../../lib/locales';
 import { getSetting } from '../../../../lib/settings';
 import { stripeConfiguredMode, type StripeEnv } from '../../../../lib/stripe';
+import { readFormData } from '../../../../lib/http';
 
 export const prerender = false;
 
@@ -31,8 +32,8 @@ const vars = env as unknown as ContinuationEnv;
 export const POST: APIRoute = async ({ request, locals }) => {
   const headers = new Headers({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
   if (!locals.modules.has('giving') && !locals.modules.has('registration')) return new Response(null, { status: 404, headers });
-  let form: FormData;
-  try { form = await request.formData(); } catch { return redirect(`/${locals.locale}/identity/continue`, headers); }
+  const form = await readFormData(request);
+  if (!form) return redirect(`/${locals.locale}/identity/continue`, headers);
   const locale: Locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
   const flow = String(form.get('flow') ?? '');
   if (String(form.get('website') ?? '') !== '') return redirect(`/${locale}/identity/continue`, headers);

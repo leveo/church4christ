@@ -23,6 +23,7 @@ import { hasAreaAccess } from '../../../lib/adminAreas';
 import { listAllEvents } from '../../../lib/regDb';
 import { formatDate, utcToDatetimeLocal } from '../../../lib/dates';
 import { extraLocaleTexts, loadExtraI18n, localeValues } from '../../../lib/i18nExtras';
+import { readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || hasAreaAccess(user, 'events'))) return new Response(null, { status: 403 });
@@ -46,12 +47,9 @@ if (Astro.request.method === 'POST') {
     failedId = '';
   } else {
     // A malformed multipart body (bad boundary, truncated stream, oversized
-    // read) throws here; re-render with a banner instead of surfacing a 500.
-    try {
-      fd = await Astro.request.formData();
-    } catch {
-      badRequest = true;
-    }
+    // read) reads as null; re-render with a banner.
+    fd = await readFormData(Astro.request);
+    if (!fd) badRequest = true;
   }
   if (fd) {
     const action = String(fd.get('action') ?? '');

@@ -19,6 +19,7 @@ import { listRevisions, getRevision, restoreRevision } from '../../../../lib/adm
 import { card, btnSecondary, noticeOk, noticeErr, badge, badgeInactive } from '../../../../lib/adminUi';
 import type { Locale } from '../../../../lib/locales';
 import { hasAreaAccess, type AdminAreaKey } from '../../../../lib/adminAreas';
+import { readFormData } from '../../../../lib/http';
 
 // entity → its editor page. bulletin/sermon/prayer_sheet have per-id editors;
 // announcements/events are managed inline on their list page.
@@ -67,12 +68,8 @@ const RESTORE_ERROR_KEYS: Record<string, string> = {
 };
 
 if (Astro.request.method === 'POST') {
-  let fd: FormData | null = null;
-  try {
-    fd = await Astro.request.formData();
-  } catch {
-    return Astro.redirect(`${HERE}?err=1`, 303);
-  }
+  const fd = await readFormData(Astro.request);
+  if (!fd) return Astro.redirect(`${HERE}?err=1`, 303);
   if (fd.get('_action') === 'restore') {
     const revisionIdRaw = String(fd.get('revision_id') ?? '');
     const revisionId = /^\d+$/.test(revisionIdRaw) ? Number(revisionIdRaw) : 0;

@@ -17,6 +17,7 @@ import { todayInTz, nextWeekday, utcToDatetimeLocal } from '../../../lib/dates';
 import { LOCALES, localePath, type Locale } from '../../../lib/locales';
 import { tin, lab, card, errorText, btn, btnDanger, rowBtn, noticeErr } from '../../../lib/adminUi';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || hasAreaAccess(user, 'prayer-sheets'))) return new Response(null, { status: 403 });
@@ -37,7 +38,8 @@ let errors: Record<string, string> = {};
 let fd: FormData | null = null;
 
 if (Astro.request.method === 'POST') {
-  fd = await Astro.request.formData();
+  fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('action');
   if (action === 'delete' && id !== null) {
     await softDeletePrayerSheet(db, id, user.email);

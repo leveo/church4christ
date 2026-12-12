@@ -18,6 +18,7 @@ import { btn, btnSecondary, tin } from '../../../lib/adminUi';
 import { listUpcomingOccurrencesForPerson } from '../../../lib/groupEventDb';
 import { listRegistrationsForPerson } from '../../../lib/regDb';
 import { dutyLabel, listDutiesForPerson, listSessionsForPerson, sessionLabel } from '../../../lib/planningCalendar';
+import { badForm, readFormData } from '../../../lib/http';
 
 const GROUP_TZ = CHURCH_TZ;
 
@@ -30,7 +31,8 @@ const user = Astro.locals.user!;
 const db = Astro.locals.db;
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   if (fd.get('_action') === 'token') {
     // Generate or rotate the person's OWN feed token (session id, never posted).
     await generateCalendarToken(db, user.id);

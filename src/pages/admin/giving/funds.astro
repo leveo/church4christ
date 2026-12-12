@@ -15,6 +15,7 @@ import { listFundsAdmin, saveFund, toggleFundActive } from '../../../lib/fundDb'
 import { tin, lab, errorText, btn, rowBtn, badge, badgeActive, badgeInactive, th, td, noticeOk, noticeErr } from '../../../lib/adminUi';
 import { PAIR_LOCALES, type Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user;
 if (!user || !(hasAreaAccess(user, 'giving') || user.finance === 1)) return new Response(null, { status: 403 });
@@ -27,7 +28,8 @@ let fd: FormData | null = null;
 let failedId: string | null = null; // id whose form failed ('' = the create form)
 
 if (Astro.request.method === 'POST') {
-  fd = await Astro.request.formData();
+  fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = String(fd.get('action') ?? '');
   const idRaw = String(fd.get('id') ?? '');
   const id = /^\d+$/.test(idRaw) ? Number(idRaw) : null;

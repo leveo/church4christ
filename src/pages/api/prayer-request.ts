@@ -5,6 +5,7 @@
 // the #prayer anchor so the form's banner + scroll position line up.
 import type { APIRoute } from 'astro';
 import { safeReturnPath, submitPrayerRequest, type PrayerOutcome } from '../../lib/prayerRequest';
+import { readFormData } from '../../lib/http';
 
 export const prerender = false;
 
@@ -15,12 +16,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return new Response(null, { status: 303, headers: { location: `${path}?prayer=${status}#prayer` } });
   };
 
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return back('error');
-  }
+  const form = await readFormData(request);
+  if (!form) return back('error');
 
   const outcome = await submitPrayerRequest(locals.db, form);
   return back(outcome);

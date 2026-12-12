@@ -35,6 +35,7 @@ import {
 import { listGroupsForPerson } from '../../../lib/groupDb';
 import { listRegistrationsForPerson } from '../../../lib/regDb';
 import { badge, badgeActive, badgeInactive, badgeScheduled, btn, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -57,7 +58,8 @@ const tabOf = (v: FormDataEntryValue | null): PrayerTab =>
   (TABS as readonly string[]).includes(String(v ?? '')) ? (v as PrayerTab) : 'church';
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = str(fd.get('_action'));
   const returnTab = tabOf(fd.get('tab'));
   const done = (ok: string) => Astro.redirect(localePath(locale, `/my/prayer?tab=${returnTab}&ok=${ok}`), 303);

@@ -30,6 +30,7 @@ import {
 import { qrSvg } from '../../../lib/qr';
 import { ensureKioskToken, regenerateKioskToken } from '../../../lib/kioskToken';
 import { card, th, td, tin, lab, btn, btnSecondary, btnDanger, badge, badgeActive, badgeInactive } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
@@ -50,7 +51,8 @@ const tabParam = url.searchParams.get('tab') ?? '';
 const tab: Tab = (TABS as readonly string[]).includes(tabParam) ? (tabParam as Tab) : 'dashboard';
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('action');
   const to = (dest: Tab) => Astro.redirect(`/admin/children?tab=${dest}`, 303);
 

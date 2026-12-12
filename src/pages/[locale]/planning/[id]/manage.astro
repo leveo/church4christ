@@ -37,6 +37,7 @@ import { cancelEventSessions } from '../../../../lib/planningService';
 import { loadRunSheetView } from '../../../../lib/planningView';
 import { todayInTz } from '../../../../lib/dates';
 import type { EmailEnv } from '../../../../lib/email';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -64,7 +65,8 @@ let errors: Record<string, string> = {};
 let echo: Record<string, string> = {};
 let editingItem: number | null = null;
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = String(fd.get('_action') ?? '');
   const rev = Number(fd.get('rev'));
   const outcome = (r: { ok: boolean; reason?: string }) =>

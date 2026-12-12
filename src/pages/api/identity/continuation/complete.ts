@@ -12,6 +12,7 @@ import { mintSession, sessionCookie } from '../../../../lib/session';
 import { parseLocale } from '../../../../lib/locales';
 import { sendConfirmation } from '../../../../lib/regNotify';
 import { manageLanding } from '../../../../lib/regPublic';
+import { readFormData } from '../../../../lib/http';
 
 export const prerender = false;
 type ContinuationEnv = IdentityBusinessContinuationEnv & EmailEnv & { SESSION_SECRET?: string; APP_ORIGIN?: string };
@@ -21,8 +22,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const headers = new Headers({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
   // Same module gate as `start`: the flow may have begun before the module was switched off.
   if (!locals.modules.has('giving') && !locals.modules.has('registration')) return new Response(null, { status: 404, headers });
-  let form: FormData;
-  try { form = await request.formData(); } catch { return redirect(`/${locals.locale}/identity/continue?error=invalid`, headers); }
+  const form = await readFormData(request);
+  if (!form) return redirect(`/${locals.locale}/identity/continue?error=invalid`, headers);
   const locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
   const pending = await openIdentityContinuationCookie(String(vars.IDENTITY_VERIFICATION_SECRET ?? ''), request.headers.get('cookie')?.match(/(?:^|;\s*)c4_identity_continuation=([^;]+)/u)?.[1] ? decodeURIComponent(request.headers.get('cookie')!.match(/(?:^|;\s*)c4_identity_continuation=([^;]+)/u)![1]) : null);
   const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;

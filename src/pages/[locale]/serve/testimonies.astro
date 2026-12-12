@@ -15,6 +15,7 @@ import { t } from '../../../lib/i18n';
 import { listPublishedTestimonies, type TestimonyCardRow } from '../../../lib/ministryDb';
 import { submitTestimony } from '../../../lib/testimonyDb';
 import { btn, lab, tin } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -26,7 +27,8 @@ const db = Astro.locals.db;
 const MAX_BODY = 5000;
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   // Honeypot: bots fill the hidden field; land on the same success state, do nothing.
   if (String(fd.get('website') ?? '') !== '') {
     return Astro.redirect(localePath(locale, '/serve/testimonies?sent=1'), 303);

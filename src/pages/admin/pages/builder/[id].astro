@@ -22,6 +22,7 @@ import { listRecentImages } from '../../../../lib/upload';
 import { listAllEvents } from '../../../../lib/regDb';
 import { formatDate, utcToDatetimeLocal } from '../../../../lib/dates';
 import { saveImageUpload, uploadErrorKey, type MediaBucket } from '../../../../lib/mediaUpload';
+import { readFormData } from '../../../../lib/http';
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || user.isAdmin)) return new Response(null, { status: 403 });
@@ -59,12 +60,8 @@ if (Astro.request.method === 'POST') {
   }
 
   if (ct.includes('multipart/form-data')) {
-    let fd: FormData;
-    try {
-      fd = await Astro.request.formData();
-    } catch {
-      return json(400, { ok: false, error: 'bad_request' });
-    }
+    const fd = await readFormData(Astro.request);
+    if (!fd) return json(400, { ok: false, error: 'bad_request' });
     const file = fd.get('file');
     if (!(file instanceof File)) return json(400, { ok: false, error: 'bad_request' });
     try {

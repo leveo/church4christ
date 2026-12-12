@@ -9,6 +9,7 @@ import { getPersonById } from '../../lib/db';
 import { getOccurrenceWithEvent } from '../../lib/groupEventDb';
 import { listMembers } from '../../lib/groupDb';
 import { verifyAttendanceToken, saveAttendance, getAttendanceMap } from '../../lib/groupAttendance';
+import { badForm, readFormData } from '../../lib/http';
 
 // Locale-free attendance tracker (the /respond, /auth token-page precedent): the
 // emailed link carries a raw 72h token, verified server-side on every request.
@@ -31,7 +32,8 @@ let members: Awaited<ReturnType<typeof listMembers>> = [];
 let attendance: Record<number, number> = {};
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   // Re-verify the SUBMITTED token, not the URL param alone.
   const submitted = String(form.get('token') ?? '');
   const tok = submitted ? await verifyAttendanceToken(db, submitted) : null;

@@ -44,6 +44,7 @@ import {
 import { btn, btnDanger, lab, noticeErr, noticeOk, tin } from '../../lib/adminUi';
 import { getSmsPreference, normalizeSmsPhone, setSmsTopics } from '../../lib/sms';
 import { SMS_NOTICES, getSmsSettings, type SmsSettings } from '../../lib/smsSettings';
+import { badForm, readFormData } from '../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -101,7 +102,8 @@ const smsAvailable = smsNotices.length > 0;
 let errorKeys: string[] = [];
 let householdErrorKeys: string[] = [];
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = String(fd.get('_action') ?? '');
 
   if (action === 'saveInterests') {

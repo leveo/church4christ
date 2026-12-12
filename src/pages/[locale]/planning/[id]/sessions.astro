@@ -32,6 +32,7 @@ import { parseFindTimeQuery, parseSessionForm } from '../../../../lib/planningFo
 import { cancelSession, noticeAddedPeople, saveSession, scheduleSession, type ScheduleResult } from '../../../../lib/planningService';
 import { findCandidates } from '../../../../lib/planningModel';
 import type { EmailEnv } from '../../../../lib/email';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -66,7 +67,8 @@ let failure: ScheduleResult | null = null;
 let failureSession: number | null = null;
 let echo: Record<string, string> = {};
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = String(fd.get('_action') ?? '');
   if (action === 'create' || action === 'save') {
     const parsed = parseSessionForm(fd);

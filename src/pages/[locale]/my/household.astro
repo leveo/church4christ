@@ -16,6 +16,7 @@ import { setPersonAvatar } from '../../../lib/adminDb';
 import { saveImageUpload, type MediaBucket } from '../../../lib/mediaUpload';
 import { normalizeAvatarUrl } from '../../../lib/mediaRef';
 import { badge, badgeScheduled, btn, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -47,7 +48,8 @@ const mapUploadErrCode = (e: unknown): string => {
 let household = await getPortalHousehold(db, user.id);
 
 if (Astro.request.method === 'POST' && household) {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = str(fd.get('_action'));
   const done = (ok: string) => Astro.redirect(localePath(locale, `/my/household?ok=${ok}`), 303);
   const fail = (err: string) => Astro.redirect(localePath(locale, `/my/household?err=${err}`), 303);

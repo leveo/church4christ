@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { CAMPUS_COOKIE, resolveCampusContext } from '../../lib/campusDb';
+import { readFormData } from '../../lib/http';
 
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
@@ -16,12 +17,8 @@ function safeNext(value: FormDataEntryValue | null, requestUrl: string): string 
 }
 
 export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => {
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return new Response('Bad Request', { status: 400 });
-  }
+  const form = await readFormData(request);
+  if (!form) return new Response('Bad Request', { status: 400 });
   const requested = form.get('campus');
   if (typeof requested !== 'string' || !requested.trim()) {
     return new Response('Bad Request', { status: 400 });

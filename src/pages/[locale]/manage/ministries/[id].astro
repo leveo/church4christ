@@ -12,6 +12,7 @@ import { localePath, parseLocale, pickLocalizedText } from '../../../../lib/loca
 import { MINISTRY_CATEGORIES } from '../../../../lib/ministryMeta';
 import { canManageMinistry, listMinistryEditRows, updateMinistryBasics } from '../../../../lib/ministryDb';
 import { listTeamSummaries } from '../../../../lib/teamDb';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -34,7 +35,8 @@ if (!ministry) return new Response(null, { status: 404 });
 
 let errorKey: string | null = null;
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const nameEn = String(fd.get('name_en') ?? '').trim();
   const nameZh = String(fd.get('name_zh') ?? '').trim();
   const category = String(fd.get('category') ?? '').trim();

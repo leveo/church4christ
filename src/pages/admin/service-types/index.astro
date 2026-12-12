@@ -12,6 +12,7 @@ import { extraLocalePosted, localeValues } from '../../../lib/i18nExtras';
 import { pickPair, type Locale } from '../../../lib/locales';
 import { listServiceTypesAdmin, saveServiceType, softDeleteServiceType } from '../../../lib/teamDb';
 import { card, tin, lab, btn, btnDanger, th, td } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
@@ -22,7 +23,8 @@ const timeOf = (v: FormDataEntryValue | null): string | null => (TIME_RE.test(St
 
 let errKey: string | null = null;
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
   if (action === 'delete') {
     const id = idOf(fd.get('id'));

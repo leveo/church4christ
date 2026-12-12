@@ -7,6 +7,7 @@ import { userLocale } from '../../../lib/localeSettings';
 import { getOccurrenceWithEvent } from '../../../lib/groupEventDb';
 import { listMembers } from '../../../lib/groupDb';
 import { canRecordAttendance, saveAttendance, getAttendanceMap } from '../../../lib/groupAttendance';
+import { badForm, readFormData } from '../../../lib/http';
 
 // Session-authed attendance sheet (the manage page links here). Locale-free under
 // /attendance like the token page — renders in the signed-in user's own language.
@@ -36,7 +37,8 @@ if (!(await canRecordAttendance(db, occurrence.id, user))) {
 const locale: Locale = userLocale(user.lang, Astro.locals.locales);
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   const memberIds = form.getAll('member').map((v) => Number(v)).filter((n) => Number.isInteger(n));
   await saveAttendance(db, occurrence.id, memberIds, user.id);
   return Astro.redirect(`${Astro.url.pathname}?saved=1`, 303);

@@ -29,6 +29,7 @@ import { listGroupFiles, type GroupFileRow } from '../../../lib/groupFiles';
 import { listOpenSpecialEventsForGroup } from '../../../lib/groupRegDb';
 import { badge, badgeRole, badgeScheduled, btn } from '../../../lib/adminUi';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../lib/http';
 
 const GROUP_TZ = CHURCH_TZ;
 
@@ -75,7 +76,8 @@ if (group.is_public !== 1 && !isMember && !isSiteAdmin) {
 // their normal state). Redirect back (POST/redirect/GET) so a refresh never
 // resubmits and the pending state below is derived fresh from the DB either way.
 if (Astro.request.method === 'POST' && user && !isMember) {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   if (String(form.get('action') ?? '') === 'join') {
     await createJoinRequest(db, group.id, user.id);
     return Astro.redirect(localePath(locale, `/groups/${group.id}`), 303);

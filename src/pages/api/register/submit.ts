@@ -26,6 +26,7 @@ import { parseLocale, type Locale } from '../../../lib/locales';
 import { continuationPayloadDigest, signedInExistingIdentitySourceContext, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
 import { classifyRegistrationCheckoutFailure } from '../../../lib/registrationCheckoutFailure';
 import { sendConfirmation, type RegNotifyEnv } from '../../../lib/regNotify';
+import { readFormData } from '../../../lib/http';
 
 export const prerender = false;
 
@@ -77,12 +78,8 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
   return async ({ request, locals }) => {
     if (!locals.modules.has('registration')) return new Response('Not found', { status: 404 });
 
-    let form: FormData;
-    try {
-      form = await request.formData();
-    } catch {
-      return backToList(locals.locale);
-    }
+    const form = await readFormData(request);
+    if (!form) return backToList(locals.locale);
     const locale: Locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
     if (String(form.get('website') ?? '') !== '') return redirect(`/${locale}/register/done?ok=1`);
 

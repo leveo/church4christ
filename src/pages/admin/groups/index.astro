@@ -17,6 +17,7 @@ import { listGroups, createGroup, updateGroup, softDeleteGroup, listMembers } fr
 import { tin, lab, card, errorText, btn, rowBtn, badge, badgeActive, badgeInactive, th, td, noticeOk, noticeErr } from '../../../lib/adminUi';
 import type { Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user;
 if (!user || !hasAreaAccess(user, 'groups')) return new Response(null, { status: 403 });
@@ -29,13 +30,10 @@ let failedId: string | null = null; // id whose form failed ('' = the create for
 let badRequest = false; // unparseable POST body → generic localized banner, not a 500
 
 if (Astro.request.method === 'POST') {
-  // A malformed body (bad content type, truncated stream) throws here;
-  // re-render with a banner instead of surfacing a 500.
-  try {
-    fd = await Astro.request.formData();
-  } catch {
-    badRequest = true;
-  }
+  // A malformed body (bad content type, truncated stream) reads as null;
+  // re-render with a banner.
+  fd = await readFormData(Astro.request);
+  if (!fd) badRequest = true;
   if (fd) {
     const action = String(fd.get('action') ?? '');
     const idRaw = String(fd.get('id') ?? '');

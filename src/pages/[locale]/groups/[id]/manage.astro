@@ -64,6 +64,7 @@ import { btn, btnSecondary, card, errorText, lab, noticeErr, noticeOk, rowBtn, t
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { createGroupMemberObservation } from '../../../../lib/identityBusinessIntent';
 import type { IdentitySourceKeyEnv } from '../../../../lib/identityGateway';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const TZ = CHURCH_TZ;
 
@@ -133,7 +134,8 @@ let fileError: string | null = null; // group-file upload failure (file_type/fil
 let postFd: FormData | null = null;
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   postFd = fd;
   const action = String(fd.get('action') ?? '');
   const savedRedirect = () => Astro.redirect(localePath(locale, `/groups/${group.id}/manage?saved=1`), 303);
