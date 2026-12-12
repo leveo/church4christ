@@ -57,7 +57,7 @@ function context(
 ) {
   return {
     request: new Request('https://church.example/api/register/submit', { method: 'POST', body: data }),
-    locals: { modules: new Set(['registration']), locale: 'en', user, rawDb: {}, campusMode: 'single', db: {}, ...extraLocals },
+    locals: { modules: new Set(['registration']), locale: 'en', user, rawDb: {}, campusMode: 'single', db: {}, dbBackend: 'supabase', ...extraLocals },
   } as never;
 }
 

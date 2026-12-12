@@ -62,6 +62,7 @@ import { sendServeInvite } from '../../../lib/notify';
 import { type EmailEnv } from '../../../lib/email';
 import { LOCALES, localePath, type Locale } from '../../../lib/locales';
 import { paymentOperationsEnabled } from '../../../lib/modules';
+import { canTakePayments } from '../../../lib/backendCapabilities';
 import {
   tin,
   lab,
@@ -637,7 +638,7 @@ const copy = careCopy(lang);
                 const initialState = grantCheckboxStateForRole(person.role, a, personAreas.includes(a));
                 // Registration runs on D1 too (free events); only Giving and payment operations need Postgres.
                 const backendDisabled = (a === 'giving' || a === 'payment-operations')
-                  && Astro.locals.dbBackend !== 'supabase';
+                  && !canTakePayments(Astro.locals.dbBackend);
 
                 return (
                   <label class="flex items-center gap-2" hidden={initialState.hidden}>

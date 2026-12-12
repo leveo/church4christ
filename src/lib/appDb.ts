@@ -6,6 +6,8 @@
 // interface, letting every `db.ts`-style module take an `AppDb` and run unchanged
 // against either engine. Keeping the seam D1-shaped means the migration is
 // additive: nothing that already speaks to a `D1Database` has to change.
+import type { DbBackend } from './dbProvider';
+
 export interface AppDbMeta { changes: number; last_row_id?: number; [k: string]: unknown }
 export interface AppDbResult<T = unknown> { results: T[]; meta: AppDbMeta; success?: boolean }
 export interface AppStatement {
@@ -21,7 +23,7 @@ export interface AppDb {
   snapshotBatch?<T = unknown>(statements: AppStatement[]): Promise<AppDbResult<T>[]>;
 }
 
-export type SnapshotBackend = 'd1' | 'supabase';
+export type SnapshotBackend = DbBackend;
 
 export function assertSnapshotBatchSupport(db: AppDb, backend: SnapshotBackend): void {
   if (backend === 'supabase' && typeof db.snapshotBatch !== 'function') {

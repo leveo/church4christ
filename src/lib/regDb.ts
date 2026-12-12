@@ -19,6 +19,7 @@ import { csvCell } from './csv';
 import { toUtcSql } from './dates';
 import { fallbackChain, getRuntimeDefaultLocale, isSupportedLocale } from './locales';
 import type { DbBackend } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
 import { eventPhase, type RegPhase } from './regPhase';
 import { parseCondition, validateConditions, type Condition, type ConditionScope, type DraftConditionQuestion } from './regConditions';
 import { logisticsReleaseNeeded, releaseLogisticsStatements } from './regLogisticsRelease';
@@ -2539,7 +2540,7 @@ export async function saveEventForm(
       }
       const price = raw.price_cents === undefined || raw.price_cents === null ? 0 : raw.price_cents;
       if (typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > MAX_PRICE_CENTS) errors.push({ path: at('price_cents'), code: 'invalid' });
-      else if (price > 0 && opts.backend === 'd1') errors.push({ path: at('price_cents'), code: 'paid_unavailable' });
+      else if (price > 0 && opts.backend !== undefined && !canTakePayments(opts.backend)) errors.push({ path: at('price_cents'), code: 'paid_unavailable' });
       else draft.price_cents = price;
       // An event that requires approval is free: no active ticket type may carry a price.
       if (typeof price === 'number' && price > 0 && event.requires_approval === 1 && !(raw.active === false || raw.active === 0)) errors.push({ path: at('price_cents'), code: 'approval_requires_free' });

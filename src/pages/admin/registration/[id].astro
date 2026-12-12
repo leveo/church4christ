@@ -29,6 +29,7 @@ import en from '../../../i18n/en';
 // areas switched on for this event; its forms post here too and every action checks 'manage' (regLogisticsPage.ts).
 import Admin from '../../../layouts/Admin.astro';
 import { t } from '../../../lib/i18n';
+import { canTakePayments } from '../../../lib/backendCapabilities';
 import { getEventAdmin, listQuestions, listQuestionsAdmin, listTicketTypes, listTicketTypesAdmin } from '../../../lib/regDb';
 import { canEditEvent, canRefund, eventOfRegistration, listEventRoles, regRoleAllows, requireRegRole, searchPeopleForAccess } from '../../../lib/regAccess';
 import { eventOverview, getRegistrationAdmin, listDuplicates, listRoster } from '../../../lib/regAdmin';
@@ -51,7 +52,7 @@ const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.db;
 // Event admins (prayer-approval console) only exist under the portal module.
 const hasPortal = Astro.locals.modules.has('portal');
-const isPg = Astro.locals.dbBackend !== 'd1';
+const isPg = canTakePayments(Astro.locals.dbBackend);
 
 const rawId = Astro.params.id ?? '';
 if (!/^\d+$/.test(rawId)) return new Response(null, { status: 404 });
@@ -290,7 +291,7 @@ const openSection = (name: string) => tabParam === name || (outcome !== null && 
         tickets={builderTickets}
         locales={builderLocales}
         defaultLocale={defaultLocale}
-        isD1={Astro.locals.dbBackend === 'd1'}
+        isD1={!canTakePayments(Astro.locals.dbBackend)}
         strings={builderStrings}
       />
     </section>
