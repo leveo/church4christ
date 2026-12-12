@@ -88,7 +88,11 @@ const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padS
 
 // The feed URL is NOT locale-prefixed (public token route); webcal:// makes a
 // click subscribe in Apple/Google Calendar, the https URL is for copy-paste.
-const icsPath = calToken ? `/cal/${calToken}.ics` : null;
+// A calendar app sends no cookie, so outside the default campus the link has to name the
+// campus: the feed looks its person up in the campus of the request.
+const feedCampus = Astro.locals.campus;
+const campusQuery = feedCampus && !feedCampus.isDefault ? `?campus=${encodeURIComponent(feedCampus.slug)}` : '';
+const icsPath = calToken ? `/cal/${calToken}.ics${campusQuery}` : null;
 const webcalUrl = icsPath ? `webcal://${Astro.url.host}${icsPath}` : null;
 const httpsUrl = icsPath ? new URL(icsPath, Astro.url.origin).href : null;
 // Google Calendar subscribes from a webcal:// address passed as ?cid=.
