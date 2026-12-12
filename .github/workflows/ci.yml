@@ -7,6 +7,12 @@ name: CI
 # Deployment is intentionally NOT automated here. Keep your Cloudflare
 # credentials out of this public repo: deploy your own instance manually with
 # `npm run deploy` (or from a separate private repo). See docs/deploy.md.
+#
+# The suite is split into independent jobs that run side by side, so a pull
+# request waits for the slowest job (about five and a half minutes) instead of
+# the sum of all of them (the single serial job this replaced took 21-37
+# minutes). The final `build-test` job only gathers the results: it is the one
+# required status check, so branch protection never has to list the other jobs.
 
 on:
   push:
@@ -17,20 +23,165 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
-  # A full run takes 21-29 minutes on a hosted runner (D1 + Supabase setup
-  # proofs, the node/workers suites, D1 e2e, then the Postgres layer), so a
-  # 30-minute budget cancelled slow runs on main mid-way through the Postgres
-  # tests. Individual steps keep their own tighter limits.
-  build-test:
+  # Static checks: generated artifacts, documentation, design tokens, types, and
+  # the production build with its bundle guard. No database, no test runner.
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    # Postgres for the Supabase-backend test layer (the pg vitest project + the
-    # Postgres-backed e2e). The D1 steps never touch it; the pg suites self-skip
-    # when DATABASE_URL is unset, so this service is the only thing that turns
-    # them on in CI.
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify generated design artifacts
+        run: test -f src/styles/tokens.generated.css && test -f src/lib/themeMeta.generated.ts
+
+      - name: Generate Cloudflare Worker types
+        run: npx wrangler types
+
+      - name: Check generated capability documentation
+        run: npm run docs:check
+
+      - name: Build design tokens
+        run: npm run tokens
+
+      - name: Check token contrast + no hardcoded values
+        run: npm run tokens:check
+
+      - name: Type check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+  # Unit and integration tests: the pure-node project and the Workers project
+  # (workerd with a live D1 binding). The installer proofs and the Postgres
+  # layer run in their own jobs below.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests (node + workers projects)
+        run: npm run test:unit
+
+  # Installer proofs: each one runs the real setup CLI against a clean copy of
+  # the repository, which takes minutes, so they are spread over parallel
+  # runners. test/node/setup/ci-hardening.test.ts fails when a test/setup file
+  # is missing from this matrix.
+  installer:
+    name: installer (${{ matrix.proof }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - proof: website
+            files: test/setup/dry-run.test.ts test/setup/clean-room-d1.test.ts
+          - proof: empty-site
+            files: test/setup/clean-room-d1-empty.test.ts test/setup/baseline-local-import.test.ts test/setup/deploy-account.test.ts
+          - proof: identity
+            files: test/setup/identity-bootstrap.test.ts
+          - proof: identity-demo
+            files: test/setup/identity-bootstrap-demo.test.ts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare test reports
+        run: >-
+          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"
+
+      - name: Prove setup (${{ matrix.proof }})
+        run: npx vitest run --project installer ${{ matrix.files }} --reporter=default --reporter=json --outputFile.json=.tmp/installer.json
+
+      - name: Assert installer proof did not skip
+        run: node scripts/ci/assert-vitest-json.mjs .tmp/installer.json 1
+
+  # The built worker on D1: boot the production build for the smoke test, then
+  # drive the e2e build through SELF.fetch.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The smoke test drives a real preview server, so its local D1 needs the
+      # schema and the demo data — the same two commands from the quickstart.
+      - name: Apply D1 migrations (local)
+        run: npm run db:migrate:local
+
+      - name: Seed demo data (local)
+        run: npm run db:seed:local
+
+      - name: Seed local media objects
+        run: npm run db:seed-media:local
+
+      - name: Smoke test
+        run: bash scripts/smoke.sh
+
+      - name: End-to-end tests (built worker)
+        run: npm run test:e2e
+
+  # ── Supabase (Postgres) backend ───────────────────────────────────────────
+  # The pg vitest project against the service container. Every suite self-skips
+  # when DATABASE_URL is unset, so the report assertion below is what proves the
+  # layer actually ran. Each Vitest worker gets its own scratch database (see
+  # test/pg/helpers.ts), which lets the files run in parallel.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -60,67 +211,65 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify generated design artifacts
-        run: test -f src/styles/tokens.generated.css && test -f src/lib/themeMeta.generated.ts
+      - name: Prepare test reports
+        run: >-
+          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"
 
-      - name: Generate Cloudflare Worker types
-        run: npx wrangler types
+      - name: Postgres backend tests (pg project)
+        run: npx vitest run --project pg --reporter=default --reporter=json --outputFile.json=.tmp/pg.json
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+      - name: Assert Postgres project did not skip
+        run: node scripts/ci/assert-vitest-json.mjs .tmp/pg.json 1
+
+  # The operator path on Postgres: a clean Supabase setup, the migrate and seed
+  # scripts (they read SUPABASE_DB_URL), then the built worker over Hyperdrive
+  # (DATABASE_URL). The URL is the service's mapped port on localhost.
+  postgres-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Prepare test reports
         run: >-
           node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"
 
-      - name: Check generated capability documentation
-        run: npm run docs:check
-
-      - name: Prove setup dry-run and clean D1 install
-        run: npx vitest run --project node test/setup/dry-run.test.ts test/setup/clean-room-d1.test.ts
-
       - name: Prove clean Supabase setup
-        run: npx vitest run --project node test/setup/clean-room-pg.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/setup-pg.json
+        run: npx vitest run --project installer test/setup/clean-room-pg.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/setup-pg.json
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
       - name: Assert Supabase setup test did not skip
         run: node scripts/ci/assert-vitest-json.mjs .tmp/setup-pg.json 1
 
-      - name: Build design tokens
-        run: npm run tokens
-
-      - name: Check token contrast + no hardcoded values
-        run: npm run tokens:check
-
-      - name: Run tests (node + workers projects)
-        run: npm test
-
-      - name: Type check
-        run: npm run check
-
-      - name: Build
-        run: npm run build
-
-      # The smoke test drives a real preview server, so its local D1 needs the
-      # schema and the demo data — the same two commands from the quickstart.
-      - name: Apply D1 migrations (local)
-        run: npm run db:migrate:local
-
-      - name: Seed demo data (local)
-        run: npm run db:seed:local
-
-      - name: Seed local media objects
-        run: npm run db:seed-media:local
-
-      - name: Smoke test
-        run: bash scripts/smoke.sh
-
-      - name: End-to-end tests (built worker)
-        run: npm run test:e2e
-
-      # ── Supabase (Postgres) backend ─────────────────────────────────────────
-      # Re-prove the data layer against Postgres using the service container
-      # above. The migrate + seed scripts read SUPABASE_DB_URL; the vitest pg
-      # project and the Postgres e2e read DATABASE_URL. The URL is the service's
-      # mapped port on localhost.
       - name: Apply Supabase migrations (Postgres)
         run: npm run db:migrate:supabase
         env:
@@ -131,17 +280,26 @@ jobs:
         env:
           SUPABASE_DB_URL: postgres://postgres:postgres@localhost:5432/postgres
 
-      - name: Postgres backend tests (pg project)
-        run: npx vitest run --project pg --reporter=default --reporter=json --outputFile.json=.tmp/pg.json
-        env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-
-      - name: Assert Postgres project did not skip
-        run: node scripts/ci/assert-vitest-json.mjs .tmp/pg.json 1
-
       - name: End-to-end tests (Postgres worker)
         # Normally about a minute; fail fast and name the step if a run ever stalls.
         timeout-minutes: 10
         run: npm run test:e2e:pg
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+  # The single required status check. It runs even when a job above failed or
+  # was cancelled, and passes only when every one of them succeeded.
+  build-test:
+    if: ${{ always() }}
+    needs: [static, unit, installer, e2e, postgres, postgres-e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every CI job to succeed
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || exit 1
+          done
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

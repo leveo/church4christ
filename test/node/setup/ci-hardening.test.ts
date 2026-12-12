@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,7 +19,7 @@ function rejectionEvent(reason: unknown): Event & { reason: unknown } {
 }
 
 const EXPECTED_CI_WORKFLOW_SHA256 =
-  'a91170e575ce8ef0c2d90980c3840c1c8fc079c3f4cbf89b579729d8f32b3815';
+  'f202fd5c6eb57f88e59235b9bbead861efb7723ed3bb0b5bb7d258b21f7d531b';
 
 function normalizeWorkflowSource(source: string): string {
   return source.replaceAll('\r\n', '\n');
@@ -33,6 +33,71 @@ function validateCiWorkflow(workflow: string): void {
   expect(createHash('sha256').update(workflow.replaceAll('\r\n', '\n')).digest('hex')).toBe(
     EXPECTED_CI_WORKFLOW_SHA256,
   );
+}
+
+const APPROVED_ACTIONS = new Set(['actions/checkout@v7', 'actions/setup-node@v7']);
+const REQUIRED_CHECK = 'build-test';
+const MAX_JOB_TIMEOUT_MINUTES = 15;
+
+/** Job name → that job's YAML block, in workflow order. */
+function workflowJobs(source: string): Map<string, string> {
+  const jobsIndex = source.indexOf('\njobs:\n');
+  if (jobsIndex < 0) throw new Error('workflow has no jobs section');
+  const body = source.slice(jobsIndex + '\njobs:\n'.length);
+  const jobs = new Map<string, string>();
+  const starts = [...body.matchAll(/^ {2}([A-Za-z0-9_-]+):\n/gm)];
+  starts.forEach((match, index) => {
+    const end = index + 1 < starts.length ? starts[index + 1].index : body.length;
+    jobs.set(match[1], body.slice(match.index, end));
+  });
+  return jobs;
+}
+
+function executableLines(source: string): string {
+  return source
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n');
+}
+
+// The properties that keep this public workflow safe to run for any fork: it can
+// only read the repository, runs only reviewed actions, never deploys or
+// publishes, has no secrets, bounds every job, and reports through one required
+// check that fails unless every other job succeeded. Unlike the hash above, these
+// hold across deliberate edits, so they describe WHY a changed workflow is still
+// acceptable.
+function assertWorkflowContract(source: string): void {
+  const executable = executableLines(source);
+  const jobs = workflowJobs(source);
+
+  expect(source).toContain('\npermissions:\n  contents: read\n\njobs:\n');
+  expect(executable.match(/^\s*permissions:/gm)).toHaveLength(1);
+  expect(executable).not.toMatch(/:\s*write\b/);
+  expect(executable).not.toMatch(/\bsecrets\./);
+  expect(executable).not.toContain('pull_request_target');
+
+  const actions = [...executable.matchAll(/^\s*(?:- )?uses:\s*(\S+)\s*$/gm)].map((match) => match[1]);
+  expect(actions.length).toBeGreaterThan(0);
+  for (const action of actions) expect(APPROVED_ACTIONS.has(action), action).toBe(true);
+
+  expect(executable).not.toMatch(
+    /npm\s+(?:run\s+)?(?:deploy|release)\b|npm\s+publish\b|(?:npx\s+)?wrangler\s+deploy\b|gh\s+release\b/i,
+  );
+
+  expect([...jobs.keys()]).toContain(REQUIRED_CHECK);
+  for (const [name, block] of jobs) {
+    expect(block, name).toContain('\n    runs-on: ubuntu-latest\n');
+    const timeout = block.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1];
+    expect(timeout, `${name} needs a job timeout`).toBeDefined();
+    expect(Number(timeout), name).toBeLessThanOrEqual(MAX_JOB_TIMEOUT_MINUTES);
+  }
+
+  const gate = jobs.get(REQUIRED_CHECK) ?? '';
+  const needs = gate.match(/^ {4}needs: \[([^\]]*)\]$/m)?.[1].split(',').map((name) => name.trim());
+  expect(needs?.slice().sort()).toEqual([...jobs.keys()].filter((name) => name !== REQUIRED_CHECK).sort());
+  expect(gate).toContain('\n    if: ${{ always() }}\n');
+  expect(gate).toContain("RESULTS: ${{ join(needs.*.result, ' ') }}");
+  expect(gate).toContain('[ "$result" = "success" ] || exit 1');
 }
 
 describe('test runner hardening', () => {
@@ -212,14 +277,54 @@ describe('test runner hardening', () => {
     ).toThrow();
   });
 
-  it('makes documentation and both non-skipping Postgres reports mandatory in CI', () => {
+  it('makes documentation and every non-skipping report mandatory in CI', () => {
     expect(workflow).toContain('npm run docs:check');
-    expect(workflow).toContain('test/setup/dry-run.test.ts test/setup/clean-room-d1.test.ts');
-    expect(workflow).toContain('test/setup/clean-room-pg.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/setup-pg.json');
+    expect(workflow).toContain('npx vitest run --project installer ${{ matrix.files }} --reporter=default --reporter=json --outputFile.json=.tmp/installer.json');
+    expect(workflow).toContain('node scripts/ci/assert-vitest-json.mjs .tmp/installer.json 1');
+    expect(workflow).toContain('npx vitest run --project installer test/setup/clean-room-pg.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/setup-pg.json');
     expect(workflow).toContain('node scripts/ci/assert-vitest-json.mjs .tmp/setup-pg.json 1');
     expect(workflow).toContain('npx vitest run --project pg --reporter=default --reporter=json --outputFile.json=.tmp/pg.json');
     expect(workflow).toContain('node scripts/ci/assert-vitest-json.mjs .tmp/pg.json 1');
     expect(workflow).toMatch(/mkdirSync\('\.tmp', \{ recursive: true \}\)/);
+  });
+
+  it('runs the unit, type, build, smoke, and end-to-end layers', () => {
+    for (const command of [
+      'run: npm run test:unit',
+      'run: npm run tokens:check',
+      'run: npm run check',
+      'run: npm run build',
+      'run: bash scripts/smoke.sh',
+      'run: npm run test:e2e',
+      'run: npm run test:e2e:pg',
+      'run: npm run db:migrate:supabase',
+      'run: npm run db:seed:supabase',
+    ]) {
+      expect(workflow, command).toContain(`        ${command}\n`);
+    }
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    // The fast script must name whole projects, so no test file can fall outside CI:
+    // node + workers here, installer and pg in their own jobs.
+    expect(pkg.scripts['test:unit']).toBe('vitest run --project node --project workers');
+    expect(pkg.scripts['test:installer']).toBe('vitest run --project installer');
+    const vitestConfig = readFileSync('vitest.config.ts', 'utf8');
+    expect([...vitestConfig.matchAll(/name: '([a-z]+)'/g)].map((match) => match[1]).sort()).toEqual([
+      'installer',
+      'node',
+      'pg',
+      'workers',
+    ]);
+  });
+
+  it('runs every installer proof under test/setup in exactly one CI job', () => {
+    const proofs = readdirSync('test/setup').filter((name) => name.endsWith('.test.ts'));
+    expect(proofs.length).toBeGreaterThan(0);
+    for (const proof of proofs) {
+      const mentions = workflow.split(`test/setup/${proof}`).length - 1;
+      expect(mentions, proof).toBe(1);
+    }
   });
 
   it('uses the current major versions of the checkout and Node setup actions', () => {
@@ -238,9 +343,12 @@ describe('test runner hardening', () => {
     expect(exactVersion).toBe('26.14.0');
     expect(pkg.engines.node).toBe('>=26.14.0');
     expect(pkg.engines.node).toBe(`>=${exactVersion}`);
-    expect(workflow).toContain(
-      'uses: actions/setup-node@v7\n        with:\n          node-version-file: .nvmrc\n          cache: npm',
-    );
+    const setupNode =
+      'uses: actions/setup-node@v7\n        with:\n          node-version-file: .nvmrc\n          cache: npm\n';
+    const installingJobs = [...workflowJobs(workflow).values()].filter((block) => block.includes('npm ci'));
+    expect(installingJobs.length).toBeGreaterThan(0);
+    for (const block of installingJobs) expect(block).toContain(setupNode);
+    expect(workflow.split('actions/setup-node@').length).toBe(workflow.split(setupNode).length);
     expect(workflow).not.toMatch(/^\s*node-version:\s/m);
   });
 
@@ -259,10 +367,38 @@ describe('test runner hardening', () => {
     expect(cancelEvent).toBe('pull_request');
   });
 
-  it('limits the build-test job to forty-five minutes', () => {
-    expect(workflow).toContain(
-      'build-test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 45',
-    );
+  it('keeps the read-only, no-deploy, bounded, single-gate workflow contract', () => {
+    assertWorkflowContract(workflow);
+    expect([...workflowJobs(workflow).keys()]).toEqual([
+      'static',
+      'unit',
+      'installer',
+      'e2e',
+      'postgres',
+      'postgres-e2e',
+      REQUIRED_CHECK,
+    ]);
+  });
+
+  it('gives both Postgres jobs the reviewed service container', () => {
+    const service = [
+      '    services:',
+      '      postgres:',
+      '        image: postgres:16',
+      '        env:',
+      '          POSTGRES_USER: postgres',
+      '          POSTGRES_PASSWORD: postgres',
+      '          POSTGRES_DB: postgres',
+      '        ports:',
+      '          - 5432:5432',
+      '',
+    ].join('\n');
+    const jobs = workflowJobs(workflow);
+    for (const name of ['postgres', 'postgres-e2e']) expect(jobs.get(name), name).toContain(service);
+    expect(workflow.split('    services:\n').length - 1).toBe(2);
+    for (const url of workflow.match(/postgres:\/\/\S+/g) ?? []) {
+      expect(url).toBe('postgres://postgres:postgres@localhost:5432/postgres');
+    }
   });
 
   it('gives the Postgres end-to-end step its own ten-minute limit', () => {
@@ -279,209 +415,106 @@ describe('test runner hardening', () => {
     const crlfFixture = workflow.replaceAll('\n', '\r\n');
 
     expect(() => validateCiWorkflow(crlfFixture)).not.toThrow();
-  });
-
-  it.each([
-    [
-      'Setup Node multiline contract',
-      (fixture: string) =>
-        expect(fixture).toContain(
-          'uses: actions/setup-node@v7\n        with:\n          node-version-file: .nvmrc\n          cache: npm',
-        ),
-    ],
-    [
-      'workflow concurrency location',
-      (fixture: string) => expect(fixture.indexOf('\nconcurrency:\n')).toBeGreaterThan(-1),
-    ],
-    [
-      'job timeout multiline contract',
-      (fixture: string) =>
-        expect(fixture).toContain(
-          'build-test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 45',
-        ),
-    ],
-    [
-      'folded comment mutation',
-      (fixture: string) =>
-        expect(
-          fixture.replace(
-            `        run: >-\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-            `        run: >-\n          # disabled by folded content\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-          ),
-        ).not.toBe(fixture),
-    ],
-    [
-      'folded blank-line mutation',
-      (fixture: string) =>
-        expect(
-          fixture.replace(
-            `        run: >-\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-            `        run: >-\n\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-          ),
-        ).not.toBe(fixture),
-    ],
-    [
-      'step order mutation',
-      (fixture: string) =>
-        expect(
-          fixture.replace(
-            '      - name: Build design tokens\n        run: npm run tokens\n\n      - name: Check token contrast + no hardcoded values\n        run: npm run tokens:check',
-            '      - name: Check token contrast + no hardcoded values\n        run: npm run tokens:check\n\n      - name: Build design tokens\n        run: npm run tokens',
-          ),
-        ).not.toBe(fixture),
-    ],
-  ])('keeps %s portable with a raw CRLF workflow source', (_label, assertContract) => {
-    const rawCrlfWorkflow = workflow.replaceAll('\n', '\r\n');
-
-    assertContract(normalizeWorkflowSource(rawCrlfWorkflow));
+    expect(() => assertWorkflowContract(normalizeWorkflowSource(crlfFixture))).not.toThrow();
   });
 
   it('does not contain deployment, release, or publish commands', () => {
-    const executableSource = workflow
-      .split('\n')
-      .filter((line) => !line.trimStart().startsWith('#'))
-      .join('\n');
-
-    expect(executableSource).not.toMatch(
+    expect(executableLines(workflow)).not.toMatch(
       /npm\s+(?:run\s+)?(?:deploy|release)\b|npm\s+publish\b|(?:npx\s+)?wrangler\s+deploy\b|gh\s+release\b/i,
     );
   });
 
+  // Each mutation is a way the workflow could become unsafe or stop gating merges.
+  // The contract must reject it on its own merits; the hash would reject any edit.
   it.each([
     [
-      'write permission',
-      (workflow: string) =>
-        workflow.replace('      contents: read', '      contents: read\n      id-token: write'),
+      'job-level write permission',
+      (source: string) =>
+        source.replace('    runs-on: ubuntu-latest', '    permissions:\n      id-token: write\n    runs-on: ubuntu-latest'),
     ],
     [
-      'checkout fetch-depth override',
-      (workflow: string) =>
-        workflow.replace(
-          '        uses: actions/checkout@v7',
-          '        uses: actions/checkout@v7\n        with:\n          fetch-depth: 0',
-        ),
+      'workflow write permission',
+      (source: string) => source.replace('  contents: read', '  contents: write'),
     ],
     [
-      'rogue indented scalar line',
-      (workflow: string) =>
-        workflow.replace(
-          '        uses: actions/checkout@v7',
-          '        uses: actions/checkout@v7\n          rogue scalar',
-        ),
-    ],
-    [
-      'rogue job scalar continuation',
-      (workflow: string) =>
-        workflow.replace(
-          '    runs-on: ubuntu-latest',
-          '    runs-on: ubuntu-latest\n      rogue job scalar',
-        ),
+      'removed workflow permissions',
+      (source: string) => source.replace('\npermissions:\n  contents: read\n', '\n'),
     ],
     [
       'unapproved action',
-      (workflow: string) =>
-        workflow.replace(
+      (source: string) =>
+        source.replace(
           '      - name: Install dependencies',
           '      - name: Unapproved action\n        uses: example/action@v1\n\n      - name: Install dependencies',
         ),
     ],
     [
+      'checkout major change',
+      (source: string) => source.replace('actions/checkout@v7', 'actions/checkout@v6'),
+    ],
+    [
+      'secret reference',
+      (source: string) =>
+        source.replace('        run: npm run test:unit', '        run: npm run test:unit\n        env:\n          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'),
+    ],
+    [
+      'privileged pull request trigger',
+      (source: string) => source.replace('  pull_request:\n', '  pull_request_target:\n'),
+    ],
+    [
       'deployment command suffix',
-      (workflow: string) => workflow.replace('        run: npm test', '        run: npm test && npm run deploy'),
+      (source: string) => source.replace('        run: npm run test:unit', '        run: npm run test:unit && npm run deploy'),
     ],
     [
       'deployment command plain-scalar continuation',
-      (workflow: string) =>
-        workflow.replace('        run: npm test', '        run: npm test\n          && npm run deploy'),
-    ],
-    [
-      'folded command comment content',
-      (workflow: string) =>
-        workflow.replace(
-          `        run: >-\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-          `        run: >-\n          # disabled by folded content\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-        ),
-    ],
-    [
-      'folded command blank line',
-      (workflow: string) =>
-        workflow.replace(
-          `        run: >-\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-          `        run: >-\n\n          node -e "require('node:fs').mkdirSync('.tmp', { recursive: true })"`,
-        ),
-    ],
-    [
-      'Postgres image change',
-      (workflow: string) => workflow.replace('        image: postgres:16', '        image: postgres:15'),
-    ],
-    [
-      'Postgres environment change',
-      (workflow: string) => workflow.replace('          POSTGRES_DB: postgres', '          POSTGRES_DB: app'),
-    ],
-    [
-      'Postgres port change',
-      (workflow: string) => workflow.replace('          - 5432:5432', '          - 5433:5432'),
-    ],
-    [
-      'Postgres health option change',
-      (workflow: string) => workflow.replace('          --health-interval 10s', '          --health-interval 20s'),
-    ],
-    [
-      'concurrency group change',
-      (workflow: string) => workflow.replace('  group: ci-${{ github.workflow }}-', '  group: check-${{ github.workflow }}-'),
-    ],
-    [
-      'main push cancellation',
-      (workflow: string) =>
-        workflow.replace(
-          "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
-          "  cancel-in-progress: ${{ github.event_name == 'push' }}",
-        ),
-    ],
-    [
-      'job timeout change',
-      (workflow: string) => workflow.replace('    timeout-minutes: 45', '    timeout-minutes: 46'),
-    ],
-    [
-      'checkout major change',
-      (workflow: string) => workflow.replace('actions/checkout@v7', 'actions/checkout@v6'),
-    ],
-    [
-      'Setup Node extra input',
-      (workflow: string) => workflow.replace('          cache: npm', '          cache: npm\n          always-auth: true'),
-    ],
-    [
-      'step name change',
-      (workflow: string) => workflow.replace('- name: Install dependencies', '- name: Install packages'),
-    ],
-    [
-      'step order change',
-      (workflow: string) =>
-        workflow.replace(
-          '      - name: Build design tokens\n        run: npm run tokens\n\n      - name: Check token contrast + no hardcoded values\n        run: npm run tokens:check',
-          '      - name: Check token contrast + no hardcoded values\n        run: npm run tokens:check\n\n      - name: Build design tokens\n        run: npm run tokens',
-        ),
-    ],
-    [
-      'step environment change',
-      (workflow: string) =>
-        workflow.replace(
-          '          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres',
-          '          DATABASE_URL: postgres://postgres:postgres@localhost:5433/postgres',
-        ),
+      (source: string) =>
+        source.replace('        run: npm run test:unit', '        run: npm run test:unit\n          && npx wrangler deploy'),
     ],
     [
       'release command suffix',
-      (workflow: string) => workflow.replace('        run: npm test', '        run: npm test && gh release create v1'),
+      (source: string) => source.replace('        run: npm run test:unit', '        run: npm run test:unit && gh release create v1'),
     ],
     [
       'npm publish command suffix',
-      (workflow: string) => workflow.replace('        run: npm test', '        run: npm test && npm publish'),
+      (source: string) => source.replace('        run: npm run test:unit', '        run: npm run test:unit && npm publish'),
     ],
-  ])('rejects CI workflow mutation: %s', (_label, mutate) => {
+    [
+      'job without a timeout',
+      (source: string) => source.replace('  unit:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n', '  unit:\n    runs-on: ubuntu-latest\n'),
+    ],
+    [
+      'unbounded job timeout',
+      (source: string) => source.replace('  unit:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n', '  unit:\n    runs-on: ubuntu-latest\n    timeout-minutes: 360\n'),
+    ],
+    [
+      'job missing from the required check',
+      (source: string) => source.replace('needs: [static, unit, installer, e2e, postgres, postgres-e2e]', 'needs: [static, unit, installer, e2e, postgres]'),
+    ],
+    [
+      'new job outside the required check',
+      (source: string) =>
+        source.replace(
+          '  # The single required status check.',
+          '  extra:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Extra\n        run: echo extra\n\n  # The single required status check.',
+        ),
+    ],
+    [
+      'required check that skips after a failure',
+      (source: string) => source.replace('    if: ${{ always() }}\n', ''),
+    ],
+    [
+      'required check that ignores results',
+      (source: string) => source.replace('            [ "$result" = "success" ] || exit 1\n', '            echo "$result"\n'),
+    ],
+    [
+      'renamed required check',
+      (source: string) => source.replace('\n  build-test:\n', '\n  gate:\n'),
+    ],
+  ])('rejects an unsafe CI workflow mutation: %s', (_label, mutate) => {
     const mutated = mutate(workflow);
 
     expect(mutated).not.toBe(workflow);
+    expect(() => assertWorkflowContract(mutated)).toThrow();
     expect(() => validateCiWorkflow(mutated)).toThrow();
   });
 });

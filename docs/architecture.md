@@ -212,11 +212,13 @@ config is absent, so the demo deploy runs all its crons without backups configur
 ## Testing
 
 The system has **extensive automated coverage across unit, Worker/D1, Postgres, and
-end-to-end workflows**. The default `npm test` configuration separates three projects:
-pure Node tests for filesystem, setup, and generation logic; Workers tests running in
-workerd with a live D1 binding; and `test/pg/**` tests running in Node against Postgres.
+end-to-end workflows**. The default `npm test` configuration separates four projects:
+pure Node tests for filesystem, setup, and generation logic; installer proofs that run the
+real setup CLI against clean copies of the repository; Workers tests running in workerd
+with a live D1 binding; and `test/pg/**` tests running in Node against Postgres.
 Database-dependent `pg` suites self-skip when `DATABASE_URL` is unset, while their
-database-independent logic still runs.
+database-independent logic still runs. `npm run test:unit` runs only the Node and Workers
+projects for a fast local loop.
 
 The built-Worker suites are separate. `npm run test:e2e` exercises the D1 build;
 `npm run test:e2e:pg` uses `vitest.e2e.pg.config.ts` for the Supabase-backed smoke path and

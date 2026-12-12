@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IDENTITY_MERGE_RISK_FACT_CATEGORIES } from '../../src/lib/identityMergeModel';
-import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
+import { DATABASE_URL, hasPg, inFlight, pgClient, resetSchema } from './helpers';
 
 describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -766,8 +766,8 @@ describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
     });
     await vetoReady;
     let transitionSettled = false;
-    const transition = sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId])
-      .finally(() => { transitionSettled = true; });
+    const transition = inFlight(sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId])
+      .finally(() => { transitionSettled = true; }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(transitionSettled).toBe(false);
     releaseVeto(); await veto;
@@ -821,8 +821,8 @@ describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
     });
     await ready;
     let transitionSettled = false;
-    const transition = sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId])
-      .finally(() => { transitionSettled = true; });
+    const transition = inFlight(sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId])
+      .finally(() => { transitionSettled = true; }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(transitionSettled).toBe(false);
     releaseWriter(); await writer;
@@ -855,12 +855,11 @@ describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
     let transition: PromiseLike<unknown> | undefined;
     let writer: PromiseLike<unknown> | undefined;
     try {
-      transition = sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId])
-        .finally(() => undefined);
+      transition = inFlight(sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId]));
       await waitFor(async () => Boolean((await monitorSql.unsafe(`SELECT 1 FROM pg_locks
         WHERE locktype='advisory' AND NOT granted AND objid=9189801 LIMIT 1`))[0]), 'PCO transition pause');
-      writer = writerSql.unsafe(`UPDATE planning_center_person_mappings SET person_id=189802
-        WHERE connection_id=189800 AND provider_person_id='189801'`).finally(() => undefined);
+      writer = inFlight(writerSql.unsafe(`UPDATE planning_center_person_mappings SET person_id=189802
+        WHERE connection_id=189800 AND provider_person_id='189801'`));
       await waitFor(async () => Boolean((await monitorSql.unsafe(`SELECT 1 FROM pg_locks
         WHERE locktype='advisory' AND NOT granted AND objid=189801 LIMIT 1`))[0]), 'PCO writer person lock');
       releaseBarrier();
@@ -890,8 +889,7 @@ describe.skipIf(!hasPg)('identity merge operation guards (PostgreSQL)', () => {
       writerReady(); await release;
     });
     await ready;
-    const transition = sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId])
-      .finally(() => undefined);
+    const transition = inFlight(sql.unsafe("UPDATE person_merge_operations SET state='executing',version=4 WHERE operation_id=$1", [operationId]));
     try {
       await waitFor(async () => Boolean((await monitorSql.unsafe(`SELECT 1 FROM pg_locks
         WHERE locktype='advisory' AND NOT granted AND objid=189811 LIMIT 1`))[0]), 'PCO transition person lock');

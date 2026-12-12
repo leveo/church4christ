@@ -425,7 +425,11 @@ describe.skipIf(!hasPg)('durable registration Checkout requests (Postgres)', () 
         // the fix one waits there while the other waits on the earlier event
         // row lock. Either way, two ungranted locks proves both database
         // transactions are active before the coordinator releases the gate.
-        const [row] = await sql.unsafe(`SELECT count(*)::int AS count FROM pg_locks WHERE granted=false`);
+        // pg_locks is cluster-wide; count only this database's sessions so
+        // suites running in other workers' databases cannot inflate it.
+        const [row] = await sql.unsafe(`SELECT count(*)::int AS count FROM pg_locks l
+          JOIN pg_stat_activity a ON a.pid=l.pid
+          WHERE l.granted=false AND a.datname=current_database()`);
         waiting = row.count as number;
         if (waiting < 2) await new Promise((resolve) => setTimeout(resolve, 10));
       }
