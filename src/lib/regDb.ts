@@ -23,6 +23,7 @@ import { eventPhase, type RegPhase } from './regPhase';
 import { parseCondition, validateConditions, type Condition, type ConditionScope, type DraftConditionQuestion } from './regConditions';
 import { logisticsReleaseNeeded, releaseLogisticsStatements } from './regLogisticsRelease';
 import { isUniqueViolation } from './dbErrors';
+import { integerList } from './sqlIn';
 
 export type { RegPhase } from './regPhase';
 
@@ -2472,11 +2473,9 @@ export async function saveEventForm(
     // A question that already has answers keeps its scope (its answers live in a different table per scope).
     const changed = drafts.map((d, i) => ({ d, i })).filter(({ d }) => d.id !== null && ownedScopes.get(d.id) !== d.scope);
     if (changed.length > 0) {
-      const ids = changed.map(({ d }) => d.id as number);
-      const marks = ids.map((_, k) => `?${k + 1}`).join(', ');
+      const ids = integerList(changed.map(({ d }) => d.id as number));
       const { results: used } = await db
-        .prepare(`SELECT question_id AS id FROM reg_answers WHERE question_id IN (${marks}) UNION SELECT question_id AS id FROM reg_attendee_answers WHERE question_id IN (${marks})`)
-        .bind(...ids)
+        .prepare(`SELECT question_id AS id FROM reg_answers WHERE question_id IN (${ids}) UNION SELECT question_id AS id FROM reg_attendee_answers WHERE question_id IN (${ids})`)
         .all<{ id: number }>();
       const inUse = new Set(used.map((r) => Number(r.id)));
       for (const { d, i } of changed) if (inUse.has(d.id as number)) errors.push({ path: `questions.${i}.scope`, code: 'scope_in_use' });
@@ -2578,7 +2577,7 @@ export async function saveEventForm(
   if (drafts) {
     const survivingIds = drafts.filter((d) => d.id !== null).map((d) => d.id as number);
     if (survivingIds.length > 0) {
-      stmts.push(db.prepare(`DELETE FROM reg_questions WHERE event_id = ?1 AND id NOT IN (${survivingIds.map((_, k) => `?${k + 2}`).join(', ')})`).bind(eventId, ...survivingIds));
+      stmts.push(db.prepare(`DELETE FROM reg_questions WHERE event_id = ?1 AND id NOT IN (${integerList(survivingIds)})`).bind(eventId));
     } else {
       stmts.push(db.prepare(`DELETE FROM reg_questions WHERE event_id = ?1`).bind(eventId));
     }

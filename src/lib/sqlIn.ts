@@ -33,6 +33,16 @@ export async function queryInChunks<T, Id extends number | string = number>(
 }
 
 /**
+ * Ids written into the SQL text, for a list that must stay in one statement: a
+ * `NOT IN (…)` cannot be split into chunks, and Postgres and SQLite share no function
+ * that unpacks one bound list. Only for integer keys; anything else throws.
+ */
+export function integerList(ids: readonly number[]): string {
+  if (!ids.every((id) => Number.isSafeInteger(id))) throw new Error('integer_list_invalid');
+  return ids.join(', ');
+}
+
+/**
  * Compare text by Unicode code point: the order SQLite's default BINARY collation
  * gives UTF-8 text. (`<` compares UTF-16 units, which misplaces rarer Han
  * characters outside the basic plane.)
