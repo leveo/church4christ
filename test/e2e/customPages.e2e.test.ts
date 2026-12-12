@@ -7,7 +7,7 @@
 // layer, src/lib/pagesDb.ts), not raw SQL — mirrors test/pagesDb.test.ts.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get } from './helpers';
+import { get, post } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { saveCustomPage } from '../../src/lib/pagesDb';
 import { t } from '../../src/lib/i18n';
@@ -140,5 +140,48 @@ describe('public custom-page route (/[locale]/p/[slug])', () => {
 
     expect((await get('/en/p/e2e-empty')).status).toBe(200);
     expect((await get('/zh/p/e2e-empty')).status).toBe(200);
+  });
+});
+
+describe('custom page revision history', () => {
+  const input = {
+    slug: 'e2e-history', published: false, title_en: 'First title', title_zh: '', body_en: 'First body', body_zh: '',
+    updatedBy: 'pastor.david@example.com',
+  };
+
+  it('lists the saved versions for whoever may edit pages, linked from the Pages admin', async () => {
+    const first = await saveCustomPage(env.DB, { id: null, ...input });
+    if (!first.ok) throw new Error('expected a saved page');
+    await saveCustomPage(env.DB, { id: first.id, ...input, title_en: 'Second title' });
+    const path = `/admin/revisions/custom_page/${first.id}`;
+
+    const editor = await sessionCookie(2, 'pastor.david@example.com');
+    const res = await get(path, { cookie: editor });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('First title');
+    expect(html).toContain('Second title');
+    expect(html).toContain(`href="/admin/pages?edit=${first.id}"`);
+    expect(await (await get('/admin/pages', { cookie: editor })).text()).toContain(`href="${path}"`);
+
+    // A limited admin without the Pages grant, and a plain member, may not.
+    expect((await get(path, { cookie: await sessionCookie(11, 'lydia.kwan@example.com') })).status).toBe(403);
+    expect((await get(path, { cookie: await sessionCookie(3, 'sarah.johnson@example.com') })).status).toBe(403);
+  });
+
+  it('is read-only: no restore button, and a forged restore changes nothing', async () => {
+    const saved = await saveCustomPage(env.DB, { id: null, ...input, slug: 'e2e-history-restore' });
+    if (!saved.ok) throw new Error('expected a saved page');
+    await saveCustomPage(env.DB, { id: saved.id, ...input, slug: 'e2e-history-restore', title_en: 'Current title' });
+    const path = `/admin/revisions/custom_page/${saved.id}`;
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const page = await get(path, { cookie });
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toContain('value="restore"');
+
+    const revision = await env.DB.prepare('SELECT MIN(id) AS id FROM revisions WHERE entity_id = ?1').bind(saved.id).first<{ id: number }>();
+    expect((await post(path, `_action=restore&revision_id=${revision!.id}`, { cookie })).status).toBe(404);
+    const row = await env.DB.prepare("SELECT title FROM custom_page_i18n WHERE page_id = ?1 AND locale = 'en'").bind(saved.id).first<{ title: string }>();
+    expect(row!.title).toBe('Current title');
   });
 });

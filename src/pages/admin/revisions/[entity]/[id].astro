@@ -6,7 +6,9 @@
 // the entity's own save function (announcements/events recreate under the SAME
 // id after a hard delete) and appends a NEW revision — history is never
 // rewritten. A snapshot whose UNIQUE date now collides with a live row
-// re-renders with an error banner instead of 500ing.
+// re-renders with an error banner instead of 500ing. The middleware 404s an entity
+// whose module is off (its prefix is in config/capabilities.json). Custom pages are
+// core and view-only: restoreRevision does not handle them.
 export const prerender = false;
 import Admin from '../../../../layouts/Admin.astro';
 import ContentSurface from '../../../../components/content/ContentSurface.astro';
@@ -20,12 +22,13 @@ import { hasAreaAccess, type AdminAreaKey } from '../../../../lib/adminAreas';
 
 // entity → its editor page. bulletin/sermon/prayer_sheet have per-id editors;
 // announcements/events are managed inline on their list page.
-const EDITOR_URL: Record<string, (id: number) => string> = {
+const EDITOR_URL: Record<string, (id: number | string) => string> = {
   bulletin: (id) => `/admin/bulletins/${id}`,
   sermon: (id) => `/admin/sermons/${id}`,
   prayer_sheet: (id) => `/admin/prayer-sheets/${id}`,
   announcement: () => '/admin/announcements',
   event: () => '/admin/events',
+  custom_page: (id) => `/admin/pages?edit=${id}`,
 };
 
 // entity → its owning admin area, for the per-admin grant re-check below.
@@ -48,8 +51,10 @@ const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.db;
 
 const rawId = Astro.params.id ?? '';
-if (!(entity in EDITOR_URL) || !/^\d+$/.test(rawId)) return new Response(null, { status: 404 });
-const entityId = Number(rawId);
+// Custom pages have text ids (UUIDs); every other entity has an integer id.
+const isCustomPage = entity === 'custom_page';
+if (!(entity in EDITOR_URL) || !(isCustomPage ? /^[\w-]{1,64}$/ : /^\d+$/).test(rawId)) return new Response(null, { status: 404 });
+const entityId = isCustomPage ? rawId : Number(rawId);
 const HERE = `/admin/revisions/${entity}/${entityId}`;
 
 // Dictionary key for the restore-failure banner (null = no failure). not_found
@@ -125,15 +130,17 @@ const editorHref = EDITOR_URL[entity](entityId);
               <span class="text-sm font-medium text-ink">{r.edited_by}</span>
               <time class="text-sm text-ink-subtle" datetime={r.edited_at.replace(' ', 'T') + 'Z'}>{r.edited_at} (UTC)</time>
               {r.deleted && <span class={`${badge} ${badgeInactive}`}>{t(lang, 'admin.revisions.deletedBadge')}</span>}
-              <form
-                method="post"
-                class="ml-auto"
-                onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.revisions.restoreConfirm'))})`}
-              >
-                <input type="hidden" name="_action" value="restore" />
-                <input type="hidden" name="revision_id" value={r.id} />
-                <button type="submit" class={btnSecondary}>{t(lang, 'admin.revisions.restore')}</button>
-              </form>
+              {!isCustomPage && (
+                <form
+                  method="post"
+                  class="ml-auto"
+                  onsubmit={`return confirm(${JSON.stringify(t(lang, 'admin.revisions.restoreConfirm'))})`}
+                >
+                  <input type="hidden" name="_action" value="restore" />
+                  <input type="hidden" name="revision_id" value={r.id} />
+                  <button type="submit" class={btnSecondary}>{t(lang, 'admin.revisions.restore')}</button>
+                </form>
+              )}
             </div>
             <details class="mt-2">
               <summary class="cursor-pointer text-sm text-primary">{t(lang, 'admin.revisions.view')}</summary>
