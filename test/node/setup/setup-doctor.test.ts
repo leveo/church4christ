@@ -143,6 +143,7 @@ function fakeDb(manifest: any = baseManifest, overrides: Record<string, unknown>
               ? visible
               : visible.map(({ table_schema, table_name }) => ({ table_schema, table_name })));
           }
+          if (sql.includes('FROM settings WHERE key IN')) return rowResult((overrides.backupRows as any) ?? []);
           if (sql.includes('church_private.stripe_webhook_events')) return rowResult((overrides.apiVersions as any) ?? []);
           if (sql === 'SELECT name FROM _migrations ORDER BY name') return rowResult((overrides.migrations as any) ?? SUPABASE_MIGRATIONS.map((name) => ({ name })));
           throw new Error(`unexpected all query: ${sql}`);
@@ -152,6 +153,32 @@ function fakeDb(manifest: any = baseManifest, overrides: Record<string, unknown>
     },
   };
 }
+
+describe('doctor nightly backup record', () => {
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const success = (hours: number) => ({ key: 'backup.last_success', value: JSON.stringify({ at: ago(hours), key: 'backups/2026-07-01.sql', size: 7 }) });
+  const failure = { key: 'backup.last_failure', value: JSON.stringify({ at: ago(1), reason: 'token', status: 401 }) };
+  const run = async (backupRows: unknown[], manifest: any = baseManifest) => (await checkDatabase({
+    db: fakeDb(manifest, { backupRows }), catalog, manifest, readDir: async () => SUPABASE_MIGRATIONS,
+  })).filter((check: { code: string }) => check.code === 'database.ok' || check.code.startsWith('database.backup'));
+
+  it('reports the last success, and warns when it is old or the last run failed', async () => {
+    expect(await run([])).toMatchObject([{ code: 'database.ok' }]);
+    expect(await run([success(7)])).toMatchObject([
+      { code: 'database.ok' },
+      { checkId: 'backups', code: 'database.backup-recent', severity: 'info', message: expect.stringContaining('backups/2026-07-01.sql, 7 bytes') },
+    ]);
+    expect(await run([success(72)])).toMatchObject([{ code: 'database.ok' }, { code: 'database.backup-stale', severity: 'warning' }]);
+    expect(await run([success(25), failure])).toMatchObject([
+      { code: 'database.ok' },
+      { code: 'database.backup-failed', severity: 'warning', message: expect.stringMatching(/token, HTTP 401.*Last successful backup/) },
+    ]);
+  });
+
+  it('says nothing for Postgres, where the nightly D1 export does not run', async () => {
+    expect(await run([failure], { ...baseManifest, database: 'supabase' })).toMatchObject([{ code: 'database.ok' }]);
+  });
+});
 
 describe('doctor readiness model', () => {
   it('derives the approved readiness states and strict exit codes for stable single-segment codes', () => {

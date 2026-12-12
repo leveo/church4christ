@@ -152,6 +152,13 @@ export function formatMonth(yearMonth: string, locale: Locale): string {
   }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
+/** Elapsed time in words, in whole hours and from two days on in whole days: en -> '7 hours ago'. */
+export function formatAgo(at: Date, locale: Locale, now: Date = new Date()): string {
+  const hours = Math.max(0, Math.floor((now.getTime() - at.getTime()) / 3_600_000));
+  const ago = new Intl.RelativeTimeFormat(localeMeta(locale).intl);
+  return hours < 48 ? ago.format(-hours, 'hour') : ago.format(-Math.floor(hours / 24), 'day');
+}
+
 const LOCAL_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
 function wallClock(instant: Date, tz: string): string {

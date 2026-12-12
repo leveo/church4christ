@@ -115,7 +115,8 @@ export default {
         // Otherwise export D1 and write backups/YYYY-MM-DD.sql to R2 (also
         // log-and-skips when the export vars/secret are unset, e.g. demo deploy).
         // The key date comes from the cron's scheduledTime, not wall clock, so
-        // jitter can't shift the date.
+        // jitter can't shift the date. The outcome is recorded through env.DB, the
+        // raw binding, for the dashboard and the doctor.
         if (getBackend(env as never) !== 'd1') {
           console.log(
             'backup skipped: Supabase needs manual off-site exports or backups from the selected Supabase plan',
