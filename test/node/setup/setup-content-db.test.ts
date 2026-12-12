@@ -12,17 +12,26 @@ import { createStateStore, fingerprintPlan } from '../../../scripts/setup/state.
 import { renderAnonymousBinds } from '../../../scripts/setup/sql.mjs';
 import { isBootstrapAdminReady } from '../../../src/lib/setupDb.mjs';
 import type { AppDb, AppDbResult, AppStatement } from '../../../src/lib/appDb';
+import { buildSchemaSnapshot } from '../../schemaSnapshot';
 import { revokeVerifiedContactOwner } from '../../../src/lib/identityDb';
 
 const databases: DatabaseSync[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
+// Replaying the migration history costs about half a second, and most cases here need a
+// migrated database of their own. The history is replayed once; each case then gets the
+// finished schema and the rows the migrations seeded, which takes a few milliseconds.
+let finishedSchema: string[] | undefined;
+
 function migratedDatabase() {
+  finishedSchema ??= buildSchemaSnapshot(readdirSync('migrations').filter((name) => name.endsWith('.sql')).sort()
+    .map((name) => ({ name, queries: [readFileSync(resolve('migrations', name), 'utf8')] })));
   const sqlite = new DatabaseSync(':memory:');
   databases.push(sqlite);
-  for (const file of readdirSync('migrations').filter((name) => name.endsWith('.sql')).sort()) {
-    sqlite.exec(readFileSync(resolve('migrations', file), 'utf8'));
-  }
+  // One transaction, because the snapshot defers foreign keys until its rows are all in.
+  sqlite.exec('BEGIN');
+  for (const statement of finishedSchema) sqlite.exec(statement);
+  sqlite.exec('COMMIT');
   const db: AppDb = {
     prepare(sql: string): AppStatement {
       let values: unknown[] = [];
