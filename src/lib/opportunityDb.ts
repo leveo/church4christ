@@ -11,9 +11,9 @@
 //       carries no person scoping (no team-membership / blockout filters).
 import type { AppDb } from './appDb';
 import { i18nJoin, type Locale } from './db';
-import { todayInTz } from './dates';
+import { todayInTz, CHURCH_TZ } from './dates';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 // ── (a) Teams accepting applications ──
 

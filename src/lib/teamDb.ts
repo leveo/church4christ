@@ -15,13 +15,13 @@
 // before invoking a mutation here.
 import type { AppDb, SnapshotBackend } from './appDb';
 import { i18nJoin, type Locale } from './db';
-import { todayInTz } from './dates';
+import { todayInTz, CHURCH_TZ } from './dates';
 import type { SupportedLocale } from './locales';
 import { loadExtraI18n, saveExtraI18n, type ExtraTexts } from './i18nExtras';
 import { listPlans, type PlanListRow } from './planDb';
 import { compareText, queryInChunks } from './sqlIn';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 // ── Service types ──
 

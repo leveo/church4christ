@@ -6,7 +6,7 @@ import type { AppDb } from './appDb';
 import { getBackend, type DbEnv } from './dbProvider';
 import { sendEmail, type EmailEnv } from './email';
 import { getEffectiveCampusModules } from './campusDb';
-import { todayInTz, addDays } from './dates';
+import { todayInTz, addDays, CHURCH_TZ } from './dates';
 import { getEnabledModules } from './modules';
 import { bilingualEmail } from './notify';
 import { pickPair } from './locales';
@@ -20,7 +20,7 @@ import { getEvent, getRule, getSession, listSessionPeople, type PlanningEvent, t
 import { parseHM } from './planningModel';
 import type { Locale } from './locales';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 export type PlanningNoticeKind = RuleKey;
 

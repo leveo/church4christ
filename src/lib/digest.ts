@@ -5,7 +5,7 @@
 // variables), sendEmail takes (env, db, msg), and dates run in America/Chicago.
 import { emailLanguagesFor } from './emailLocales';
 import type { AppDb } from './appDb';
-import { addDays, todayInTz } from './dates';
+import { addDays, todayInTz, CHURCH_TZ } from './dates';
 import { i18nJoin } from './db';
 import { getBackend, type DbEnv } from './dbProvider';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
@@ -15,7 +15,7 @@ import { type Locale } from './locales';
 import { getEnabledModules } from './modules';
 import { sendSchedulingRequest } from './notify';
 
-const TZ = 'America/Chicago';
+const TZ = CHURCH_TZ;
 
 interface DigestRow {
   person_id: number;
