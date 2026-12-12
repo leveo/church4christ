@@ -225,11 +225,14 @@ export async function checkInChildren(
   const { eventId, householdId, memberIds, date } = input;
   if (memberIds.length === 0) throw new Error('no_children');
 
-  const placeholders = memberIds.map(() => '?').join(', ');
-  const { results: validated } = await db
-    .prepare(`SELECT id, display_name FROM household_members WHERE household_id = ? AND role = 'child' AND id IN (${placeholders})`)
-    .bind(householdId, ...memberIds)
+  // The household's children are read and matched here, not with an IN list: the ids come
+  // from a public form, and D1 refuses a statement with more than 100 bound values.
+  const requested = new Set(memberIds);
+  const { results: children } = await db
+    .prepare(`SELECT id, display_name FROM household_members WHERE household_id = ? AND role = 'child'`)
+    .bind(householdId)
     .all<{ id: number; display_name: string }>();
+  const validated = children.filter((child) => requested.has(child.id));
   if (validated.length === 0) throw new Error('no_children');
 
   const existing = await db
