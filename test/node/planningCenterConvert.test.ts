@@ -632,13 +632,7 @@ describe('Planning Center conversion: command', () => {
   });
 });
 
-describe('Planning Center MCP registration and guide', () => {
-  it('registers only the official server, with no credentials', () => {
-    expect(JSON.parse(readFileSync('.mcp.json', 'utf8'))).toEqual({
-      mcpServers: { 'planning-center': { type: 'http', url: 'https://mcp.planningcenteronline.com/mcp' } },
-    });
-  });
-
+describe('Planning Center guide', () => {
   it('documents every reason code and is linked from the entry points', () => {
     const guide = readFileSync('docs/planning-center-mcp.md', 'utf8');
     const source = readFileSync('scripts/planning-center/convert.mjs', 'utf8');

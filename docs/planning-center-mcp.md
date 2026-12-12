@@ -1,10 +1,10 @@
 # Move people out of Planning Center with an AI agent
 
 This guide brings a Planning Center people directory into Church4Christ through the existing
-**Admin → People → Import** page. An AI coding agent, such as Claude Code, reads people and
-households from Planning Center's official MCP server and saves each response to a local file.
-A converter in this repository then turns those files into import CSVs. The agent never writes
-a CSV row itself, and Church4Christ never connects to the MCP server.
+**Admin → People → Import** page. You install one plugin in Claude Code or OpenAI Codex and run its
+skill. The agent reads people and households from Planning Center's official MCP server and saves
+each response to a local file. A converter in this repository then turns those files into import
+CSVs. The agent never writes a CSV row itself, and Church4Christ never connects to the MCP server.
 
 **What this is not.** It is a directory import that you run once, or a few times, and not a sync.
 The separate [Planning Center People synchronization](deploy.md#9-optional-configure-planning-center-synchronization)
@@ -37,18 +37,59 @@ and settle these points with whoever is responsible for your church's data:
   CSV export from Planning Center with
   [saved source-column mappings](features/people-households.md#saved-source-column-mappings).
 
-## Connect
+## Install the plugin
 
-The repository's `.mcp.json` registers the server as `planning-center`. It holds only the public
-address, no credentials. In Claude Code:
+The `planning-center-import` plugin holds the server's public address and the `import-people`
+skill, and no credentials. This repository is the marketplace for both tools. You also need a
+current Church4Christ checkout with `npm ci` done, because the skill runs the converter there.
 
-1. Start `claude` in the repository and approve the `planning-center` project server. If you do
-   not use Planning Center, decline it.
-2. Run `/mcp`, choose `planning-center`, and sign in to Planning Center in the browser.
-3. When the import is finished, run `/mcp` again and clear the authentication.
+### Claude Code
 
-For another MCP client, use the address `https://mcp.planningcenteronline.com/mcp` (Streamable
-HTTP, OAuth sign-in) and follow that client's instructions.
+1. Install it from a terminal:
+
+   ```sh
+   claude plugin marketplace add leveo/church4christ
+   claude plugin install planning-center-import@church4christ
+   ```
+
+2. Start `claude` in your Church4Christ checkout. Run `/mcp`, choose the plugin's `planning-center`
+   server, and sign in to Planning Center in the browser.
+3. Run the skill:
+
+   ```text
+   /planning-center-import:import-people
+   ```
+
+4. When the import is finished, run `/mcp` again and clear the authentication.
+
+### OpenAI Codex
+
+1. Install it from a terminal:
+
+   ```sh
+   codex plugin marketplace add leveo/church4christ
+   codex plugin add planning-center-import@church4christ
+   ```
+
+2. Sign in to Planning Center in the browser:
+
+   ```sh
+   codex mcp login planning-center
+   ```
+
+3. Start a new `codex` session in your Church4Christ checkout. Type `$`, choose
+   `planning-center-import:import-people`, and send it.
+4. When the import is finished, run `codex mcp logout planning-center`.
+
+In either tool you can give `./` instead of `leveo/church4christ` to install from the checkout you
+are in. When you no longer need the plugin, remove it with `claude plugin uninstall` or
+`codex plugin remove`, followed by `planning-center-import@church4christ`.
+
+### Other MCP-capable tools
+
+Add the server by hand with that tool's own instructions: `https://mcp.planningcenteronline.com/mcp`
+(Streamable HTTP, OAuth sign-in). Then open the checkout and ask the agent to follow
+[the skill](../plugins/planning-center-import/skills/import-people/SKILL.md).
 
 ## Privacy rules
 
@@ -63,54 +104,22 @@ These apply to the operator and to the agent:
 - Delete `.church/imports/planning-center/` when the import is done. AI tools can also keep
   their own copy of tool results and conversations. Delete those too.
 
-## Procedure for the agent
+## What the skill does
 
-### 1. Save the people
+[The skill](../plugins/planning-center-import/skills/import-people/SKILL.md) is the agent's
+procedure and holds the exact tool calls. It checks the checkout and the connection, asks you to
+agree to the points above, and then works through these steps.
 
-Create an empty `.church/imports/planning-center/raw/`. Call `people_search` with:
+### 1. Save the people and households
 
-```json
-{
-  "per_page": 100,
-  "status": "active",
-  "include": ["emails", "phone_numbers", "addresses"],
-  "output_fields": ["id", "first_name", "last_name", "nickname", "birthdate", "child", "membership", "status", "created_at", "updated_at"]
-}
-```
+The agent pages through `people_search`, for active people and, if you want them, inactive people,
+and then `people_households`. It saves every response exactly as it arrived in
+`.church/imports/planning-center/raw/`. The converter checks the record counts of each page and
+each run, but it cannot notice a changed letter in a name. That is why the agent must copy a
+response and never retype it. A tool that shortens large results needs a smaller `per_page`, used
+for the whole run.
 
-Save the response as one `.json` file. While `has_more` is true, call again with `page_after` set
-to the previous `next_page_token` and everything else unchanged. Then repeat the whole run with
-`"status": "inactive"` if the church wants inactive people too. File names do not matter, but
-must be unique, such as `people-active-001.json`. If a status has nobody (`total_count` is 0), do
-not save that empty response: it looks the same as an empty household list.
-
-### 2. Save the households
-
-Call `people_households` the same way, and save every page in the same directory:
-
-```json
-{
-  "per_page": 100,
-  "include": ["people"],
-  "output_fields": ["id", "name", "primary_contact_id", "updated_at"]
-}
-```
-
-Save the response even when there are no households.
-
-**Save each response exactly as it arrived.** Do not shorten, reformat, or retype it. Claude Code
-writes a large tool result to a file by itself and shows the path; copy that file instead of
-writing the content again. To continue paging without reading that file back, print only the
-two paging fields:
-
-```sh
-node -e "const p=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));console.log(p.has_more,p.next_page_token)" .church/imports/planning-center/raw/people-active-001.json
-```
-
-The converter checks the record counts of each page and each run,
-but it cannot notice a changed letter in a name.
-
-### 3. Convert
+### 2. Convert
 
 ```sh
 npm run planning-center:convert
@@ -128,12 +137,12 @@ Run `npm run planning-center:convert -- --help` for the options. The same input 
 always give the same files. If the command stops, fix what the message names. Never edit a raw
 file or a CSV to get past it.
 
-### 4. Review the report with the operator
+### 3. Review the report
 
 - **Membership.** `membership.unmapped` lists your church's own wording. Those people would be
   imported as `visitor`, and an import cannot update them later, so map the values first. Only
   `Member`, `Regular`, `Regular attender`, `Regular attendee`, `Visitor`, and `Inactive` are
-  mapped by default. Ask the operator what each other value means, save the answers, and convert
+  mapped by default. The agent asks what each other value means, saves your answers, and converts
   again with `-- --membership-map .church/imports/planning-center/membership.json`:
 
   ```json
@@ -142,14 +151,14 @@ file or a CSV to get past it.
 
   The allowed results are `visitor`, `regular`, `member`, and `inactive`.
 - **Skipped records.** Correct what matters in Planning Center, then export and convert again
-  before the first upload. The agent should discuss counts and reasons, and let the operator open
-  `skipped-records.csv`.
+  before the first upload. The agent discusses counts and reasons only; open `skipped-records.csv`
+  yourself to see who is in it.
 - **People who already exist here.** See [Importing again](#importing-again). The first
   administrator is usually one of them.
 
-### 5. Upload
+### 4. Upload
 
-The operator does this step. Open **Admin → People → Import** (`/admin/people/import`), choose
+You do this step, not the agent. Open **Admin → People → Import** (`/admin/people/import`), choose
 `people-001.csv`, select **Preview**, review it, and then commit. Continue with the next file.
 
 - Upload the files unchanged. A spreadsheet program can alter dates and phone numbers when it
@@ -268,4 +277,5 @@ When a household cannot be created, its eligible adults are still imported, with
 `scripts/planning-center/` holds the converter: `pages.mjs` reads and checks the responses,
 `convert.mjs` maps them without touching the clock or the disk, `contract.mjs` loads the
 validator and limits from `src/lib/peopleImport.ts`, and `index.mjs` is the command. The tests are
-in `test/node/planningCenterConvert.test.ts`. Use invented records in fixtures, never real ones.
+in `test/node/planningCenterConvert.test.ts`. The plugin is in `plugins/planning-center-import/` and
+follows the [agent plugin convention](../CONTRIBUTING.md#agent-plugins). Use invented records in fixtures, never real ones.
