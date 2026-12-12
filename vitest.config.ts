@@ -50,6 +50,10 @@ export default defineConfig(async () => {
             name: 'node',
             include: NODE_ONLY,
             environment: 'node',
+            // These tests write, lock and flush real files and start real processes.
+            // Vitest's 5 s default is enough on a quiet machine and not on a busy one
+            // (several took 5 to 16 s while other suites ran beside them).
+            testTimeout: 30_000,
           },
         },
         {
@@ -78,6 +82,9 @@ export default defineConfig(async () => {
             include: ['test/**/*.test.ts'],
             exclude: ['test/e2e/**', 'test/e2e-pg/**', 'test/pg/**', ...NODE_ONLY, ...INSTALLER],
             setupFiles: ['./test/setup.ts'],
+            // A handful of cases crossed the 5 s default when other suites shared the
+            // machine; none of them hangs, so they get room to finish.
+            testTimeout: 15_000,
           },
         },
         {
