@@ -194,6 +194,18 @@ async function ambiguity(db: AppDb, op: OperationRow, contact: ContactPoint, inc
   return reasons.length > 1 ? 'multiple_signals' : reasons[0] ?? null;
 }
 
+const CLEAN_GUARD_ATTEMPTS = 3;
+/**
+ * The clean guards on identity_account_proof_uses refuse a proof while ANY person's canonical key is
+ * stale. ambiguity() refreshes the registry first, but another request can commit a person between that
+ * refresh and this account's batch; the guard then rolls back a batch that has nothing wrong with it.
+ * That rejection alone is worth retrying, and only once ambiguity() has refreshed the registry again and
+ * found no conflict. Every other failure keeps its single attempt.
+ */
+function rejectedByCleanGuard(error: unknown, guard: 'identity_signup_review_required' | 'identity_contact_change_review_required'): boolean {
+  return error instanceof Error && error.message.includes(guard);
+}
+
 async function createReview(db: AppDb, op: OperationRow, reason: AmbiguityReason): Promise<{ status: 'review'; reviewCaseId: number }> {
   const existing = await db.prepare('SELECT id FROM identity_account_review_cases WHERE operation_id=?1').bind(op.operation_id).first<number>('id');
   if (existing !== null) return { status: 'review', reviewCaseId: existing };
@@ -251,7 +263,7 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
   const reason = await ambiguity(db, op, verified.contact, true); if (reason) return createReview(db, op, reason);
   const mutation = await db.prepare(`SELECT COALESCE(MAX(generation),0) generation FROM contact_owner_mutation_claims WHERE contact_point_id=?1`)
     .bind(verified.contact.id).first<number>('generation');
-  try { await db.batch([
+  const statements = [
     db.prepare(`INSERT INTO people(id,display_name,email,role,active,home_campus_id,membership_status,identity_state,auth_disabled_at,provisional_source)
       VALUES(?1,?2,?3,'member',0,?4,'visitor','provisional',datetime('now'),'verified_signup')`)
       .bind(op.reserved_person_id, op.requested_display_name, verified.contact.normalizedValue, op.campus_id),
@@ -274,18 +286,27 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
       .bind(op.reserved_person_id, op.observation_id),
     db.prepare("UPDATE people SET active=1,identity_state='active',auth_disabled_at=NULL,provisional_source=NULL,updated_at=datetime('now') WHERE id=?1 AND active=0 AND identity_state='provisional'")
       .bind(op.reserved_person_id),
+    // On PostgreSQL every UPDATE of people marks its canonical key stale, so the activation above would
+    // leave this account blocking the next guest's signup until someone refreshed the registry.
+    exactIdentityPersonCanonicalKeyStatement(db, { personId: op.reserved_person_id, email: verified.contact.normalizedValue,
+      displayName: op.requested_display_name }),
     db.prepare("UPDATE campus_memberships SET active=1,updated_at=datetime('now') WHERE campus_id=?1 AND person_id=?2").bind(op.campus_id, op.reserved_person_id),
     // A new identity begins at epoch zero. Store that immutable credential
     // snapshot with the completed operation before another request can revoke it.
     db.prepare("UPDATE identity_account_operations SET state='completed',result_person_id=?1,result_session_epoch=0,updated_at=datetime('now') WHERE operation_id=?2 AND state='pending'")
       .bind(op.reserved_person_id, op.operation_id),
-  ]); } catch {
-    const saved = await operation(db, input.campusId, input.operationId, 'signup');
-    const result = saved && await savedSignupResult(db, env, saved, input); if (result) return result;
-    const lateReason = await ambiguity(db, op, verified.contact, true); if (lateReason) return createReview(db, op, lateReason);
-    return { status: 'invalid' };
+  ];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.batch(statements);
+      return { status: 'authenticated', personId: op.reserved_person_id, created: true, sessionEpoch: 0 };
+    } catch (error) {
+      const saved = await operation(db, input.campusId, input.operationId, 'signup');
+      const result = saved && await savedSignupResult(db, env, saved, input); if (result) return result;
+      const lateReason = await ambiguity(db, op, verified.contact, true); if (lateReason) return createReview(db, op, lateReason);
+      if (attempt >= CLEAN_GUARD_ATTEMPTS || !rejectedByCleanGuard(error, 'identity_signup_review_required')) return { status: 'invalid' };
+    }
   }
-  return { status: 'authenticated', personId: op.reserved_person_id, created: true, sessionEpoch: 0 };
 }
 
 /** One-time gate between an idempotent signup workflow and session minting. */
@@ -479,7 +500,7 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
   const newGeneration = await db.prepare('SELECT COALESCE(MAX(generation),0) generation FROM contact_owner_mutation_claims WHERE contact_point_id=?1')
     .bind(verified.contact.id).first<number>('generation');
   const nextEpoch = op.expected_session_epoch + 1;
-  try { await db.batch([
+  const statements = [
     db.prepare(`INSERT INTO identity_account_proof_uses(challenge_id,operation_id,contact_point_id,person_id,proof_category)
       VALUES(?1,?2,?3,?4,'contact_change')`).bind(op.challenge_id, op.operation_id, verified.contact.id, input.personId),
     db.prepare(`INSERT INTO identity_session_epoch_claims(operation_id,person_id,expected_epoch,resulting_epoch)
@@ -508,15 +529,20 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
       .bind(input.personId, op.operation_id),
     db.prepare(`INSERT INTO identity_audit_events(campus_id,event_type,subject_person_id,contact_point_id,metadata_json)
       VALUES(?1,'verified_contact_changed',?2,?3,'{}')`).bind(op.campus_id, input.personId, verified.contact.id),
-  ]); } catch {
-    const saved = await operation(db, input.campusId, input.operationId, 'contact_change');
-    if (saved) {
-      const result = await savedContactChangeResult(db, env, saved, input); if (result) return result;
+  ];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.batch(statements);
+      return { status: 'changed', personId: input.personId, sessionEpoch: nextEpoch, notifyOldContact: { to: oldContact } };
+    } catch (error) {
+      const saved = await operation(db, input.campusId, input.operationId, 'contact_change');
+      if (saved) {
+        const result = await savedContactChangeResult(db, env, saved, input); if (result) return result;
+      }
+      const lateReason = await ambiguity(db, op, verified.contact, false); if (lateReason) return createReview(db, op, lateReason);
+      if (attempt >= CLEAN_GUARD_ATTEMPTS || !rejectedByCleanGuard(error, 'identity_contact_change_review_required')) return { status: 'invalid' };
     }
-    const lateReason = await ambiguity(db, op, verified.contact, false); if (lateReason) return createReview(db, op, lateReason);
-    return { status: 'invalid' };
   }
-  return { status: 'changed', personId: input.personId, sessionEpoch: nextEpoch, notifyOldContact: { to: oldContact } };
 }
 
 export async function beginRecovery(db: AppDb, env: IdentityAuthEnv, input: {
