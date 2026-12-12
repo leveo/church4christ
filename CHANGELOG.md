@@ -24,6 +24,15 @@ than published to npm.
 
 ### Fixed
 
+- **Four small faults on pages people reach by a link or a stray request.** The admin dashboard
+  no longer lists recent revisions of a module that is switched off, so its links stop leading
+  to a 404. The email-change, attendance and serving-reply pages and sign-out now follow the
+  site's default language for a person with no saved language, where they showed English. A
+  post whose body is not a form now gets a 400 on Activity Score, the identity merge pages, My
+  follow-up tasks, My events and event registration, where it got a 200; Community and
+  Workflows no longer write it to the error log. A continuation cookie that cannot be decoded
+  is treated as missing and no longer fails the request. Operator impact: none. No migration,
+  setting or manual step.
 - **A valid email code could be refused when another person was being added at the same moment.**
   The guest saw "invalid code" although nothing was wrong, and entering the same code again
   worked. This affected event registration, giving, team applications, sign-up and email
