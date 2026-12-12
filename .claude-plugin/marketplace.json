@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "planning-center-import",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "source": "./plugins/planning-center-import",
       "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ."
     }

@@ -32,8 +32,9 @@ and settle these points with whoever is responsible for your church's data:
   vendor. Unless your church is on a commercial plan, the vendor may use conversations to train
   its models by default. Turn that setting off before you start.
 - **Size.** Every page of 100 people passes through the agent. This suits small and medium
-  directories. Five thousand people means at least 50 people pages, more for households, and
-  25 or more files to upload and review one at a time. For a directory that large, consider a
+  directories. Twenty thousand people means at least 200 people pages, more for households, and
+  100 or more files to review, which you can select for upload together. Reading that many pages
+  is the slow and costly part. For a directory that large, consider a
   CSV export from Planning Center with
   [saved source-column mappings](features/people-households.md#saved-source-column-mappings).
 
@@ -179,16 +180,20 @@ file or a CSV to get past it.
 
 ### 4. Upload
 
-You do this step, not the agent. Open **Admin → People → Import** (`/admin/people/import`), choose
-`people-001.csv`, select **Preview**, review it, and then commit. Continue with the next file.
+You do this step, not the agent. Open **Admin → People → Import** (`/admin/people/import`) and
+choose all `people-*.csv` files together. Select **Preview**, review the first file, and then
+commit it. The next file opens by itself; review and commit each one. Keep the page open until the
+list is finished.
 
+- If you have to stop, choose only the files that are not imported yet next time. A file that was
+  already imported shows an error for every person, and you can skip it.
 - Upload the files unchanged. A spreadsheet program can alter dates and phone numbers when it
   saves a CSV.
 - Two households with the same name, such as two Smith families, show a warning. Acknowledge
   it after checking; they stay separate.
-- A full file needs more database work than a D1 Free Worker request allows. See the
-  [D1 capacity note](features/people-households.md#csv-import-for-admins). `--max-rows` makes
-  smaller files.
+- Importing thousands of people into D1 can need the Workers Paid plan. See the
+  [D1 capacity note](deploy.md#d1-capacity-for-people-csv-imports). `--max-rows` makes smaller
+  files, which need less CPU time but the same number of database queries.
 - The import sends no email and gives nobody an administrative role.
 
 ## Importing again
@@ -204,9 +209,10 @@ The import only creates. It never updates, merges, or attaches.
   and continuing creates a second, separate household.
 
 So if you export again after some files were imported, the new files will mix old and new people
-and be blocked. Tell the converter who is already here: download every part from
-**Admin → People → Export** (`/admin/people/export`) into
-`.church/imports/planning-center/existing/`, and run:
+and be blocked. Tell the converter who is already here: open **Admin → People → Export**
+(`/admin/people/export`), choose **Download all parts (ZIP)**, or the single part of a small
+directory, and unzip it into `.church/imports/planning-center/existing/`. Remove an older export
+from there first. Then run:
 
 ```sh
 npm run planning-center:convert -- --existing .church/imports/planning-center/existing
@@ -216,9 +222,10 @@ People whose email is in that export are left out. So is the household of anyone
 the import would create it a second time: its other adults are imported without a household, and
 its children are listed as skipped. Add them to the household by hand in the admin.
 
-Three limits remain. The People export stops at 5,000 rows, so above that size upload every file of
-one conversion instead of exporting again. The export does not contain deleted people, so a deleted person's address still
-blocks its file, and the preview shows the row. People are matched by email only, so someone
+Three limits remain. The People export stops at 30,000 rows, people and children together; above
+that size upload every file of one conversion instead of exporting again. The export does not
+contain deleted people, so a deleted person's address still blocks its file, and the preview shows
+the row. People are matched by email only, so someone
 whose email changed in either system looks new. Check the preview for duplicates.
 
 ## How records are mapped
@@ -260,7 +267,7 @@ original text is stored. International phone numbers are left as they are.
 | --- | --- |
 | `name_missing` | No first name, last name, or nickname |
 | `email_missing` | An adult without an email address |
-| `email_invalid` | The address cannot be used as an account email |
+| `email_invalid` | The import does not accept the address as an account email |
 | `duplicate_email` | Another person in this export keeps the address |
 | `already_in_church4christ` | The email is in the `--existing` files |
 | `birthday_invalid`, `birthday_in_future` | The birthday is not a real date, or is after the export date |

@@ -614,8 +614,10 @@ describe('Planning Center conversion: command', () => {
       })),
     });
     if (exported.status !== 'success') throw new Error(exported.status);
-    mkdirSync(join(root, 'existing'));
-    writeFileSync(join(root, 'existing', 'export.csv'), exported.parts[0].csv);
+    // A ZIP export opens into a directory of its own on most systems.
+    mkdirSync(join(root, 'existing', 'people-2026-06-01'), { recursive: true });
+    expect(command(root, '--input', 'raw', '--output', 'out', '--existing', 'existing').stderr).toMatch(/no CSV files/);
+    writeFileSync(join(root, 'existing', 'people-2026-06-01', 'export.csv'), exported.parts[0].csv);
     expect(command(root, '--input', 'raw', '--output', 'out', '--existing', 'existing').status).toBe(0);
     expect(exported.parts[0].csv).toContain("'+zelda@example.com");
     expect(Object.keys(contents(out))).toEqual(['report.json', 'skipped-records.csv']);
