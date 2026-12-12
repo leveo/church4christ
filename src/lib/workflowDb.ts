@@ -1,5 +1,6 @@
 import type { AppDb, AppStatement } from './appDb';
 import {
+  CommunityInputError,
   cleanText,
   positiveId,
   requireCampus,
@@ -52,14 +53,14 @@ export interface WorkflowTask {
 }
 export function validateSteps(steps: WorkflowStep[]): WorkflowStep[] {
   if (!Array.isArray(steps) || !steps.length || steps.length > 20)
-    throw new Error('Add between 1 and 20 workflow steps.');
+    throw new CommunityInputError('Add between 1 and 20 workflow steps.');
   return steps.map((step) => {
     if (
       !Number.isInteger(step.daysAfterStart) ||
       step.daysAfterStart < 0 ||
       step.daysAfterStart > 365
     )
-      throw new Error(
+      throw new CommunityInputError(
         'Step due dates must be between 0 and 365 days after the start.',
       );
     return {
@@ -74,7 +75,7 @@ export async function createWorkflowTemplate(
 ): Promise<number> {
   await requireFellowship(db, input.fellowshipId);
   if (!['manual', 'member_added'].includes(input.trigger))
-    throw new Error('Choose a valid workflow trigger.');
+    throw new CommunityInputError('Choose a valid workflow trigger.');
   let assigneeId = input.assigneeId ?? null;
   if (assigneeId === null && input.fellowshipId !== null) {
     assigneeId =
@@ -87,7 +88,7 @@ export async function createWorkflowTemplate(
   }
   if (assigneeId !== null) await requirePerson(db, assigneeId);
   if (input.trigger === 'member_added' && assigneeId === null)
-    throw new Error('Choose a default assignee for automatic follow-up.');
+    throw new CommunityInputError('Choose a default assignee for automatic follow-up.');
   const row = await db
     .prepare(
       `INSERT INTO workflow_templates (fellowship_id,name,steps_json,trigger_type,enabled,default_assignee_id)
@@ -141,7 +142,7 @@ async function buildRun(
   await requirePerson(db, input.personId);
   await requirePerson(db, input.assigneeId);
   if (template.enabled !== 1 || template.fellowship_id !== input.fellowshipId)
-    throw new Error('Choose an enabled template for this community.');
+    throw new CommunityInputError('Choose an enabled template for this community.');
   const startAt = utcTime(input.startAt ?? new Date().toISOString());
   const key = cleanText(input.requestKey, 160);
   const id = crypto.randomUUID();
@@ -192,7 +193,7 @@ export async function startWorkflow(
     .prepare('SELECT * FROM workflow_templates WHERE id=?')
     .bind(positiveId(input.templateId))
     .first<WorkflowTemplate>();
-  if (!template) throw new Error('Workflow template not found.');
+  if (!template) throw new CommunityInputError('Workflow template not found.');
   const run = await buildRun(db, template, input);
   await db.batch(run.statements);
   const existing = await db
@@ -212,7 +213,7 @@ export async function startWorkflow(
     existing.person_id !== input.personId ||
     existing.fellowship_id !== input.fellowshipId
   )
-    throw new Error('This request has already been used for another workflow.');
+    throw new CommunityInputError('This request has already been used for another workflow.');
   return existing.id;
 }
 /** Stable enrollment keys make retries safe; callers batch enrollment and tasks together. */
@@ -292,7 +293,7 @@ export async function updateWorkflowTask(
   if (
     !['pending', 'in_progress', 'completed', 'cancelled'].includes(input.status)
   )
-    throw new Error('Choose a valid task status.');
+    throw new CommunityInputError('Choose a valid task status.');
   const task = await db
     .prepare(
       `SELECT t.*,r.status AS run_status FROM workflow_tasks t JOIN workflow_runs r ON r.id=t.run_id WHERE t.id=?`,
@@ -300,9 +301,9 @@ export async function updateWorkflowTask(
     .bind(id)
     .first<WorkflowTask>();
   if (!task || (!actor.canManage && task.assignee_id !== actor.personId))
-    throw new Error('You cannot update this task.');
+    throw new CommunityInputError('You cannot update this task.');
   if (task.run_status === 'cancelled')
-    throw new Error('This workflow is cancelled.');
+    throw new CommunityInputError('This workflow is cancelled.');
   if (
     !actor.canManage &&
     (input.assigneeId !== undefined ||
@@ -310,7 +311,7 @@ export async function updateWorkflowTask(
       input.dueAt !== undefined ||
       input.status === 'cancelled')
   )
-    throw new Error(
+    throw new CommunityInputError(
       'Only a community administrator can reassign or cancel tasks.',
     );
   const assigneeId = input.assigneeId ?? task.assignee_id;
@@ -359,7 +360,7 @@ export async function updateWorkflowTask(
       .bind(task.run_id, task.run_id),
   ]);
   if (results[0].meta.changes !== 1)
-    throw new Error(
+    throw new CommunityInputError(
       'The task changed or a reminder is being delivered. Reload and try again.',
     );
 }

@@ -93,6 +93,37 @@ describe('Planning Center bounded client', () => {
     await expect(fetchPlanningCenterPage({ baseUrl: base, path: '/people/v2/people', clientId: 'client_test', secret: 'secret_test', userAgent: 'Church CMS <https://church.example/contact>', fetcher: vi.fn(async () => response('', { status: 404 })) })).rejects.toBeInstanceOf(PlanningCenterNotFoundError);
   });
 
+  const input = { baseUrl: base, clientId: 'client_test', secret: 'secret_test', userAgent: 'Church CMS <https://church.example/contact>', timeoutMs: 20 };
+  const calls = {
+    page: (fetcher: typeof fetch) => fetchPlanningCenterPage({ ...input, path: '/people/v2/people', fetcher }),
+    organization: (fetcher: typeof fetch) => fetchPlanningCenterOrganization({ ...input, fetcher }),
+  };
+  const whenAborted = (init: RequestInit | undefined, reject: (reason: unknown) => void) => {
+    if (!init?.signal) return reject(new Error('request sent without an abort signal'));
+    init.signal.addEventListener('abort', () => reject(init.signal!.reason));
+  };
+
+  it.each(['page', 'organization'] as const)('times out a %s request that never gets an answer', async (kind) => {
+    const fetcher = ((_url, init) => new Promise((_resolve, reject) => whenAborted(init, reject))) as typeof fetch;
+    await expect(calls[kind](fetcher)).rejects.toMatchObject({ name: 'PlanningCenterTimeoutError', message: 'planning_center_timeout' });
+  });
+
+  it.each(['page', 'organization'] as const)('times out a %s response whose body stalls', async (kind) => {
+    const fetcher = (async (_url, init) => new Response(new ReadableStream({
+      start(controller) { whenAborted(init, (reason) => controller.error(reason)); },
+    }))) as typeof fetch;
+    await expect(calls[kind](fetcher)).rejects.toMatchObject({ name: 'PlanningCenterTimeoutError' });
+  });
+
+  it.each(['page', 'organization'] as const)('times out a %s response whose body ignores the abort', async (kind) => {
+    const fetcher = (async () => new Response(new ReadableStream({}))) as typeof fetch;
+    await expect(calls[kind](fetcher)).rejects.toMatchObject({ name: 'PlanningCenterTimeoutError' });
+  });
+
+  it('passes other network failures through unchanged', async () => {
+    await expect(calls.page(async () => { throw new TypeError('network down'); })).rejects.toThrow('network down');
+  });
+
   it('authoritatively validates the singleton organization resource', async () => {
     const organization = await fetchPlanningCenterOrganization({ baseUrl: base, clientId: 'client_test', secret: 'secret_test', userAgent: 'Church CMS (https://church.example/contact)', fetcher: vi.fn(async () => response(JSON.stringify({ data: { type: 'Organization', id: '42', attributes: { name: 'Example' } } })) ) });
     expect(organization).toEqual({ id: '42' });

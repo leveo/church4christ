@@ -3,6 +3,7 @@ export { sha256Utf8 };
 
 const OFFICIAL_HOST = 'api.planningcenteronline.com';
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_PAGE_ROWS = 1_000;
 const MAX_INCLUDED_ROWS = 5_000;
 const MAX_LINKS = 32;
@@ -12,6 +13,7 @@ const EXACT_PERSON_PATH = /^\/people\/v2\/people\/([0-9]{1,32})$/u;
 
 export class PlanningCenterBadResponseError extends Error { constructor(message = 'planning_center_bad_response') { super(message); this.name = 'PlanningCenterBadResponseError'; } }
 export class PlanningCenterNotFoundError extends Error { constructor() { super('planning_center_not_found'); this.name = 'PlanningCenterNotFoundError'; } }
+export class PlanningCenterTimeoutError extends Error { constructor() { super('planning_center_timeout'); this.name = 'PlanningCenterTimeoutError'; } }
 export class PlanningCenterRateLimitError extends Error {
   readonly retryAt: number | null;
   constructor(retryAt: number | null) { super('planning_center_rate_limited'); this.name = 'PlanningCenterRateLimitError'; this.retryAt = retryAt; }
@@ -65,8 +67,17 @@ function approvedPath(pathname: string): boolean {
   return APPROVED_PATHS.has(pathname) || EXACT_PERSON_PATH.test(pathname);
 }
 
+/** Reject at the request deadline even if `work` ignores the abort; `signal` covers headers and body. */
+async function beforeDeadline<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  const expired = new Promise<never>((_resolve, reject) => {
+    const expire = () => reject(new PlanningCenterTimeoutError());
+    if (signal.aborted) expire(); else signal.addEventListener('abort', expire, { once: true });
+  });
+  try { return await Promise.race([work, expired]); } catch (error) { if (signal.aborted) throw new PlanningCenterTimeoutError(); throw error; }
+}
+
 export async function fetchPlanningCenterOrganization(input: {
-  baseUrl: string; clientId: string; secret: string; userAgent: string; fetcher?: typeof fetch;
+  baseUrl: string; clientId: string; secret: string; userAgent: string; fetcher?: typeof fetch; timeoutMs?: number;
 }): Promise<{ id: string }> {
   const base = validatePlanningCenterBaseUrl(input.baseUrl);
   if (typeof input.clientId !== 'string' || input.clientId.length < 1 || /[\s\0-\x1f\x7f]/u.test(input.clientId)) throw new Error('planning_center_client_id_invalid');
@@ -74,12 +85,13 @@ export async function fetchPlanningCenterOrganization(input: {
   if (!validUserAgent(input.userAgent)) throw new Error('planning_center_user_agent_invalid');
   const fetcher = input.fetcher ?? fetch;
   const auth = btoa(`${input.clientId}:${input.secret}`);
-  const response = await fetcher(new URL('/people/v2', `${base}/`), { method: 'GET', headers: { accept: 'application/vnd.api+json', authorization: `Basic ${auth}`, 'user-agent': input.userAgent } });
+  const signal = AbortSignal.timeout(input.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const response = await beforeDeadline(signal, fetcher(new URL('/people/v2', `${base}/`), { method: 'GET', headers: { accept: 'application/vnd.api+json', authorization: `Basic ${auth}`, 'user-agent': input.userAgent }, signal }));
   if (response.status === 429) throw new PlanningCenterRateLimitError(retryAfter(response.headers));
   if (response.status === 404) throw new PlanningCenterNotFoundError();
   if (!response.ok) throw new PlanningCenterBadResponseError(`planning_center_http_${response.status}`);
   let value: unknown;
-  try { value = JSON.parse(await boundedText(response, DEFAULT_MAX_BYTES)); } catch { throw new PlanningCenterBadResponseError('planning_center_json_invalid'); }
+  try { value = JSON.parse(await beforeDeadline(signal, boundedText(response, DEFAULT_MAX_BYTES))); } catch (error) { if (error instanceof PlanningCenterTimeoutError) throw error; throw new PlanningCenterBadResponseError('planning_center_json_invalid'); }
   const data = value && typeof value === 'object' && !Array.isArray(value) ? (value as { data?: unknown }).data : null;
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new PlanningCenterBadResponseError('planning_center_organization_shape_invalid');
   const row = data as { type?: unknown; id?: unknown; attributes?: unknown };
@@ -197,7 +209,7 @@ function parsePage(value: unknown, headers: Headers, expectedSingletonId: string
 }
 
 export async function fetchPlanningCenterPage(input: {
-  baseUrl: string; path: string; clientId: string; secret: string; userAgent: string; apiVersion?: string; fetcher?: typeof fetch; maxBytes?: number;
+  baseUrl: string; path: string; clientId: string; secret: string; userAgent: string; apiVersion?: string; fetcher?: typeof fetch; maxBytes?: number; timeoutMs?: number;
 }): Promise<PlanningCenterPage> {
   const base = validatePlanningCenterBaseUrl(input.baseUrl);
   if (typeof input.clientId !== 'string' || input.clientId.length < 1 || input.clientId.length > 512 || /[\s\0-\x1f\x7f]/u.test(input.clientId)) throw new Error('planning_center_client_id_invalid');
@@ -211,11 +223,12 @@ export async function fetchPlanningCenterPage(input: {
   const auth = btoa(`${input.clientId}:${input.secret}`);
   const headers: Record<string, string> = { accept: 'application/vnd.api+json', authorization: `Basic ${auth}`, 'user-agent': input.userAgent };
   if (input.apiVersion) headers['x-pco-api-version'] = input.apiVersion;
-  const response = await fetcher(url, { method: 'GET', headers });
+  const signal = AbortSignal.timeout(input.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const response = await beforeDeadline(signal, fetcher(url, { method: 'GET', headers, signal }));
   if (response.status === 429) throw new PlanningCenterRateLimitError(retryAfter(response.headers));
   if (response.status === 404) throw new PlanningCenterNotFoundError();
   if (!response.ok) throw new PlanningCenterBadResponseError(`planning_center_http_${response.status}`);
-  const body = await boundedText(response, input.maxBytes ?? DEFAULT_MAX_BYTES);
+  const body = await beforeDeadline(signal, boundedText(response, input.maxBytes ?? DEFAULT_MAX_BYTES));
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { throw new PlanningCenterBadResponseError('planning_center_json_invalid'); }
   return parsePage(parsed, response.headers, EXACT_PERSON_PATH.exec(url.pathname)?.[1] ?? null);
