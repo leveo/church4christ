@@ -3,6 +3,10 @@ dist/
 .astro/
 .wrangler/
 .dev.vars
+# Local secrets: Wrangler and other tools also read .env files.
+.env
+.env.*
+!.env.example
 worker-configuration.d.ts
 src/styles/tokens.generated.css
 src/lib/themeMeta.generated.ts
