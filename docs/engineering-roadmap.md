@@ -93,7 +93,7 @@ pays back fastest.
 | **28 inline `onsubmit="return confirm(…)"` handlers** beside 16 uses of the shared `data-confirm`. Inline handlers also block a strict Content-Security-Policy. | Read | `src/lib/confirm-client.ts` |
 | **The print-button listener is written nine times.** | Read | `src/components/PrintSheet.astro` |
 | **Four shared UI components for 250 templates.** Label + input + error is hand-written 521 times (12 set `aria-invalid`); 147 single-button POST forms; 197 flash banners; 150 empty states in 35 class strings; 72 tables. Build `Field`, `PostButton`, `Notice`, `EmptyState`, `DataTable` under `src/components/ui/`. | Read | `src/components/ui/` |
-| **JSON endpoints disagree.** Five local JSON helpers with three signatures; `invalid_request` and `bad_request` both in use; 403 as text in some places and JSON in others. One `src/lib/http.ts` that reproduces today's responses, then converge. | Read | `src/pages/api/**` |
+| **JSON endpoints disagree.** Five local JSON helpers with three signatures; `invalid_request` and `bad_request` both in use; 403 as text in some places and JSON in others. `src/lib/http.ts` holds only the shared response headers today; add the JSON helpers there, reproducing today's responses, then converge. | Read | `src/pages/api/**` |
 | **Very large pages.** The import mapping page (1,012 lines, with a 690-line client script that repeats helpers from the import page), the person page (1,019), group management (775), the profile page (630, with a household panel duplicated from another page). | Read | `src/pages/admin/people/import/map/index.astro` |
 
 ## 6. Languages
@@ -123,7 +123,8 @@ branches exist. The risks are in keeping the two schemas and test suites honest.
 
 Continuous integration is six parallel jobs behind one required check. Three runs on the
 pull request that introduced it took 6.1, 3.8 and 5.3 minutes of wall-clock time, down from
-21–37 minutes in one serial job. The slowest jobs were the unit tests (about 5 minutes) and
+21–37 minutes in one serial job; the pushes to `main` that followed took between 4.6 and
+5.4 minutes. The slowest jobs were the unit tests (about 5 minutes) and
 the two longest installer proofs (4–5 minutes each). If a run takes much longer than that,
 compare job times against these before changing anything.
 
