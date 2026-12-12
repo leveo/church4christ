@@ -10,7 +10,7 @@ import { sha256Hex } from './auth';
 import { addDays, todayInTz } from './dates';
 import { getBackend, type DbEnv } from './dbProvider';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
-import { ensureOccurrences, listOccurrencesNeedingAttendance } from './groupEventDb';
+import { listOccurrencesNeedingAttendance, topUpOccurrences } from './groupEventDb';
 import { t } from './i18n';
 import { type Locale } from './locales';
 import { getEnabledModules } from './modules';
@@ -199,7 +199,7 @@ function buildAttendanceEmail(args: {
 
 /**
  * Hourly cron pass. Gated on the 'groups' module (skips entirely when off). Tops
- * up occurrences for every active event through +35 days first (so a just-ended
+ * up occurrences for every active event from yesterday through +35 days first (so a just-ended
  * meeting always has its row), then finds tracked occurrences that ended in the
  * last 24h, atomically claims each, and emails a fresh 72h tracker link to every
  * group admin who has a linked person with an email. Best-effort — one bad
@@ -220,7 +220,7 @@ export async function sendAttendanceEmails(env: EmailEnv, db: AppDb, now: Date =
        FROM group_events WHERE deleted_at IS NULL AND active = 1`,
     )
     .all<{ id: number; recurrence: 'none' | 'weekly' | 'biweekly' | 'monthly'; starts_on: string; start_time: string; duration_min: number; ends_on: string | null }>();
-  for (const ev of events) await ensureOccurrences(db, ev, through, now);
+  await topUpOccurrences(db, events, through, now);
 
   const occurrences = await listOccurrencesNeedingAttendance(db, now);
   const origin = env.APP_ORIGIN ?? '';

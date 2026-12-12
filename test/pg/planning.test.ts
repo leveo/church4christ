@@ -24,13 +24,16 @@ import {
   addAvailability,
   addItem,
   addSessionPeople,
+  checkSession,
   copyRunSheet,
   createEvent,
   createSession,
   getEvent,
   getRule,
+  getSession,
   listAvailability,
   listItems,
+  listPeopleByIds,
   listRules,
   moveItem,
   setRule,
@@ -40,6 +43,8 @@ import { listDutiesForPerson, listSessionsForPerson } from '../../src/lib/planni
 import { planningRole } from '../../src/lib/planningAccess';
 import { sendPlanningReminders } from '../../src/lib/planningNotify';
 import { scheduleSession } from '../../src/lib/planningService';
+import { getTeamAvailability } from '../../src/lib/planDb';
+import { countPendingApplicationsForTeams, listPendingApplicationsForTeams, listPlanFills } from '../../src/lib/teamDb';
 import { clearModuleCache } from '../../src/lib/modules';
 import type { SessionUser } from '../../src/lib/types';
 
@@ -128,5 +133,55 @@ describe.skipIf(!hasPg)('service planning (Postgres)', () => {
     expect(await planningRole(db, user(5), { id: 31000 })).toBe('participant'); // called to a rehearsal and on the Worship team
     expect(await planningRole(db, user(10), { id: 31000 })).toBeNull();
     expect(await listDutiesForPerson(db, 3, '2000-01-01', '2999-12-31')).not.toEqual([]);
+  });
+
+  it('returns every row in a fixed order when an id list is split into chunks', async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => 70001 + i);
+    // Names run against the ids, and half are lower case, which a locale collation interleaves.
+    const nameOf = (id: number) => `${id % 2 ? 'P' : 'p'}erson ${80000 - id}`;
+    for (const id of ids) {
+      await sql.unsafe('INSERT INTO people (id, display_name, email) VALUES ($1, $2, $3)', [id, nameOf(id), `p${id}@example.com`]);
+    }
+    const byName = [...ids].sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1));
+    expect((await listPeopleByIds(db, [...ids, ...ids])).map((p) => p.id)).toEqual(byName);
+
+    const eventId = await createEvent(db, {
+      title_en: 'PG large event', title_zh: '', event_date: '2031-07-20', start_time: '10:00', end_time: null,
+      location_en: '', location_zh: '', notes_en: '', notes_zh: '', plan_id: null,
+    }, 1);
+    const sessionId = await createSession(db, eventId, {
+      title_en: 'Large rehearsal', title_zh: '', session_date: '2031-07-10', start_time: '19:00', end_time: '20:00',
+      location_en: '', location_zh: '', note_en: '', note_zh: '',
+    });
+    expect(await addSessionPeople(db, sessionId, ids)).toBe(200); // the per-session cap
+    await sql.unsafe(`INSERT INTO blockout_dates (person_id, start_date, end_date) VALUES (70001, '2031-07-10', '2031-07-10'), (70250, '2031-07-10', '2031-07-10')`);
+    const check = await checkSession(db, (await getSession(db, sessionId))!, ids);
+    expect(check.blocked).toEqual([70001, 70250]);
+    expect(check.unknown).toHaveLength(248);
+
+    const teams = Array.from({ length: 120 }, (_, i) => 70001 + i);
+    await sql.unsafe(`INSERT INTO teams (id) SELECT generate_series(70001, 70120)`);
+    await sql.unsafe(`INSERT INTO team_i18n (team_id, locale, name) SELECT n, 'en', 'Team ' || n FROM generate_series(70001, 70120) n`);
+    await sql.unsafe(`INSERT INTO team_applications (person_id, team_id, created_at) SELECT 70001, n, '2030-01-01 00:00:' || lpad(((70120 - n) / 10)::text, 2, '0') FROM generate_series(70001, 70120) n`);
+    expect(await countPendingApplicationsForTeams(db, teams)).toBe(120);
+    const apps = await listPendingApplicationsForTeams(db, teams, 'en');
+    expect(apps).toHaveLength(120);
+    expect(apps).toEqual([...apps].sort((a, b) => (a.created_at === b.created_at ? a.id - b.id : a.created_at < b.created_at ? -1 : 1)));
+    expect(apps[0].team_id).toBeGreaterThan(70110);
+
+    await sql.unsafe(`INSERT INTO team_members (team_id, person_id) SELECT 70001, generate_series(70001, 70250)`);
+    await sql.unsafe(`INSERT INTO positions (id, team_id) VALUES (70001, 70001)`);
+    await sql.unsafe(`INSERT INTO position_i18n (position_id, locale, name) VALUES (70001, 'en', 'Usher')`);
+    await sql.unsafe(`INSERT INTO service_types (id) VALUES (70001)`);
+    await sql.unsafe(`INSERT INTO plans (id, service_type_id, plan_date) SELECT n, 70001, to_char(date '2031-07-10' + (n - 70001), 'YYYY-MM-DD') FROM generate_series(70001, 70120) n`);
+    await sql.unsafe(`INSERT INTO plan_positions (plan_id, position_id, needed) SELECT n, 70001, 1 FROM generate_series(70001, 70120) n`);
+    await sql.unsafe(`INSERT INTO roster_assignments (plan_id, position_id, person_id, status) VALUES (70001, 70001, 70249, 'C')`);
+    const grid = await getTeamAvailability(db, 70001, 'en');
+    expect(grid.rows).toHaveLength(250);
+    const state = (id: number) => grid.rows.find((r) => r.person_id === id)!.cells[0].state;
+    expect([state(70001), state(70250), state(70249), state(70100)]).toEqual(['blocked', 'blocked', 'scheduled', 'available']);
+    const fills = await listPlanFills(db, teams); // plan ids share the range
+    expect(fills).toHaveLength(120);
+    expect(fills.find((f) => f.plan_id === 70001)).toEqual({ plan_id: 70001, needed: 1, filled: 1 });
   });
 });

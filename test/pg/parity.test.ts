@@ -15,7 +15,7 @@ import { listActiveEvents } from '../../src/lib/publicDb';
 import { getEnabledModules, clearModuleCache, MODULE_KEYS } from '../../src/lib/modules';
 import { addNote, listNotes } from '../../src/lib/notesDb';
 import { addMemberByPerson, listMembers, listPublicGroups } from '../../src/lib/groupDb';
-import { createEvent, ensureOccurrences, getEvent, listEventsForGroup } from '../../src/lib/groupEventDb';
+import { createEvent, ensureOccurrences, topUpOccurrences, getEvent, listEventsForGroup } from '../../src/lib/groupEventDb';
 
 // Cross-backend parity: every core *Db module runs unchanged against Postgres.
 // The suite migrates + seeds a real PG database the way an operator would (the
@@ -275,6 +275,21 @@ describe.skipIf(!hasPg)('cross-backend parity (Postgres)', () => {
       await ensureOccurrences(db, (await getEvent(db, id))!, '2030-12-31', now);
       const rows = await sql.unsafe('SELECT count(*)::int AS c FROM group_event_occurrences WHERE event_id = $1', [id]);
       expect(rows[0].c).toBe(1);
+    });
+
+    it('topUpOccurrences batches only the window from yesterday on', async () => {
+      const ya = (await listPublicGroups(db)).find((g) => g.name.startsWith('Young Adults'))!;
+      const id = await createEvent(db, ya.id, {
+        title: 'Old Study', description: '', location: null, recurrence: 'weekly', startsOn: '2029-06-10',
+        startTime: '19:00', durationMin: 90, endsOn: null, trackAttendance: false,
+      });
+      const now = new Date('2030-06-10T12:00:00Z');
+      const event = (await getEvent(db, id))!;
+      await topUpOccurrences(db, [event], '2030-06-30', now);
+      await topUpOccurrences(db, [event], '2030-06-30', now);
+      const rows = await sql.unsafe('SELECT occurs_on, starts_at FROM group_event_occurrences WHERE event_id = $1 ORDER BY occurs_on', [id]);
+      expect(rows.map((r) => r.occurs_on)).toEqual(['2030-06-09', '2030-06-16', '2030-06-23', '2030-06-30']);
+      expect(rows[0].starts_at).toBe('2030-06-10 00:00:00');
     });
   });
 

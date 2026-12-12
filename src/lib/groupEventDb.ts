@@ -6,7 +6,7 @@
 // are directly comparable with datetime('now'). No RRULE engine — generation runs
 // on save and via the attendance cron's top-up. Soft deletes: group_events.deleted_at,
 // group_event_occurrences.deleted_at. No authorization here (pages gate).
-import type { AppDb } from './appDb';
+import type { AppDb, AppStatement } from './appDb';
 import { addDays, addMinutesToUtcSql, addMonthsSameDom, datetimeLocalToUtc, todayInTz, toUtcSql } from './dates';
 
 const TZ = 'America/Chicago';
@@ -166,28 +166,57 @@ export async function ensureOccurrences(
   throughDate: string,
   now: Date = new Date(),
 ): Promise<number> {
+  const statements = occurrenceUpserts(db, event, event.starts_on, throughDate, now);
+  for (const statement of statements) await statement.run();
+  return statements.length;
+}
+
+const TOPUP_BATCH_SIZE = 50;
+
+/**
+ * The hourly cron's top-up: the same upserts as ensureOccurrences for many events
+ * at once, but only for dates from yesterday (site TZ) through `throughDate`. Older
+ * rows were written by the save or by earlier passes and are left alone, so the
+ * cost does not grow with the age of an event. Sent in batches, not one by one.
+ */
+export async function topUpOccurrences(
+  db: AppDb,
+  events: readonly RecurringEvent[],
+  throughDate: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const from = addDays(todayInTz(TZ, now), -1);
+  const statements = events.flatMap((event) => occurrenceUpserts(db, event, from, throughDate, now));
+  for (let i = 0; i < statements.length; i += TOPUP_BATCH_SIZE) {
+    await db.batch(statements.slice(i, i + TOPUP_BATCH_SIZE));
+  }
+}
+
+/** One upsert per occurrence date of `event` in [from, clamped throughDate]. */
+function occurrenceUpserts(db: AppDb, event: RecurringEvent, from: string, throughDate: string, now: Date): AppStatement[] {
   const today = todayInTz(TZ, now);
   let horizon = throughDate;
   const cap = addDays(today, 370);
   if (horizon > cap) horizon = cap;
   if (event.ends_on && event.ends_on < horizon) horizon = event.ends_on;
 
-  const dates = occurrenceDates(event, horizon);
-  let count = 0;
-  for (const d of dates) {
+  const statements: AppStatement[] = [];
+  // Dates always step from starts_on, so a later `from` keeps the series' rhythm.
+  for (const d of occurrenceDates(event, horizon)) {
+    if (d < from) continue;
     const startsAt = datetimeLocalToUtc(`${d}T${event.start_time}`, TZ);
     if (!startsAt) continue; // malformed start_time → skip (never insert a bad row)
     const endsAt = addMinutesToUtcSql(startsAt, event.duration_min);
-    await db
-      .prepare(
-        `INSERT INTO group_event_occurrences (event_id, occurs_on, starts_at, ends_at) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(event_id, occurs_on) DO UPDATE SET deleted_at = NULL, starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
-      )
-      .bind(event.id, d, startsAt, endsAt)
-      .run();
-    count++;
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO group_event_occurrences (event_id, occurs_on, starts_at, ends_at) VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT(event_id, occurs_on) DO UPDATE SET deleted_at = NULL, starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
+        )
+        .bind(event.id, d, startsAt, endsAt),
+    );
   }
-  return count;
+  return statements;
 }
 
 /** The occurrence dates (site-TZ 'YYYY-MM-DD') for an event up to and including

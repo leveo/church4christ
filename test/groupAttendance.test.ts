@@ -4,6 +4,8 @@
 // digest.test.ts) — asserting the returned count + email_log rows.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { createEvent, ensureOccurrences, getEvent, type GroupEventInput } from '../src/lib/groupEventDb';
 import { clearModuleCache } from '../src/lib/modules';
 import { setSetting } from '../src/lib/settings';
 import type { SessionUser } from '../src/lib/types';
@@ -220,6 +222,104 @@ describe('sendAttendanceEmails', () => {
 
     await setSetting(env.DB, 'module.groups', '1');
     clearModuleCache();
+  });
+});
+
+/** Counts D1 round trips: every run/first/all, and one per batch() call. */
+function countTrips(target: AppDb): { db: AppDb; trips: () => number } {
+  let trips = 0;
+  const inner = new WeakMap<AppStatement, AppStatement>();
+  const wrap = (stmt: AppStatement): AppStatement => {
+    const wrapped: AppStatement = {
+      bind: (...values) => wrap(stmt.bind(...values)),
+      first: <T,>(col?: string) => { trips += 1; return col === undefined ? stmt.first<T>() : stmt.first<T>(col); },
+      all: <T,>() => { trips += 1; return stmt.all<T>(); },
+      run: <T,>() => { trips += 1; return stmt.run<T>(); },
+    };
+    inner.set(wrapped, stmt);
+    return wrapped;
+  };
+  return {
+    db: {
+      prepare: (sql) => wrap(target.prepare(sql)),
+      batch: (stmts) => { trips += 1; return target.batch(stmts.map((s) => inner.get(s)!)); },
+    },
+    trips: () => trips,
+  };
+}
+
+describe('hourly occurrence top-up', () => {
+  const NOW = new Date('2030-06-10T12:00:00Z'); // a Monday, 07:00 in Chicago
+  const input: GroupEventInput = {
+    title: 'Study', description: '', location: null, recurrence: 'weekly', startsOn: '2029-06-11',
+    startTime: '19:00', durationMin: 90, endsOn: null, trackAttendance: false,
+  };
+  const newGroup = async () => (await env.DB.prepare(`INSERT INTO groups (name) VALUES ('YA') RETURNING id`).first<{ id: number }>())!.id;
+  const rowsOf = async (eventId: number) => (await env.DB
+    .prepare(`SELECT occurs_on, starts_at, ends_at, deleted_at FROM group_event_occurrences WHERE event_id = ?1 ORDER BY occurs_on`)
+    .bind(eventId)
+    .all<{ occurs_on: string; starts_at: string; ends_at: string; deleted_at: string | null }>()).results;
+  const tripsFor = async () => {
+    clearModuleCache();
+    const counted = countTrips(env.DB);
+    await sendAttendanceEmails(ENV, counted.db, NOW);
+    return counted.trips();
+  };
+
+  it('costs the same number of round trips however old or numerous the events are', async () => {
+    const groupId = await newGroup();
+    const idle = await tripsFor();
+    await createEvent(env.DB, groupId, { ...input, startsOn: '2030-06-10' });
+    const fresh = await tripsFor();
+    expect(fresh).toBe(idle + 1);
+    await createEvent(env.DB, groupId, { ...input, startsOn: '2029-06-11' }); // one year old
+    await createEvent(env.DB, groupId, { ...input, startsOn: '2027-06-14' }); // three years old
+    expect(await tripsFor()).toBe(fresh);
+    // Nine weekly events are 54 upserts: one more batch, and nothing is dropped.
+    for (let i = 0; i < 6; i++) await createEvent(env.DB, groupId, { ...input, startsOn: '2030-06-10' });
+    expect(await tripsFor()).toBe(fresh + 1);
+    const written = await env.DB.prepare(`SELECT COUNT(*) AS n FROM group_event_occurrences WHERE occurs_on >= '2030-06-10'`).first<{ n: number }>();
+    expect(written!.n).toBe(54);
+  });
+
+  it.each([
+    ['weekly', '2029-06-11'],
+    ['weekly', '2029-06-10'], // yesterday is an occurrence
+    ['biweekly', '2029-06-18'],
+    ['monthly', '2029-01-31'],
+    ['monthly', '2029-05-09'],
+    ['none', '2030-06-09'],
+    ['none', '2030-06-08'],
+    ['weekly', '2030-06-25'],
+  ] as const)('writes the same rows as a full backfill from yesterday on (%s from %s)', async (recurrence, startsOn) => {
+    const groupId = await newGroup();
+    const full = await createEvent(env.DB, groupId, { ...input, recurrence, startsOn });
+    await ensureOccurrences(env.DB, (await getEvent(env.DB, full))!, '2030-07-15', NOW);
+    const expected = (await rowsOf(full)).filter((r) => r.occurs_on >= '2030-06-09');
+    await env.DB.prepare('UPDATE group_events SET active = 0 WHERE id = ?1').bind(full).run();
+
+    const cron = await createEvent(env.DB, groupId, { ...input, recurrence, startsOn });
+    await sendAttendanceEmails(ENV, env.DB, NOW);
+    expect(await rowsOf(cron)).toEqual(expected);
+  });
+
+  it('stops at ends_on, revives and corrects rows in the window, and leaves the past alone', async () => {
+    const groupId = await newGroup();
+    const id = await createEvent(env.DB, groupId, { ...input, endsOn: '2030-06-24' });
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO group_event_occurrences (event_id, occurs_on, starts_at, ends_at, deleted_at)
+        VALUES (?1, '2030-06-03', '2030-06-03 01:00:00', '2030-06-03 02:00:00', NULL),
+               (?1, '2030-05-27', '2030-05-27 01:00:00', '2030-05-27 02:00:00', '2030-05-28 00:00:00'),
+               (?1, '2030-06-17', '2030-06-17 01:00:00', '2030-06-17 02:00:00', '2030-06-01 00:00:00')`).bind(id),
+    ]);
+    await sendAttendanceEmails(ENV, env.DB, NOW);
+    expect(await rowsOf(id)).toEqual([
+      { occurs_on: '2030-05-27', starts_at: '2030-05-27 01:00:00', ends_at: '2030-05-27 02:00:00', deleted_at: '2030-05-28 00:00:00' },
+      { occurs_on: '2030-06-03', starts_at: '2030-06-03 01:00:00', ends_at: '2030-06-03 02:00:00', deleted_at: null },
+      { occurs_on: '2030-06-10', starts_at: '2030-06-11 00:00:00', ends_at: '2030-06-11 01:30:00', deleted_at: null },
+      { occurs_on: '2030-06-17', starts_at: '2030-06-18 00:00:00', ends_at: '2030-06-18 01:30:00', deleted_at: null },
+      { occurs_on: '2030-06-24', starts_at: '2030-06-25 00:00:00', ends_at: '2030-06-25 01:30:00', deleted_at: null },
+    ]);
   });
 });
 
