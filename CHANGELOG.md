@@ -97,6 +97,7 @@ than published to npm.
 
 ### Changed
 
+- **More values have one definition each**: the default currency (`CHURCH_CURRENCY` in `src/lib/money.ts`), the database backend type and the checks that decide what a backend offers (`src/lib/backendCapabilities.ts`), the learning provider URLs, and the product-name default. No behaviour change. Operator impact: none.
 - **Unit tests set up their database faster.** Each Workers test file now creates the finished D1
   schema directly instead of replaying every migration; a guard test replays the real migrations
   and fails if the two databases differ. The unit test run is about 45% shorter on four CPUs

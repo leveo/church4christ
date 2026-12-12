@@ -92,12 +92,9 @@ The campus rewrite itself is cheap now. What remains is the number of queries.
 | Item | Status | Where |
 |---|---|---|
 | **One deployment's identity is in the repository.** A real site URL in `astro.config.mjs`, and a sender address, origin and allow-list in `wrangler.jsonc`. `wrangler.jsonc` is fingerprinted by setup (`BASELINE_WRANGLER_SHA256` in `scripts/setup/index.mjs`), so changing it changes the baseline-import path: plan the two together. `config/wrangler.template.jsonc` is already clean. | Read | `astro.config.mjs`, `wrangler.jsonc`, `seed/dev-seed.sql` |
-| **The product name as a runtime default.** Email sender name, calendar `PRODID` and feed title, eight export file names, the admin sidebar brand, a fallback origin. Use the site identity. Do **not** change the `church4christ:` idempotency prefix in `src/lib/stripe.ts`: existing Stripe requests depend on it. | Read | `src/lib/email.ts`, `src/lib/ical.ts`, `src/pages/cal/[token].ics.ts`, `src/layouts/Admin.astro`, `src/lib/workflowReminders.ts` |
+| **The product name shows where the church's name is known.** Email sender and identity email subjects, calendar feed title, admin brand and tab titles, serving invitation, token pages. A product decision per surface; literal defaults already read `PRODUCT_NAME`. Keep identifiers (Stripe keys, export file names, `PRODID`) as they are. The identity email subjects are the ones members see first. | Read | `src/lib/identityNotify.ts`, `src/lib/notify.ts`, `src/lib/email.ts`, `src/layouts/Admin.astro` |
 | **The time zone is one constant, not a setting.** Every module now imports `CHURCH_TZ`, so the next step is small: read it from site settings. Onboarding already collects a time zone and does not apply it. | Read | `src/lib/dates.ts` |
-| **Currency is `'usd'` in 16 places across 8 files** although `src/lib/money.ts` exists. | Read | `src/lib/money.ts` |
 | **Cron expressions are written in six places** that must agree: the Worker, `wrangler.jsonc`, the setup renderer, the doctor check (which parses the Worker's source), tests and docs. See the job registry in section 4. | Read | `src/worker.ts`, `scripts/setup/render-wrangler.mjs`, `scripts/setup/checks/config.mjs` |
-| **The database backend type is declared three times**, two helpers default an optional backend to D1, and about 25 scattered checks decide whether paid features are available. One capability helper should answer that. | Read | `src/lib/appDb.ts`, `src/env.d.ts`, `src/lib/teamDb.ts`, `src/lib/regDb.ts` |
-| **Provider URLs repeated** three or four times each (Classroom, Drive, Forms, the privacy-enhanced video host, one JWKS endpoint). | Read | `src/lib/learning*.ts` |
 
 ## 4. Making the next module cheap to add
 
