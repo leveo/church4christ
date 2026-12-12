@@ -28,10 +28,18 @@ export interface CampusMembershipRow extends CampusMembership {
   email: string;
 }
 
+/** One stored feature switch of a campus (`campus_modules`). */
+export interface CampusModuleSwitch {
+  module_key: string;
+  enabled: number;
+}
+
 export interface CampusContext {
   mode: 'all' | 'campus';
   campus: CampusRow | null;
   membership: CampusMembership | null;
+  /** The campus's stored switches, read in the same statement; absent in all-campus mode. */
+  moduleSwitches?: CampusModuleSwitch[];
 }
 
 export async function listCampusesForUser(
@@ -53,6 +61,11 @@ export async function listCampusesForUser(
   return results.map(toCampusRow);
 }
 
+/**
+ * The campus of one request, with the signed-in person's membership and the campus's
+ * feature switches. Every request needs all three, so they are one statement. They
+ * decide access, so they are read on every request and never cached.
+ */
 export async function resolveCampusContext(
   db: AppDb,
   requestedSlug: string | null,
@@ -66,38 +79,34 @@ export async function resolveCampusContext(
     return { mode: 'all', campus: null, membership: null };
   }
 
-  const campus = slug
-    ? await db.prepare(
-        `SELECT id, slug, name, active, is_default FROM campuses
-         WHERE slug = ?1 AND active = 1`,
-      ).bind(slug).first<CampusDbRow>()
-    : user
-      ? await db.prepare(
-          `SELECT c.id, c.slug, c.name, c.active, c.is_default
-           FROM campuses c
-           JOIN campus_memberships cm ON cm.campus_id = c.id
-           WHERE cm.person_id = ?1 AND cm.active = 1 AND c.active = 1
-           ORDER BY c.is_default DESC, c.id LIMIT 1`,
-        ).bind(user.personId).first<CampusDbRow>()
-      : await db.prepare(
-          `SELECT id, slug, name, active, is_default FROM campuses
-           WHERE active = 1 ORDER BY is_default DESC, id LIMIT 1`,
-        ).first<CampusDbRow>();
+  // Only a campus the person actively belongs to can be selected: the inner join drops
+  // the campus row itself when there is no such membership.
+  const member = user && !user.isMasterAdmin ? user : null;
+  const { results } = await db.prepare(
+    `SELECT picked.*, switches.module_key, switches.enabled AS module_enabled
+     FROM (
+       SELECT c.id, c.slug, c.name, c.active, c.is_default
+              ${member ? ', cm.role, cm.finance, cm.admin_areas' : ''}
+       FROM campuses c
+       ${member ? 'JOIN campus_memberships cm ON cm.campus_id = c.id AND cm.active = 1 AND cm.person_id = ?' : ''}
+       WHERE c.active = 1 ${slug ? 'AND c.slug = ?' : ''}
+       ORDER BY c.is_default DESC, c.id LIMIT 1
+     ) picked
+     LEFT JOIN campus_modules switches ON switches.campus_id = picked.id`,
+  ).bind(...(member ? [member.personId] : []), ...(slug ? [slug] : []))
+    .all<CampusContextDbRow>();
+  const campus = results[0];
   if (!campus) return null;
 
-  if (!user || user.isMasterAdmin) {
-    return { mode: 'campus', campus: toCampusRow(campus), membership: null };
-  }
-  const membership = await db.prepare(
-    `SELECT campus_id, person_id, role, finance, admin_areas, active
-     FROM campus_memberships
-     WHERE campus_id = ?1 AND person_id = ?2 AND active = 1`,
-  ).bind(campus.id, user.personId).first<MembershipDbRow>();
-  if (!membership) return null;
   return {
     mode: 'campus',
     campus: toCampusRow(campus),
-    membership: toMembership(membership),
+    membership: member
+      ? toMembership({ ...campus, campus_id: campus.id, person_id: member.personId, active: 1 })
+      : null,
+    moduleSwitches: results.flatMap(({ module_key, module_enabled }) => (
+      module_key === null ? [] : [{ module_key, enabled: module_enabled }]
+    )),
   };
 }
 
@@ -203,9 +212,17 @@ export async function getEffectiveCampusModules(
 ): Promise<Set<string>> {
   const { results } = await db.prepare(
     `SELECT module_key, enabled FROM campus_modules WHERE campus_id = ?1`,
-  ).bind(campusId).all<{ module_key: string; enabled: number }>();
-  if (results.length === 0) return new Set(globallyEnabled);
-  return new Set(results
+  ).bind(campusId).all<CampusModuleSwitch>();
+  return narrowCampusModules(results, globallyEnabled);
+}
+
+/** {@link getEffectiveCampusModules} over switches already read with the campus. */
+export function narrowCampusModules(
+  switches: readonly CampusModuleSwitch[],
+  globallyEnabled: ReadonlySet<string>,
+): Set<string> {
+  if (switches.length === 0) return new Set(globallyEnabled);
+  return new Set(switches
     .filter(({ module_key, enabled }) => (
       enabled === 1
       && globallyEnabled.has(module_key)
@@ -221,6 +238,12 @@ interface CampusDbRow {
   active: number;
   is_default: number;
 }
+
+/** One row per stored switch; a campus without any has one row with a null key. */
+type CampusContextDbRow = CampusDbRow & MembershipDbRow & {
+  module_key: string | null;
+  module_enabled: number;
+};
 
 interface MembershipDbRow {
   campus_id: number;

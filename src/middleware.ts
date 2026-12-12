@@ -34,7 +34,7 @@ import { hasValidMutationProvenance } from './lib/csrf';
 import { openDb, type DbEnv } from './lib/dbProvider';
 import {
   CAMPUS_COOKIE,
-  getEffectiveCampusModules,
+  narrowCampusModules,
   resolveCampusContext,
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
@@ -375,7 +375,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Global/backend gates are the ceiling; a campus may turn additional modules
     // off but can never enable a globally disabled or backend-incompatible one.
     if (campusContext.mode === 'campus') {
-      modules = await getEffectiveCampusModules(db, campusContext.campus!.id, modules);
+      modules = narrowCampusModules(campusContext.moduleSwitches ?? [], modules);
       context.locals.modules = modules;
       if (mod && !modules.has(mod)) {
         const rendered = await context.rewrite('/404');

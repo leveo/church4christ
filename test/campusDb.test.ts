@@ -1,10 +1,13 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AppDb } from '../src/lib/appDb';
 import {
   createCampus,
   getCampusModules,
+  getEffectiveCampusModules,
   listCampusMemberships,
   listCampusesForUser,
+  narrowCampusModules,
   resolveCampusContext,
   setCampusModules,
   upsertCampusMembership,
@@ -93,6 +96,53 @@ describe('campus visibility', () => {
       membership: null,
     });
     expect(await resolveCampusContext(db, 'closed', null)).toBeNull();
+  });
+
+  it('reads the campus, the membership and the module switches in one statement', async () => {
+    await upsertCampusMembership(db, {
+      campusId: 78001, personId: 78002, role: 'editor', finance: true, adminAreas: ['newcomers'], active: true,
+    });
+    await setCampusModules(db, 78001, new Set(['groups']));
+    let statements = 0;
+    const counted: AppDb = {
+      prepare: (sql) => { statements += 1; return db.prepare(sql); },
+      batch: (items) => db.batch(items as D1PreparedStatement[]),
+    };
+    const context = await resolveCampusContext(counted, 'north', { personId: 78002, isMasterAdmin: false });
+
+    expect(statements).toBe(1);
+    expect(context).toMatchObject({
+      campus: { id: 78001, slug: 'north', name: 'North Campus', active: 1, isDefault: 0 },
+      membership: { campusId: 78001, personId: 78002, role: 'editor', finance: 1, adminAreas: ['newcomers'], active: 1 },
+    });
+    // The switches are the ones getEffectiveCampusModules reads, and may only narrow.
+    const globally = new Set(['groups', 'sermons']);
+    expect(narrowCampusModules(context!.moduleSwitches!, globally)).toEqual(new Set(['groups']));
+    expect(await getEffectiveCampusModules(db, 78001, globally)).toEqual(new Set(['groups']));
+    expect(narrowCampusModules(context!.moduleSwitches!, new Set(['sermons']))).toEqual(new Set());
+
+    // Another campus's switches never appear, and a campus without any follows the site.
+    const south = await resolveCampusContext(counted, 'south', null);
+    expect(south!.moduleSwitches).toEqual([]);
+    expect(narrowCampusModules(south!.moduleSwitches!, globally)).toEqual(globally);
+  });
+
+  it('picks the default campus first and ignores an inactive membership', async () => {
+    const person = { personId: 78003, isMasterAdmin: false };
+    await upsertCampusMembership(db, {
+      campusId: 78001, personId: 78003, role: 'admin', finance: false, adminAreas: ['groups'], active: true,
+    });
+    expect((await resolveCampusContext(db, null, person))?.campus?.slug).toBe('main');
+
+    await db.prepare('UPDATE campus_memberships SET active = 0 WHERE campus_id = 1 AND person_id = 78003').run();
+    expect((await resolveCampusContext(db, null, person))?.campus?.slug).toBe('north');
+    expect(await resolveCampusContext(db, 'main', person)).toBeNull();
+
+    await db.prepare('UPDATE campus_memberships SET active = 0 WHERE person_id = 78003').run();
+    expect(await resolveCampusContext(db, null, person)).toBeNull();
+    // A master admin needs no membership.
+    expect(await resolveCampusContext(db, 'south', { personId: 78001, isMasterAdmin: true }))
+      .toMatchObject({ campus: { slug: 'south' }, membership: null });
   });
 });
 
