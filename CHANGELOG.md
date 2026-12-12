@@ -24,6 +24,8 @@ than published to npm.
 
 ### Fixed
 
+- **A People export can be imported back unchanged.** Phone numbers, names, addresses and sign-in emails that start with `=`, `+`, `-` or `@` no longer gain an apostrophe when the exported file is imported, and a maximum-length value of this kind no longer blocks the export. The export still protects these values against running as spreadsheet formulas; the import now removes that protection again. Operator impact: mapped imports of other files also drop one apostrophe in front of these characters. Values already stored with an extra apostrophe are not repaired; correct them by hand, sign-in emails first. No migration.
+- **The emailed sign-in link follows the site's languages.** People with no saved language, or one that is switched off, land on the site default instead of English, and the confirmation page does the same. Operator impact: none.
 - **The Planning Center plugin asks for read access to People only.** Version 0.1.0 named no
   permission, so signing in from Claude Code or Codex asked Planning Center for everything its
   server offers, including permission to change People and Services data. Version 0.1.1 asks for
@@ -97,6 +99,7 @@ than published to npm.
 
 ### Changed
 
+- **Business intents, their receipts and failed-code records are covered by campus scoping** like the other identity tables. The functions that use them already filtered by campus; tests now show that one campus cannot read, consume or expire another's. Operator impact: none.
 - **Unit tests set up their database faster.** Each Workers test file now creates the finished D1
   schema directly instead of replaying every migration; a guard test replays the real migrations
   and fails if the two databases differ. The unit test run is about 45% shorter on four CPUs
