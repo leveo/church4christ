@@ -76,13 +76,18 @@ export default defineConfig(async () => {
             include: ['test/pg/**/*.test.ts'],
             environment: 'node',
             testTimeout: 20_000,
+            // A suite's beforeAll drops its schema and replays every migration in a
+            // child process. That takes a few seconds alone and has crossed Vitest's
+            // 10 s default on a busy runner, failing whole files that never ran a
+            // test. The bound stays finite so a hung migration still fails the job.
+            hookTimeout: 60_000,
             // Suites reset their database with `DROP SCHEMA public CASCADE` in
             // beforeAll, so two files must never share one. test/pg/helpers.ts
             // gives every Vitest worker its own scratch database (named after
             // VITEST_POOL_ID), which is what makes file parallelism safe here.
-            // Never more workers than cores: these suites are bounded by 10 s hooks
-            // that rebuild a whole schema, and oversubscribing a small runner turns
-            // CPU contention into hook timeouts. The upper bound of six keeps the
+            // Never more workers than cores: every suite rebuilds a whole schema, and
+            // oversubscribing a small runner only trades parallelism for CPU
+            // contention. The upper bound of six keeps the
             // connection count well under Postgres's default max_connections on
             // many-core machines.
             maxWorkers: Math.min(6, availableParallelism()),
