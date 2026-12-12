@@ -8,7 +8,9 @@ import { completeSigninLink } from '../../lib/identityAccount';
 import { peekEmailLinkChallenge, type IdentityAuthEnv } from '../../lib/identityAuth';
 import ConfirmationPanel from '../../components/ui/ConfirmationPanel.astro';
 import { tokenPagePresentation } from '../../lib/tokenPagePresentation';
-import { DEFAULT_LOCALE } from '../../lib/locales';
+import { loadDict } from '../../lib/i18n';
+import { pickLocaleFromHeader } from '../../lib/locales';
+import { userLocale } from '../../lib/localeSettings';
 import { getEnabledModules } from '../../lib/modules';
 import { mintSession, sessionCookie } from '../../lib/session';
 
@@ -36,7 +38,7 @@ async function authenticatedResponse(personId: number, sessionEpoch: number): Pr
     id: person.id,
     sessionEpoch,
   }, { authMethod: 'magic_link' });
-  const target = user.lang ?? DEFAULT_LOCALE;
+  const target = userLocale(user.lang, Astro.locals.locales);
   const modules = Astro.locals.modules ?? (await getEnabledModules(Astro.locals.db, Astro.locals.dbBackend));
   const landing = modules.has('portal') ? 'my/opportunities' : modules.has('serve') ? 'my' : 'profile';
   return new Response(null, {
@@ -88,7 +90,11 @@ if (Astro.request.method === 'POST') {
   state = (await peekToken(db, raw, 'login')) !== null ? 'confirm' : 'error';
 }
 
-const presentation = tokenPagePresentation(Astro.request, 'auth', state);
+// The link has no language in its URL: use the browser's if the site offers it, else the site default.
+const { enabled, default: siteDefault } = Astro.locals.locales;
+const pageLocale = pickLocaleFromHeader(Astro.request.headers.get('accept-language'), enabled, siteDefault);
+await loadDict(pageLocale);
+const presentation = tokenPagePresentation(Astro.request, 'auth', state, '', pageLocale);
 ---
 <Base title={presentation.title} locale={presentation.locale} noindex privateMetadata>
   <ConfirmationPanel title={presentation.title} body={presentation.body}>
