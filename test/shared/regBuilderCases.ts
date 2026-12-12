@@ -40,6 +40,7 @@ import {
 import { listLinkableEvents, listOpenSpecialEventsForGroup } from '../../src/lib/groupRegDb';
 import { cancelAttendee, registrationSummary, updateRegistrationSelf, validateSubmission } from '../../src/lib/regManage';
 import { TERMS_ACCEPTED } from '../../src/lib/regDb';
+import { integerList } from '../../src/lib/sqlIn';
 
 const DAY = 24 * 3600_000;
 export const tsAt = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
@@ -213,6 +214,40 @@ export function defineRegBuilderCases(label: string, getDb: () => AppDb, backend
         expect(!bad.ok && bad.errors).toEqual([{ path: `q.${questions[0].id}`, code: 'bad_answer' }]);
         const good = validateSubmission({ max_party_size: 1 }, questions, { contact: { name: 'Ada', email: 'a@example.com' }, answers: { [String(questions[0].id)]: 'a' } });
         expect(good.ok && good.value.answers).toEqual([[questions[0].id, 'a']]);
+      });
+    });
+
+    // D1 rejects a statement with more than 100 bound parameters; a form may hold 200 questions.
+    describe('saveEventForm above 100 questions', () => {
+      const big = (n: number, over: object = {}) => Array.from({ length: n }, (_, i) => ({ type: 'text' as const, labels: { en: `Q${i}` }, ...over }));
+
+      it('writes only integers into SQL text', () => {
+        expect(integerList([3, 1, 2])).toBe('3, 1, 2');
+        for (const bad of [1.5, NaN, Infinity, '1) OR (1=1']) expect(() => integerList([1, bad as number])).toThrow('integer_list_invalid');
+      });
+
+      it('re-saves 150 questions, deleting only the removed ones', async () => {
+        const id = await newEvent();
+        const other = await newEvent();
+        await mustSave(id, { questions: big(151) });
+        await mustSave(other, { questions: big(1) });
+        const [gone, ...kept] = await listQuestions(getDb(), 'en', id);
+        await mustSave(id, { questions: [...kept.map((q) => ({ id: q.id, type: 'text' as const, labels: { en: q.label } })), ...big(1)] });
+        const after = await listQuestions(getDb(), 'en', id);
+        expect(after.slice(0, 150).map((q) => [q.id, q.label])).toEqual(kept.map((q) => [q.id, q.label]));
+        expect(after).toHaveLength(151);
+        expect(await count('SELECT COUNT(*) AS n FROM reg_questions WHERE id = ?1', gone.id)).toBe(0);
+        expect(await listQuestions(getDb(), 'en', other)).toHaveLength(1);
+      });
+
+      it('changes the scope of 120 questions, still refusing the answered one', async () => {
+        const id = await newEvent();
+        await mustSave(id, { questions: big(120) });
+        const questions = (await listQuestions(getDb(), 'en', id)).map((q) => ({ id: q.id, type: 'text' as const, labels: { en: q.label }, scope: 'attendee' as const }));
+        await register(id, [{ name: 'Ada' }], { answers: [[questions[110].id, 'ace']] });
+        expect(await errorsOf(id, { questions })).toEqual(['questions.110.scope:scope_in_use']);
+        await mustSave(id, { questions: questions.map((q, i) => (i === 110 ? { ...q, scope: 'registration' as const } : q)) });
+        expect((await listQuestions(getDb(), 'en', id)).filter((q) => q.scope === 'attendee')).toHaveLength(119);
       });
     });
 

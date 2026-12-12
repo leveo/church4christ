@@ -95,6 +95,9 @@ describe.skipIf(!hasPg)('custom pages parity (Postgres)', () => {
     const zh = await listPublishedPageTitles(db, ['give', 'draft-only'], 'zh');
     expect(zh.get('give')).toBe('Give');
     expect(zh.has('draft-only')).toBe(false);
+    // Past one chunk of slugs (src/lib/sqlIn.ts).
+    const many = [...Array.from({ length: 119 }, (_, i) => `missing-${i}`), 'give'];
+    expect([...(await listPublishedPageTitles(db, many, 'zh'))]).toEqual([['give', 'Give']]);
   });
 
   it('saveCustomPage writes a custom_page revision whose UUID entity_id survives the readers', async () => {

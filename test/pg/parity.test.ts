@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { hasPg, pgClient, resetSchema, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { getSetting, setSetting, getSettings, setSettings } from '../../src/lib/settings';
 import { createLoginToken, consumeToken } from '../../src/lib/auth';
 import { listMinistries, getPersonByEmail } from '../../src/lib/db';
@@ -275,6 +276,21 @@ describe.skipIf(!hasPg)('cross-backend parity (Postgres)', () => {
       await ensureOccurrences(db, (await getEvent(db, id))!, '2030-12-31', now);
       const rows = await sql.unsafe('SELECT count(*)::int AS c FROM group_event_occurrences WHERE event_id = $1', [id]);
       expect(rows[0].c).toBe(1);
+    });
+
+    it('ensureOccurrences backfills a year-old weekly event, and a second save updates the same rows', async () => {
+      const ya = (await listPublicGroups(db)).find((g) => g.name.startsWith('Young Adults'))!;
+      const id = await createEvent(db, ya.id, {
+        title: 'Year-old Study', description: '', location: null, recurrence: 'weekly', startsOn: '2029-06-01',
+        startTime: '19:00', durationMin: 90, endsOn: null, trackAttendance: false,
+      });
+      const now = new Date('2030-06-01T12:00:00Z');
+      const event = (await getEvent(db, id))!;
+      expect(await ensureOccurrences(db, event, '2030-07-06', now)).toBe(58);
+      expect(await ensureOccurrences(scopeDatabase(db, 1), { ...event, duration_min: 60 }, '2030-07-06', now)).toBe(58);
+      const rows = await sql.unsafe(
+        'SELECT count(*)::int AS c, min(occurs_on) AS first, max(occurs_on) AS last, min(ends_at) AS ends FROM group_event_occurrences WHERE event_id = $1', [id]);
+      expect(rows[0]).toEqual({ c: 58, first: '2029-06-01', last: '2030-07-05', ends: '2029-06-02 01:00:00' });
     });
 
     it('topUpOccurrences batches only the window from yesterday on', async () => {

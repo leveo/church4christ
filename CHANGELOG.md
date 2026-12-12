@@ -25,6 +25,14 @@ than published to npm.
 
 - **Import column mappings accept every supported language.** A saved mapping could set a person's
   language only to English or Chinese although the import itself accepts all twelve.
+- **Large registration forms and long site menus no longer fail on Cloudflare D1.** Saving an event
+  form that already had 100 or more questions, or moving more than 100 questions between
+  registration and per-person scope, stopped with a database error. A site menu with 100 or more
+  custom pages fell back to the default menu and **Admin → Navigation** could not open; a saved menu
+  shows again after the upgrade.
+- **Saving a recurring group event sends far fewer statements.** Its meetings are written 30 to a
+  statement: 2 statements instead of 58 for a weekly event that started a year ago, and one per
+  event in the hourly job. The meetings created are the same.
 - **Group attendance emails are retried.** When the email provider refuses an attendance email, the
   hourly job tries again for the group admins it has not reached, until 24 hours after the meeting
   ended; nobody is mailed twice. During an outage, or with no sender configured, the email log gains

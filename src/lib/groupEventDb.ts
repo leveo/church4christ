@@ -157,8 +157,9 @@ export interface RecurringEvent {
  * ≤ 370 days from today (the ensureWeeklyPlans precedent — a mistyped year can't
  * insert hundreds of rows) and further to the event's ends_on when set. Recurrence:
  * none = the single occurrence at starts_on; weekly/biweekly = every 7 / 14 days;
- * monthly = same day-of-month, skipping months that lack the day. Returns the
- * number of occurrence dates ensured.
+ * monthly = same day-of-month, skipping months that lack the day. Past dates get a
+ * row too: the attendance history and the calendars read them, and the hourly top-up
+ * never goes back for them. Returns the number of occurrence dates ensured.
  */
 export async function ensureOccurrences(
   db: AppDb,
@@ -166,9 +167,9 @@ export async function ensureOccurrences(
   throughDate: string,
   now: Date = new Date(),
 ): Promise<number> {
-  const statements = occurrenceUpserts(db, event, event.starts_on, throughDate, now);
+  const { count, statements } = occurrenceUpserts(db, event, event.starts_on, throughDate, now);
   for (const statement of statements) await statement.run();
-  return statements.length;
+  return count;
 }
 
 const TOPUP_BATCH_SIZE = 50;
@@ -186,37 +187,53 @@ export async function topUpOccurrences(
   now: Date = new Date(),
 ): Promise<void> {
   const from = addDays(todayInTz(TZ, now), -1);
-  const statements = events.flatMap((event) => occurrenceUpserts(db, event, from, throughDate, now));
+  const statements = events.flatMap((event) => occurrenceUpserts(db, event, from, throughDate, now).statements);
   for (let i = 0; i < statements.length; i += TOPUP_BATCH_SIZE) {
     await db.batch(statements.slice(i, i + TOPUP_BATCH_SIZE));
   }
 }
 
-/** One upsert per occurrence date of `event` in [from, clamped throughDate]. */
-function occurrenceUpserts(db: AppDb, event: RecurringEvent, from: string, throughDate: string, now: Date): AppStatement[] {
+/** Rows per upsert: three parameters each plus the event id, under D1's 100 per statement. */
+const UPSERT_ROWS = 30;
+
+/** Upserts for every occurrence date of `event` in [from, clamped throughDate], UPSERT_ROWS
+ *  dates to a statement, and the number of dates. */
+function occurrenceUpserts(
+  db: AppDb,
+  event: RecurringEvent,
+  from: string,
+  throughDate: string,
+  now: Date,
+): { count: number; statements: AppStatement[] } {
   const today = todayInTz(TZ, now);
   let horizon = throughDate;
   const cap = addDays(today, 370);
   if (horizon > cap) horizon = cap;
   if (event.ends_on && event.ends_on < horizon) horizon = event.ends_on;
 
-  const statements: AppStatement[] = [];
+  const rows: [occursOn: string, startsAt: string, endsAt: string][] = [];
   // Dates always step from starts_on, so a later `from` keeps the series' rhythm.
   for (const d of occurrenceDates(event, horizon)) {
     if (d < from) continue;
     const startsAt = datetimeLocalToUtc(`${d}T${event.start_time}`, TZ);
     if (!startsAt) continue; // malformed start_time → skip (never insert a bad row)
-    const endsAt = addMinutesToUtcSql(startsAt, event.duration_min);
+    rows.push([d, startsAt, addMinutesToUtcSql(startsAt, event.duration_min)]);
+  }
+
+  const statements: AppStatement[] = [];
+  for (let i = 0; i < rows.length; i += UPSERT_ROWS) {
+    const chunk = rows.slice(i, i + UPSERT_ROWS);
+    const values = chunk.map((_, k) => `(?1, ?${3 * k + 2}, ?${3 * k + 3}, ?${3 * k + 4})`).join(', ');
     statements.push(
       db
         .prepare(
-          `INSERT INTO group_event_occurrences (event_id, occurs_on, starts_at, ends_at) VALUES (?1, ?2, ?3, ?4)
+          `INSERT INTO group_event_occurrences (event_id, occurs_on, starts_at, ends_at) VALUES ${values}
            ON CONFLICT(event_id, occurs_on) DO UPDATE SET deleted_at = NULL, starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
         )
-        .bind(event.id, d, startsAt, endsAt),
+        .bind(event.id, ...chunk.flat()),
     );
   }
-  return statements;
+  return { count: rows.length, statements };
 }
 
 /** The occurrence dates (site-TZ 'YYYY-MM-DD') for an event up to and including
