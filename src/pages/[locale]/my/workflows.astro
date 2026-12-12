@@ -4,14 +4,16 @@ import WorkflowTasks from '../../../components/community/WorkflowTasks.astro';
 import { parseLocale } from '../../../lib/locales';
 import { listWorkflowTasks,updateWorkflowTask,type WorkflowTask } from '../../../lib/workflowDb';
 import { noticeErr,noticeOk } from '../../../lib/adminUi';
+import { badForm,readFormData } from '../../../lib/http';
 const locale=parseLocale(Astro.params.locale ?? 'en') ?? 'en';
 const user=Astro.locals.user;
 if(!user) return Astro.redirect(`/${locale}/signin`);
 const db=Astro.locals.db;
 let error='';
 if(Astro.request.method==='POST') {
+  const form=await readFormData(Astro.request);
+  if(!form) return badForm();
   try {
-    const form=await Astro.request.formData();
     if(form.get('action')!=='task') throw new Error('Choose a valid action.');
     await updateWorkflowTask(db,String(form.get('task_id')),{status:String(form.get('status')) as WorkflowTask['status'],notes:String(form.get('notes')??'')},{personId:user.id,canManage:false});
     return Astro.redirect(`/${locale}/my/workflows?saved=1${Astro.locals.campus?`&campus=${encodeURIComponent(Astro.locals.campus.slug)}`:''}`,303);

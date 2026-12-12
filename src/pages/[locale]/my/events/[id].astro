@@ -16,6 +16,7 @@ import { notifyAfterRelease, type RegNotifyEnv } from '../../../../lib/regNotify
 import { bagFirst, bagFromFormData } from '../../../../lib/regPublic';
 import { renderRegistrationView, VIEW_LABEL_KEYS, type ViewError } from '../../../../lib/regViewHtml';
 import { logisticsModuleEnabled } from '../../../../lib/modules';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 const id = Number(Astro.params.id);
@@ -39,12 +40,9 @@ let typed: Record<string, string[]> | undefined;
 let denied = false;
 let view = null;
 if (Astro.request.method === 'POST') {
-  let bag: Record<string, string[]> = {};
-  try {
-    bag = bagFromFormData(await Astro.request.formData());
-  } catch {
-    bag = {};
-  }
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
+  const bag = bagFromFormData(form);
   const action = bagFirst(bag, 'action');
   const notify = (input: { cancelledId?: number; attendeeName?: string; promoted: number[] }) =>
     notifyAfterRelease(env as unknown as RegNotifyEnv, db, input);

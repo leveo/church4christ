@@ -8,6 +8,8 @@ import { listFellowships,listCommunityMembers } from '../../../lib/fellowshipDb'
 import { CommunityInputError,communityActionError,positiveId,requireFellowship } from '../../../lib/communityValidation';
 import { createWorkflowTemplate,listWorkflowTemplates,setWorkflowTemplateEnabled,startWorkflow,listWorkflowTasks,updateWorkflowTask,cancelWorkflow,retryWorkflowReminder,type WorkflowTask } from '../../../lib/workflowDb';
 import { btn,card,lab,tin,noticeErr,noticeOk } from '../../../lib/adminUi';
+import { readFormData } from '../../../lib/http';
+import { t } from '../../../lib/i18n';
 const user=Astro.locals.user;
 if(!user||!hasAreaAccess(user,'groups')) return new Response(null,{status:403});
 const db=Astro.locals.db; const campus=Astro.locals.campus;
@@ -18,8 +20,11 @@ let error='';
 let requestKey:string=crypto.randomUUID();
 if(Astro.request.method==='POST') {
   if(!campus) return new Response('Select a campus before making changes.',{status:400});
+  const form=await readFormData(Astro.request);
   try {
-    const form=await Astro.request.formData(); const action=form.get('action');
+    // A body that is not a form is the client's mistake: answered like a failed save, never logged.
+    if(!form) throw new CommunityInputError(t(user.lang??'en','admin.builder.err.saveFailed'));
+    const action=form.get('action');
     if(action==='template') {
       const titles=form.getAll('step_title').map(String); const days=form.getAll('step_days').map(String);
       await createWorkflowTemplate(db,{name:String(form.get('name')??''),fellowshipId,trigger:String(form.get('trigger')) as 'manual'|'member_added',enabled:form.has('enabled'),assigneeId:form.get('default_assignee_id')?positiveId(form.get('default_assignee_id')):null,

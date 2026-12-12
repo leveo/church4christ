@@ -23,6 +23,7 @@ import {
 import { sendIdentityStepUpOtp } from '../../../../../lib/identityNotify';
 import { t } from '../../../../../lib/i18n';
 import type { Locale } from '../../../../../lib/locales';
+import { badForm, readFormData } from '../../../../../lib/http';
 
 const user = Astro.locals.user!;
 if (!user.isSuperAdmin) return new Response(null, { status: 403 });
@@ -103,8 +104,9 @@ let approvalChallenge: { publicId: string; decision: 'approve' | 'reject' } | nu
 let rollbackApprovalChallenge: { publicId: string; decision: 'approve' | 'reject' } | null = null;
 
 if (Astro.request.method === 'POST') {
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   try {
-    const form = await Astro.request.formData();
     if (String(form.get('operationId') ?? '') !== operation.operation_id) throw new Error('identity_merge_form_invalid');
     const expectedVersion = formId(form, 'expectedVersion');
     const action = String(form.get('action') ?? '');
