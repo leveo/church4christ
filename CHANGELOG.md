@@ -23,6 +23,16 @@ than published to npm.
   returns 404 with the rest of the module. No operator action is needed.
 - **The Campuses page shows names for the Pledges, Missions and Announcements grants** instead of
   their internal keys. It now shares one label list with the People page. No operator impact.
+- **Large teams and events no longer fail on Cloudflare D1.** D1 refuses a query with more than 100
+  values, so calling, checking or listing more than about 100 people in Service Planning, opening
+  the availability grid of a team that size, or opening the ministries console or plans list with
+  more than 100 teams or plans returned an error. These reads now run in smaller pieces on both
+  backends. No operator action is needed. On Supabase/Postgres, people lists of more than 90 names
+  are now sorted by plain character order (capitals before lower case), as on D1.
+- **The hourly attendance job no longer gets slower as group events age.** It rewrote every past
+  meeting of every active event each hour; it now only tops up meetings from yesterday through the
+  next 35 days, in batches. Saving an event still fills in its whole history. Past meetings and
+  recorded attendance are unchanged, and no operator action is needed.
 
 ### Changed
 
