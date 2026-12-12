@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { StripeError } from '../../src/lib/stripe';
-import { continuePaidRegistrationCheckout } from '../../src/lib/identityBusinessContinuation';
-import type { CheckoutRequestResolution } from '../../src/lib/stripeCheckoutRequests';
+import { StripeError } from '../src/lib/stripe';
+import { continuePaidRegistrationCheckout } from '../src/lib/identityBusinessContinuation';
+import type { CheckoutRequestResolution } from '../src/lib/stripeCheckoutRequests';
 
 const resolution: CheckoutRequestResolution = {
   kind: 'create', registrationId: 77, requestId: '11111111-1111-4111-8111-111111111111',
