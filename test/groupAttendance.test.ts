@@ -3,7 +3,7 @@
 // check, and sendAttendanceEmails end-to-end with the EMAIL_DEV_LOG stub (see
 // digest.test.ts) — asserting the returned count + email_log rows.
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
 import { createEvent, ensureOccurrences, getEvent, type GroupEventInput } from '../src/lib/groupEventDb';
 import { clearModuleCache } from '../src/lib/modules';
@@ -209,6 +209,67 @@ describe('sendAttendanceEmails', () => {
 
     // A second pass sends nothing (already claimed).
     expect(await sendAttendanceEmails(ENV, env.DB, NOW)).toBe(0);
+  });
+
+  describe('when the provider refuses a message', () => {
+    const NOW = new Date('2030-06-10T12:00:00Z');
+    const HOUR = 60 * 60 * 1000;
+    /** A provider that refuses every address for which `refuses` is true, and records what it accepted. */
+    function provider(refuses: (to: string) => boolean) {
+      const accepted: string[] = [];
+      const attempts: string[] = [];
+      const send = async (message: { to: string }) => {
+        attempts.push(message.to);
+        await Promise.resolve();
+        if (refuses(message.to)) throw new Error('provider unavailable');
+        accepted.push(message.to);
+      };
+      return { accepted, attempts, env: { EMAIL: { send }, EMAIL_FROM: 'serve@example.com', APP_ORIGIN: 'https://church.example' } as never };
+    }
+    async function twoAdmins(): Promise<number> {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { groupId, occId } = await scaffold({ endsAt: '2030-06-10 11:00:00' });
+      await env.DB.prepare(`INSERT INTO group_members (group_id, person_id, display_name, is_admin) VALUES (?1, 2, 'Two', 1), (?1, 3, 'Three', 1)`).bind(groupId).run();
+      return occId;
+    }
+
+    it('retries only the admins who were not reached, on the next pass, and then stops', async () => {
+      const occId = await twoAdmins();
+      let down = true;
+      const mail = provider((to) => down && to === 'p3@example.com');
+      expect(await sendAttendanceEmails(mail.env, env.DB, NOW)).toBe(1);
+      expect(mail.accepted).toEqual(['p2@example.com']);
+
+      down = false;
+      expect(await sendAttendanceEmails(mail.env, env.DB, new Date(NOW.getTime() + HOUR))).toBe(1);
+      expect(mail.accepted).toEqual(['p2@example.com', 'p3@example.com']);
+      expect(await sendAttendanceEmails(mail.env, env.DB, new Date(NOW.getTime() + 2 * HOUR))).toBe(0);
+      expect(mail.attempts).toHaveLength(3);
+      // One live link per person reached; the undelivered one is gone.
+      const links = await env.DB.prepare('SELECT person_id FROM group_attendance_tokens WHERE occurrence_id = ?1 ORDER BY person_id').bind(occId).all<{ person_id: number }>();
+      expect(links.results.map((r: { person_id: number }) => r.person_id)).toEqual([2, 3]);
+    });
+
+    it('gives up once the meeting ended more than a day ago', async () => {
+      await twoAdmins();
+      const mail = provider(() => true);
+      for (let hour = 0; hour < 48; hour++) {
+        expect(await sendAttendanceEmails(mail.env, env.DB, new Date(NOW.getTime() + hour * HOUR))).toBe(0);
+      }
+      // The meeting ended at 11:00: hourly passes from 12:00 to 10:00 the next day, two admins each.
+      expect(mail.attempts).toHaveLength(23 * 2);
+    });
+
+    it('never mails anyone twice when passes overlap, during the first attempt or a retry', async () => {
+      await twoAdmins();
+      let down = true;
+      const mail = provider((to) => down && to === 'p3@example.com');
+      const overlap = () => Promise.all([1, 2, 3].map(() => sendAttendanceEmails(mail.env, env.DB, NOW)));
+      await overlap();
+      down = false;
+      await overlap();
+      expect([...mail.accepted].sort()).toEqual(['p2@example.com', 'p3@example.com']);
+    });
   });
 
   it('skips entirely when the groups module is disabled', async () => {

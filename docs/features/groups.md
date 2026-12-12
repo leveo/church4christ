@@ -111,9 +111,11 @@ member's profile as activity history.
   `src/lib/groupForms.ts` / `groupEventForms.ts`.
 - **Attendance links:** minted by the hourly cron (`0 * * * *` in `wrangler.jsonc` →
   `sendAttendanceEmails` in `src/worker.ts`), which first tops up occurrences (+35 days), then
-  atomically claims each just-ended tracked occurrence (`attendance_email_sent_at`) so a retry
-  or concurrent pass can never double-send, then emails every group admin through the
-  `sendEmail` choke point (kind `attendance`). Tokens are 32 random bytes, stored only as a
+  atomically claims each just-ended tracked occurrence (`attendance_email_sent_at`) so a
+  concurrent pass can never double-send, then emails every group admin through the
+  `sendEmail` choke point (kind `attendance`). If the provider refuses a message, that admin's
+  unused token is deleted and the claim is released, so the next hourly pass mails only the
+  admins who still have no token; retries stop 24 hours after the meeting ended. Tokens are 32 random bytes, stored only as a
   SHA-256 hash, bound to (occurrence, admin), and expire after 72 hours; they are multi-use
   within that window by design (an attendance sheet needs corrections), with first use stamped
   for audit. The tracker page (`/attendance/<token>`) re-verifies the token on every POST, and
