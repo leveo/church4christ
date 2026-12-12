@@ -27,6 +27,15 @@ than published to npm.
   advisory `npm audit` reported. TypeScript stays on 6.0.3 until the Astro checker supports 7, and
   Vitest on 4.x until the Cloudflare test plugin runs the end-to-end suite on Vitest 5; see the
   [dependency compatibility notes](docs/upgrade.md#1-identify-what-will-change).
+- **Continuous integration runs as parallel jobs** and finishes in a few minutes instead of
+  21–37. The required `build-test` check keeps its name and now gathers the other jobs.
+  Maintainers get `npm run test:unit` (Node and Workers projects, the fast loop) and
+  `npm run test:installer` (the clean-room setup proofs); `npm test` still runs everything.
+- The Postgres test project (`test/pg`) runs its files in parallel. Each Vitest worker creates
+  and reuses a scratch database named `<database>_vitest_<n>` beside the one in `DATABASE_URL`,
+  and the `anon` and `authenticated` roles are created once and kept, so the test login needs
+  `CREATEDB` (and `CREATEROLE` for the suites that check Supabase client roles). No operator
+  impact: installations, migrations, bindings and deployment are unchanged.
 
 ### Upgrade notes
 

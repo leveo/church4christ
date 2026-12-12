@@ -111,12 +111,15 @@ look aligned. See [`docs/upgrade.md`](docs/upgrade.md) and
 
 ## Running the checks
 
-Run these before opening a PR — they are the same steps CI runs:
+Run these before opening a PR — they are the same checks CI runs (CI spreads them over
+parallel jobs; see `.github/workflows/ci.yml`):
 
 | Command | What it checks |
 |---|---|
 | `npm run tokens:check` | No hardcoded colors/fonts (rule 1) |
-| `npm test` | Unit + integration tests (Workers test pool), incl. dictionary parity |
+| `npm run test:unit` | Unit + integration tests (node + Workers test pool), incl. dictionary parity — the fast loop |
+| `npm run test:installer` | Installer proofs: runs the real setup CLI against clean copies of the repo (several minutes) |
+| `npm test` | Everything above in one run, plus the Postgres layer when `DATABASE_URL` is set |
 | `npm run check` | TypeScript / Astro type checking |
 | `npm run build` | Production build (also rebuilds tokens) |
 | `bash scripts/smoke.sh` | Boots the built worker; checks routing, i18n, health, security headers |
@@ -143,10 +146,13 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5434/postgres npx vitest run
 ```
 
 Keep this on its **own** port and container, separate from the dev Postgres in
-[`docs/supabase-setup.md`](docs/supabase-setup.md#9-local-development): these suites reset the
-schema (`DROP SCHEMA public CASCADE`) between runs, so never point them at a database that
-holds data you care about. The Postgres end-to-end smoke test uses the same database:
-`DATABASE_URL=… npm run test:e2e:pg`.
+[`docs/supabase-setup.md`](docs/supabase-setup.md#9-local-development). The `pg` project runs
+its files in parallel: each Vitest worker creates and reuses its own scratch database next to
+the one in `DATABASE_URL` (named `<database>_vitest_<n>`) and resets that database's schema
+(`DROP SCHEMA public CASCADE`) between suites, so the role in `DATABASE_URL` needs `CREATEDB`.
+The Postgres end-to-end smoke test (`DATABASE_URL=… npm run test:e2e:pg`) still resets the
+database named in `DATABASE_URL` itself, so never point any of these at a server that holds
+data you care about.
 
 ## Pull request checklist
 
