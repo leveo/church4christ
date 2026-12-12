@@ -148,6 +148,17 @@ Planning Center के व्यक्ति-रिकॉर्ड को Church
 लोगों को CSV इम्पोर्टर और उसकी दोबारा उपयोग होने वाली कॉलम
 मैपिंग के ज़रिए लाया जाता है।
 
+**AI सहायक से सदस्यों का आयात।** Claude Code और OpenAI Codex के लिए `planning-center-import` प्लगइन Planning Center के आधिकारिक MCP सर्वर से जुड़ता है। आप अपने ही Planning Center खाते से साइन इन करते हैं; प्लगइन केवल People को पढ़ने की अनुमति माँगता है और कोई क्रेडेंशियल नहीं रखता। सहायक सदस्यों और परिवारों का डेटा आपके कंप्यूटर पर `.church/imports/planning-center/` में सहेजता है (Git इस फ़ोल्डर को अनदेखा करता है, इस रिपॉज़िटरी में कुछ नहीं भेजा जाता), `npm run planning-center:convert` उसे जाँची हुई आयात फ़ाइलों में बदलता है, और फिर आप स्वयं उन्हें `/admin/people/import` पर अपलोड करते हैं, जहाँ सहेजने से पहले पूर्वावलोकन मिलता है। नाम और संपर्क विवरण आपके AI प्रदाता से होकर गुज़रते हैं, इसलिए पहले अपनी कलीसिया की नीति देख लें। अभी तक वास्तविक Planning Center खाते के साथ परखा नहीं गया है। देखें [Planning Center से सदस्यों को लाने की मार्गदर्शिका](docs/planning-center-mcp.md) (अंग्रेज़ी में)।
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **यह अभी किसकी जगह नहीं लेता।** कोई नेटिव मोबाइल ऐप नहीं है, SMS संदेश नहीं हैं, और
 गीत पुस्तकालय या आराधना गीत-योजना नहीं है (Service Planning में क्रम-पत्र और
 पूर्वाभ्यास शामिल हैं)। Stripe (कार्ड और बैंक डेबिट) के ज़रिए ऑनलाइन दान

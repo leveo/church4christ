@@ -149,6 +149,17 @@ các trường hợp khớp chưa rõ ràng cho con người xem xét, để c�
 thời gian chuyển đổi. Danh sách người được đưa sang bằng công cụ nhập CSV và các ánh xạ
 cột có thể dùng lại.
 
+**Nhập danh sách thành viên bằng trợ lý AI.** Plugin `planning-center-import` cho Claude Code và OpenAI Codex kết nối với máy chủ MCP chính thức của Planning Center. Bạn đăng nhập bằng tài khoản Planning Center của chính mình; plugin chỉ xin quyền đọc People và không lưu thông tin đăng nhập nào. Trợ lý lưu dữ liệu thành viên và hộ gia đình trên máy tính của bạn tại `.church/imports/planning-center/` (Git bỏ qua thư mục này, không có gì được gửi lên kho mã này), `npm run planning-center:convert` chuyển chúng thành các tệp nhập đã được kiểm tra, rồi bạn tự tải lên tại `/admin/people/import`, có bản xem trước trước khi lưu. Họ tên và thông tin liên lạc đi qua nhà cung cấp AI của bạn, vì vậy hãy xem chính sách của hội thánh trước. Chưa được kiểm thử với tài khoản Planning Center thật. Xem [hướng dẫn chuyển thành viên từ Planning Center](docs/planning-center-mcp.md) (tiếng Anh).
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **Những gì nó chưa thay thế được.** Chưa có ứng dụng di động gốc, chưa có tin nhắn SMS, và
 chưa có thư viện bài hát hay việc lên danh sách bài hát thờ phượng (Service Planning bao gồm chương trình chi tiết
 và tập dượt). Dâng hiến trực tuyến qua Stripe (thẻ và ghi nợ ngân hàng)

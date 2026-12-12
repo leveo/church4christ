@@ -145,6 +145,17 @@ yang opsional dan bersifat hanya-baca menautkan catatan orang di Planning Center
 kecocokan yang meragukan ke peninjauan manual, sehingga kedua sistem dapat berjalan berdampingan selama
 masa transisi. Orang dibawa masuk dengan pengimpor CSV dan pemetaan kolomnya yang dapat dipakai ulang.
 
+**Impor jemaat dengan asisten AI.** Plugin `planning-center-import` untuk Claude Code dan OpenAI Codex menghubungkan server MCP resmi Planning Center. Anda masuk dengan akun Planning Center Anda sendiri; plugin ini hanya meminta akses baca ke People dan tidak menyimpan kredensial apa pun. Asisten menyimpan data jemaat dan keluarga di komputer Anda pada `.church/imports/planning-center/` (diabaikan oleh Git, tidak ada yang dikirim ke repositori ini), `npm run planning-center:convert` mengubahnya menjadi berkas impor yang sudah divalidasi, lalu Anda sendiri mengunggahnya di `/admin/people/import`, dengan pratinjau sebelum ada yang disimpan. Nama dan kontak melewati penyedia AI Anda, jadi periksa dulu kebijakan gereja Anda. Belum diuji dengan akun Planning Center yang nyata. Lihat [panduan memindahkan jemaat dari Planning Center](docs/planning-center-mcp.md) (bahasa Inggris).
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **Yang belum digantikannya.** Tidak ada aplikasi seluler native, tidak ada pesan SMS, dan
 tidak ada pustaka lagu atau perencanaan lagu pujian (Perencanaan Ibadah mencakup rundown dan
 latihan). Pemberian online lewat Stripe (kartu dan debit bank)

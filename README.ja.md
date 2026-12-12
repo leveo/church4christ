@@ -87,6 +87,17 @@ Planning Center、Breeze、Church Community Builder、またはそれらに似�
 
 **Planning Center から段階的に移行する。** オプションの読み取り専用の [Planning Center People 同期](docs/deploy.md#9-optional-configure-planning-center-synchronization)は、Planning Center の人物記録を Church4Christ に既にいる人と関連付け、あいまいな一致は人による確認に回します。そのため、移行期間中は両方のシステムを並行して運用できます。人の情報は、CSV インポーターと再利用できる列のマッピングで取り込みます。
 
+**AI アシスタントで会員データを取り込む。** Claude Code と OpenAI Codex 向けの `planning-center-import` プラグインは、Planning Center 公式の MCP サーバーに接続します。ご自身の Planning Center アカウントでサインインし、プラグインが求めるのは People の読み取り権限だけで、認証情報は保存しません。アシスタントは会員と世帯のデータをお使いのコンピューターの `.church/imports/planning-center/`（Git が無視するフォルダーで、このリポジトリには送られません）に保存し、`npm run planning-center:convert` が検証済みのインポート用ファイルに変換します。その後、ご自身で `/admin/people/import` からアップロードし、保存前にプレビューで確認できます。氏名や連絡先はご利用の AI ベンダーを経由するため、先に教会の方針をご確認ください。実際の Planning Center アカウントではまだ検証していません。詳しくは[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)（英語）をご覧ください。
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **まだ代替できないもの。** ネイティブのモバイルアプリ、SMS メッセージ、賛美歌ライブラリ、賛美の曲の計画（奉仕フローは進行表とリハーサルをカバーします）はありません。Stripe（カードと銀行引き落とし）によるオンライン献金は、公開前チェックリストを完了するまでテストモードで動作します。有料のイベント申込も同じ Stripe のモードを使います。献金モジュールは、小切手と現金もオフラインの台帳に記録し、年間の献金明細書を作成します。Church4Christ は、自分たちのチームが運用し保守する基盤であり、ベンダーのサポートが付くホスト型サービスではありません。
 
 Planning Center および上記のその他の製品名は、それぞれの所有者の商標です。Church4Christ は独立したプロジェクトであり、これらとは提携していません。

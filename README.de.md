@@ -148,6 +148,17 @@ nicht eindeutige Treffer zur menschlichen Prüfung weiter, sodass beide Systeme 
 des Übergangs parallel laufen können. Personen werden mit dem CSV-Importer und seinen wiederverwendbaren Spaltenzuordnungen
 übernommen.
 
+**Personen mit einem KI-Assistenten importieren.** Das Plugin `planning-center-import` für Claude Code und OpenAI Codex verbindet den offiziellen MCP-Server von Planning Center. Sie melden sich mit Ihrem eigenen Planning-Center-Konto an; das Plugin fordert nur Lesezugriff auf People an und speichert keine Zugangsdaten. Der Assistent speichert Personen und Haushalte auf Ihrem Rechner unter `.church/imports/planning-center/` (von Git ignoriert, nichts gelangt in dieses Repository), `npm run planning-center:convert` erzeugt daraus bereits geprüfte Importdateien, und Sie laden sie selbst unter `/admin/people/import` hoch, mit einer Vorschau, bevor etwas gespeichert wird. Namen und Kontaktdaten laufen über Ihren KI-Anbieter; klären Sie deshalb zuerst die Regeln Ihrer Gemeinde. Noch nicht mit einem echten Planning-Center-Konto getestet. Siehe die [Anleitung zur Übernahme der Personen aus Planning Center](docs/planning-center-mcp.md) (auf Englisch).
+
+```sh
+# Claude Code
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+# OpenAI Codex
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+```
+
 **Was es noch nicht ersetzt.** Es gibt keine native Mobile-App, keine SMS-Nachrichten und
 keine Liederdatenbank und keine Planung von Lobpreisliedern (die Gottesdienstplanung deckt Ablaufpläne und
 Proben ab). Online-Spenden über Stripe (Karten und Bankeinzug)

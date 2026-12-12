@@ -150,12 +150,41 @@ mappings, or with the `planning-center-import` plugin for Claude Code and OpenAI
 connects Planning Center's official MCP server and prepares the import files; see
 [Move people out of Planning Center](docs/planning-center-mcp.md).
 
-```text
-/plugin install planning-center-import --marketplace leveo/church4christ
+### Import people with the Planning Center plugin
+
+The `planning-center-import` plugin for Claude Code and OpenAI Codex brings a people directory
+across without hand-built spreadsheets.
+
+- **What it does.** It registers Planning Center's official MCP server
+  (`https://mcp.planningcenteronline.com/mcp`) and adds the `import-people` skill. The agent reads
+  people and households, saves each response on your computer, and runs
+  `npm run planning-center:convert`. That writes import files that already pass the import's rules,
+  a list of skipped records with reasons, and a report that holds counts only. You upload the files
+  yourself under **Admin → People → Import**, where each file is previewed before anything is saved.
+- **Access.** When the tool asks, you sign in to Planning Center in the browser with your own
+  account. The plugin asks for read access to People only and holds no credentials.
+- **Where the data goes.** Everything stays under `.church/imports/planning-center/` in your
+  checkout, which Git ignores. Nothing is sent to this repository, and nothing reaches a site until
+  you upload a file. Names and contact details do pass through your AI vendor, so check your
+  church's policy and the vendor's training setting first.
+- **Limits.** People and households only. The import creates people; it does not update or merge
+  them. It has not yet been tested against a live Planning Center account, and Planning Center
+  calls its MCP server an experiment.
+
+```sh
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
+claude plugin marketplace add leveo/church4christ
+claude plugin install planning-center-import@church4christ
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
+codex plugin marketplace add leveo/church4christ
+codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
 
-That line is for Claude Code. In Codex, run `codex plugin marketplace add leveo/church4christ` and
-then `codex plugin add planning-center-import@church4christ`.
+Inside Claude Code, `/plugin install planning-center-import --marketplace leveo/church4christ`
+does the same. The full procedure, the field mapping and the privacy rules are in
+[Move people out of Planning Center](docs/planning-center-mcp.md).
 
 **What it does not replace yet.** There is no native mobile app (members use the
 [installable member app](docs/features/member-app.md)), no two-way texting, and
