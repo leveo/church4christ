@@ -26,8 +26,9 @@ do not invent a second provisioning path or replace setup with raw seed commands
   delete content or rows to "remove" a language. Upgraded installations keep English and
   Chinese with English as default until the settings are saved.
 - Recommend Cloudflare D1 with `website-community` for a new local evaluation. The
-  application also uses Workers and R2. Full Church / Giving / Registration need
-  an explicit choice of Supabase-compatible PostgreSQL. Do not silently enable them.
+  application also uses Workers and R2. Full Church, Giving and paid Registration need
+  an explicit choice of Supabase-compatible PostgreSQL (free Registration and the Member
+  Portal run on D1). Do not silently enable them.
 - Use `node scripts/setup/index.mjs --help` to verify supported flags. For automation,
   preview saved answers with `node scripts/setup/index.mjs --preferences .church/preferences.json
   --yes --dry-run --json`, inspect the plan, and apply the same command without `--dry-run`.

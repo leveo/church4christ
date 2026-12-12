@@ -26,8 +26,9 @@ do not create a second provisioning path or replace setup with raw seed commands
    (`src/lib/locales.ts` + `config/locales.json`), dictionary with parity tests, glossary, fonts.
    Do not branch on `=== 'zh'`; use the registry helpers.
 5. Recommend **Website + Community / Cloudflare D1** to start. Workers and R2 are also
-   used. **Giving and Registration** require an explicit decision to use
-   Supabase-compatible PostgreSQL and its additional setup inputs.
+   used. **Giving and paid Registration** require an explicit decision to use
+   Supabase-compatible PostgreSQL and its additional setup inputs; free Registration and the
+   Member Portal run on D1.
 6. Preview and inspect the existing installer's plan, then apply the same preferences:
 
    ```sh

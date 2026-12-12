@@ -1,0 +1,137 @@
+# Engineering roadmap
+
+This is the maintainers' backlog of engineering work: reliability, performance, hardcoded
+values, extensibility, and build time. It is not a product roadmap, and nothing here is a
+promise or a date. It comes from a full review of the codebase in December 2026 and lists
+what that review found and has **not** been fixed yet. Work that shipped is recorded in
+[`CHANGELOG.md`](../CHANGELOG.md), not here: delete an item from this file in the pull
+request that resolves it.
+
+Each item is marked with how well it is established:
+
+- **Confirmed** — reproduced by a test or a measurement.
+- **Read** — found by reading the code. Reproduce it with a failing test before fixing it;
+  some of these will turn out to be wrong or already handled elsewhere.
+
+File references were correct when written and drift over time. Search for the symbol if a
+line number no longer matches.
+
+## How to pick work from this list
+
+1. Section 1 first. Those are defects a growing church will hit.
+2. Prefer the items that remove a hand-kept list or a copy, because they make every later
+   change cheaper.
+3. Keep pull requests themed and small. Each of the changes that came out of this review
+   was one theme, one changelog entry, and its own tests.
+4. Changes to tenant isolation (`src/lib/campusScope.ts`), identity, and payments need a
+   test that fails before the change. Do not rely on reading for those.
+
+## 1. Correctness and reliability
+
+| Item | Status | Where |
+|---|---|---|
+| **Provider webhooks only see the default campus.** A Canvas or Google Classroom delivery is an anonymous request, so its database is scoped to the default campus. The delivery is matched against provider connections inside that scope, so a connection that belongs to another campus is never found. Decide whether provider connections are campus data or site data, and resolve the campus from the connection instead of from the request. | Read | `src/pages/api/learning/canvas/live-events.ts`, `src/pages/api/learning/google/pubsub.ts`, `src/middleware.ts` (`scopeDatabase`) |
+| **Attendance emails are marked sent before they are sent.** `claimOccurrenceForEmail` sets `attendance_email_sent_at`, then the send loop runs; a failure is logged and never retried. | Read | `src/lib/groupAttendance.ts` |
+| **A failed nightly backup is only a log line.** `runBackup` swallows every failure so the other scheduled jobs keep running, and an existing test requires that. Nothing alerts anyone. Record the last successful backup (a settings row or an R2 marker) and show its age on the admin dashboard and in the doctor. Related limits: one R2 upload stops at 5 GiB, and on the Workers Free plan the upload-in-parts path copies bytes in JavaScript and may exceed the CPU limit. None of this could be exercised against a real account. | Read | `src/lib/backup.ts`, `docs/deploy.md` |
+| **The import mapping accepts fewer languages than the import.** `peopleImport.ts` accepts any supported language, while the mapping's value list allows only English and Chinese. | Read | `src/lib/peopleImport.ts`, `src/lib/peopleImportMapping.ts` |
+| **`IN` lists that can still pass D1's 100 bound parameters.** Two `NOT IN` queries over form questions (a form allows 200), one `NOT IN` over identity candidates, page links in the site menu (no cap), and check-in ids from one form post. `NOT IN` cannot be split into chunks, so these need a different shape (a temporary join, or a cap enforced at validation). `publicDb` pages at exactly 100 with no headroom. | Read | `src/lib/regDb.ts`, `src/lib/identityDb.ts`, `src/lib/pagesDb.ts`, `src/lib/checkinDb.ts`, `src/lib/publicDb.ts`; the helper is `src/lib/sqlIn.ts` |
+| **Saving an old recurring group event writes one statement per past meeting.** The hourly job is bounded now; the save path still backfills from the start date. A one-year weekly event alone exceeds the D1 Free per-invocation query cap. Whether a `db.batch()` counts as one query or one per statement against that cap is not settled by Cloudflare's documentation — find out before relying on batching. | Confirmed (statement count) | `src/lib/groupEventDb.ts` (`ensureOccurrences`) |
+| **Revision history ignores module switches.** `/admin/revisions/<entity>/<id>` stays reachable when the entity's module is off, and `custom_page` revisions are written but the page returns 404 for them. | Read | `src/pages/admin/revisions/[entity]/[id].astro`, `test/node/adminRoutes.test.ts` (`CORE_ADMIN_ROUTES`) |
+| **Three tables with a `campus_id` are neither scoped nor confirmed global.** `identity_business_intents`, `identity_business_intent_receipts`, `identity_otp_failure_claims`. Lookups filter by campus, but some follow-up updates match on the intent id alone. Decide per table and remove them from the test's "not yet classified" list. | Read | `test/campusScopeCompleteness.test.ts`, `src/lib/campusScope.ts` |
+| **A flow can finish after its module is switched off.** `/api/identity/continuation/complete` has no module check although `start` has one. `/respond/[token]` handles serving replies without a module check; gating it would break links in emails already sent, so decide deliberately. | Read | `src/pages/api/identity/continuation/`, `src/pages/respond/[token].astro` |
+| **Malformed form posts return 500.** About 51 `request.formData()` calls are not guarded; about 34 are. | Read | e.g. `src/pages/admin/giving/index.astro`, `src/pages/admin/ministries/index.astro`, `src/pages/admin/people/[id].astro` |
+| **`new-here` does not set status 404 for an unknown locale.** | Read | `src/pages/[locale]/new-here.astro` |
+| **Layout and page can render in different languages.** Nine admin pages use `userLocale()` while the admin layout uses `user.lang ?? 'en'`. | Read | `src/layouts/Admin.astro` |
+| **`npm audit` reports 5 moderate advisories** (`css-what` through `svgo` through Astro). The only automatic fix downgrades Astro; do not run `npm audit fix --force`. Re-check when Astro updates its dependency. | Confirmed | `package-lock.json` |
+
+## 2. Work done on every request
+
+The campus rewrite itself is cheap now. What remains is the number of queries.
+
+| Item | Status | Where |
+|---|---|---|
+| **Fixed queries before a page does anything.** Anonymous: 2 in middleware, then the layout reads site identity three times, plus logo and navigation; the home page is about 14 queries. A signed-in campus member: 6 in middleware (the team-id read happens twice). Only locale, theme, modules and module windows are memoized. Drop the duplicate read, add a per-request memo for identity, logo and navigation, and cache campus lookups per isolate. | Read | `src/middleware.ts`, `src/lib/campusDb.ts`, `src/lib/currentUser.ts`, `src/lib/campusAuth.ts`, `src/layouts/Base.astro`, `src/components/Header.astro`, `src/components/Footer.astro` |
+| **Media, calendar feeds and QR codes run the full middleware** on every hit (2 queries anonymous, 6 signed in) and never answer 304. Bypass the session and campus work for `GET /media/` the way the health check is bypassed, and add conditional responses. | Read | `src/middleware.ts` |
+| **Anonymous HTML is never cached at the edge.** Nothing sets `Cache-Control` for public pages or uses `caches.default`. A cache key must vary by campus (cookie and `?campus=`) and by date-based module windows, and must skip responses with a session cookie or a form token. | Read | `src/middleware.ts` |
+| **Queries in loops.** Prayer wall (one query per request; `?all=1` is unbounded), the weekly digest (no cap; brand settings re-read per email), assignment notifications (about 7 per unconfirmed assignment), the planning calendar (up to 60 events × 3), Planning Center sync (about 8 per person), the groups admin list, the bulletin index, ticket types per event. | Read | `src/pages/admin/prayer-wall/index.astro`, `src/lib/digest.ts`, `src/lib/notify.ts`, `src/lib/planningCalendar.ts`, `src/lib/planningCenterSync.ts` |
+| **Lists without a limit.** `listPeople` has no `LIMIT` and is used by the admin people page, the donor picker on every giving page view, and the campuses page. 72 tables in 54 files; only the Stripe events page paginates, and there is no shared pagination helper. Build the helper first, then convert the largest lists. | Read | `src/lib/adminDb.ts`, `src/lib/teamDb.ts`, `src/lib/prayerDb.ts`, `src/lib/groupDb.ts`, `src/lib/myDb.ts` |
+| **Missing index and unindexable filters.** `group_attendance(member_id)` has no index (a forward migration in both `migrations/` and `migrations-supabase/`). Giving date filters wrap the column in `to_char(… AT TIME ZONE …)` and run three times per view. | Read | `src/lib/givingDb.ts` |
+
+## 3. Values that should be configuration
+
+| Item | Status | Where |
+|---|---|---|
+| **One deployment's identity is in the repository.** A real site URL in `astro.config.mjs`, and a sender address, origin and allow-list in `wrangler.jsonc`. `wrangler.jsonc` is fingerprinted by setup (`BASELINE_WRANGLER_SHA256` in `scripts/setup/index.mjs`), so changing it changes the baseline-import path: plan the two together. `config/wrangler.template.jsonc` is already clean. | Read | `astro.config.mjs`, `wrangler.jsonc`, `seed/dev-seed.sql` |
+| **The product name as a runtime default.** Email sender name, calendar `PRODID` and feed title, eight export file names, the admin sidebar brand, a fallback origin. Use the site identity. Do **not** change the `church4christ:` idempotency prefix in `src/lib/stripe.ts`: existing Stripe requests depend on it. | Read | `src/lib/email.ts`, `src/lib/ical.ts`, `src/pages/cal/[token].ics.ts`, `src/layouts/Admin.astro`, `src/lib/workflowReminders.ts` |
+| **The time zone is one constant, not a setting.** Every module now imports `CHURCH_TZ`, so the next step is small: read it from site settings. Onboarding already collects a time zone and does not apply it. | Read | `src/lib/dates.ts` |
+| **Currency is `'usd'` in 16 places across 8 files** although `src/lib/money.ts` exists. | Read | `src/lib/money.ts` |
+| **Cron expressions are written in six places** that must agree: the Worker, `wrangler.jsonc`, the setup renderer, the doctor check (which parses the Worker's source), tests and docs. See the job registry in section 4. | Read | `src/worker.ts`, `scripts/setup/render-wrangler.mjs`, `scripts/setup/checks/config.mjs` |
+| **The database backend type is declared three times**, two helpers default an optional backend to D1, and about 25 scattered checks decide whether paid features are available. One capability helper should answer that. | Read | `src/lib/appDb.ts`, `src/env.d.ts`, `src/lib/teamDb.ts`, `src/lib/regDb.ts` |
+| **Provider URLs repeated** three or four times each (Classroom, Drive, Forms, the privacy-enhanced video host, one JWKS endpoint). | Read | `src/lib/learning*.ts` |
+
+## 4. Making the next module cheap to add
+
+The Service Planning module touched 34 files. These are the reasons, in the order that
+pays back fastest.
+
+| Item | Status | Where |
+|---|---|---|
+| **Admin routes are declared in five hand-kept places.** The catalog, the area map, the route-class lists, the sidebar and the navigation list. `test/node/adminRoutes.test.ts` now fails when the first three disagree with the real pages; the sidebar and navigation list are not covered. The real fix is to declare admin routes once in the catalog and derive the rest. | Confirmed (the guard found four unlisted routes and two dead ones) | `config/capabilities.json`, `src/lib/adminAreas.ts`, `src/lib/routePolicy.ts`, `src/layouts/Admin.astro`, `src/lib/adminNavigation.ts` |
+| **Seven ways to ask "may this person do this".** `hasAreaAccess` (105 calls), `isSuperAdmin`, `leaderTeamIds`, `isAdmin`, `isEditor`, `finance === 1`, and per-module role helpers, plus 183 `modules.has` checks. Introduce one `can(user, action, context)` with a permission-matrix test, and migrate module by module. | Read | `src/lib/adminAreas.ts`, `src/lib/routePolicy.ts` |
+| **Scheduled work is a hand-written switch.** Six cron cases, `try/finally` nested five deep, about ten jobs that each re-check their module. A registry of `{ id, cron, module, campusAware, run }` would also remove the duplicated cron strings; the doctor check that parses `src/worker.ts` must be rewritten with it. Leave `src/middleware.ts` alone: only about 35 of its lines are feature-specific. | Read | `src/worker.ts` |
+| **Layering is by convention.** 22 of 215 page files run SQL directly, and some library modules import "upwards" (validation imports modules and checkout; identity continuation imports giving, registration, newcomers and groups; giving and registration import each other). Add an import-boundary test with an allow-list of today's exceptions so the list can only shrink. | Read | `src/pages/**`, `src/lib/validate.ts`, `src/lib/identityBusinessContinuation*.ts` |
+| **`src/lib` is flat: 259 files.** Learning (26 files), registration (37) and giving with Stripe (22) are the largest clusters. Move toward `core/`, `platform/`, `access/` and `modules/<key>/` behind the boundary test, starting with learning and registration. | Read | `src/lib/` |
+| **Two files carry too much.** `regDb.ts` (2,900 lines, 54 exports, 85 importers) and `adminDb.ts` (1,580 lines, eight content types). Split each behind a facade that re-exports the same names, so importers do not change in the same pull request. | Read | `src/lib/regDb.ts`, `src/lib/adminDb.ts` |
+| **Catalog fields nothing reads** (`readinessChecks`, `seedProfiles`), and tests that pin the exact module list and counts. | Read | `src/lib/capabilityCatalog.ts`, `test/modules.test.ts`, `test/capability-catalog.test.ts` |
+
+## 5. Pages, forms and components
+
+| Item | Status | Where |
+|---|---|---|
+| **Page guards are copied.** 47 one-line guards express eight policies in twelve spellings; 35 admin pages repeat the same four-line block; 72 of 83 localized pages repeat the same five-line locale check; 36 pages repeat a module check the middleware already makes. Add `src/lib/pageGuard.ts` (`adminPage(locals, allow)`, `routeLocale(Astro)`) and convert a few pages at a time. | Read | `src/pages/admin/**`, `src/pages/[locale]/**` |
+| **83 pages handle their own POST inline** (about 3,200 lines), with two spellings of the action field (`action`, `_action`) and three ways to report an error. Move handlers into `src/lib/*Actions.ts`, following `runRegAdminAction`. The largest: the person page (13 actions), group management, the ministries console, the profile page, identity merge. | Read | `src/lib/regAdminPage.ts` (the pattern to copy) |
+| **28 inline `onsubmit="return confirm(…)"` handlers** beside 16 uses of the shared `data-confirm`. Inline handlers also block a strict Content-Security-Policy. | Read | `src/lib/confirm-client.ts` |
+| **The print-button listener is written nine times.** | Read | `src/components/PrintSheet.astro` |
+| **Four shared UI components for 250 templates.** Label + input + error is hand-written 521 times (12 set `aria-invalid`); 147 single-button POST forms; 197 flash banners; 150 empty states in 35 class strings; 72 tables. Build `Field`, `PostButton`, `Notice`, `EmptyState`, `DataTable` under `src/components/ui/`. | Read | `src/components/ui/` |
+| **JSON endpoints disagree.** Five local JSON helpers with three signatures; `invalid_request` and `bad_request` both in use; 403 as text in some places and JSON in others. One `src/lib/http.ts` that reproduces today's responses, then converge. | Read | `src/pages/api/**` |
+| **Very large pages.** The import mapping page (1,012 lines, with a 690-line client script that repeats helpers from the import page), the person page (1,019), group management (775), the profile page (630, with a household panel duplicated from another page). | Read | `src/pages/admin/people/import/map/index.astro` |
+
+## 6. Languages
+
+Loading is sound: English and Chinese are bundled, the other ten are loaded on demand.
+
+| Item | Status | Where |
+|---|---|---|
+| **No bundle budget.** A static import of one more dictionary would pass the production bundle check and add hundreds of kilobytes to every request's startup. Add a size and chunk assertion. | Read | `scripts/check-production-bundle.mjs`, `src/lib/i18n.ts` |
+| **One new string touches 12 files** (22 when it is catalog copy), with no tool to fan a key out and no detection of keys nothing uses. `en.ts` has about 4,300 flat keys. | Read | `src/i18n/` |
+| **English text outside the dictionaries**: the community and workflows admin pages, the workflow tasks component, and a few strings on the SMS settings and registration pages. | Read | `src/pages/admin/community/index.astro`, `src/pages/admin/workflows/index.astro`, `src/components/community/WorkflowTasks.astro` |
+| **`_en` / `_zh` column pairs** remain in 49 files (723 identifier occurrences) although generic `*_i18n` tables exist. A site with another default language cannot store planning or ministry text properly. Migrate area by area with new forward migrations in both migration trees. | Read | `src/lib/planningDb.ts`, `src/lib/validate.ts`, `src/lib/ministryDb.ts` |
+
+## 7. Two database backends
+
+SQL is written once in the SQLite dialect and adapted for Postgres; only seven real dialect
+branches exist. The risks are in keeping the two schemas and test suites honest.
+
+| Item | Status | Where |
+|---|---|---|
+| **The schema parity test skips `CHECK` constraints** (835 on D1, 821 on Postgres), and its exception lists go stale: `event_admins` is still listed as Postgres-only although D1 has had it since migration 0050. | Read | `test/pg/schema.test.ts`, `src/lib/schemaParity.ts`, `src/lib/campusScope.ts` (`POSTGRES_ONLY_CAMPUS_SCOPED_TABLES`) |
+| **Migration numbering diverged at 0039.** Add a check that a new migration's `twin:` header names a file that exists in the other tree. | Read | `migrations/`, `migrations-supabase/` |
+| **Postgres coverage is uneven.** Nine registration suites share their cases across both backends; 28 other pairs are separate files with far fewer Postgres cases (check-in 26 against 3, newcomer mutations 41 against 17, people import 37 against 11). Share cases the way `test/shared/*Cases.ts` does. | Read | `test/shared/`, `test/pg/` |
+| **65 Postgres suites each drop the schema and apply every migration.** A `setupPgSuite()` helper would remove the repetition, and creating each worker's database from a migrated template database would remove most of the remaining Postgres job time. | Read | `test/pg/helpers.ts` |
+
+## 8. Tests and build time
+
+Continuous integration is six parallel jobs behind one required check. Three runs on the
+pull request that introduced it took 6.1, 3.8 and 5.3 minutes of wall-clock time, down from
+21–37 minutes in one serial job. The slowest jobs were the unit tests (about 5 minutes) and
+the two longest installer proofs (4–5 minutes each). If a run takes much longer than that,
+compare job times against these before changing anything.
+
+| Item | Status | Where |
+|---|---|---|
+| **Every Workers test file applies all 57 migrations**, about 1.2 s per file and about 336 s of cumulative time in CI. Sending them as one batch does not help (measured: 291 s against 309 s locally) — the cost is SQLite running the DDL, not round trips. 110 of the 268 files never touch the database. Options: a project without the migration setup for pure-logic files, or restoring a pre-migrated database file instead of replaying DDL. | Confirmed | `test/setup.ts`, `vitest.config.ts` |
+| **The installer starts 28 Wrangler processes for a fresh site, 112 with demo data.** Demo media alone accounts for 79 (one upload plus three verification commands per file); module initialisation for 11; the doctor for 5, including a `--help` probe whose answer is always the same. Batching the reads brings a fresh run from 28 to about 15. Running local D1 and R2 in-process through Wrangler's platform proxy would bring it to 2–3 and shorten both setup for people and the slowest CI jobs. Tests pin the current command shapes and must move with it. | Read | `scripts/setup/media.mjs`, `scripts/setup/apply.mjs`, `scripts/setup/checks/database.mjs`, `test/node/setup/setup-providers.test.ts` |
+| **About 40 test files assert on source text** rather than behavior (about 250 tests). Roughly 12 are real guards, 10 could become behavioral tests, and 18 only detect change — including every `*-docs.test.ts`, which also pin changelog prose. They make refactors expensive without catching defects. Convert or delete the change detectors when touching their area. | Read | `test/node/setup/`, `test/*Ui.test.ts` |
+| **`INSERT INTO people` is written 363 times across 143 test files** in at least four column shapes. A `seedPerson()` factory would absorb the next schema change. | Read | `test/` |
+| **Delete the scoping oracle after the next release.** `test/fixtures/campusScopeReference.ts` is a copy of the previous `scopeCampusSql`, kept only to prove the optimized version returns the same bytes. Once that has shipped, remove it and `test/node/campusScopeEquivalence.test.ts`. Keep `test/fixtures/campusSqlCorpus.ts`: `test/node/campusScopeCoverage.test.ts` uses it to prove that no statement in `src/` is rejected by scoping. | Confirmed | `test/fixtures/`, `test/node/campusScopeEquivalence.test.ts` |
+| **Postgres suites have 10-second hooks that rebuild a schema.** They pass on CI with one worker per core. On a loaded machine they time out; that is contention, not a defect, but the template-database idea in section 7 would remove the sensitivity. | Confirmed | `vitest.config.ts` |

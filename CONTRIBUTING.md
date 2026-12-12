@@ -131,13 +131,13 @@ so the harness rejects a bare `npm run screenshots` before writing files. Start 
 dev server for one backend and identity, then pass full output-path tokens with `--only`;
 the environment-specific examples are documented at the top of `scripts/screenshots.mjs`.
 
-### The Postgres tests (for Portal, Giving, and Registration)
+### The Postgres tests
 
-The **Member Portal**, **Giving**, and **Registration** modules run on the optional Supabase
-(Postgres) backend
-(see [`docs/supabase-setup.md`](docs/supabase-setup.md)), so their tests live in a separate
-`pg` project that needs a real Postgres. `npm test` **self-skips** those suites when
-`DATABASE_URL` is unset, so you only need this when working on Portal, Giving, or Registration.
+Every module except **Giving** runs on D1, and all of them run on the optional Supabase
+(Postgres) backend (see [`docs/supabase-setup.md`](docs/supabase-setup.md)); Giving and paid
+Registration need Postgres. The `pg` project runs the data layer against a real Postgres so the
+two backends stay in step. `npm test` **self-skips** those suites when `DATABASE_URL` is unset.
+Run them when you change SQL, a migration, or anything under `test/pg/`; CI always does.
 To run them, start a throwaway local Postgres and point `DATABASE_URL` at it:
 
 ```bash
