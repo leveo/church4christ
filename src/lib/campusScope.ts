@@ -187,6 +187,52 @@ function escaped(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+interface TablePatterns {
+  read: RegExp;
+  insert: RegExp;
+  insertDefault: RegExp;
+  insertColumns: RegExp;
+  update: RegExp;
+  remove: RegExp;
+}
+
+const TABLE_PATTERNS = new Map<string, TablePatterns>();
+
+/** Rewrite patterns for one table, compiled on first use. Every pattern contains the table name. */
+function patternsFor(table: string): TablePatterns {
+  let patterns = TABLE_PATTERNS.get(table);
+  if (!patterns) {
+    const name = escaped(table);
+    const insertHead = `\\bINSERT(?:\\s+OR\\s+(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?\\s+INTO\\s+${name}\\b`;
+    patterns = {
+      // Global, so use it only through matchAll: exec and test would keep lastIndex between calls.
+      read: new RegExp(`\\b(FROM|JOIN)\\s+${name}\\b`, 'gi'),
+      insert: new RegExp(insertHead, 'i'),
+      insertDefault: new RegExp(`${insertHead}\\s+DEFAULT\\s+VALUES`, 'i'),
+      insertColumns: new RegExp(`${insertHead}\\s*\\(([^)]*)\\)\\s*(VALUES|SELECT)\\b`, 'i'),
+      update: new RegExp(
+        `\\bUPDATE\\s+${name}\\b(?:\\s+(?:AS\\s+)?((?!SET\\b)[A-Za-z_][A-Za-z0-9_]*))?\\s+SET\\b`,
+        'i',
+      ),
+      remove: new RegExp(
+        `\\bDELETE\\s+FROM\\s+${name}\\b(?:\\s+(?:AS\\s+)?((?!WHERE\\b|RETURNING\\b)[A-Za-z_][A-Za-z0-9_]*))?`,
+        'i',
+      ),
+    };
+    TABLE_PATTERNS.set(table, patterns);
+  }
+  return patterns;
+}
+
+/**
+ * Cheap test for a lowercase ASCII word that a rewrite pattern requires. The patterns
+ * run on the mask, which only blanks characters, so a word missing here cannot match
+ * there. Non-ASCII letters that lowercase to ASCII can only cause a needless scan.
+ */
+function mentions(sql: string, word: string): boolean {
+  return sql.toLowerCase().includes(word);
+}
+
 /** Same-length SQL mask: code is retained, literals/identifiers/comments become spaces. */
 function maskSql(sql: string): string {
   let out = '';
@@ -238,7 +284,7 @@ function hasFollowingAlias(mask: string, at: number): boolean {
 }
 
 function scopeReadTable(sql: string, table: string, campusId: number, projection?: string): string {
-  const re = new RegExp(`\\b(FROM|JOIN)\\s+${escaped(table)}\\b`, 'gi');
+  const re = patternsFor(table).read;
   const mask = maskSql(sql);
   const replacements: Array<{ start: number; end: number; value: string }> = [];
   for (const match of mask.matchAll(re)) {
@@ -265,9 +311,9 @@ function scopeInsert(
   campusId: number,
   partitionColumn = 'campus_id',
 ): string {
-  const insertHead = `\\bINSERT(?:\\s+OR\\s+(?:IGNORE|REPLACE|ABORT|FAIL|ROLLBACK))?\\s+INTO\\s+${escaped(table)}\\b`;
+  const patterns = patternsFor(table);
   const mask = maskSql(sql);
-  const defaultMatch = new RegExp(`${insertHead}\\s+DEFAULT\\s+VALUES`, 'i').exec(mask);
+  const defaultMatch = patterns.insertDefault.exec(mask);
   if (defaultMatch) {
     const defaultAt = defaultMatch.index + defaultMatch[0].search(/\bDEFAULT\b/i);
     const head = sql.slice(defaultMatch.index, defaultAt).trimEnd();
@@ -276,9 +322,9 @@ function scopeInsert(
       + sql.slice(defaultMatch.index + defaultMatch[0].length);
   }
 
-  const statement = new RegExp(`${insertHead}\\s*\\(([^)]*)\\)\\s*(VALUES|SELECT)\\b`, 'i').exec(mask);
+  const statement = patterns.insertColumns.exec(mask);
   if (!statement) {
-    if (new RegExp(insertHead, 'i').test(mask)) throw new Error(`campus_scope_unsupported_insert:${table}`);
+    if (patterns.insert.test(mask)) throw new Error(`campus_scope_unsupported_insert:${table}`);
     return sql;
   }
   const openColumn = mask.indexOf('(', statement.index);
@@ -343,22 +389,14 @@ function scopeMutationWhere(sql: string, predicate: string, after: number): stri
 }
 
 function scopeUpdate(sql: string, table: string, campusId: number): string {
-  const re = new RegExp(
-    `\\bUPDATE\\s+${escaped(table)}\\b(?:\\s+(?:AS\\s+)?((?!SET\\b)[A-Za-z_][A-Za-z0-9_]*))?\\s+SET\\b`,
-    'i',
-  );
-  const match = re.exec(maskSql(sql));
+  const match = patternsFor(table).update.exec(maskSql(sql));
   if (!match) return sql;
   const qualifier = match[1] || table.split('.').at(-1) || table;
   return scopeMutationWhere(sql, `${qualifier}.campus_id = ${campusId}`, match.index + match[0].length);
 }
 
 function scopeDelete(sql: string, table: string, campusId: number): string {
-  const re = new RegExp(
-    `\\bDELETE\\s+FROM\\s+${escaped(table)}\\b(?:\\s+(?:AS\\s+)?((?!WHERE\\b|RETURNING\\b)[A-Za-z_][A-Za-z0-9_]*))?`,
-    'i',
-  );
-  const match = re.exec(maskSql(sql));
+  const match = patternsFor(table).remove.exec(maskSql(sql));
   if (!match) return sql;
   const qualifier = match[1] || table.split('.').at(-1) || table;
   return scopeMutationWhere(sql, `${qualifier}.campus_id = ${campusId}`, match.index + match[0].length);
@@ -413,20 +451,27 @@ function scopeSettings(sql: string, campusId: number): string {
   // upgraded admin workflow continue to take effect immediately. Every campus
   // created after the upgrade uses the separate campus_settings store below.
   if (campusId === 1) return sql;
-  let scoped = replaceSettingsMutationTarget(sql, 'insert');
-  scoped = replaceSettingsMutationTarget(scoped, 'update');
-  scoped = replaceSettingsMutationTarget(scoped, 'delete');
-  scoped = scopeInsert(scoped, 'campus_settings', campusId);
-  scoped = scopeUpdate(scoped, 'campus_settings', campusId);
-  scoped = scopeDelete(scoped, 'campus_settings', campusId);
+  let scoped = sql;
+  if (mentions(scoped, 'settings')) {
+    scoped = replaceSettingsMutationTarget(scoped, 'insert');
+    scoped = replaceSettingsMutationTarget(scoped, 'update');
+    scoped = replaceSettingsMutationTarget(scoped, 'delete');
+    scoped = scopeInsert(scoped, 'campus_settings', campusId);
+    scoped = scopeUpdate(scoped, 'campus_settings', campusId);
+    scoped = scopeDelete(scoped, 'campus_settings', campusId);
+  }
 
   // settings has a global single-column key, while campus_settings owns a
   // compound key. Preserve all existing settings callers' upsert syntax.
-  const conflict = /\bON\s+CONFLICT\s*\(\s*key\s*\)/i.exec(maskSql(scoped));
+  // This pattern names no table, so it must not depend on the settings check.
+  const conflict = mentions(scoped, 'conflict')
+    ? /\bON\s+CONFLICT\s*\(\s*key\s*\)/i.exec(maskSql(scoped))
+    : null;
   if (conflict) {
     scoped = `${scoped.slice(0, conflict.index)}ON CONFLICT(campus_id, key)${scoped.slice(conflict.index + conflict[0].length)}`;
   }
 
+  if (!mentions(scoped, 'settings')) return scoped;
   return scopeReadTable(
     scoped,
     'settings',
@@ -442,13 +487,23 @@ export function scopeCampusSql(sql: string, campusId: number): string {
   // People are shared identities, not tenant data, but a newly created identity
   // must join the campus in which it was created. The database trigger consumes
   // this request-injected home campus and creates the membership atomically.
-  scoped = scopeInsert(scoped, 'people', campusId, 'home_campus_id');
+  if (mentions(scoped, 'people')) scoped = scopeInsert(scoped, 'people', campusId, 'home_campus_id');
+  // Skip tables the statement does not name. The check follows the current text, not
+  // the original, because an earlier rewrite may have changed it.
+  let checked = scoped;
+  let lowered = scoped.toLowerCase();
   for (const table of CAMPUS_SCOPED_TABLES) {
+    if (scoped !== checked) {
+      checked = scoped;
+      lowered = scoped.toLowerCase();
+    }
+    if (!lowered.includes(table)) continue;
     scoped = scopeInsert(scoped, table, campusId);
     scoped = scopeUpdate(scoped, table, campusId);
     scoped = scopeDelete(scoped, table, campusId);
     scoped = scopeReadTable(scoped, table, campusId);
   }
+  if (!mentions(scoped, 'people')) return scoped;
   scoped = scopePeopleMutations(scoped, campusId);
   const peopleProjection = `SELECT campus_people.* FROM people campus_people
     JOIN campus_memberships campus_access
