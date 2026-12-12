@@ -12,6 +12,17 @@ than published to npm.
 
 ### Added
 
+- **People export and import for larger churches.** The export now covers 30,000 rows (was
+  5,000) and offers every part in one ZIP, all taken at the same moment. The import page takes
+  several files at once and previews them in turn, in name order; each file is still reviewed
+  and committed on its own, and a blocked file can be skipped. Checking a file against a large
+  directory uses far fewer queries (12 for a preview and 25 for a commit at 20,000 people,
+  measured on a local D1; they were 99 and 199), and an export from a new or restored PostgreSQL
+  database no longer takes tens of seconds. The Planning Center converter's `--existing` option
+  reads an unzipped export folder, so it can cover a whole large directory; update the plugin to
+  0.1.2. Operator impact: no migration or setting. Plan for Workers Paid when importing or
+  exporting thousands of people: CPU time and memory on a deployed Worker were not measured.
+  The pastoral notes export is unchanged and still stops at 5,000 people.
 - **The admin dashboard shows whether nightly D1 backups work.** Super administrators see when the last backup succeeded, and a warning with the reason when the latest run failed or when nothing has succeeded for more than two days. `npm run doctor` reports the same from a deploy-mode checkout; a failed or old backup is a warning, so `--strict` exits 1. Operator impact: no migration and no new configuration. Two rows (`backup.last_success`, `backup.last_failure`) are added to `settings`. After upgrading, the dashboard says no backup has run until the next nightly run. Supabase installations and sites without backup credentials see no change.
 - **Planning Center people import, packaged as a plugin for Claude Code and OpenAI Codex.** Install
   `planning-center-import` from this repository's marketplace. It connects Planning Center's official
@@ -24,6 +35,15 @@ than published to npm.
 
 ### Fixed
 
+- **The Planning Center converter keeps sign-in emails that start with `+`, `=` or `-`.** It
+  skipped those people as `email_invalid` although the import accepts them, and wrote an
+  address that already began with an apostrophe in a way the import would have changed. An
+  address that starts with `@` is still refused, as the import refuses it. Operator impact:
+  rerun the converter if people were skipped for this reason.
+- **The import pages no longer give a wrong reason for needing a paid plan.** The notice said a
+  full import needs about 500 statements against D1 Free's 50 queries. A full file is one batch
+  of 900 statements, and Cloudflare counts a batch as a single query; what a large import can
+  exceed on the Free plan is CPU time. The notice now says so in all twelve languages.
 - **Four small faults on pages people reach by a link or a stray request.** The admin dashboard
   no longer lists recent revisions of a module that is switched off, so its links stop leading
   to a 404. The email-change, attendance and serving-reply pages and sign-out now follow the
