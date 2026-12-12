@@ -27,9 +27,9 @@ first deployment. Two differences are handled: Windows cannot flush a directory,
 installer skips that step there (each file is still flushed before it replaces the old
 one), and Windows has no permission bits, so `.dev.vars` is protected by the access rules
 of its folder, not by mode `0600`. Keep the checkout inside your user folder
-(`C:\Users\<you>`), which other standard accounts cannot read; a folder created directly
-under a drive such as `C:\` or `D:\` is usually readable by every account on the
-computer. Keep the path short too: local D1 files must stay below the 260-character Windows
+(`C:\Users\<you>`), which Windows keeps from other standard accounts by default; a folder
+created directly under a drive such as `C:\` or `D:\` is usually readable by every account
+on the computer. Keep the path short too: local D1 files must stay below the 260-character Windows
 limit, so setup stops when the checkout's own path is longer than about 100 characters. The
 repository keeps setup scripts, SQL files and its Wrangler baseline in LF format through
 `.gitattributes`.
