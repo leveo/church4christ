@@ -1,10 +1,12 @@
 // D1 rejects a statement with more than 100 bound parameters, and the local pool
 // enforces it. These tests drive the real readers with lists a larger church
-// reaches: 150 called people, a 150-member team, 120 teams, 10 service types.
+// reaches: 150 called people, a 150-member team, 120 teams, 10 service types, 120 menu pages.
 import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
+import { scopeDatabase } from '../src/lib/campusScope';
 import { addDays, todayInTz } from '../src/lib/dates';
+import { NAV_SETTING_KEY, resolveNav } from '../src/lib/nav';
 import { getTeamAvailability } from '../src/lib/planDb';
 import { buildTeamCalendar, listEventTeam } from '../src/lib/planningCalendar';
 import {
@@ -18,6 +20,7 @@ import {
   listSessionPeople,
   loadPersonFacts,
 } from '../src/lib/planningDb';
+import { setSetting } from '../src/lib/settings';
 import { countPendingApplicationsForTeams, listPendingApplicationsForTeams, listPlanFills } from '../src/lib/teamDb';
 
 const db = env.DB;
@@ -157,5 +160,21 @@ describe('serve team pages above 100 members, teams or plans', () => {
     expect(fills).toHaveLength(120);
     expect(fills.find((f) => f.plan_id === 5001)).toEqual({ plan_id: 5001, needed: 2, filled: 2 });
     expect(fills.find((f) => f.plan_id === 5120)).toEqual({ plan_id: 5120, needed: 2, filled: 0 });
+  });
+});
+
+describe('site menu with more than 100 page links', () => {
+  it('resolves every published page in menu order', async () => {
+    const slugs = Array.from({ length: 120 }, (_, i) => `page-${6120 - i}`);
+    await db.batch([
+      db.prepare(`INSERT INTO custom_pages (id, slug, published) ${range(6001, 120)} SELECT 'p' || n, 'page-' || n, CASE WHEN n = 6050 THEN 0 ELSE 1 END FROM seq`),
+      db.prepare(`INSERT INTO custom_page_i18n (page_id, locale, title) ${range(6001, 120)} SELECT 'p' || n, 'en', 'Title ' || n FROM seq`),
+      db.prepare(`INSERT INTO custom_page_i18n (page_id, locale, title) VALUES ('p6001', 'zh', '标题')`),
+    ]);
+    await setSetting(db, NAV_SETTING_KEY, JSON.stringify(slugs.map((slug) => ({ type: 'page', slug }))));
+    const visible = slugs.filter((slug) => slug !== 'page-6050');
+    const links = await resolveNav(scopeDatabase(db, 1), 'zh', new Set());
+    expect(links.map((l) => l.href)).toEqual(visible.map((slug) => `/zh/p/${slug}`));
+    expect([links[0].label, links.at(-1)!.label]).toEqual(['Title 6120', '标题']);
   });
 });

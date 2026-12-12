@@ -6,6 +6,7 @@
 // statement (INSERT ... ON CONFLICT(id) DO UPDATE) covers both create and
 // update — no RETURNING-id branch is needed.
 import type { AppDb } from './appDb';
+import { queryInChunks } from './sqlIn';
 import { isPairLocale, isSupportedLocale, type Locale, type SupportedLocale } from './locales';
 
 export type PageFormat = 'markdown' | 'builder';
@@ -239,17 +240,15 @@ export async function deleteCustomPage(db: AppDb, id: string): Promise<void> {
  *  only. zh falls back to the en title when the zh title is empty; a slug with
  *  no published page is simply absent from the map. */
 export async function listPublishedPageTitles(db: AppDb, slugs: string[], locale: Locale): Promise<Map<string, string>> {
-  if (slugs.length === 0) return new Map();
-  const placeholders = slugs.map((_, i) => `?${i + 1}`).join(', ');
-  const { results } = await db
+  const rows = await queryInChunks(slugs, (marks, chunk) => db
     .prepare(
       `SELECT p.slug AS slug, COALESCE(NULLIF(l.title, ''), NULLIF(en.title, ''), '') AS title
        FROM custom_pages p
-       LEFT JOIN custom_page_i18n l ON l.page_id = p.id AND l.locale = ?${slugs.length + 1}
+       LEFT JOIN custom_page_i18n l ON l.page_id = p.id AND l.locale = ?
        LEFT JOIN custom_page_i18n en ON en.page_id = p.id AND en.locale = 'en'
-       WHERE p.published = 1 AND p.slug IN (${placeholders})`,
+       WHERE p.published = 1 AND p.slug IN (${marks})`,
     )
-    .bind(...slugs, locale)
-    .all<{ slug: string; title: string }>();
-  return new Map(results.map((r) => [r.slug, r.title]));
+    .bind(locale, ...chunk)
+    .all<{ slug: string; title: string }>());
+  return new Map(rows.map((r) => [r.slug, r.title]));
 }
