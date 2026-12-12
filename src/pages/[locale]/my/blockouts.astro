@@ -14,6 +14,7 @@ import { addBlockout, deleteBlockout, deleteBlockoutSeries, listBlockouts } from
 import { parseBlockoutForm } from '../../../lib/validate';
 import { formatDateWithWeekday, todayInTz } from '../../../lib/dates';
 import { btn, lab, noticeErr, tin } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -28,7 +29,8 @@ const idOf = (v: FormDataEntryValue | null): number | null =>
 
 let errorKeys: string[] = [];
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
 
   if (action === 'add') {

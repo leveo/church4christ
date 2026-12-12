@@ -25,6 +25,7 @@ import { formatDate, formatDateWithWeekday, todayInTz } from '../../../lib/dates
 import { sendDeclineNotice } from '../../../lib/notify';
 import { type EmailEnv } from '../../../lib/email';
 import { badge, badgeScheduled, btn, btnSecondary, noticeErr, noticeOk, tin } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -44,7 +45,8 @@ const idOf = (v: FormDataEntryValue | null): number | null =>
 
 let flashKey: string | null = null;
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
 
   if (action === 'accept' || action === 'decline') {

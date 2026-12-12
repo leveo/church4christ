@@ -37,6 +37,7 @@ import { formatDate } from '../../../../lib/dates';
 import { sendSchedulingRequest } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
 import { btn, btnSecondary, noticeOk, tin } from '../../../../lib/adminUi';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -60,7 +61,8 @@ let conflictFor: { positionId: number; personId: number; conflicts: Conflict[] }
 let flashKey: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
   const back = () => Astro.redirect(localePath(locale, `/serve/plans/${planId}`), 303);
 

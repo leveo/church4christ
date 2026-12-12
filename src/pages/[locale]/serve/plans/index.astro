@@ -16,6 +16,7 @@ import { listPlanFills, listServiceTypes } from '../../../../lib/teamDb';
 import { addDays, formatDate, isValidDateStr, nextWeekday, todayInTz } from '../../../../lib/dates';
 import { btn, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../../../lib/adminUi';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -36,7 +37,8 @@ const idOf = (v: FormDataEntryValue | null): number | null =>
 let errorKey: string | null = null;
 if (Astro.request.method === 'POST') {
   if (!canCreate) return new Response(null, { status: 403 });
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
   const serviceTypeId = idOf(fd.get('service_type_id'));
 

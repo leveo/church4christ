@@ -29,6 +29,7 @@ import { MINISTRY_CATEGORIES } from '../../../lib/ministryMeta';
 import { giftLabel } from '../../../lib/giftQuiz';
 import { btn, lab, tin, noticeOk, noticeErr } from '../../../lib/adminUi';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -59,7 +60,8 @@ const hasPeople = Astro.locals.modules.has('people');
 
 if (Astro.request.method === 'POST') {
   if (!hasPeople) return new Response(null, { status: 404 });
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   if (fd.get('_action') === 'invite') {
     const teamId = /^\d+$/.test(String(fd.get('team_id') ?? '')) ? Number(fd.get('team_id')) : null;
     if (teamId === null) return new Response(null, { status: 400 });

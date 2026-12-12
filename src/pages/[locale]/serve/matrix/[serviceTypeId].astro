@@ -22,6 +22,7 @@ import { addDays, formatDateWithWeekday, weekdayShort, isValidDateStr, todayInTz
 import { sendSchedulingRequest } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -42,7 +43,8 @@ if (!serviceType) return new Response(null, { status: 404 });
 
 let flashKey: string | null = null;
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   if (fd.get('_action') === 'assign') {
     const planId = idOf(fd.get('plan_id'));
     const positionId = idOf(fd.get('position_id'));

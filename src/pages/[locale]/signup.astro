@@ -12,6 +12,7 @@ import { sendIdentitySignupOtp } from '../../lib/identityNotify';
 import { t } from '../../lib/i18n';
 import { localePath, parseLocale } from '../../lib/locales';
 import { mintSession, sessionCookie } from '../../lib/session';
+import { badForm, readFormData } from '../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -38,7 +39,8 @@ async function identityDeviceId(): Promise<string> {
 }
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   const honeypot = String(form.get('website') ?? '').trim();
   const action = String(form.get('action') ?? 'begin');
 

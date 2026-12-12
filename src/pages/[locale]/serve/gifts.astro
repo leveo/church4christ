@@ -26,6 +26,7 @@ import {
   type Answer,
 } from '../../../lib/giftQuiz';
 import { addRecommendedToInterests, saveGiftResult } from '../../../lib/giftDb';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -46,7 +47,8 @@ let results: { topGifts: string[]; recommended: string[] } | null = null;
 let interestsAdded = false;
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   if (fd.get('_action') === 'addInterests' && user) {
     const recommended = fd.getAll('rec').map(String).filter((c) => MINISTRY_CATEGORIES.includes(c));
     const topGifts = fd.getAll('top').map(String).filter((c) => GIFT_CODES.includes(c));

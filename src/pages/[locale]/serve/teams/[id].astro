@@ -34,6 +34,7 @@ import { sendApplicationResult, sendServeInvite } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
 import { btn, btnSecondary, tin } from '../../../../lib/adminUi';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -62,7 +63,8 @@ if (!canView) return Astro.redirect(localePath(locale, '/serve/teams'), 303);
 
 if (Astro.request.method === 'POST') {
   if (!canEdit) return new Response(null, { status: 403 });
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
   const back = () => Astro.redirect(localePath(locale, `/serve/teams/${teamId}`), 303);
 

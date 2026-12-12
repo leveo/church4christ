@@ -10,6 +10,7 @@ import { respondToAssignment } from '../../lib/planDb';
 import { sendDeclineNotice } from '../../lib/notify';
 import { type EmailEnv } from '../../lib/email';
 import { formatDateWithWeekday } from '../../lib/dates';
+import { badForm, readFormData } from '../../lib/http';
 
 // Email Accept/Decline without signing in. Same two-step shape as /auth: GET
 // only peeks (mail scanners), the explicit Accept/Decline POST consumes. The
@@ -55,7 +56,8 @@ let locale: Locale = DEFAULT_LOCALE;
 const langOf = (lang: string | null): Locale => toSupportedLocale(lang) ?? DEFAULT_LOCALE;
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
   const rawAction = form.get('action');
   const action = rawAction === 'accept' ? 'accept' : rawAction === 'decline' ? 'decline' : null;
   // Validate the action BEFORE touching the token: a malformed POST (missing or

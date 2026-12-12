@@ -56,6 +56,7 @@ import { sendApplicationResult } from '../../../lib/notify';
 import { sendEmail, type EmailEnv } from '../../../lib/email';
 import { saveImageUpload, uploadErrorKey, type MediaBucket } from '../../../lib/mediaUpload';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
@@ -86,7 +87,8 @@ let flashKey: string | null = null;
 let errKey: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = fd.get('_action');
   const to = (tab: string, extra = '') => Astro.redirect(`/admin/ministries?tab=${tab}${scopeQ}${extra}`, 303);
 

@@ -10,6 +10,7 @@ import { btn, btnSecondary, card, errorText, lab, tin } from '../../../../lib/ad
 import { createPaperPledge, getCampaign } from '../../../../lib/pledgeDb';
 import { parsePledgeForm, type FieldErrors } from '../../../../lib/pledgeForms';
 import { SUPPORTED_LOCALES, isSupportedLocale, localeMeta, type Locale } from '../../../../lib/locales';
+import { badForm, readFormData } from '../../../../lib/http';
 
 export const prerender = false;
 
@@ -24,7 +25,8 @@ if (!campaign) return new Response(null, { status: 404 });
 let errors: FieldErrors = {};
 let values: Record<string, string> = {};
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   const pledgeLocale = isSupportedLocale(values.locale) ? values.locale : Astro.locals.locales.default;
   const parsed = parsePledgeForm(fd, campaign, { staff: true, locale: pledgeLocale });

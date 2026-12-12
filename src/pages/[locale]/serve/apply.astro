@@ -29,6 +29,7 @@ import { sendIdentitySignupOtp } from '../../../lib/identityNotify';
 import { mintSession, sessionCookie } from '../../../lib/session';
 import { parseApplicationForm } from '../../../lib/validate';
 import { btn, lab, noticeErr, tin } from '../../../lib/adminUi';
+import { badForm, readFormData } from '../../../lib/http';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) {
@@ -65,7 +66,8 @@ async function identityDeviceId(): Promise<string> {
 }
 
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   const action = String(fd.get('action') ?? 'begin');
   intentId = String(fd.get('intent_id') ?? '');
   // Honeypot: bots fill the hidden "website" field; pretend success, do

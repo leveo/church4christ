@@ -19,6 +19,7 @@ import {
   type RuleKey,
 } from '../../../lib/planningDb';
 import { parseEventForm } from '../../../lib/planningForms';
+import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
@@ -27,7 +28,8 @@ const db = Astro.locals.db;
 let errors: Record<string, string> = {};
 let echo: Record<string, string> = {};
 if (Astro.request.method === 'POST') {
-  const fd = await Astro.request.formData();
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
   if (fd.get('_action') === 'create') {
     const parsed = parseEventForm(fd);
     if (parsed.ok) {
