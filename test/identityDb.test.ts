@@ -372,6 +372,59 @@ describe('identity repository', () => {
     expect(await env.DB.prepare("SELECT count(*) n FROM contact_ownership_events WHERE contact_point_id=?1 AND event_type='revoked'").bind(point.id).first<number>('n')).toBe(1);
   });
 
+  // A database whose next write happens after something else has changed the owner, or fails with a given error.
+  const beforeNextBatch = (action: () => Promise<unknown>): AppDb => {
+    let pending = true;
+    return {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: async (statements) => {
+        if (pending) { pending = false; await action(); }
+        return env.DB.batch(statements as never) as never;
+      },
+    };
+  };
+  async function ownedContact(label: string, assign: boolean) {
+    const owner = await person(label);
+    const point = await upsertContactPoint(env.DB, { kind: 'email', value: `${label.toLowerCase().replaceAll(' ', '-')}-${owner}@example.test` });
+    await ensureActivePersonContactLink(env.DB, { personId: owner, contactPointId: point.id, kind: 'email', source: 'test' });
+    const proof = { kind: 'admin', actorPersonId: owner, reasonCode: 'admin_review' } as const;
+    const input = { campusId: 1, contactPointId: point.id, personId: owner, proof };
+    if (assign) await assignVerifiedContactOwner(env.DB, input);
+    return { point, input };
+  }
+
+  it('refuses an ownership change that was decided on a stale read', async () => {
+    const fresh = await ownedContact('Stale Assign', false);
+    await expect(assignVerifiedContactOwner(beforeNextBatch(() => assignVerifiedContactOwner(env.DB, fresh.input)), fresh.input))
+      .rejects.toThrow('identity_owner_mutation_conflict');
+    expect(await env.DB.prepare('SELECT count(*) n FROM contact_owner_mutation_claims WHERE contact_point_id=?1').bind(fresh.point.id).first<number>('n')).toBe(1);
+
+    const owned = await ownedContact('Stale Revoke', true);
+    expect(await revokeVerifiedContactOwner(beforeNextBatch(() => revokeVerifiedContactOwner(env.DB, owned.input)), owned.input)).toBe(false);
+    expect(await env.DB.prepare("SELECT count(*) n FROM identity_audit_events WHERE contact_point_id=?1 AND event_type='contact_owner_revoked'").bind(owned.point.id).first<number>('n')).toBe(1);
+  });
+
+  it('treats a refused claim as a conflict and passes every other failure on', async () => {
+    const unique = (): Error[] => [
+      new Error('D1_ERROR: UNIQUE constraint failed: contact_owner_mutation_claims.contact_point_id, contact_owner_mutation_claims.generation: SQLITE_CONSTRAINT'),
+      Object.assign(new Error('duplicate key value violates unique constraint "contact_owner_mutation_claims_contact_point_id_generation_key"'), { code: '23505' }),
+      new Error('contact_owner_mutation_conflict'),
+      // As an adapter may wrap it: the reason is then in the cause.
+      new Error('batch failed', { cause: Object.assign(new Error('refused'), { code: '23505' }) }),
+    ];
+    for (const error of unique()) {
+      const fresh = await ownedContact('Refused Assign', false);
+      await expect(assignVerifiedContactOwner(beforeNextBatch(() => Promise.reject(error)), fresh.input)).rejects.toThrow('identity_owner_mutation_conflict');
+      const owned = await ownedContact('Refused Revoke', true);
+      expect(await revokeVerifiedContactOwner(beforeNextBatch(() => Promise.reject(error)), owned.input)).toBe(false);
+    }
+    const other = new Error('D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT');
+    const fresh = await ownedContact('Failed Assign', false);
+    await expect(assignVerifiedContactOwner(beforeNextBatch(() => Promise.reject(other)), fresh.input)).rejects.toBe(other);
+    const owned = await ownedContact('Failed Revoke', true);
+    await expect(revokeVerifiedContactOwner(beforeNextBatch(() => Promise.reject(other)), owned.input)).rejects.toBe(other);
+  });
+
   it('allows only one transfer-versus-revoke mutation to commit atomically', async () => {
     const one = await person('Race Original');
     const two = await person('Race Target');

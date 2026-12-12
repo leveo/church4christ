@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { assignVerifiedContactOwner, ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
+import type { AppDb } from '../../src/lib/appDb';
+import { assignVerifiedContactOwner, ensureActivePersonContactLink, revokeVerifiedContactOwner, upsertContactPoint } from '../../src/lib/identityDb';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { beginSourceClaim, completeSourceClaim } from '../../src/lib/identityClaim';
 import { attachIdentitySourceForSignedInSession, createProvisionalPersonForObservation,
@@ -159,6 +160,40 @@ describe.skipIf(!hasPg)('identity source gateway (PostgreSQL)', () => {
       expect(durable).toMatchObject({ version: 2, source_digest: '7'.repeat(64),
         provisional_person_id: null, operation_count: 0, receipt_count: 0 });
     }
+  });
+
+  it('refuses an ownership change that was decided on a stale read', async () => {
+    const db = new PgAdapter(sql);
+    // The next write happens after another request has changed the owner.
+    const afterAnotherChange = (change: () => Promise<unknown>): AppDb => {
+      let pending = true;
+      return {
+        prepare: (statement) => db.prepare(statement),
+        batch: async (statements) => {
+          if (pending) { pending = false; await change(); }
+          return db.batch(statements);
+        },
+      };
+    };
+    const contactFor = async (label: string) => {
+      const owner = next();
+      await sql.unsafe("INSERT INTO people(id,display_name,email,role,super_admin) VALUES($1,$2,$3,'admin',1)",
+        [owner, `PG ${label}`, `pg-${label}-${owner}@example.test`]);
+      const contact = await upsertContactPoint(db, { kind: 'email', value: `pg-${label}-contact-${owner}@example.test` });
+      await ensureActivePersonContactLink(db, { personId: owner, contactPointId: contact.id, kind: 'email', source: 'test' });
+      return { contact, input: { campusId: 1, contactPointId: contact.id, personId: owner,
+        proof: { kind: 'admin', actorPersonId: owner, reasonCode: 'admin_review' } as const } };
+    };
+    const fresh = await contactFor('stale-assign');
+    await expect(assignVerifiedContactOwner(afterAnotherChange(() => assignVerifiedContactOwner(db, fresh.input)), fresh.input))
+      .rejects.toThrow('identity_owner_mutation_conflict');
+    expect((await sql`SELECT count(*)::int AS n FROM contact_owner_mutation_claims WHERE contact_point_id=${fresh.contact.id}`)[0].n).toBe(1);
+
+    const owned = await contactFor('stale-revoke');
+    await assignVerifiedContactOwner(db, owned.input);
+    expect(await revokeVerifiedContactOwner(afterAnotherChange(() => revokeVerifiedContactOwner(db, owned.input)), owned.input)).toBe(false);
+    expect((await sql`SELECT count(*)::int AS n FROM identity_audit_events
+      WHERE contact_point_id=${owned.contact.id} AND event_type='contact_owner_revoked'`)[0].n).toBe(1);
   });
 
   it('serializes a shared-contact race with claim receipt creation and freezes a completed result', async () => {
