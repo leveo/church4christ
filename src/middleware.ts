@@ -326,7 +326,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Resolve the person's language once, so the admin layout and every page agree: no
     // choice, or a language that is switched off, means the site default.
     if (context.locals.user) {
-      context.locals.user = { ...context.locals.user, lang: userLocale(context.locals.user.lang, localeSettings) };
+      const lang = userLocale(context.locals.user.lang, localeSettings);
+      context.locals.user = { ...context.locals.user, lang };
+      // Admin and member pages render in this language whatever the URL's language is, and
+      // t() is synchronous: without this a language loaded on demand falls back to English.
+      await loadDict(lang);
     }
 
     // Resolve one request-wide campus before any role or route decision. The URL
