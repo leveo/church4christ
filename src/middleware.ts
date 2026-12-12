@@ -98,6 +98,11 @@ function opaqueNotFound(): Response {
   return res;
 }
 
+/** A download from src/pages/media/[...key].ts, the one route that needs nothing per request. */
+function isPublicMediaRead(pathname: string, method: string): boolean {
+  return pathname.startsWith('/media/') && (method === 'GET' || method === 'HEAD');
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
 
@@ -114,6 +119,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.user = null;
   context.locals.assurance = null;
   context.locals.theme = THEME_DEFAULT;
+
+  // An uploaded file is the same bytes for everyone who asks: the route serves only
+  // `uploads/` keys from object storage and reads neither the session, the campus nor
+  // the database. So a download opens no database and runs none of the work below.
+  if (isPublicMediaRead(pathname, context.request.method)) {
+    const res = await next();
+    applySecurityHeaders(res.headers);
+    return res;
+  }
 
   // Per-request database seam. openDb is a zero-copy passthrough on the D1
   // default (env.DB IS the AppDb) and cannot throw when DB is bound, so it runs
@@ -461,13 +475,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
         res.headers.set('x-content-type-options', 'nosniff');
       }
       // Any page rendered with a user is personal — never store it in a shared
-      // cache. /media/ and /cal/ are long-cacheable public assets (R2 media, iCal
-      // feed) that set their own caching even when a user is attached, so exempt
-      // them from the personal no-store (those routes land in a later slice). The
-      // registration QR image is the same kind of public asset (a function of the
-      // URL alone, whoever asks).
-      const isCacheable = pathname.startsWith('/media/') || pathname.startsWith('/cal/')
-        || pathname.startsWith('/register/qr/');
+      // cache. The /cal/ iCal feed sets its own caching even when a user is
+      // attached, so exempt it from the personal no-store. The registration QR
+      // image is the same kind of public asset (a function of the URL alone,
+      // whoever asks). /media/ downloads returned above.
+      const isCacheable = pathname.startsWith('/cal/') || pathname.startsWith('/register/qr/');
       if (context.locals.user && !isCacheable) res.headers.set('cache-control', 'no-store');
     }
     return finish(res);
