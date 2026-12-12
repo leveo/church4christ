@@ -25,6 +25,7 @@ import { CHURCH_TZ, todayInTz, nextWeekday, formatAgo, formatDate } from '../../
 import { loadBackupNotice, type BackupConfig } from '../../lib/backup';
 import type { Locale } from '../../lib/locales';
 import { hasAreaAccess } from '../../lib/adminAreas';
+import { moduleForPath } from '../../lib/modules';
 
 const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
@@ -141,9 +142,13 @@ function revHref(r: RecentRevisionRow): string {
 }
 
 // listRecentRevisions is unfiltered across every content entity; narrow it here
-// to the rows the viewer could actually open, same rule as revHref's callers —
-// editors keep every row, an admin keeps only rows whose entity area they hold.
-const visibleRevisions = revisions.filter((r) => user.isEditor || hasAreaAccess(user, ENTITY_AREA[r.entity]));
+// to the rows the viewer could actually open. A row whose link belongs to a
+// switched-off module goes for everyone (that page 404s); then editors keep the
+// rest, and an admin keeps only rows whose entity area they hold.
+const visibleRevisions = revisions.filter((r) => {
+  const mod = moduleForPath(revHref(r));
+  return (!mod || modules.has(mod)) && (user.isEditor || hasAreaAccess(user, ENTITY_AREA[r.entity]));
+});
 ---
 
 <Admin title={t(lang, 'admin.dashboard.title')}>
