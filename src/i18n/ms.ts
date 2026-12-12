@@ -1059,8 +1059,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.peopleImportMapping.result.method_not_allowed': 'Operasi pemetaan ini tidak disokong.',
   'admin.peopleImportMapping.enum.record_type.person': 'Orang',
   'admin.peopleImportMapping.enum.record_type.dependent': 'Tanggungan',
-  'admin.peopleImportMapping.enum.language.en': 'Inggeris',
-  'admin.peopleImportMapping.enum.language.zh': 'Cina',
   'admin.peopleImportMapping.enum.membership_status.visitor': 'Pelawat',
   'admin.peopleImportMapping.enum.membership_status.regular': 'Penghadir tetap',
   'admin.peopleImportMapping.enum.membership_status.member': 'Ahli',

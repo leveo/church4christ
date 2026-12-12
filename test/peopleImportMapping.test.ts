@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { SUPPORTED_LOCALES } from '../src/lib/locales';
 import { PEOPLE_IMPORT_HEADERS, validatePeopleImportRows } from '../src/lib/peopleImport';
 import {
   PEOPLE_IMPORT_MAPPING_CONSTANT_FIELDS,
@@ -373,6 +374,24 @@ describe('people import mapping transform', () => {
     });
     expect(JSON.stringify(drift.issues)).not.toContain('Private Header');
     expect(JSON.stringify(drift.issues)).not.toContain('Extra PII');
+  });
+
+  it.each([...SUPPORTED_LOCALES])('maps a source language to %s, as a translation and as a constant', (locale) => {
+    const bytes = encode('name,email,lang\nAlice,alice@example.com,Her Language\n');
+    const fields = { display_name: 0, email: 1 };
+    const contracts = [
+      mappedContract(['name', 'email', 'lang'], { ...fields, language: 2 }, {
+        constants: { record_type: 'person' },
+        enumTranslations: { language: { 'her language': locale } },
+      }),
+      mappedContract(['name', 'email', 'lang'], fields, { constants: { record_type: 'person', language: locale } }),
+    ];
+    for (const contract of contracts) {
+      const result = transformPeopleImportMapping(bytes, contract, { today: '2026-08-12' });
+      expect(result.issues).toEqual([]);
+      expect(result.validation?.errors).toEqual([]);
+      expect(result.validation?.model?.people[0].language).toBe(locale);
+    }
   });
 
   it('requires an explicit translation for every nonempty closed-enum source value', () => {

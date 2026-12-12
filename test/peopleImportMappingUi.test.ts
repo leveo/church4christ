@@ -3,12 +3,14 @@ import importPageSource from '../src/pages/admin/people/import/index.astro?raw';
 import peoplePageSource from '../src/pages/admin/people/index.astro?raw';
 import mappingPageSource from '../src/pages/admin/people/import/map/index.astro?raw';
 import mappingUiSource from '../src/lib/peopleImportMappingUi.ts?raw';
+import { SUPPORTED_LOCALES } from '../src/lib/locales';
 import {
   PEOPLE_IMPORT_MAPPING_UI_ENUM_FIELDS,
   PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES,
   PEOPLE_IMPORT_MAPPING_UI_FIELDS,
   classifyPeopleImportMappingCommitResponse,
   applyPeopleImportMappingCommit,
+  peopleImportMappingUiEnumLabel,
   applyPeopleImportMappingInspect,
   applyPeopleImportMappingPreview,
   applyPeopleImportMappingProfile,
@@ -72,12 +74,18 @@ describe('people import mapping browser contract parsing', () => {
     ]);
     expect(PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES).toEqual({
       record_type: ['person', 'dependent'],
-      language: ['en', 'zh'],
+      language: [...SUPPORTED_LOCALES],
       membership_status: ['visitor', 'regular', 'member', 'inactive'],
       active: ['true', 'false'],
       household_role: ['adult', 'child'],
       household_primary: ['true', 'false'],
     });
+  });
+
+  it('labels languages from the registry and every other value from the dictionary', () => {
+    const key = (value: string): string => value;
+    expect(peopleImportMappingUiEnumLabel('language', 'ko', key)).toBe('한국어');
+    expect(peopleImportMappingUiEnumLabel('active', 'true', key)).toBe('admin.peopleImportMapping.enum.active.true');
   });
 
   it('accepts only bounded exact inspect, profile-list, and profile response shapes', () => {

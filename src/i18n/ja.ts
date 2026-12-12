@@ -1059,8 +1059,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.peopleImportMapping.result.method_not_allowed": "この対応付けの操作には対応していません。",
   "admin.peopleImportMapping.enum.record_type.person": "人",
   "admin.peopleImportMapping.enum.record_type.dependent": "扶養家族",
-  "admin.peopleImportMapping.enum.language.en": "英語",
-  "admin.peopleImportMapping.enum.language.zh": "中国語",
   "admin.peopleImportMapping.enum.membership_status.visitor": "訪問者",
   "admin.peopleImportMapping.enum.membership_status.regular": "定期出席者",
   "admin.peopleImportMapping.enum.membership_status.member": "教会員",

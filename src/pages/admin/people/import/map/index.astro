@@ -12,6 +12,7 @@ import {
   PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES,
   PEOPLE_IMPORT_MAPPING_UI_FIELDS,
   PEOPLE_IMPORT_MAPPING_UI_ISSUE_CODES,
+  peopleImportMappingUiEnumLabel,
 } from '../../../../../lib/peopleImportMappingUi';
 import type { Locale } from '../../../../../lib/locales';
 
@@ -58,7 +59,7 @@ const clientCopyKeys = [
   'admin.peopleImport.commitPending',
   'admin.peopleImport.success.body',
   ...PEOPLE_IMPORT_MAPPING_UI_FIELDS.map((field) => `admin.peopleImport.field.${field}`),
-  ...PEOPLE_IMPORT_MAPPING_UI_ENUM_FIELDS.flatMap((field) =>
+  ...PEOPLE_IMPORT_MAPPING_UI_ENUM_FIELDS.filter((field) => field !== 'language').flatMap((field) =>
     PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES[field].map(
       (value) => `admin.peopleImportMapping.enum.${field}.${value}`,
     ),
@@ -185,7 +186,7 @@ const copy = careCopy(lang);
                       enumFields.has(field) && (
                         <select class={tin} data-mapping-constant={field} hidden>
                           {PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES[field as keyof typeof PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES].map((value) => (
-                            <option value={value}>{t(lang, `admin.peopleImportMapping.enum.${field}.${value}`)}</option>
+                            <option value={value}>{peopleImportMappingUiEnumLabel(field as keyof typeof PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES, value, (key) => t(lang, key))}</option>
                           ))}
                         </select>
                       )
@@ -330,6 +331,7 @@ const copy = careCopy(lang);
     classifyPeopleImportMappingCommitResponse,
     clonePeopleImportMappingDraft,
     createPeopleImportMappingDraft,
+    peopleImportMappingUiEnumLabel,
     createPeopleImportMappingUiState,
     decidePeopleImportMappingFailure,
     editPeopleImportMappingDraft,
@@ -530,7 +532,7 @@ const copy = careCopy(lang);
       target.dataset.translationTarget = field;
       target.dataset.translationIndex = String(index);
       target.replaceChildren(...PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES[field].map((value) => (
-        option(value, copy(`admin.peopleImportMapping.enum.${field}.${value}`))
+        option(value, peopleImportMappingUiEnumLabel(field, value, copy))
       )));
       target.value = row.target;
       const remove = document.createElement('button');

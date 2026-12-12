@@ -1059,8 +1059,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.peopleImportMapping.result.method_not_allowed': 'Dieser Zuordnungsvorgang wird nicht unterstützt.',
   'admin.peopleImportMapping.enum.record_type.person': 'Person',
   'admin.peopleImportMapping.enum.record_type.dependent': 'Abhängige Person',
-  'admin.peopleImportMapping.enum.language.en': 'Englisch',
-  'admin.peopleImportMapping.enum.language.zh': 'Chinesisch',
   'admin.peopleImportMapping.enum.membership_status.visitor': 'Besucher',
   'admin.peopleImportMapping.enum.membership_status.regular': 'Regelmäßiger Besucher',
   'admin.peopleImportMapping.enum.membership_status.member': 'Mitglied',

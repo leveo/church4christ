@@ -2,6 +2,7 @@ import {
   parseUtf8CsvWithPhysicalRowNumbers,
   type CsvParseErrorCode,
 } from './csvParse';
+import { SUPPORTED_LOCALES } from './locales';
 import {
   PEOPLE_IMPORT_HEADERS,
   type PeopleImportHeader,
@@ -81,7 +82,7 @@ const CONTRACT_KEYS = ['version', 'expectedHeaders', 'fieldMappings', 'constants
 const CONSTANT_FIELD_SET = new Set<string>(PEOPLE_IMPORT_MAPPING_CONSTANT_FIELDS);
 const ENUM_VALUES: Record<PeopleImportMappingEnumField, ReadonlySet<string>> = {
   record_type: new Set(['person', 'dependent']),
-  language: new Set(['en', 'zh']),
+  language: new Set(SUPPORTED_LOCALES),
   membership_status: new Set(['visitor', 'regular', 'member', 'inactive']),
   active: new Set(['true', 'false']),
   household_role: new Set(['adult', 'child']),

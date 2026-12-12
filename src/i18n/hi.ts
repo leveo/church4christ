@@ -1061,8 +1061,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.peopleImportMapping.result.method_not_allowed': 'यह मैपिंग कार्रवाई समर्थित नहीं है।',
   'admin.peopleImportMapping.enum.record_type.person': 'व्यक्ति',
   'admin.peopleImportMapping.enum.record_type.dependent': 'आश्रित सदस्य',
-  'admin.peopleImportMapping.enum.language.en': 'अंग्रेज़ी',
-  'admin.peopleImportMapping.enum.language.zh': 'चीनी',
   'admin.peopleImportMapping.enum.membership_status.visitor': 'आगंतुक',
   'admin.peopleImportMapping.enum.membership_status.regular': 'नियमित उपस्थित',
   'admin.peopleImportMapping.enum.membership_status.member': 'सदस्य',

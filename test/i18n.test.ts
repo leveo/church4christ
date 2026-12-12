@@ -323,7 +323,8 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
       ...PEOPLE_IMPORT_MAPPING_UI_FIELDS.map((field) => `admin.peopleImport.field.${field}`),
       ...PEOPLE_IMPORT_MAPPING_UI_ISSUE_CODES.map((code) => `admin.peopleImportMapping.issue.${code}`),
       ...PEOPLE_IMPORT_MAPPING_HTTP_RESULT_CODES.map((code) => `admin.peopleImportMapping.result.${code}`),
-      ...PEOPLE_IMPORT_MAPPING_UI_ENUM_FIELDS.flatMap((field) => (
+      // Languages are labelled with their registry names, not dictionary copy.
+      ...PEOPLE_IMPORT_MAPPING_UI_ENUM_FIELDS.filter((field) => field !== 'language').flatMap((field) => (
         PEOPLE_IMPORT_MAPPING_UI_ENUM_VALUES[field].map((value) => `admin.peopleImportMapping.enum.${field}.${value}`)
       )),
     ];
