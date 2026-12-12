@@ -2,6 +2,7 @@ import { isSupportedLocale, toSupportedLocale, type SupportedLocale } from './lo
 import { readSnapshotBatch, type AppDb, type AppDbResult, type SnapshotBackend } from './appDb';
 import { hasAreaAccess } from './adminAreas';
 import { isValidDateStr } from './dates';
+import { databaseErrorMentions, isCheckViolation, isForeignKeyViolation, isUniqueViolation } from './dbErrors';
 import {
   isNewcomerFieldType,
   normalizeNewcomerEmail,
@@ -1180,23 +1181,15 @@ function mutationRows(result: unknown, expected: number): unknown[] {
   return rows;
 }
 
+/** A write the database refused for a reason the caller can resolve by reloading. */
 function databaseConflict(error: unknown): boolean {
-  try {
-    if (error === null || typeof error !== 'object') return false;
-    const descriptors = Object.getOwnPropertyDescriptors(error) as Record<string, PropertyDescriptor>;
-    const code = descriptors.code && 'value' in descriptors.code ? descriptors.code.value : null;
-    const message = descriptors.message && 'value' in descriptors.message && typeof descriptors.message.value === 'string'
-      ? descriptors.message.value
-      : '';
-    return code === '23503' || code === '23505' || code === '23514'
-      || message.includes('SQLITE_CONSTRAINT')
-      || message.includes('FOREIGN KEY constraint failed')
-      || message.includes('UNIQUE constraint failed')
-      || message.includes('newcomer_status_')
-      || message.includes('newcomer_field_');
-  } catch {
-    return false;
-  }
+  return isUniqueViolation(error)
+    || isForeignKeyViolation(error)
+    || isCheckViolation(error)
+    // D1 marks every refused write, so NOT NULL and all triggers count there. On
+    // Postgres only messages with these prefixes do: the trigger names, and also any
+    // message that names a table starting with them.
+    || databaseErrorMentions(error, 'SQLITE_CONSTRAINT', 'newcomer_status_', 'newcomer_field_');
 }
 
 function rethrowMutation(error: unknown): never {

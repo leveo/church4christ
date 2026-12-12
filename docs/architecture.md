@@ -186,18 +186,38 @@ the command is idempotent and can be rerun after `npm run db:seed:local`.
 
 ## Scheduled work: cron triggers
 
-The Worker's `scheduled` handler (`src/worker.ts`) recognizes six schedule branches.
-Generated configuration enables exactly five for either provider: four shared jobs plus
-the provider-specific D1 backup or Supabase Stripe recovery job.
+Cron expressions are written once, in `config/schedules.json`. The setup renderer generates
+`wrangler.jsonc` from that file, the doctor compares a deployment's triggers with it, and
+`src/lib/scheduledJobs.ts` registers the jobs that run on each schedule. The Worker's
+`scheduled` handler (`src/worker.ts`) only dispatches. Generated configuration enables exactly
+five triggers for either provider: four shared ones plus the D1 backup or the Supabase
+payment recovery.
 
-| Cron | Configuration | Job |
-|---|---|---|
-| `0 13 * * *` | D1 and Supabase | Daily serving reminders; skips when Serve is disabled |
-| `0 14 * * 4` | D1 and Supabase | Weekly serving digest; skips when Serve is disabled |
-| `0 * * * *` | D1 and Supabase | Hourly group-attendance tracking email; skips when Groups is disabled |
-| `15,45 * * * *` | D1 and Supabase | Split Learning work: `:15` tries one durable Canvas token revocation then Google Classroom registration cleanup/renewal; `:45` fairly reconciles one active mapped course; disabled or unconfigured providers skip safely |
-| `0 9 * * *` | D1 only | Export D1 → `backups/YYYY-MM-DD.sql` in R2 |
-| `*/5 * * * *` | Supabase only | Stripe webhook inbox and Checkout recovery, then a bounded drain of the giving-statement outbox; processing honors enabled Giving and (paid) Registration modules |
+Jobs of one trigger run in the order listed, except that `attendance-email` and
+`community-workflows` start together. A failing job does not stop the jobs after it, and the
+run is then recorded as failed in Cloudflare. A job whose module is switched off stops after
+reading the switches; "per campus" means it also obeys the switch of each record's campus.
+
+| Cron | Configuration | Job | Module | What it does |
+|---|---|---|---|---|
+| `0 13 * * *` | D1 and Supabase | `serving-reminders` | `serve` | Daily serving reminders |
+| `0 13 * * *` | D1 and Supabase | `event-reminders` | `registration`, per campus | Reminders for registration events, up to 40 per run |
+| `0 13 * * *` | D1 and Supabase | `planning-reminders` | `planning`, per campus | Service Planning session reminders |
+| `0 13 * * *` | D1 and Supabase | `confirmation-retries` | `registration`, per campus | Registration confirmations that did not send |
+| `0 14 * * 4` | D1 and Supabase | `serving-digest` | `serve` | Weekly serving digest |
+| `0 9 * * *` | D1 only | `database-backup` | - | Export D1 → `backups/YYYY-MM-DD.sql` in R2 |
+| `0 * * * *` | D1 and Supabase | `attendance-email` | `groups` | Group-attendance tracker links |
+| `0 * * * *` | D1 and Supabase | `community-workflows` | `groups`, per campus | Workflow enrollment, and task reminders when `WORKFLOW_EMAIL_ENABLED=1` |
+| `0 * * * *` | D1 and Supabase | `planning-center-sync` | - | Queues and runs due Planning Center syncs; skips without credentials |
+| `0 * * * *` | D1 and Supabase | `identity-recovery-notices` | - | Queued account-recovery notices |
+| `0 * * * *` | D1 and Supabase | `identity-continuation-expiry` | - | Clears abandoned sign-up continuations |
+| `0 * * * *` | D1 and Supabase | `registration-bulk-email` | `registration`, per campus | Queued bulk email, up to 60 per run |
+| `0 * * * *` | D1 and Supabase | `announcements` | `announcements`, per campus | Queued announcement emails and texts, up to 60 per run |
+| `15,45 * * * *` | D1 and Supabase | `course-reconciliation` | `learning` | At `:45`, fairly reconciles one active mapped course |
+| `15,45 * * * *` | D1 and Supabase | `canvas-cleanup` | `learning` | At `:15`, tries one durable Canvas token revocation |
+| `15,45 * * * *` | D1 and Supabase | `classroom-registrations` | `learning` | At `:15`, Google Classroom registration cleanup and renewal |
+| `*/5 * * * *` | Supabase only | `stripe-recovery` | - | Stripe webhook inbox and Checkout recovery; checks the Giving and Registration switches itself |
+| `*/5 * * * *` | Supabase only | `giving-statements` | - | A bounded drain of the giving-statement outbox |
 
 The backup **skips gracefully** (logs a line, no error) when its account/database/token
 config is absent, so the demo deploy runs all its crons without backups configured. Otherwise

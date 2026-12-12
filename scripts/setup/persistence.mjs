@@ -38,6 +38,23 @@ export function resolveLocalPersistence(root, environment = process.env) {
   return path;
 }
 
+// Miniflare's D1 file below the persistence folder, with SQLite's longest side file.
+const LONGEST_D1_FILE = `/v3/d1/miniflare-D1DatabaseObject/${'0'.repeat(64)}.sqlite-journal`;
+const WINDOWS_MAX_PATH = 260; // Includes the closing NUL.
+
+/**
+ * Wrangler's local database cannot open a file whose path reaches the classic Windows
+ * limit, and reports only an "internal error". Say what is wrong before starting it.
+ * @param {string} persistTo
+ * @param {string} [platform]
+ */
+export function assertLocalD1PathFits(persistTo, platform = process.platform) {
+  const excess = persistTo.length + LONGEST_D1_FILE.length + 1 - WINDOWS_MAX_PATH;
+  if (platform !== 'win32' || excess <= 0) return;
+  throw new Error(`The project folder's path is ${excess} characters too long for Wrangler's local database on Windows; ` +
+    'move the project to a shorter folder, such as church4christ in your user folder, and run setup again');
+}
+
 /** Read-only discovery of actual Wrangler v3 D1 database files. */
 export async function inspectLocalD1Persistence(root, environment = process.env, databaseId = 'YOUR_D1_DATABASE_ID') {
   const persistTo = resolveLocalPersistence(root, environment);

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { access, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createCleanWorkspace } from './fixtures';
+import { DIRECTORY_LINK } from '../shared/platformLimits';
 
 // Stands in for Wrangler: records every call and replays the output a brand-new
 // Cloudflare account gives. `secret put` fails, which ends the run before any
@@ -23,19 +25,33 @@ else if (command.startsWith('secret list')) fail('\\n', '\\u001b[31m✘ \\u001b[
 else if (command.startsWith('secret put')) fail('', 'stop here');
 `;
 
+// A second guard: should a real Wrangler ever run, it finds no login and no Cloudflare API.
+// The directories do not exist, and the port is the closed discard port.
+const OFFLINE = {
+  USERPROFILE: join(tmpdir(), 'church-no-home'), APPDATA: join(tmpdir(), 'church-no-home/appdata'),
+  XDG_CONFIG_HOME: join(tmpdir(), 'church-no-home/config'),
+  CLOUDFLARE_API_BASE_URL: 'http://127.0.0.1:9', CI: '1',
+};
+
 async function deployWorkspace() {
   const workspace = await createCleanWorkspace();
   const modules = join(workspace.root, 'node_modules');
   const source = await realpath(modules);
   await rm(modules);
   await mkdir(join(modules, '.bin'), { recursive: true });
-  for (const name of await readdir(source)) if (name !== '.bin') await symlink(join(source, name), join(modules, name));
+  // The real Wrangler is left out, so nothing here can start it by mistake.
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (entry.name === '.bin' || entry.name === 'wrangler') continue;
+    // Windows lets any account link a directory, but not a file.
+    if (process.platform === 'win32' && entry.isFile()) await copyFile(join(source, entry.name), join(modules, entry.name));
+    else await symlink(join(source, entry.name), join(modules, entry.name), DIRECTORY_LINK);
+  }
   await writeFile(join(modules, '.bin/wrangler'), FAKE_WRANGLER, { mode: 0o755 });
   const install = (env = {}) => workspace.execNode([
     '--mode', 'deploy', '--preset', 'website-community', '--backend', 'd1', '--site-slug', 'new-site',
     '--church-name', 'New Site', '--locale', 'en', '--admin-email', 'admin@new.invalid', '--admin-name', 'Admin',
     '--app-origin', 'https://new.invalid', '--email-from', 'hello@new.invalid', '--yes',
-  ], env).then(() => { throw new Error('the fake install should stop'); }, () => undefined);
+  ], { ...OFFLINE, ...env }).then(() => { throw new Error('the fake install should stop'); }, () => undefined);
   const calls = async () => (await readFile(join(workspace.root, 'wrangler-calls.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as string[]);
   return { root: workspace.root, install, calls };
 }

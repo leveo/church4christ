@@ -104,7 +104,10 @@ installation, never edit, rename, delete, or reorder it. Before merge, a disposa
 CI database may be reset and rebuilt while its proposed migration remains under review; that
 does not establish a permanent freeze boundary. Merge to `main` does. The current `main`
 baseline files `0001` through `0015` in both `migrations/` and `migrations-supabase/` are
-already frozen. Add a new numbered forward migration for every correction. Do not manually
+already frozen. Add a new numbered forward migration for every correction. A change to both
+backends is a pair of files, and the opening comment of each names the other
+(`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);
+`test/node/migrationTwins.test.ts` checks this and lists any migration for one backend only. Do not manually
 rewrite D1's `d1_migrations` table or Supabase/Postgres's `_migrations` table to make histories
 look aligned. See [`docs/upgrade.md`](docs/upgrade.md) and
 [`docs/release-process.md`](docs/release-process.md).
@@ -145,11 +148,20 @@ parallel jobs; see `.github/workflows/ci.yml`):
 | `npm run test:unit` | Unit + integration tests (node + Workers test pool), incl. dictionary parity — the fast loop |
 | `npm run test:installer` | Installer proofs: runs the real setup CLI against clean copies of the repo (several minutes) |
 | `npm test` | Everything above in one run, plus the Postgres layer when `DATABASE_URL` is set |
-| `npm run check` | TypeScript / Astro type checking |
+| `npm run check` | TypeScript / Astro type checking. In a fresh checkout run `npm run cf-typegen` once first: it generates the Git-ignored Worker types, and without them the check reports thousands of errors |
 | `npm run build` | Production build (also rebuilds tokens) |
 | `bash scripts/smoke.sh` | Boots the built worker; checks routing, i18n, health, security headers |
 | `npm run test:e2e` | End-to-end tests against the actual built worker |
 | `npm run screenshots -- --only public/events.png,public/ministries.png` | (Optional) regenerates one precise, environment-compatible screenshot pass from the seeded dev server |
+
+On native Windows `npm run test:unit` runs as it does elsewhere, with one difference: the
+three tests that need a symbolic link to a file are reported as skipped unless the account
+may create one (Developer Mode, or an elevated shell). `npm run test:installer` runs there
+too. Start a tool from `node_modules/.bin` through the setup command runner or
+`resolveLaunch` (`scripts/setup/launch.mjs`), never with `shell: true`: Windows cannot
+start those files directly, and command arguments carry SQL and secret values. Shared
+helpers for these differences live in `test/shared/platformLimits.ts`; a skip there must
+stay limited to Windows, so that CI never loses a test.
 
 The screenshot manifest spans public, admin, D1, Supabase, and multiple member identities,
 so the harness rejects a bare `npm run screenshots` before writing files. Start the seeded

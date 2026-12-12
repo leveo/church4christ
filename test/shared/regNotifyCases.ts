@@ -193,6 +193,20 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(1);
       });
 
+      it('mails nothing while registration is off for the registration\'s campus', async () => {
+        const waiting = await register(await newEvent(), { email: 'campus-off@example.com' });
+        await age(waiting.id, 20 * MIN);
+        await getDb().prepare(`INSERT INTO campus_modules (campus_id, module_key, enabled) VALUES (1, 'registration', 0)`).run();
+        try {
+          expect(await sweepUnsentConfirmations(env, getDb())).toBe(0);
+        } finally {
+          await getDb().prepare(`DELETE FROM campus_modules WHERE campus_id = 1 AND module_key = 'registration'`).run();
+        }
+        expect(mail.sent).toHaveLength(0);
+        // Never claimed, so the next run mails it once the campus has the module back on.
+        expect(await sweepUnsentConfirmations(env, getDb())).toBe(1);
+      });
+
       it(`handles at most ${SWEEP_LIMIT} per run and keeps links when sends fail`, async () => {
         const eventId = await newEvent();
         const ids: number[] = [];
@@ -209,7 +223,8 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(SWEEP_LIMIT);
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(5);
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(0);
-      });
+        // 55 registrations and three sweeps: about a second alone, over 5 s on a loaded machine.
+      }, 30_000);
     });
   });
 }

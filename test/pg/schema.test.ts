@@ -1,13 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
 import {
   discoverD1MigrationFiles,
   normalizeIndexPredicate,
   parseFinalD1Schema,
   type D1Constraint,
+  type D1Trigger,
 } from './schemaParity';
+import { checkRules, EQUIVALENT_RULES } from './checkConstraints';
+import {
+  checkProblems,
+  fingerprintOfRules,
+  POSTGRES_CHECK_FUNCTIONS,
+  SAME_CHECKS_SPELLED_DIFFERENTLY,
+} from './checkDifferences';
 
 const D1_FILES = discoverD1MigrationFiles();
 
@@ -22,9 +31,6 @@ const SUPABASE_ONLY_TABLES = new Set([
   'stripe_customers',
   'giving_statement_outbox',
   'giving_audit_events',
-  // Member portal (group_files and prayer_items exist on D1, migrations/0039; the
-  // Registration tables and group_reg_events exist on D1, migrations/0050)
-  'event_admins',
 ]);
 
 // Private relations are qualified and deliberately separate from the public
@@ -616,6 +622,26 @@ describe.skipIf(!hasPg)('Postgres schema port', () => {
     await sql?.end();
   });
 
+  /** The CHECK expressions of every public table, as Postgres prints them. */
+  async function pgChecks(): Promise<Map<string, string[]>> {
+    const rows = await sql.unsafe(`
+      SELECT rel.relname AS table_name, con.conname, con.convalidated,
+        pg_get_expr(con.conbin, con.conrelid) AS expression
+      FROM pg_constraint con
+      JOIN pg_class rel ON rel.oid = con.conrelid
+      JOIN pg_namespace namespace ON namespace.oid = rel.relnamespace
+      WHERE namespace.nspname = 'public' AND con.contype = 'c'
+    `);
+    // A NOT VALID constraint does not hold for the rows that were already there.
+    expect(rows.filter((row) => !row.convalidated).map((row) => row.conname)).toEqual([]);
+    const checks = new Map<string, string[]>();
+    for (const row of rows) {
+      const table = String(row.table_name);
+      checks.set(table, [...(checks.get(table) ?? []), String(row.expression)]);
+    }
+    return checks;
+  }
+
   it('has exactly the shared, explicitly Supabase-only, and migration tables', async () => {
     const rows = await sql.unsafe(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
@@ -629,7 +655,9 @@ describe.skipIf(!hasPg)('Postgres schema port', () => {
 
     const missing = [...expected].filter((table) => !actual.has(table)).sort();
     const unexpectedSharedDrift = [...actual].filter((table) => !expected.has(table)).sort();
-    expect({ missing, unexpectedSharedDrift }).toEqual({ missing: [], unexpectedSharedDrift: [] });
+    const staleExceptions = [...SUPABASE_ONLY_TABLES].filter((table) => d1.tables.has(table)).sort();
+    expect({ missing, unexpectedSharedDrift, staleExceptions })
+      .toEqual({ missing: [], unexpectedSharedDrift: [], staleExceptions: [] });
   });
 
   it('has exactly the explicitly qualified Supabase-only private relations', async () => {
@@ -737,7 +765,97 @@ describe.skipIf(!hasPg)('Postgres schema port', () => {
     );
     const missing = [...expected].filter((value) => !actual.has(value)).sort();
     const unexpectedSharedDrift = [...actual].filter((value) => !expected.has(value) && !PG_ONLY_FOREIGN_KEYS.has(value)).sort();
-    expect({ missing, unexpectedSharedDrift }).toEqual({ missing: [], unexpectedSharedDrift: [] });
+    const staleExceptions = [...PG_ONLY_FOREIGN_KEYS.keys()].filter((value) => !actual.has(value) || expected.has(value)).sort();
+    expect({ missing, unexpectedSharedDrift, staleExceptions })
+      .toEqual({ missing: [], unexpectedSharedDrift: [], staleExceptions: [] });
+  });
+
+  it('allows the same values in the CHECKs of every shared table, apart from the reviewed differences', async () => {
+    const postgres = await pgChecks();
+    const onD1 = new Map([...d1.tables].map(([name, table]) => [name, table.checks.map((check) => check.expression)]));
+    // An empty side would compare as equal.
+    expect([...onD1.values()].flat().length).toBeGreaterThan(700);
+    expect([...postgres].filter(([table]) => onD1.has(table)).flatMap(([, checks]) => checks).length).toBeGreaterThan(700);
+    expect(checkProblems(onD1, postgres, checkRules)).toEqual([]);
+  });
+
+  // The comparison treats these spellings as one rule, so they have to accept and refuse the same values.
+  it('gives the same answer on both engines for every CHECK that is spelled differently', async () => {
+    const postgres = await pgChecks();
+    const mentioning = (checks: string[], columns: string[]) => {
+      const found = checks.filter((check) => columns.some((column) => new RegExp(`\\b${column}\\b`).test(check)));
+      expect(found, columns.join()).not.toEqual([]);
+      return found;
+    };
+    const cases = [
+      // Both with and without the parts that the comparison treats as optional.
+      ...EQUIVALENT_RULES.flatMap((rule) => [
+        { sqlite: rule.sqlite, postgres: rule.postgres },
+        { sqlite: [...rule.sqlite, ...rule.alsoOnSqlite], postgres: [...rule.postgres, ...(rule.alsoOnPostgres ?? [])] },
+      ].map((spelling) => ({
+        ...spelling,
+        name: rule.name,
+        columns: ['value'],
+        accepts: rule.accepts.map((value) => [value]),
+        rejects: rule.rejects.map((value) => [value]),
+      }))),
+      ...SAME_CHECKS_SPELLED_DIFFERENTLY.map((entry) => ({
+        name: entry.table,
+        columns: entry.columns,
+        sqlite: mentioning(d1.tables.get(entry.table)!.checks.map((check) => check.expression), entry.columns),
+        postgres: mentioning(postgres.get(entry.table)!, entry.columns),
+        accepts: entry.accepts,
+        rejects: entry.rejects,
+      })),
+    ];
+    const all = (checks: string[]) => checks.map((check) => `(${check})`).join(' AND ');
+    const sqlite = new DatabaseSync(':memory:');
+    const wrong: string[] = [];
+    for (const { name, columns, accepts, rejects, ...checks } of cases) {
+      const onSqlite = sqlite.prepare(
+        `SELECT ${all(checks.sqlite)} AS ok FROM (SELECT ${columns.map((column) => `? AS ${column}`).join(', ')})`,
+      );
+      const onPostgres = `SELECT ${all(checks.postgres)} AS ok
+        FROM (SELECT ${columns.map((column, index) => `$${index + 1}::text AS ${column}`).join(', ')}) sample`;
+      for (const [expected, samples] of [[true, accepts], [false, rejects]] as const) {
+        for (const sample of samples) {
+          // A CHECK passes when it is null. A value Postgres cannot cast (class 22) fails the insert, so it is refused.
+          const answers = {
+            D1: onSqlite.get(...sample)!.ok !== 0,
+            Postgres: await sql.unsafe(onPostgres, [...sample]).then(
+              (rows) => rows[0].ok !== false,
+              (error: { code?: string }) => {
+                if (error.code?.startsWith('22')) return false;
+                throw error;
+              },
+            ),
+          };
+          for (const [engine, answer] of Object.entries(answers)) {
+            if (answer !== expected) wrong.push(`${name}: ${engine} ${answer ? 'accepts' : 'refuses'} ${JSON.stringify(sample)}`);
+          }
+        }
+      }
+    }
+    sqlite.close();
+    expect(wrong).toEqual([]);
+  });
+
+  // A CHECK that calls a function keeps its text when the function is replaced, so the bodies are pinned as well.
+  it('finds the reviewed bodies in the Postgres functions that CHECKs call', async () => {
+    const checks = [...(await pgChecks()).values()].flat().join('\n');
+    const rows = await sql.unsafe(`
+      SELECT proname, prosrc FROM pg_proc
+      JOIN pg_namespace namespace ON namespace.oid = pronamespace
+      WHERE namespace.nspname = 'public'
+    `);
+    const called = new Map(rows
+      .filter((row) => new RegExp(`\\b${row.proname}\\(`).test(checks))
+      .map((row) => [String(row.proname), String(row.prosrc).replace(/\s+/g, ' ').trim()]));
+    expect(Object.fromEntries([...called].map(([name, body]) => [name, fingerprintOfRules([body])])))
+      .toEqual(POSTGRES_CHECK_FUNCTIONS);
+    // checkConstraints.ts reads this one by its body instead of by samples.
+    const uuid = called.get('newcomer_valid_uuid')!.replace(/^SELECT\s+|;$/gi, '');
+    expect(checkRules([uuid])).toEqual(checkRules(['newcomer_valid_uuid(value)']));
   });
 
   it('matches every application-significant shared index bidirectionally', async () => {
@@ -870,43 +988,53 @@ describe.skipIf(!hasPg)('Postgres schema port', () => {
       'person_merge_rollback_step_up_binding_immutable',
       'person_merge_rollback_step_up_direct_consumed_guard',
     ]);
+    const namedLifecycleTriggers = new Set([
+      'campus_membership_after_person_insert',
+      ...semanticBindingLifecycleTriggers,
+      'identity_recovery_notification_outbox_insert_receipt',
+      'identity_recovery_notification_outbox_transition_receipt',
+      'planning_center_merge_mapping_snapshot',
+      // The recent-step-up guards use native PostgreSQL timestamp/JSON
+      // operators and SQLite julianday/json_extract spellings. Dedicated
+      // D1/PG suites assert their exact binding, expiry, revocation, campus,
+      // and concurrency behavior; the generic token signature cannot safely
+      // erase those engine-specific expressions into apparent equivalence.
+      'person_merge_approvals_step_up_guard',
+      'person_merge_operations_approval_eligibility_guard',
+      'person_merge_step_up_direct_consumed_guard',
+      'person_merge_step_up_binding_immutable',
+      // These two large transition guards are implemented as decomposed
+      // SQLite queries and native PostgreSQL set operations. Their complete
+      // live-set/race behavior is covered by the dedicated C1/PCO suites.
+      'person_merge_operations_risk_source_guard',
+      'planning_center_merge_mapping_stale_guard',
+      ...mergeExecutionLifecycleTriggers,
+      // PostgreSQL needs transaction-scoped advisory locks around all live
+      // risk writers and merge transitions; D1 obtains the same ordering from
+      // its single-writer transaction model, so these are engine lifecycle
+      // controls rather than cross-engine abort semantics.
+      'person_merge_operations_a_global_lock_guard',
+    ]);
+    const lifecycleTriggerPrefixes = [
+      'identity_person_canonical_keys_',
+      // Advisory locks, as for the global lock guard above.
+      'person_merge_risk_writer_',
+      // D1 decomposes exact live-set equality into small per-domain guards
+      // to stay below the Workers SQLite compound-select limit; PostgreSQL
+      // can enforce the same bidirectional set equality in one trigger.
+      // Their inventories are asserted immediately above and their behavior
+      // is exercised against both engines in the C1 substitution suites.
+      'person_merge_operations_risk_set_',
+      'person_merge_risk_set_',
+    ];
     const lifecycleTrigger = (name: unknown) => {
       const normalized = String(name).toLowerCase();
-      return normalized === 'campus_membership_after_person_insert'
-        || normalized.startsWith('identity_person_canonical_keys_')
-        || semanticBindingLifecycleTriggers.has(normalized)
-        || normalized === 'identity_recovery_notification_outbox_insert_receipt'
-        || normalized === 'identity_recovery_notification_outbox_transition_receipt'
-        || normalized === 'planning_center_merge_mapping_snapshot'
-        // The recent-step-up guards use native PostgreSQL timestamp/JSON
-        // operators and SQLite julianday/json_extract spellings. Dedicated
-        // D1/PG suites assert their exact binding, expiry, revocation, campus,
-        // and concurrency behavior; the generic token signature cannot safely
-        // erase those engine-specific expressions into apparent equivalence.
-        || normalized === 'person_merge_approvals_step_up_guard'
-        || normalized === 'person_merge_operations_approval_eligibility_guard'
-        || normalized === 'person_merge_step_up_direct_consumed_guard'
-        || normalized === 'person_merge_step_up_binding_immutable'
-        // These two large transition guards are implemented as decomposed
-        // SQLite queries and native PostgreSQL set operations. Their complete
-        // live-set/race behavior is covered by the dedicated C1/PCO suites.
-        || normalized === 'person_merge_operations_risk_source_guard'
-        || normalized === 'planning_center_merge_mapping_stale_guard'
-        || mergeExecutionLifecycleTriggers.has(normalized)
-        // PostgreSQL needs transaction-scoped advisory locks around all live
-        // risk writers and merge transitions; D1 obtains the same ordering from
-        // its single-writer transaction model, so these are engine lifecycle
-        // controls rather than cross-engine abort semantics.
-        || normalized === 'person_merge_operations_a_global_lock_guard'
-        || normalized.startsWith('person_merge_risk_writer_')
-        // D1 decomposes exact live-set equality into small per-domain guards
-        // to stay below the Workers SQLite compound-select limit; PostgreSQL
-        // can enforce the same bidirectional set equality in one trigger.
-        // Their inventories are asserted immediately above and their behavior
-        // is exercised against both engines in the C1 substitution suites.
-        || normalized.startsWith('person_merge_operations_risk_set_')
-        || normalized.startsWith('person_merge_risk_set_');
+      return namedLifecycleTriggers.has(normalized)
+        || lifecycleTriggerPrefixes.some((prefix) => normalized.startsWith(prefix));
     };
+    const d1Signature = (trigger: D1Trigger) => [
+      trigger.name, trigger.table, trigger.timing, trigger.event, trigger.semanticGuard, trigger.abortMessage,
+    ].join(':');
     const actual = new Set(rows
       .filter((row) => !lifecycleTrigger(row.tgname))
       .map((row) => {
@@ -918,13 +1046,30 @@ describe.skipIf(!hasPg)('Postgres schema port', () => {
       }));
     const expected = new Set([...d1.triggers.values()]
       .filter((trigger) => !lifecycleTrigger(trigger.name))
-      .map((trigger) => [
-      trigger.name, trigger.table, trigger.timing, trigger.event, trigger.semanticGuard, trigger.abortMessage,
-      ].join(':')));
+      .map(d1Signature));
+    // A name on the list has to be a trigger that exists and that does not compare as equal.
+    const pgRows = new Map(rows.map((row) => [String(row.tgname).toLowerCase(), row]));
+    const isStale = (name: string) => {
+      const trigger = d1.triggers.get(name);
+      const row = pgRows.get(name);
+      if (!trigger || !row) return !trigger && !row;
+      try {
+        return pgTriggerSignature(row) === d1Signature(trigger);
+      } catch {
+        return false;
+      }
+    };
+    const everyName = [...new Set([...d1.triggers.keys(), ...triggerNames])];
+    const staleExceptions = [
+      ...[...namedLifecycleTriggers].filter(isStale),
+      ...everyName.filter((name) => lifecycleTriggerPrefixes.some((prefix) => name.startsWith(prefix)) && isStale(name)),
+      ...lifecycleTriggerPrefixes.filter((prefix) => !everyName.some((name) => name.startsWith(prefix))),
+    ].sort();
     expect({
       missing: [...expected].filter((signature) => !actual.has(signature)).sort(),
       unexpectedSharedDrift: [...actual].filter((signature) => !expected.has(signature)).sort(),
-    }).toEqual({ missing: [], unexpectedSharedDrift: [] });
+      staleExceptions,
+    }).toEqual({ missing: [], unexpectedSharedDrift: [], staleExceptions: [] });
   });
 
   it('accepts explicit identity ids and still autogenerates afterwards', async () => {

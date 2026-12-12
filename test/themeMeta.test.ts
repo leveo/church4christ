@@ -3,6 +3,7 @@
 // pure generator is asserted for shape + values, then the writer is run to prove
 // `npm run tokens` produces the (gitignored) generated module.
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generateThemeMeta, writeThemeMeta } from '../scripts/build-tokens.mjs';
@@ -54,7 +55,7 @@ describe('generateThemeMeta', () => {
   it('writes the generated module to src/lib/themeMeta.generated.ts', () => {
     const root = fileURLToPath(new URL('..', import.meta.url));
     const out = writeThemeMeta(root, themes);
-    expect(out.endsWith('src/lib/themeMeta.generated.ts')).toBe(true);
+    expect(out).toBe(join(root, 'src/lib/themeMeta.generated.ts'));
     expect(existsSync(out)).toBe(true);
   });
 });

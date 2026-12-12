@@ -1,11 +1,29 @@
 // Database error classification shared by the D1 and Postgres backends.
 
-const SQLITE_TEXT = /UNIQUE constraint failed/i;
-const POSTGRES_TEXT = 'duplicate key value violates unique constraint';
-
-function hasUniqueText(text: unknown): boolean {
-  return typeof text === 'string' && (SQLITE_TEXT.test(text) || text.includes(POSTGRES_TEXT));
+interface Violation {
+  /** SQLSTATE, which postgres.js sets as `.code`. */
+  code: string;
+  /** SQLite's own wording, part of every D1 message for this constraint. */
+  sqliteText: RegExp;
+  /** Postgres's wording, for an error that reached us without its code. */
+  postgresText: string;
 }
+
+const UNIQUE: Violation = {
+  code: '23505',
+  sqliteText: /UNIQUE constraint failed/i,
+  postgresText: 'duplicate key value violates unique constraint',
+};
+const FOREIGN_KEY: Violation = {
+  code: '23503',
+  sqliteText: /FOREIGN KEY constraint failed/i,
+  postgresText: 'violates foreign key constraint',
+};
+const CHECK: Violation = {
+  code: '23514',
+  sqliteText: /CHECK constraint failed/i,
+  postgresText: 'violates check constraint',
+};
 
 // Each read is guarded on its own, so one property that throws cannot hide a match
 // that another shows.
@@ -25,21 +43,59 @@ function stringOf(value: unknown): string {
   }
 }
 
+/** True when the error itself or any `cause` under it matches. Never throws. */
+function someInChain(error: unknown, matches: (current: unknown) => boolean): boolean {
+  const seen = new Set<unknown>();
+  let current = error;
+  while (current !== undefined && current !== null && !seen.has(current)) {
+    seen.add(current);
+    if (matches(current)) return true;
+    current = read(current, 'cause');
+  }
+  return false;
+}
+
+function someText(current: unknown, matches: (text: string) => boolean): boolean {
+  const message = read(current, 'message');
+  return (typeof message === 'string' && matches(message)) || matches(stringOf(current));
+}
+
+function isViolation(error: unknown, { code, sqliteText, postgresText }: Violation): boolean {
+  return someInChain(error, (current) =>
+    read(current, 'code') === code
+    || someText(current, (text) => sqliteText.test(text) || text.includes(postgresText)));
+}
+
 /**
  * True for a unique-constraint violation on either backend: D1/SQLite's
  * 'UNIQUE constraint failed' text, or Postgres SQLSTATE 23505 (postgres.js sets
  * `.code`) and its message. The error itself and every `cause` under it are
  * checked. Never throws: a value that cannot be inspected is not a violation.
+ *
+ * On Postgres a trigger can raise the code itself (`USING ERRCODE = '23505'`) and
+ * then counts as one. D1 has no such code: there the same trigger shows only its
+ * name, so a caller that cares looks for it with `databaseErrorMentions`. Both
+ * points hold for the two tests below as well.
  */
 export function isUniqueViolation(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current = error;
-  while (current !== undefined && current !== null && !seen.has(current)) {
-    seen.add(current);
-    if (read(current, 'code') === '23505' || hasUniqueText(read(current, 'message')) || hasUniqueText(stringOf(current))) {
-      return true;
-    }
-    current = read(current, 'cause');
-  }
-  return false;
+  return isViolation(error, UNIQUE);
+}
+
+/** Like isUniqueViolation, for a missing parent or a child that still needs its parent (23503). */
+export function isForeignKeyViolation(error: unknown): boolean {
+  return isViolation(error, FOREIGN_KEY);
+}
+
+/** Like isUniqueViolation, for a CHECK constraint (23514). A NOT NULL violation is not one. */
+export function isCheckViolation(error: unknown): boolean {
+  return isViolation(error, CHECK);
+}
+
+/**
+ * True when the error, or a `cause` under it, mentions one of these texts exactly
+ * as written: the name a trigger raises, or D1's SQLITE_CONSTRAINT marker, which
+ * D1 adds to every write a constraint or a trigger refuses. Never throws.
+ */
+export function databaseErrorMentions(error: unknown, ...texts: string[]): boolean {
+  return someInChain(error, (current) => someText(current, (text) => texts.some((wanted) => text.includes(wanted))));
 }

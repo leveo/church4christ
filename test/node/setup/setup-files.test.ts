@@ -12,6 +12,7 @@ import {
 import { renderWrangler } from '../../../scripts/setup/render-wrangler.mjs';
 import {
   GENERATED_MARKER,
+  _directorySyncUnsupported,
   _syncParentDirectory,
   classifyConfig,
   assertExpectedContent,
@@ -20,6 +21,7 @@ import {
 } from '../../../scripts/setup/files.mjs';
 import { importExistingInstallation } from '../../../scripts/setup/import-existing.mjs';
 import { buildSetupPlan } from '../../../scripts/setup/plan.mjs';
+import { DIRECTORY_LINK } from '../../shared/platformLimits';
 
 const dirs: string[] = [];
 const STALE_TOKEN = '00000000-0000-4000-8000-000000000001';
@@ -523,7 +525,7 @@ describe('file ownership and atomic writes', () => {
     const redirected = join(dir, 'redirected');
     await writeFile(path, 'approved config');
     await mkdir(redirected);
-    await symlink(redirected, `${path}.setup-lock`);
+    await symlink(redirected, `${path}.setup-lock`, DIRECTORY_LINK);
 
     await expect(writeAtomic(path, 'new config', { allowReplace: true })).rejects.toThrow(/lock.*symbolic|refus/i);
     expect(await readdir(redirected)).toEqual([]);
@@ -554,6 +556,25 @@ describe('file ownership and atomic writes', () => {
       close: () => Promise.resolve(),
     };
     await expect(_syncParentDirectory('/tmp/file', async () => failed)).rejects.toThrow(/disk failure/i);
+  });
+
+  it('accepts a refused directory sync on Windows and nowhere else', async () => {
+    // What Node reports on Windows, where a directory cannot be flushed.
+    const refused = {
+      sync: () => Promise.reject(Object.assign(new Error('EPERM: operation not permitted, fsync'), { code: 'EPERM' })),
+      close: () => Promise.resolve(),
+    };
+    await expect(_syncParentDirectory('/tmp/file', async () => refused, 'win32')).resolves.toBeUndefined();
+    for (const platform of ['linux', 'darwin']) {
+      await expect(_syncParentDirectory('/tmp/file', async () => refused, platform)).rejects.toThrow(/not permitted/);
+    }
+
+    expect(_directorySyncUnsupported('EPERM', 'win32')).toBe(true);
+    expect(_directorySyncUnsupported('EPERM', 'linux')).toBe(false);
+    // A real failure stays a failure on Windows too.
+    expect(_directorySyncUnsupported('EIO', 'win32')).toBe(false);
+    expect(_directorySyncUnsupported('EACCES', 'win32')).toBe(false);
+    for (const platform of ['win32', 'linux']) expect(_directorySyncUnsupported('ENOTSUP', platform)).toBe(true);
   });
 
   it('cleans its exclusive temporary file when writing fails', async () => {

@@ -3,3 +3,6 @@
 *.mjs text eol=lf
 *.md text eol=lf
 wrangler.jsonc text eol=lf
+# Migrations and seeds reach the database as written: a CRLF checkout would store
+# carriage returns inside multi-line text values, and tests read these files by line.
+*.sql text eol=lf

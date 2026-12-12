@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCommandRunner } from '../setup/commands.mjs';
 import { D1CliDb } from '../setup/providers/d1.mjs';
 import { renderAnonymousBinds } from '../setup/sql.mjs';
 import { applyMediaPlan, loadMediaPlan } from '../setup/media.mjs';
 
-const root = resolve(new URL('../..', import.meta.url).pathname);
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const dryRun = process.argv.includes('--dry-run');
 const unknown = process.argv.slice(2).filter((arg) => arg !== '--dry-run');
 if (unknown.length) throw new Error(`Unknown option(s): ${unknown.join(', ')}`);
@@ -19,8 +20,10 @@ function readBucketName() {
 
 function command() {
   const configured = process.env.WRANGLER_BIN;
-  const local = join(root, 'node_modules/.bin', process.platform === 'win32' ? 'wrangler.cmd' : 'wrangler');
-  const file = configured || (existsSync(local) ? local : process.platform === 'win32' ? 'npx.cmd' : 'npx');
+  // The command runner starts this file on Windows too. npx has no such file to start
+  // there, so without `npm ci` the command fails by name instead of falling back to it.
+  const local = join(root, 'node_modules/.bin/wrangler');
+  const file = configured || (existsSync(local) || process.platform === 'win32' ? local : 'npx');
   return { file, prefix: /(?:^|[/\\])npx(?:\.cmd)?$/.test(file) ? ['wrangler'] : [] };
 }
 

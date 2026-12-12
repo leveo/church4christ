@@ -16,6 +16,7 @@ import { SETUP_HELP } from '../../../scripts/setup/args.mjs';
 import { redact } from '../../../scripts/setup/redact.mjs';
 import { resolveLocalPersistence } from '../../../scripts/setup/persistence.mjs';
 import { createCommandRunner } from '../../../scripts/setup/commands.mjs';
+import { DIRECTORY_LINK } from '../../shared/platformLimits';
 
 function statementDb(rows: Record<string, any>) {
   return { prepare(sql: string) { return { bind() { return this; }, async first() { return rows[sql] ?? null; }, async all() { return { success: true, meta: {}, results: rows[sql] ?? [] }; } }; } };
@@ -59,7 +60,7 @@ describe('runtime setup hardening', () => {
       }
       outside = await mkdtemp(join(tmpdir(), 'persistence-outside-'));
       await mkdir(join(root, 'links'));
-      await symlink(outside, join(root, 'links/escape'), 'dir');
+      await symlink(outside, join(root, 'links/escape'), DIRECTORY_LINK);
       expect(() => resolveLocalPersistence(root, { WRANGLER_PERSIST_TO: 'links/escape/state' })).toThrow(/symlink|escape/i);
     } finally {
       await rm(root, { recursive: true, force: true });

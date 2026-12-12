@@ -1,5 +1,6 @@
 import { isSupportedLocale, type SupportedLocale } from './locales';
 import type { AppDb, AppStatement } from './appDb';
+import { isUniqueViolation } from './dbErrors';
 import { sha256Utf8 } from './stripeWebhookInbox';
 import { EVENT_LOCK_AND_NUMBER_SQL, SEAT_STATUSES, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql } from './regDb';
 
@@ -1006,7 +1007,7 @@ export async function resolveRegistrationCheckoutRequest(
     await db.batch(statements);
   } catch (error) {
     if (isPgError(error, '22012')) throw new Error('event_full');
-    if (isPgError(error, '23505')) {
+    if (isUniqueViolation(error)) {
       const winner = await loadRequest(db, requestId);
       if (winner) return resolveRow(db, winner, digest);
     }

@@ -2,6 +2,7 @@ import { access, readFile, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cleanupAll, createCleanWorkspace, execWorkspace, spawnWorkspace, stopChild, waitForHttp, workspaceHash } from './fixtures';
+import { DIRECTORY_LINK } from '../shared/platformLimits';
 
 const flags = [
   '--mode', 'local', '--preset', 'website', '--site-slug', 'clean-church',
@@ -47,7 +48,7 @@ describe('setup clean-room dry run', () => {
     const workspace = await createCleanWorkspace();
     const initial = await workspaceHash(workspace.root);
     await rm(join(workspace.root, 'node_modules'));
-    await symlink(join(workspace.root, 'scripts'), join(workspace.root, 'node_modules'), 'dir');
+    await symlink(join(workspace.root, 'scripts'), join(workspace.root, 'node_modules'), DIRECTORY_LINK);
     const retargeted = await workspaceHash(workspace.root);
     expect(retargeted).not.toBe(initial);
     await rm(join(workspace.root, 'node_modules'));

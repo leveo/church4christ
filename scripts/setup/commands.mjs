@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { resolveLaunch } from './launch.mjs';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -28,7 +29,9 @@ const defaultExec = (file, args, options) => new Promise((resolve, reject) => {
     clearTimeout(timer);
     callback(value);
   };
-  const child = spawn(file, args, {
+  // Only the spawned pair changes: redaction and messages keep the caller's command.
+  const launch = resolveLaunch(file, args, { cwd: options.cwd });
+  const child = spawn(launch.file, launch.args, {
     cwd: options.cwd,
     env: options.env,
     shell: false,

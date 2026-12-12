@@ -20,11 +20,19 @@ Use a fresh checkout for first setup. If `church.config.json`, `.church/setup-st
 or an existing church database is present, inspect it before applying a new plan. Setup
 is resumable, but changing the content flag is not a database reset or an upgrade plan.
 
-On Windows, WSL2 with a Linux checkout is the recommended environment for the complete
-installer. Native PowerShell supports the CLI and local application, but Node can reject
-the installer's parent-directory `fsync` with `EPERM`. If that occurs, preserve the partial
-installation and use the recovery guidance below; do not force a reset. The repository
-keeps setup scripts and its Wrangler baseline in LF format through `.gitattributes`.
+On Windows, local setup runs in native PowerShell as well as in WSL2. **Deploy** mode uses
+the same code, but on native Windows it is tested only against a stand-in for Wrangler, not
+a real Cloudflare account; WSL2 with a Linux checkout remains the proven environment for a
+first deployment. Two differences are handled: Windows cannot flush a directory, so the
+installer skips that step there (each file is still flushed before it replaces the old
+one), and Windows has no permission bits, so `.dev.vars` is protected by the access rules
+of its folder, not by mode `0600`. Keep the checkout inside your user folder
+(`C:\Users\<you>`), which Windows keeps from other standard accounts by default; a folder
+created directly under a drive such as `C:\` or `D:\` is usually readable by every account
+on the computer. Keep the path short too: local D1 files must stay below the 260-character Windows
+limit, so setup stops when the checkout's own path is longer than about 100 characters. The
+repository keeps setup scripts, SQL files and its Wrangler baseline in LF format through
+`.gitattributes`.
 
 ## People: start in the browser
 
@@ -254,7 +262,9 @@ content, module settings, and the administrator's audited identity together.
 | Missing answers in noninteractive mode | Supply the complete flags above; confirm supported flags with `node scripts/setup/index.mjs --help` |
 | Unrecognized or modified Wrangler config | Inspect the proposed diff and existing installation; use `--force-config` only for an intentional replacement |
 | Unresolved placeholders on a fresh Windows checkout | Ensure `wrangler.jsonc` has the LF line endings specified in `.gitattributes`; do not substitute fake resource IDs |
-| `EPERM` while syncing a parent directory on native Windows | Preserve generated files and state, inspect what completed, and continue in a supported Linux/WSL filesystem environment; do not delete the database |
+| `wrangler` `failed to start` (`ENOENT`) on native Windows | The checkout has no usable `node_modules/.bin/wrangler`. Run `npm ci` in PowerShell, then rerun the same plan; do not delete the database |
+| `path is … characters too long for Wrangler's local database` on Windows | Move the project to a shorter folder and rerun setup; nothing was installed yet |
+| SQL files show CRLF line endings on a Windows checkout made before they were pinned to LF | Delete the `.sql` files and run `git checkout -- "*.sql"`; `test/node/lineEndings.test.ts` names the files |
 | Interrupted setup | Keep `.church/setup-state.json` and rerun the same plan; inspect any error before changing inputs |
 | Existing people block demo seeding | Use a fresh workspace/database for demo evaluation; preserve existing people |
 | Administrator identity conflict | Follow [identity review and recovery](features/member-identity.md); rerunning setup does not restore revoked access |

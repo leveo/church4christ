@@ -30,7 +30,7 @@ import { probeDeployResourcePresence, probeDeployResources, probeR2Object } from
 import { probeIdentityVerificationRuntime } from './identity-verification-probe.mjs';
 import { isBootstrapAdminReady } from '../../src/lib/setupDb.mjs';
 import { verifyCanonicalDemoSeed, verifyMigrationCompleteness } from './verification.mjs';
-import { resolveLocalPersistence } from './persistence.mjs';
+import { assertLocalD1PathFits, resolveLocalPersistence } from './persistence.mjs';
 import { inspectBaselineLocalD1Installation, inspectLegacyInstallation } from './import-existing.mjs';
 import { createProviderConfig } from './provider-config.mjs';
 import { applyAfterProviderPreflight, assertDemoSeedTarget } from './provider-verification.mjs';
@@ -422,11 +422,10 @@ async function applyDefaultSetup(plan, options, catalog) {
   const runInstallationDoctor = async (activePlan) => {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     const config = await readFile(configPath, 'utf8');
-    const workerSource = await readFile(resolve(root, 'src/worker.ts'), 'utf8');
     const runtime = await identityRuntime(activePlan);
     return runDoctor({
       checkManifest: () => checkManifest({ catalog, manifest }),
-      checkConfig: () => checkConfig({ manifest, template, config, workerSource, hostEnv: process.env }),
+      checkConfig: () => checkConfig({ manifest, template, config, hostEnv: process.env }),
       checkDatabase: () => checkDatabase({ db, catalog, manifest, readDir: (path) => readdir(resolve(root, path)), ...(manifest.database === 'd1' ? { runner, wranglerBin, configPath } : {}), secrets: dbUrl ? [dbUrl] : [] }),
       checkServices: async () => checkServices({ catalog, manifest, presence: await buildServicePresence(manifest, { runner, wranglerBin, configPath, localSupabaseUrlAvailable: options.secretContext?.source === 'environment', localSecretsValid: await readLocalSecretsStatus(resolve(root, '.dev.vars'), activePlan.adminEmail), localIdentityVerificationSecretValid: await readLocalIdentityVerificationSecretStatus(resolve(root, '.dev.vars')), localIdentitySourceKeyValid: await readLocalIdentitySourceKeyStatus(resolve(root, '.dev.vars')), localIdentityRecoveryKeyValid: await readLocalIdentityRecoveryKeyStatus(resolve(root, '.dev.vars')), identityVerificationSecretAttestation, identityVerificationRuntimeStatus: runtime.status, localSecretNames: await readLocalSecretNames(resolve(root, '.dev.vars')), localStripeClassification: await readLocalStripeClassification(resolve(root, '.dev.vars')), stripeModeTest: effectiveStripeTestMode(config, manifest.mode === 'local' ? await readLocalStripeModeOverride(resolve(root, '.dev.vars')) : undefined), stripeModeLive: preservedStripeMode(config) === 'live' }) }),
     }, { strict: false });
@@ -544,7 +543,9 @@ async function applyDefaultSetup(plan, options, catalog) {
     providerConfig = await createProviderConfig(root, renderProspectiveWrangler(template, plan, catalog).content);
     providerConfigPath = providerConfig.configPath;
     if (plan.backend === 'd1' && plan.mode === 'local') {
-      proofDb = new D1CliDb({ runner, wranglerBin, configPath: providerConfigPath, mode: 'local', persistTo: join(providerConfig.directory, 'state') });
+      const proofPersistTo = join(providerConfig.directory, 'state');
+      for (const path of [persistTo, proofPersistTo]) if (path) assertLocalD1PathFits(path);
+      proofDb = new D1CliDb({ runner, wranglerBin, configPath: providerConfigPath, mode: 'local', persistTo: proofPersistTo });
     }
     return await applyAfterProviderPreflight({
       providerOptions: {
@@ -860,7 +861,6 @@ async function createDefaultDeps() {
     try { manifest = JSON.parse(await readFile('church.config.json', 'utf8')); } catch {}
     const template = await readFile('config/wrangler.template.jsonc', 'utf8').catch(() => '');
     const config = await readFile('wrangler.jsonc', 'utf8').catch(() => '');
-    const workerSource = await readFile('src/worker.ts', 'utf8').catch(() => '');
     let connection;
     let db;
     let runner;
@@ -883,7 +883,7 @@ async function createDefaultDeps() {
       return await runDoctor({
         secrets: stripeRedactionValues,
         checkManifest: () => checkManifest({ catalog, manifest }),
-        checkConfig: () => checkConfig({ manifest, template, config, workerSource, hostEnv: process.env }),
+        checkConfig: () => checkConfig({ manifest, template, config, hostEnv: process.env }),
         checkDatabase: () => {
           if (!db) throw new Error('database connection is unavailable');
           return checkDatabase({ db, catalog, manifest, readDir: (path) => readdir(resolve(root, path)), ...(runner ? { runner, wranglerBin, configPath } : {}), secrets: doctorDbUrl ? [doctorDbUrl] : [] });

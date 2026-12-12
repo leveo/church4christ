@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 const complete = readFileSync('src/pages/api/identity/continuation/complete.ts', 'utf8');
 const business = readFileSync('src/lib/identityBusinessContinuation.ts', 'utf8');
-const worker = readFileSync('src/worker.ts', 'utf8');
 
 describe('identity continuation completion recovery route', () => {
   it('preserves the continuation credential while business work is waiting', () => {
@@ -36,12 +35,6 @@ describe('identity continuation completion recovery route', () => {
     expect(complete.slice(Math.max(0, send - 260), send)).toContain("result.status === 'done'");
   });
 
-  it('runs the registration confirmation sweep in the daily reminder branch, isolated from the other passes', () => {
-    const branch = worker.slice(worker.indexOf('case REMINDER_CRON'), worker.indexOf('case DIGEST_CRON'));
-    expect(branch).toMatch(/try \{ await sendPlanningReminders\(vars, db\); \}\s*finally \{ await sweepUnsentConfirmations\(vars, db\); \}/);
-    expect(branch).toContain('try { await sendReminders(vars, db); }');
-  });
-
   it('never treats a registration id as an event route id', () => {
     expect(complete).not.toMatch(/register\/\$\{result\.resolution\?\.registrationId/);
     expect(complete).not.toContain("pending.kind === 'registration' && result.status === 'waiting'");
@@ -60,12 +53,5 @@ describe('identity continuation completion recovery route', () => {
     expect(start).toContain('IDENTITY_DEVICE_COOKIE');
     expect(start).toContain('resolvedDevice.deviceId');
     expect(start.replaceAll(' ', '')).not.toContain('identityTrustedRequestContext(request.headers,null)');
-  });
-
-  it('runs bounded abandoned-ciphertext cleanup from the hourly worker even after sibling work fails', () => {
-    expect(worker).toContain("import { expireIdentityBusinessContinuations } from './lib/identityBusinessContinuation'");
-    const hourly = worker.slice(worker.indexOf('case ATTENDANCE_CRON:'), worker.indexOf('case GOOGLE_CLASSROOM_REGISTRATION_CRON:'));
-    expect(hourly).toContain('expireIdentityBusinessContinuations(db');
-    expect(hourly).toMatch(/finally\s*\{[\s\S]*await expireIdentityBusinessContinuations/u);
   });
 });

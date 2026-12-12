@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import catalog from '../../../config/capabilities.json';
+import { DIRECTORY_LINK, WINDOWS_WITHOUT_SYMLINKS } from '../../shared/platformLimits';
 import { defaultPreferences, normalizePreferences, readPreferences, savePreferences, readLogo } from '../../../scripts/onboard/preferences.mjs';
 
 const draft = () => ({ ...defaultPreferences(catalog), organization: { type: 'nonprofit', name: 'Our Community', tagline: 'Together', address: 'Chicago', timezone: 'America/Chicago' }, setup: { ...defaultPreferences(catalog).setup, siteSlug: 'our-community', adminName: 'Admin', adminEmail: 'Admin@Example.com' } });
@@ -64,13 +65,20 @@ describe('local onboarding preferences', () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 
-  it('does not follow local symlinks or corrupt a prior preference file on bad input', async () => {
+  it('does not follow a symbolic link in place of the .church directory', async () => {
     const root = await mkdtemp(join(tmpdir(), 'c4c-onboard-'));
     const outside = await mkdtemp(join(tmpdir(), 'c4c-outside-'));
     try {
-      await symlink(outside, join(root, '.church'));
+      await symlink(outside, join(root, '.church'), DIRECTORY_LINK);
       await expect(savePreferences(root, draft(), catalog)).rejects.toThrow(/symbolic link/i);
-      await rm(join(root, '.church'));
+      expect(await readdir(outside)).toEqual([]);
+    } finally { await rm(root, { recursive: true, force: true }); await rm(outside, { recursive: true, force: true }); }
+  });
+
+  it.skipIf(WINDOWS_WITHOUT_SYMLINKS)('does not follow a symbolic link in place of the preferences file or change its target', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'c4c-onboard-'));
+    const outside = await mkdtemp(join(tmpdir(), 'c4c-outside-'));
+    try {
       await mkdir(join(root, '.church'));
       await writeFile(join(outside, 'keep.json'), 'preserve');
       await symlink(join(outside, 'keep.json'), join(root, '.church/preferences.json'));

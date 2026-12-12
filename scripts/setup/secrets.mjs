@@ -280,6 +280,19 @@ export async function listDeploySecrets(options) {
   throw new Error('Wrangler secret list failed during verification');
 }
 
+/**
+ * Wrangler marks an error with "✘", or with "X" in a Windows console it takes for the
+ * old command prompt. Returns the headline without the mark, or null when there is none.
+ * @param {string} line
+ * @param {string} [platform]
+ * @internal Exported for tests, which pass both platforms.
+ */
+export function _errorHeadline(line, platform = process.platform) {
+  const marks = platform === 'win32' ? ['✘ [ERROR] ', 'X [ERROR] '] : ['✘ [ERROR] '];
+  const mark = marks.find((candidate) => line.startsWith(candidate));
+  return mark === undefined ? null : line.slice(mark.length);
+}
+
 // Wrangler prints a lone newline on stdout even when it hides its banner.
 function isFreshWorkerResult(listed) {
   return listed.stdout.trim() === '' && isFreshWorkerError(listed.stderr);
@@ -295,8 +308,9 @@ function isFreshWorkerError(stderr) {
     lines.pop();
     while ((lines.at(-1) ?? '').trim() === '') lines.pop();
   }
-  if (!lines[0]?.startsWith('✘ [ERROR] ')) return false;
-  lines[0] = lines[0].slice('✘ [ERROR] '.length);
+  const headline = _errorHeadline(lines[0] ?? '');
+  if (headline === null) return false;
+  lines[0] = headline;
   // Recent Wrangler versions pad the gap after the headline with a whitespace-only line.
   const normalized = lines.map((line, index) => index > 0 && line.startsWith('  ') ? line.slice(2) : line).join('\n').replace(/\n\n+/g, '\n\n');
   return FRESH_WORKER.test(normalized);

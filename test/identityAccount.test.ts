@@ -430,6 +430,59 @@ describe('identity account gateway', () => {
     expect(await env.DB.prepare('SELECT state FROM identity_account_operations WHERE operation_id=?1').bind(begun.public.operationId).first<string>('state')).toBe('pending');
   });
 
+  describe('when another request commits a person between the registry refresh and the account batch', () => {
+    /** Commits an unrelated person (a newcomer, an admin edit, another guest) right before each of the first
+     *  `times` account batches, which leaves that person's canonical key stale for the clean guards. */
+    function interleavingDb(times: number) {
+      const rejections: string[] = []; let injected = 0;
+      const db: AppDb = {
+        prepare: (sql) => env.DB.prepare(sql),
+        batch: async (statements) => {
+          if (injected < times) { injected += 1; await person(`Interleaved Person ${++sequence}`); }
+          try { return await (env.DB as unknown as AppDb).batch(statements); }
+          catch (error) { rejections.push((error as Error).message); throw error; }
+        },
+      };
+      return { db, rejections };
+    }
+
+    it('completes the signup once instead of calling a valid code invalid', async () => {
+      const email = `registry-race-${++sequence}@example.test`;
+      const begun = await beginSignup(env.DB, authEnv, { campusId: 1, email, displayName: `Registry Race ${sequence}`, requestContext: requestContext(), now });
+      const input = { campusId: 1, operationId: begun.public.operationId, publicId: begun.delivery.publicId, now: later };
+      const { db, rejections } = interleavingDb(1);
+      expect(await completeVerifiedSignup(db, authEnv, { ...input, code: begun.delivery.code })).toMatchObject({ status: 'authenticated', created: true });
+      expect(rejections).toEqual([expect.stringContaining('identity_signup_review_required')]);
+      expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE email=?1').bind(email).first<number>('n')).toBe(1);
+      expect(await env.DB.prepare('SELECT count(*) n FROM identity_account_proof_uses WHERE operation_id=?1').bind(input.operationId).first<number>('n')).toBe(1);
+    });
+
+    it('still refuses a wrong code, and gives up after a bounded number of attempts', async () => {
+      const email = `registry-bound-${++sequence}@example.test`;
+      const begun = await beginSignup(env.DB, authEnv, { campusId: 1, email, displayName: `Registry Bound ${sequence}`, requestContext: requestContext(), now });
+      const input = { campusId: 1, operationId: begun.public.operationId, publicId: begun.delivery.publicId, now: later };
+      const wrong = begun.delivery.code === '000000' ? '111111' : '000000';
+      expect(await completeVerifiedSignup(interleavingDb(1).db, authEnv, { ...input, code: wrong })).toEqual({ status: 'invalid' });
+      const { db, rejections } = interleavingDb(Number.POSITIVE_INFINITY);
+      expect(await completeVerifiedSignup(db, authEnv, { ...input, code: begun.delivery.code })).toEqual({ status: 'invalid' });
+      expect(rejections).toHaveLength(3);
+      expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE email=?1').bind(email).first<number>('n')).toBe(0);
+    });
+
+    it('completes a contact change instead of calling a valid code invalid', async () => {
+      const owner = await verifiedOwner(`Contact Race Owner ${++sequence}`); const newEmail = `contact-race-${++sequence}@example.test`;
+      const context = recentStepUpContext(owner.id, { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp',
+        authTime: 2_051_222_400, stepUpTime: 2_051_222_400 }, 2_051_222_400);
+      const begun = await beginContactChange(env.DB, authEnv, { campusId: 1, personId: owner.id, newEmail,
+        recentStepUp: context, requestContext: requestContext(), now });
+      const { db, rejections } = interleavingDb(1);
+      expect(await completeContactChange(db, authEnv, { campusId: 1, personId: owner.id, operationId: begun.public.operationId,
+        publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'changed', sessionEpoch: 1 });
+      expect(rejections).toEqual([expect.stringContaining('identity_contact_change_review_required')]);
+      expect(await env.DB.prepare('SELECT email FROM people WHERE id=?1').bind(owner.id).first<string>('email')).toBe(newEmail);
+    });
+  });
+
   it('enforces UTF-8 byte limits for signup names at the exact multibyte boundary', async () => {
     await expect(beginSignup(env.DB, authEnv, { campusId: 1, email: `utf8-ok-${++sequence}@example.test`, displayName: '界'.repeat(170),
       requestContext: requestContext(), now })).resolves.toBeTruthy();

@@ -17,6 +17,7 @@ import { applyLocalBranding, contrastViolations, generateCss, readLocalBranding 
 import foundation from '../../../design/foundation.json';
 import sanctuary from '../../../design/themes/sanctuary.json';
 import harvest from '../../../design/themes/harvest.json';
+import { WINDOWS_WITHOUT_SYMLINKS } from '../../shared/platformLimits';
 
 const temporary: string[] = [];
 const databases: DatabaseSync[] = [];
@@ -114,7 +115,7 @@ describe('browser onboarding setup import', () => {
     expect(await readFile(join(root, '.church/preferences.json'), 'utf8')).toBe(before);
   });
 
-  it('validates imported data and logo before provisioning, and rejects symlink files', async () => {
+  it('validates imported data and logo before provisioning', async () => {
     const root = await directory();
     await mkdir(join(root, '.church'));
     const source = join(root, '.church/preferences.json');
@@ -123,7 +124,13 @@ describe('browser onboarding setup import', () => {
     const invalid = preferences(); invalid.branding.primaryColor = 'red; background:url(x)';
     await writeFile(source, JSON.stringify(invalid));
     await expect(loadSetupPreferences(root, source, catalog)).rejects.toThrow(/color/);
-    await rm(source); await writeFile(join(root, 'valid.json'), JSON.stringify(preferences()));
+  });
+
+  it.skipIf(WINDOWS_WITHOUT_SYMLINKS)('rejects a symbolic link as the preferences file', async () => {
+    const root = await directory();
+    await mkdir(join(root, '.church'));
+    const source = join(root, '.church/preferences.json');
+    await writeFile(join(root, 'valid.json'), JSON.stringify(preferences()));
     await symlink(join(root, 'valid.json'), source);
     await expect(loadSetupPreferences(root, source, catalog)).rejects.toThrow(/regular JSON file/);
   });

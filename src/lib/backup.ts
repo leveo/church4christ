@@ -6,6 +6,8 @@
 // unreachable through the /media route (uploads/-only guard), so the dump is never
 // publicly downloadable (asserted in test/media.test.ts).
 import type { AppDb } from './appDb';
+import { hasBuiltInBackup } from './backendCapabilities';
+import type { DbBackend } from './dbProvider';
 import { setSetting } from './settings';
 import {
   BACKUP_FAILURE_KEY,
@@ -234,10 +236,10 @@ export async function runBackup(env: MaybeBackupEnv, now: Date = new Date(), fet
 export async function loadBackupNotice(
   rawDb: AppDb,
   env: BackupConfig,
-  viewer: { backend: 'd1' | 'supabase'; isSuperAdmin: boolean },
+  viewer: { backend: DbBackend; isSuperAdmin: boolean },
   now: Date = new Date(),
 ): Promise<BackupStatus | null> {
-  if (!viewer.isSuperAdmin || viewer.backend !== 'd1' || !isConfigured(env)) return null;
+  if (!viewer.isSuperAdmin || !hasBuiltInBackup(viewer.backend) || !isConfigured(env)) return null;
   try {
     return await readBackupStatus(rawDb, now);
   } catch (err) {

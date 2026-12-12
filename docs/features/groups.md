@@ -109,8 +109,8 @@ member's profile as activity history.
   `src/lib/groupAttendance.ts` (tokens, attendance upsert, the cron pass),
   `src/lib/groupRegDb.ts` (Registration links). Form parsing in
   `src/lib/groupForms.ts` / `groupEventForms.ts`.
-- **Attendance links:** minted by the hourly cron (`0 * * * *` in `wrangler.jsonc` →
-  `sendAttendanceEmails` in `src/worker.ts`), which first tops up occurrences (+35 days), then
+- **Attendance links:** minted by the hourly cron (`0 * * * *` in `config/schedules.json` →
+  `sendAttendanceEmails` in `src/lib/scheduledJobs.ts`), which first tops up occurrences (+35 days), then
   atomically claims each just-ended tracked occurrence (`attendance_email_sent_at`) so a
   concurrent pass can never double-send, then emails every group admin through the
   `sendEmail` choke point (kind `attendance`). If the provider refuses a message, that admin's

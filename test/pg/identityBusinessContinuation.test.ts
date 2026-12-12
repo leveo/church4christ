@@ -5,6 +5,7 @@ vi.mock('../../src/lib/identityRecoveryOutbox', () => ({
   prepareIdentityRecoveryNotification: async () => null,
 }));
 
+import type { AppDb } from '../../src/lib/appDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { claimContinuationChild } from '../../src/lib/identityBusinessContinuation';
 import {
@@ -221,6 +222,62 @@ describe.skipIf(!hasPg)('identity business continuation claims (PostgreSQL)', ()
     const [{ receipts }] = await sql.unsafe(`SELECT count(*)::int receipts FROM identity_business_intent_receipts WHERE intent_id IN ($1,$2)`, intents);
     expect(receipts).toBe(2);
   });
+
+  // The second guest's account batch waits until the first guest has finished completely (or until an
+  // unrelated person was added), i.e. after its own canonical registry refresh. The signup guard rejects
+  // a batch while any canonical key is stale, and that rejection used to reach the guest as `invalid`.
+  it.each(['another guest', 'an unrelated person'] as const)(
+    'keeps a valid guest code valid when %s commits just before the account is created in PostgreSQL', async (interloper) => {
+      const [event] = await sql.unsafe(`INSERT INTO reg_events(starts_at,capacity,price_cents,currency,closes_at,active,waitlist_enabled)
+        VALUES('2032-02-01 00:00:00',1,0,'usd','2032-01-31 00:00:00',1,1) RETURNING id`);
+      await sql.unsafe("INSERT INTO reg_event_i18n(event_id,locale,title) VALUES($1,'en','PG Race Event')", [event.id]);
+      const intents = [crypto.randomUUID(), crypto.randomUUID()];
+      const begun = await Promise.all(intents.map((intentId, index) => beginRegistrationContinuation(db, identityEnv, {
+        campusId: 1, intentId,
+        event: { id: event.id, title: 'PG Race Event', starts_at: '2032-02-01 00:00:00', closes_at: '2032-01-31 00:00:00',
+          price_cents: 0, currency: 'usd', active: 1 },
+        name: `PG Race ${index} ${intentId}`, email: `pg-race-${index}-${intentId}@example.test`, locale: 'en', answers: [],
+        now: '2032-01-01 00:00:00',
+        requestContext: identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': `203.0.113.${170 + index}` }), intentId),
+      })));
+      const deliveries = begun.flatMap((result) => result.status === 'verification_required' ? [result.delivery] : []);
+      expect(deliveries).toHaveLength(2);
+      const complete = (database: AppDb, index: number, code = deliveries[index].code) => completeRegistrationContinuation(database, identityEnv, {
+        campusId: 1, intentId: intents[index], publicId: deliveries[index].publicId, code,
+        appOrigin: 'https://church.example', now: '2032-01-01 00:01:00',
+      });
+
+      let first: Awaited<ReturnType<typeof completeRegistrationContinuation>> | undefined;
+      let accountBatches = 0;
+      const second: AppDb = {
+        prepare: (text) => db.prepare(text),
+        batch: async (statements) => {
+          if ((statements[0] as unknown as { sqlText: string }).sqlText.includes('INSERT INTO people') && ++accountBatches === 1) {
+            if (interloper === 'another guest') first = await complete(db, 0);
+            else await sql.unsafe("INSERT INTO people(display_name,email) VALUES('PG Race Newcomer',$1)", [`pg-newcomer-${intents[1]}@example.test`]);
+          }
+          return db.batch(statements);
+        },
+      };
+      const wrong = deliveries[1].code === '000000' ? '111111' : '000000';
+      expect((await complete(second, 1, wrong)).status).toBe('invalid');
+      expect(accountBatches).toBe(0);
+      const result = await complete(second, 1);
+      first ??= await complete(db, 0);
+
+      expect([first.status, result.status]).toEqual(['done', 'done']);
+      expect([first.registrationStatus, result.registrationStatus].sort()).toEqual(['confirmed', 'waitlist']);
+      // A finished guest signup leaves no stale key behind, so only the unrelated person costs a retry.
+      expect(accountBatches).toBe(interloper === 'another guest' ? 1 : 2);
+      const rows = await sql.unsafe(`SELECT status,(SELECT count(*)::int FROM reg_attendees a WHERE a.registration_id=r.id) attendees
+        FROM registrations r WHERE event_id=$1 ORDER BY status`, [event.id]);
+      expect(rows.map((row) => [row.status, row.attendees])).toEqual([['confirmed', 1], ['waitlist', 1]]);
+      const [{ receipts }] = await sql.unsafe('SELECT count(*)::int receipts FROM identity_business_intent_receipts WHERE intent_id IN ($1,$2)', intents);
+      expect(receipts).toBe(2);
+      const replay = await complete(db, 1);
+      expect(replay).toMatchObject({ status: 'done', replay: true });
+      expect(replay.manageToken).toBeUndefined();
+    });
 
   it('charges a guest party the per-person price times the party through the paid continuation in PostgreSQL', async () => {
     const [event] = await sql.unsafe(`INSERT INTO reg_events(starts_at,capacity,price_cents,currency,closes_at,active,max_party_size)

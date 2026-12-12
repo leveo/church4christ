@@ -195,6 +195,20 @@ describe('reminders', () => {
     expect(await sendPlanningReminders(MAIL, db, now)).toBe(1);
   });
 
+  it('sends nothing for a campus that has the planning module off', async () => {
+    const { sessionId } = await scheduled('2030-09-05', '19:00', '20:00', [201]);
+    await scheduleSession(MAIL, db, sessionId, false);
+    const now = new Date('2030-09-05T17:00:00Z');
+    await db.prepare(`INSERT INTO campus_modules (campus_id, module_key, enabled) VALUES (1, 'planning', 0)`).run();
+    try {
+      expect(await sendPlanningReminders(MAIL, db, now)).toBe(0);
+    } finally {
+      await db.prepare(`DELETE FROM campus_modules WHERE campus_id = 1 AND module_key = 'planning'`).run();
+    }
+    // Nothing was stamped, so the reminder still goes out once the campus has it back on.
+    expect(await sendPlanningReminders(MAIL, db, now)).toBe(1);
+  });
+
   it('does nothing when the planning module is off, and skips cancelled events', async () => {
     const { eventId, sessionId } = await scheduled('2030-08-05', '19:00', '20:00', [201]);
     await scheduleSession(MAIL, db, sessionId, false);

@@ -1,0 +1,8 @@
+{
+  "daily-reminders": { "cron": "0 13 * * *" },
+  "weekly-digest": { "cron": "0 14 * * 4" },
+  "nightly-backup": { "cron": "0 9 * * *", "backend": "d1" },
+  "hourly": { "cron": "0 * * * *" },
+  "learning-maintenance": { "cron": "15,45 * * * *" },
+  "payment-recovery": { "cron": "*/5 * * * *", "backend": "supabase" }
+}
