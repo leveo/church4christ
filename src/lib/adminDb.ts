@@ -1474,7 +1474,7 @@ export interface RevisionRow {
 }
 
 /** The most recent revisions for one entity row, newest first, capped at 50. */
-export async function listRevisions(db: AppDb, entity: string, entityId: number): Promise<RevisionRow[]> {
+export async function listRevisions(db: AppDb, entity: string, entityId: number | string): Promise<RevisionRow[]> {
   const { results } = await db
     .prepare(
       `SELECT id, edited_by, edited_at, snapshot_json FROM revisions

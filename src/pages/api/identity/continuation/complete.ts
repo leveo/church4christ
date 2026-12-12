@@ -19,6 +19,8 @@ const vars = env as unknown as ContinuationEnv;
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const headers = new Headers({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+  // Same module gate as `start`: the flow may have begun before the module was switched off.
+  if (!locals.modules.has('giving') && !locals.modules.has('registration')) return new Response(null, { status: 404, headers });
   let form: FormData;
   try { form = await request.formData(); } catch { return redirect(`/${locals.locale}/identity/continue?error=invalid`, headers); }
   const locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
@@ -26,6 +28,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
   const code = String(form.get('code') ?? '').trim();
   if (!pending || !campusId || pending.locale !== locale || !/^\d{6}$/u.test(code)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
+  if (!locals.modules.has(pending.kind)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
   try {
     const result = pending.kind === 'giving'
       ? await completeGivingContinuation(locals.rawDb, vars, { campusId, intentId: pending.intentId, publicId: pending.publicId, code })

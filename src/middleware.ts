@@ -10,7 +10,7 @@ import {
   parseLocale,
   pathWithoutLocale,
 } from './lib/locales';
-import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, type LocaleSettings } from './lib/localeSettings';
+import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, userLocale, type LocaleSettings } from './lib/localeSettings';
 import { loadDict } from './lib/i18n';
 import { sameOriginTarget } from './lib/safeRedirect';
 import { getActiveTheme, THEME_DEFAULT } from './lib/theme';
@@ -322,6 +322,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // env.DEV` is statically false in the production build, so this is tree-shaken.
     if (!context.locals.user && import.meta.env.DEV && vars.AUTH_DEV_BYPASS_EMAIL) {
       context.locals.user = await loadSessionUserByEmail(db, vars.AUTH_DEV_BYPASS_EMAIL);
+    }
+    // Resolve the person's language once, so the admin layout and every page agree: no
+    // choice, or a language that is switched off, means the site default.
+    if (context.locals.user) {
+      const lang = userLocale(context.locals.user.lang, localeSettings);
+      context.locals.user = { ...context.locals.user, lang };
+      // Admin and member pages render in this language whatever the URL's language is, and
+      // t() is synchronous: without this a language loaded on demand falls back to English.
+      await loadDict(lang);
     }
 
     // Resolve one request-wide campus before any role or route decision. The URL

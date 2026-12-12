@@ -42,6 +42,11 @@ export async function createAttendanceToken(db: AppDb, occurrenceId: number, per
   return raw;
 }
 
+/** Drop a token whose link never reached anyone. */
+async function deleteAttendanceToken(db: AppDb, rawToken: string): Promise<void> {
+  await db.prepare('DELETE FROM group_attendance_tokens WHERE token_hash = ?1').bind(await sha256Hex(rawToken)).run();
+}
+
 export interface AttendanceTokenRow {
   occurrence_id: number;
   person_id: number;
@@ -163,6 +168,15 @@ export async function claimOccurrenceForEmail(db: AppDb, occurrenceId: number): 
   return row !== null;
 }
 
+/** Give the claim back after a pass that could not reach everyone, so the next hourly pass
+ *  retries. Only the pass that won the claim may call this, once it has stopped sending. */
+async function releaseOccurrenceClaim(db: AppDb, occurrenceId: number): Promise<void> {
+  await db
+    .prepare('UPDATE group_event_occurrences SET attendance_email_sent_at = NULL WHERE id = ?1')
+    .bind(occurrenceId)
+    .run();
+}
+
 interface AdminRecipient {
   person_id: number;
   name: string;
@@ -203,8 +217,14 @@ function buildAttendanceEmail(args: {
  * meeting always has its row), then finds tracked occurrences that ended in the
  * last 24h, atomically claims each, and emails a fresh 72h tracker link to every
  * group admin who has a linked person with an email. Best-effort — one bad
- * recipient never stops the rest. Returns the number of emails sent (or
- * dev-logged).
+ * recipient never stops the rest.
+ *
+ * Retry: an admin's token row for the occurrence is the record that they were
+ * mailed. When the provider refuses a message its token is deleted and, after the
+ * loop, the claim is released; the next pass then mails only admins without a
+ * token. The 24h window of listOccurrencesNeedingAttendance bounds the retries. A
+ * pass that dies midway keeps its claim and is not retried: a missed email is
+ * better than a duplicate. Returns the number of emails sent (or dev-logged).
  */
 export async function sendAttendanceEmails(env: EmailEnv, db: AppDb, now: Date = new Date()): Promise<number> {
   if (!(await getEnabledModules(db, getBackend(env as unknown as DbEnv))).has('groups')) {
@@ -232,13 +252,17 @@ export async function sendAttendanceEmails(env: EmailEnv, db: AppDb, now: Date =
         `SELECT gm.person_id AS person_id, p.display_name AS name, p.email AS email, p.lang AS lang
          FROM group_members gm
          JOIN people p ON p.id = gm.person_id AND p.deleted_at IS NULL AND p.active = 1 AND p.email IS NOT NULL
-         WHERE gm.group_id = ?1 AND gm.is_admin = 1 AND gm.removed_at IS NULL`,
+         WHERE gm.group_id = ?1 AND gm.is_admin = 1 AND gm.removed_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM group_attendance_tokens gat WHERE gat.occurrence_id = ?2 AND gat.person_id = gm.person_id)`,
       )
-      .bind(occ.group_id)
+      .bind(occ.group_id, occ.id)
       .all<AdminRecipient>();
+    let retry = false;
     for (const admin of admins) {
+      let raw: string | null = null;
+      let delivered = false;
       try {
-        const raw = await createAttendanceToken(db, occ.id, admin.person_id);
+        raw = await createAttendanceToken(db, occ.id, admin.person_id);
         const link = `${origin}/attendance/${raw}`;
         const built = buildAttendanceEmail({
           name: admin.name,
@@ -248,18 +272,26 @@ export async function sendAttendanceEmails(env: EmailEnv, db: AppDb, now: Date =
           link,
           langs: await emailLanguagesFor(db, admin.lang),
         });
-        await sendEmail(env, db, {
+        delivered = await sendEmail(env, db, {
           to: admin.email,
           toName: admin.name,
           kind: 'attendance',
           detail: `${occ.group_name} · ${occ.occurs_on}`,
           ...built,
         });
-        sent++;
+        if (delivered) sent++;
       } catch (e) {
         console.error(`attendance email failed for occurrence ${occ.id} admin ${admin.person_id}`, e);
       }
+      if (delivered) continue;
+      try {
+        if (raw) await deleteAttendanceToken(db, raw);
+        retry = true;
+      } catch (e) {
+        console.error(`attendance email for occurrence ${occ.id} admin ${admin.person_id} will not be retried`, e);
+      }
     }
+    if (retry) await releaseOccurrenceClaim(db, occ.id);
   }
   return sent;
 }

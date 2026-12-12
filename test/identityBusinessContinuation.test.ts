@@ -27,6 +27,7 @@ const continuationEnv = {
 
 async function replayThroughCompletionRoute(input: {
   kind: 'giving' | 'registration'; intentId: string; publicId: string; code: string; returnPath: string;
+  modules?: string[];
 }): Promise<Response> {
   const sealed = await sealIdentityContinuationCookie(continuationEnv.IDENTITY_VERIFICATION_SECRET, {
     intentId: input.intentId,
@@ -46,7 +47,10 @@ async function replayThroughCompletionRoute(input: {
   });
   return completeContinuationRoute({
     request,
-    locals: { locale: 'en', campusMode: 'single', rawDb: env.DB },
+    locals: {
+      locale: 'en', campusMode: 'single', rawDb: env.DB,
+      modules: new Set(input.modules ?? ['giving', 'registration']),
+    },
   } as never) as Promise<Response>;
 }
 
@@ -272,6 +276,39 @@ describe('identity business continuations', () => {
     expect(ref).not.toBeNull();
     const people = await env.DB.prepare(`SELECT name FROM reg_attendees WHERE registration_id=?1 ORDER BY sort`).bind(ref!.id).all<{ name: string }>();
     expect(people.results.map((a) => a.name)).toEqual(['Guest Parent', 'Guest Child']);
+  });
+
+  it('does not complete a registration whose module was switched off after it started', async () => {
+    const eventId = 810_032;
+    await createD1RegistrationSchema(eventId, 5, false);
+    const intentId = crypto.randomUUID();
+    const begun = await beginRegistrationContinuation(env.DB, continuationEnv, {
+      campusId: 1, intentId, event: freeEvent(eventId), name: 'Late Guest', email: `late-${intentId}@example.test`,
+      locale: 'en', answers: [],
+      requestContext: identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': '203.0.113.123' }), intentId),
+    });
+    if (begun.status !== 'verification_required') throw new Error('expected verification');
+    const submit = (modules: string[]) => replayThroughCompletionRoute({
+      kind: 'registration', intentId, publicId: begun.delivery.publicId, code: begun.delivery.code,
+      returnPath: `/en/register/${eventId}`, modules,
+    });
+    const registrations = () => env.DB.prepare('SELECT count(*) n FROM registrations WHERE event_id=?1').bind(eventId).first<number>('n');
+
+    // Only the other flow's module is on: the same neutral screen `start` answers with.
+    const other = await submit(['giving']);
+    expect(await registrations()).toBe(0);
+    expect(other.status).toBe(303);
+    expect(other.headers.get('location')).toBe('/en/identity/continue?error=invalid');
+    expect(other.headers.get('set-cookie')).toBeNull();
+    // Neither module is on: not found, as `start` answers.
+    const neither = await submit([]);
+    expect(neither.status).toBe(404);
+    expect(await registrations()).toBe(0);
+
+    // Nothing was consumed: switching the module back on lets the same code finish.
+    const done = await submit(['registration']);
+    expect(done.headers.get('location')).toMatch(/^\/en\/register\/manage\?new=1#t=/);
+    expect(await registrations()).toBe(1);
   });
 
   it('a full free event with the waitlist off aborts the whole batch: nothing inserted, counter untouched, claim released', async () => {

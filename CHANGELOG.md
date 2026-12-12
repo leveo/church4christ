@@ -12,6 +12,20 @@ than published to npm.
 
 ### Fixed
 
+- **Group attendance emails are retried.** When the email provider refuses an attendance email, the
+  hourly job tries again for the group admins it has not reached, until 24 hours after the meeting
+  ended; nobody is mailed twice. During an outage, or with no sender configured, the email log gains
+  one failed row per admin per hour for that day.
+- **Revision history follows module switches.** History pages for bulletins, sermons, prayer sheets,
+  events and announcements return 404 while their module is off. Custom pages now have a read-only
+  history, linked from **Pages**.
+- **A Giving or Registration flow can no longer be completed after its module is switched off.**
+  Someone who started before the switch sees the invalid-or-expired screen at the verification step;
+  the same code works again if the module is switched back on before it expires.
+- **The admin area uses one language per person.** The frame and the page could disagree, and a
+  language other than English or Chinese could show English text. A person with no saved language,
+  or one that is switched off, now sees the site's default language: on a site whose default is not
+  English, those people see the admin area change from English.
 - **Canvas Live Events and Google Classroom push deliveries can be recorded.** The statement that
   claims a delivery used a form the multi-campus query rewrite rejects, and every anonymous request,
   including a signed provider delivery, runs through that rewrite. Deliveries were refused as invalid

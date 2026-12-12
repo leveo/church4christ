@@ -53,11 +53,7 @@ const CORE_ADMIN_ROUTES: Record<string, string> = {
   '/admin/people/identity/recovery': 'account recovery (super admin)',
   '/admin/people/identity/recovery/[id]': 'account recovery (super admin)',
   '/admin/stripe-events': 'shared by Giving and Registration; the page 404s unless one is on',
-  // One page for several content modules, not gated by the module of the entity it shows.
-  ...Object.fromEntries(REVISION_ENTITIES.map(({ entity }) => [
-    REVISION_ROUTE.replace('[entity]', entity),
-    'shared revision history',
-  ])),
+  '/admin/revisions/custom_page/[id]': 'history of the core /admin/pages; every other entity follows its module',
 };
 
 describe('admin route maps', () => {

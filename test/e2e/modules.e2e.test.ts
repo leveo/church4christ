@@ -77,6 +77,21 @@ describe('Modules panel gates routes, nav, and home sections', () => {
     expect(homeOn).toContain('Latest Sermon');
   });
 
+  it("revision history follows the entity's module; custom page history stays with the core Pages admin", async () => {
+    const admin = await sessionCookie(1, 'admin@example.com');
+    const paths = ['bulletin', 'sermon', 'prayer_sheet', 'announcement', 'event'].map((entity) => `/admin/revisions/${entity}/1`);
+    const statuses = async (cookie?: string) => Promise.all(paths.map(async (path) => (await get(path, cookie ? { cookie } : {})).status));
+    expect(await statuses(admin)).toEqual([200, 200, 200, 200, 200]);
+
+    await post('/admin/settings', modulesBody(['bulletins', 'sermons', 'prayer-sheets', 'events', 'page-builder']), { cookie: admin });
+    expect(await statuses(admin)).toEqual([404, 404, 404, 404, 404]);
+    // Like every other page of a switched-off module: not found before any sign-in redirect.
+    expect(await statuses()).toEqual([404, 404, 404, 404, 404]);
+    expect((await post(paths[0], '_action=restore&revision_id=1', { cookie: admin })).status).toBe(404);
+    // /admin/pages is core, so the history of its pages is too, whatever the builder module says.
+    expect((await get('/admin/revisions/custom_page/seedbuilderwelcome0000000000pb01', { cookie: admin })).status).toBe(200);
+  });
+
   it('disabling groups 404s its public routes (directory, detail, signup); re-enabling restores', async () => {
     const admin = await sessionCookie(1, 'admin@example.com');
 

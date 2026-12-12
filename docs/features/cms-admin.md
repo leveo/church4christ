@@ -97,7 +97,9 @@ and the listed content types record revision snapshots. The diagram shows those 
   announcement, and event snapshots through `listRevisions`, `getRevision`, and
   `restoreRevision`; `src/pages/admin/revisions/[entity]/[id].astro` is their restore screen.
   `src/lib/pagesDb.ts` separately writes `custom_page` snapshots without adding that entity to
-  the generic restore switch.
+  the generic restore switch, so the same screen lists them read-only. History follows the
+  entity's module: each `/admin/revisions/<entity>` prefix is listed under its module in
+  `config/capabilities.json`, and custom pages are core like `/admin/pages`.
 - **Tests:** `test/auth.test.ts`, `test/authFlow.test.ts`, `test/session.test.ts`,
   `test/routePolicy.test.ts`, `test/middlewareAuth.test.ts`,
   `test/adminDb.revisions.test.ts`; authz redirects and magic-link replay-safety live in

@@ -208,6 +208,7 @@ const editingBuilderPage = editingPage?.format === 'builder';
                       <a href={`/admin/pages/builder/${r.id}`} class={rowBtn}>{t(lang, 'admin.pages.design')}</a>
                     )}
                     <a href={`/admin/pages?edit=${r.id}`} class={rowBtn}>{t(lang, 'admin.form.edit')}</a>
+                    <a href={`/admin/revisions/custom_page/${r.id}`} class={rowBtn}>{t(lang, 'admin.form.history')}</a>
                     <form method="post">
                       <input type="hidden" name="action" value="toggle" />
                       <input type="hidden" name="id" value={r.id} />
