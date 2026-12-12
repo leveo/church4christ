@@ -44,6 +44,10 @@ Planning Center login:
 - Claude Code: `/mcp`, choose `planning-center`, authenticate in the browser.
 - Codex: run `codex mcp login planning-center` in a terminal, then start a new session.
 
+The plugin asks Planning Center for read access to People only. If the sign-in page offers more
+than that, such as changing data or other products, the operator should cancel and update the
+plugin first.
+
 Never ask for a password, token, or code in the conversation.
 
 ## 4. Save the people

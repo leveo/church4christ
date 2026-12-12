@@ -23,6 +23,12 @@ than published to npm.
 
 ### Fixed
 
+- **The Planning Center plugin asks for read access to People only.** Version 0.1.0 named no
+  permission, so signing in from Claude Code or Codex asked Planning Center for everything its
+  server offers, including permission to change People and Services data. Version 0.1.1 asks for
+  `mcp:people:read` alone. Operator impact: nothing changes on a deployed site. If you signed in
+  with 0.1.0, sign out of the server, update the plugin, and sign in again; see
+  [docs/planning-center-mcp.md](docs/planning-center-mcp.md#install-the-plugin).
 - **Import column mappings accept every supported language.** A saved mapping could set a person's
   language only to English or Chinese although the import itself accepts all twelve.
 - **Large registration forms and long site menus no longer fail on Cloudflare D1.** Saving an event
