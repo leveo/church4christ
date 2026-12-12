@@ -26,6 +26,32 @@ line number no longer matches.
 4. Changes to tenant isolation (`src/lib/campusScope.ts`), identity, and payments need a
    test that fails before the change. Do not rely on reading for those.
 
+## Working through the list
+
+The whole list is being worked through, under one rule: **a row is acted on only when it is
+shown to improve the project.** A **Read** row gets a failing test or a measurement first.
+If it does not reproduce, or the current behavior turns out to be deliberate, the row is
+deleted or reworded with a note and no code changes.
+
+Order: shared helpers and build time, then small fixes, then mechanical conversions split by
+directory, then structural moves one at a time, then anything that needs a migration.
+
+Rows that code alone cannot close:
+
+| Row | Why it waits |
+|---|---|
+| `npm audit` advisories (section 1) | Fixed upstream only; the automatic fix downgrades Astro. |
+| Delete the scoping oracle (section 8) | Deliberately kept until the optimized `scopeCampusSql` has shipped in a release. |
+| Whether `db.batch()` counts as one query against the D1 Free cap (section 1, recurring group events) | Needs a measurement on a real Cloudflare account. |
+| One deployment's identity is in the repository (section 3) | `astro.config.mjs` and `wrangler.jsonc` describe a live site and are fingerprinted by setup. The owner decides when and how they change. |
+| Provider webhooks only see the default campus (section 1) | Needs a product decision: are provider connections campus data or site data? |
+| `/respond/[token]` without a module check (section 1) | Gating it breaks links in emails already sent. A product decision. |
+| Anonymous HTML is never cached at the edge (section 2) | A wrong cache key shows one campus's page to another. Needs an isolation test first and the owner's agreement to the trade-off. |
+
+Rows that add a migration (the time zone and currency as settings, the `_en` / `_zh` column
+pairs, the missing index) run on production data at the next deploy and cannot be taken back.
+They are done last, one at a time, each with a forward migration in both migration trees.
+
 ## 1. Correctness and reliability
 
 | Item | Status | Where |
