@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { csvCell } from '../../src/lib/csv';
+import { buildCanonicalExportParts } from '../../src/lib/peopleExport';
 import { parseUtf8Csv } from '../../src/lib/csvParse';
 import { PEOPLE_IMPORT_HEADERS, PEOPLE_IMPORT_LIMITS, parsePeopleImport } from '../../src/lib/peopleImport';
 import { MEMBERSHIP_STATUSES } from '../../src/lib/validate';
@@ -195,11 +196,11 @@ describe('Planning Center conversion: field mapping', () => {
 
   it('neutralizes spreadsheet formulas in text but stores a "+" phone number unchanged', () => {
     const { people, skippedCsv } = convert([
-      { id: 1, first: '=HYPERLINK(1)', last: 'Example', phones: [{ international: '+44 20 7946 0958' }] },
+      { id: 1, first: '=HYPERLINK(1)', last: 'Example', phones: [{ international: '+1 202-555-0105' }] },
       { id: 2, first: '@Example', emails: [] },
     ]);
     expect(people[0].displayName).toBe("'=HYPERLINK(1) Example");
-    expect(people[0].phone).toBe('+44 20 7946 0958');
+    expect(people[0].phone).toBe('+1 202-555-0105');
     expect(skippedCsv).toContain(csvCell('@Example Example'));
   });
 
@@ -505,6 +506,7 @@ describe('Planning Center conversion: input checks', () => {
     const trailing = page([], [], 4, false);
     const wrapped = [{ type: 'text', text: JSON.stringify(pages[1]) }] as unknown as Json;
     const source = read([pages[0], pages[0], wrapped, trailing, ...none]);
+    expect(convertExport(source, contract).report.notices).toMatchObject({ no_households_read: 1, repeated_pages_ignored: 1 });
     expect(source.people).toHaveLength(4);
     expect(source.repeatedPages).toBe(1);
   });
@@ -578,9 +580,24 @@ describe('Planning Center conversion: command', () => {
     expect(command(root, '--input', 'raw', '--output', 'out', '--membership-map', 'map.json').status).toBe(0);
     expect(readFileSync(join(out, 'people-001.csv'), 'utf8')).toContain(',regular,');
 
-    // The files a church imported (and later exports again) make a repeated run empty.
+    // The application's own export of what was imported makes a repeated run empty.
+    const { model } = parsePeopleImport(readFileSync(join(out, 'people-001.csv')), { today: '2026-06-01' });
+    const exported = buildCanonicalExportParts({
+      today: '2026-06-01',
+      people: model!.people.map((person) => ({
+        ...person,
+        stableKey: person.email,
+        household: person.household && { ...person.household, name: person.household.name!, stableKey: person.household.key },
+      })),
+      dependents: model!.dependents.map((dependent) => ({
+        stableKey: dependent.displayName,
+        displayName: dependent.displayName,
+        household: { ...dependent.household, name: dependent.household.name!, stableKey: dependent.household.key },
+      })),
+    });
+    if (exported.status !== 'success') throw new Error(exported.status);
     mkdirSync(join(root, 'existing'));
-    writeFileSync(join(root, 'existing', 'export.csv'), readFileSync(join(out, 'people-001.csv')));
+    writeFileSync(join(root, 'existing', 'export.csv'), exported.parts[0].csv);
     expect(command(root, '--input', 'raw', '--output', 'out', '--existing', 'existing').status).toBe(0);
     expect(Object.keys(contents(out))).toEqual(['report.json', 'skipped-records.csv']);
     writeFileSync(join(root, 'existing', 'export.csv'), 'email\nzelda@example.com\n');

@@ -81,7 +81,8 @@ Create an empty `.church/imports/planning-center/raw/`. Call `people_search` wit
 Save the response as one `.json` file. While `has_more` is true, call again with `page_after` set
 to the previous `next_page_token` and everything else unchanged. Then repeat the whole run with
 `"status": "inactive"` if the church wants inactive people too. File names do not matter, but
-must be unique, such as `people-active-001.json`.
+must be unique, such as `people-active-001.json`. If a status has nobody (`total_count` is 0), do
+not save that empty response: it looks the same as an empty household list.
 
 ### 2. Save the households
 
@@ -99,7 +100,14 @@ Save the response even when there are no households.
 
 **Save each response exactly as it arrived.** Do not shorten, reformat, or retype it. Claude Code
 writes a large tool result to a file by itself and shows the path; copy that file instead of
-writing the content again. The converter checks the record counts of each page and each run,
+writing the content again. To continue paging without reading that file back, print only the
+two paging fields:
+
+```sh
+node -e "const p=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));console.log(p.has_more,p.next_page_token)" .church/imports/planning-center/raw/people-active-001.json
+```
+
+The converter checks the record counts of each page and each run,
 but it cannot notice a changed letter in a name.
 
 ### 3. Convert
@@ -178,7 +186,8 @@ People whose email is in that export are left out. So is the household of anyone
 the import would create it a second time: its other adults are imported without a household, and
 its children are listed as skipped. Add them to the household by hand in the admin.
 
-Two limits remain. The export does not contain deleted people, so a deleted person's address still
+Three limits remain. The People export stops at 5,000 rows, so above that size upload every file of
+one conversion instead of exporting again. The export does not contain deleted people, so a deleted person's address still
 blocks its file, and the preview shows the row. People are matched by email only, so someone
 whose email changed in either system looks new. Check the preview for duplicates.
 
@@ -250,6 +259,7 @@ When a household cannot be created, its eligible adults are still imported, with
 | `nickname_not_carried` | A nickname stayed behind |
 | `additional_contact_details_not_carried` | A second email, phone, or address stayed behind |
 | `email_blocked_in_planning_center` | The imported address is blocked in Planning Center; check it before you send email |
+| `no_households_read` | The saved responses hold no household; check that the household pages were saved |
 | `directory_changed_during_export` | Planning Center's totals changed while pages were saved |
 | `repeated_pages_ignored` | The same page was saved more than once |
 

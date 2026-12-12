@@ -317,6 +317,7 @@ export function convertExport(source, contract, options = {}) {
   for (const { person } of dependents) {
     if (person.email || person.phone || person.address || person.birthdate) notice('child_details_not_carried');
   }
+  if (source.households.length === 0) notice('no_households_read');
   if (source.changed) notice('directory_changed_during_export');
   if (source.repeatedPages > 0) notices.repeated_pages_ignored = source.repeatedPages;
 
