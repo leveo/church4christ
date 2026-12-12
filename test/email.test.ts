@@ -4,11 +4,16 @@
 // sendEmail never throws — it logs 'failed' and returns false.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sendEmail } from '../src/lib/email';
+import { buildMime, sendEmail } from '../src/lib/email';
 import { sendIdentityStepUpOtp } from '../src/lib/identityNotify';
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM email_log').run();
+});
+
+it('names the project as the sender', () => {
+  const mime = buildMime('serve@church.example', { to: 'a@b.example', subject: 'Hi', html: '<p>Hi</p>', kind: 'test' } as never);
+  expect(mime).toContain('From: Church4Christ <serve@church.example>\r\n');
 });
 
 const base = {

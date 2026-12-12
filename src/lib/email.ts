@@ -9,6 +9,7 @@ import type { AppDb } from './appDb';
 import { EmailMessage } from 'cloudflare:email';
 import { brandEmail, isWholeDocument, loadBrandContext, type BrandContext, type MessageBrand } from './messageBrand';
 import { getSiteIdentity } from './settings';
+import { PRODUCT_NAME } from './product';
 
 // Structural env: EMAIL/EMAIL_FROM/APP_ORIGIN come from Cloudflare.Env, but
 // EMAIL_DEV_LOG is a .dev.vars/secret that `wrangler types` cannot see, so it is
@@ -49,8 +50,6 @@ export interface EmailAttachment {
   /** Text is sent as UTF-8. */
   content: string | Uint8Array;
 }
-
-const FROM_NAME = 'Church4Christ';
 
 /** Wrap the message in the organization's branded shell. Never throws: on any error the mail goes as written. */
 async function withBrand(env: EmailEnv, db: AppDb, msg: SendEmailInput): Promise<SendEmailInput> {
@@ -128,7 +127,7 @@ export function buildMime(from: string, msg: SendEmailInput): string {
   const attachments = msg.attachments ?? [];
   const mixed = attachments.length > 0 ? `m_${crypto.randomUUID().replace(/-/g, '')}` : null;
   const lines = [
-    `From: ${FROM_NAME} <${headerSafe(from)}>`,
+    `From: ${PRODUCT_NAME} <${headerSafe(from)}>`,
     `To: ${headerSafe(msg.to)}`,
     `Subject: ${encodeHeader(headerSafe(msg.subject))}`,
     'MIME-Version: 1.0',

@@ -9,6 +9,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { buildICal, occurrenceToICalEvent, regToICalEvent, type ICalEvent } from '../../lib/ical';
 import { i18nJoin } from '../../lib/db';
+import { PRODUCT_NAME } from '../../lib/product';
 import { addDays, todayInTz, utcToDatetimeLocal } from '../../lib/dates';
 import { listUpcomingOccurrencesForPerson } from '../../lib/groupEventDb';
 import { listRegistrationsForPerson } from '../../lib/regDb';
@@ -116,7 +117,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
 
   const now = new Date();
   const stamp = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}T000000Z`;
-  const ics = buildICal(`Church4Christ Serve — ${person.display_name}`, events, stamp);
+  const ics = buildICal(`${PRODUCT_NAME} Serve — ${person.display_name}`, events, stamp);
 
   return new Response(ics, {
     headers: {
