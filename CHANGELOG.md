@@ -10,6 +10,14 @@ than published to npm.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-14
+
+Upgrading from 1.8.0: see [Upgrading 1.8.0 to 1.9.0](docs/upgrade.md#upgrading-180-to-190).
+**Every Supabase (PostgreSQL) installation should upgrade soon**: this release closes the site's
+tables to Supabase's browser API. Sites on Cloudflare D1 have no new migration. The release also
+adds larger people imports and exports, a backup status on the dashboard, a Planning Center people
+import, and many reliability fixes. Installing and building now need Node.js 26.14.0.
+
 ### Security
 
 - **Supabase's browser API can no longer reach the site's data (Supabase sites only).** Every
@@ -26,7 +34,7 @@ than published to npm.
   sequences. The site itself keeps working as before. Operator impact: run
   `npm run db:migrate:supabase`; no data, setting, secret or binding changes. Anything you built
   yourself that reads these tables through Supabase's API with the publishable key stops
-  working; see [Upgrading from 1.8.0](docs/upgrade.md#upgrading-from-180). Until you upgrade, you
+  working; see [Upgrading 1.8.0 to 1.9.0](docs/upgrade.md#upgrading-180-to-190). Until you upgrade, you
   can turn **Enable Data API** off in the Supabase dashboard. Sites on the default Cloudflare D1
   database are not affected and need nothing.
 
@@ -259,8 +267,10 @@ than published to npm.
 
 - The backup, Planning Center and admin page fixes need no configuration, migration, binding or
   secret change; deploying the new version is enough.
-- Install Node.js 26.14.0 or newer, then run `npm ci` and rebuild. No database migration,
-  reseeding, binding, secret or deployment procedure changes.
+- Supabase (PostgreSQL) installations: back up, then run `npm run db:migrate:supabase` to apply
+  `migrations-supabase/0050_rls_all_tables.sql`. Cloudflare D1 has no new migration.
+- Install Node.js 26.14.0 or newer, then run `npm ci` and rebuild. The dependency refresh itself
+  needs no database migration, reseeding, binding, secret or deployment procedure change.
 - If an earlier guided deploy stopped partway on a computer with more than one Cloudflare login,
   look in the default account for an unused `<site-slug>-db` database and `<site-slug>-media`
   bucket.

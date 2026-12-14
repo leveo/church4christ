@@ -15,7 +15,7 @@ The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (th
 LTS line). Install it first (`nvm install` reads `.nvmrc`), then run `npm ci` and a fresh
 `npm run build` before deployment. It adds no database migration, reseeding, bindings,
 secrets, or deployment procedure changes. Separately, every Supabase installation needs one
-new migration; see [Upgrading from 1.8.0](#upgrading-from-180).
+new migration; see [Upgrading 1.8.0 to 1.9.0](#upgrading-180-to-190).
 
 Two packages stay one major version behind:
 
@@ -686,7 +686,11 @@ cron trigger, or dependency. The only new secrets are the optional text-message 
 - **Setup doctor** now also expects the new tables. Run the migrations before running doctor.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
 
-## Upgrading from 1.8.0
+## Upgrading 1.8.0 to 1.9.0
+
+Version 1.9.0 adds one Supabase migration, `migrations-supabase/0050_rls_all_tables.sql`, and no
+D1 migration. There is no new secret, binding or cron trigger. Install Node.js 26.14.0 first, then
+run `npm ci` and a fresh `npm run build`; see [section 1](#1-identify-what-will-change).
 
 ### Closing Supabase's browser API (Supabase only)
 
