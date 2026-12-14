@@ -10,6 +10,26 @@ than published to npm.
 
 ## [Unreleased]
 
+### Security
+
+- **Supabase's browser API can no longer reach the site's data (Supabase sites only).** Every
+  Supabase project comes with a Data API that can serve the database's `public` schema straight to
+  browsers. Church4Christ never uses it: the site talks to the database over its own server
+  connection. Until now only some modules closed their tables to that API. On a project whose
+  defaults give new tables to the API's `anon` and `authenticated` roles, someone holding the
+  project's address and its publishable (`anon`) key could read or change the other tables
+  through it, including people, households, giving, registration, and the Pledges and Missions
+  records added in 1.8.0. Church4Christ does not publish that key anywhere, so the exposure
+  depends on the key having been shared or used somewhere else. The new migration
+  `migrations-supabase/0050_rls_all_tables.sql` turns row-level security on for every table the
+  app creates and removes those two roles' access to the tables, the two views and the id
+  sequences. The site itself keeps working as before. Operator impact: run
+  `npm run db:migrate:supabase`; no data, setting, secret or binding changes. Anything you built
+  yourself that reads these tables through Supabase's API with the publishable key stops
+  working; see [Upgrading from 1.8.0](docs/upgrade.md#upgrading-from-180). Until you upgrade, you
+  can turn **Enable Data API** off in the Supabase dashboard. Sites on the default Cloudflare D1
+  database are not affected and need nothing.
+
 ### Added
 
 - **People export and import for larger churches.** The export now covers 30,000 rows (was

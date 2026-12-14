@@ -6,6 +6,7 @@
 import { env } from 'cloudflare:test';
 import postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { todayInTz } from '../../src/lib/dates';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { t } from '../../src/lib/i18n';
 import { get } from '../e2e/helpers';
@@ -90,9 +91,14 @@ beforeAll(async () => {
     const [course] = await sql.unsafe<{ id: number; display_name: string }[]>(
       "SELECT id,display_name FROM learning_courses WHERE external_course_id='genesis-1-creation'",
     );
+    // The seed dates "last Sunday" in UTC and the kiosk dates "today" in church time. On a
+    // Sunday evening in church time those are the same day, so a household checked in then has
+    // no child left to pick. Use one without a check-in today.
     const [household] = await sql.unsafe<{ id: number; name: string }[]>(
       `SELECT h.id,h.name FROM households h JOIN household_members hm ON hm.household_id=h.id
-       WHERE hm.role='child' ORDER BY h.id LIMIT 1`,
+       WHERE hm.role='child'
+         AND NOT EXISTS (SELECT 1 FROM checkins c WHERE c.household_id=h.id AND c.checkin_date=$1)
+       ORDER BY h.id LIMIT 1`, [todayInTz()],
     );
     const [kiosk] = await sql.unsafe<{ value: string }[]>("SELECT value FROM settings WHERE key='children.kiosk_token'");
     const [bulletin] = await sql.unsafe<{ id: number }[]>('SELECT id FROM bulletins ORDER BY id LIMIT 1');

@@ -107,7 +107,11 @@ baseline files `0001` through `0015` in both `migrations/` and `migrations-supab
 already frozen. Add a new numbered forward migration for every correction. A change to both
 backends is a pair of files, and the opening comment of each names the other
 (`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);
-`test/node/migrationTwins.test.ts` checks this and lists any migration for one backend only. Do not manually
+`test/node/migrationTwins.test.ts` checks this and lists any migration for one backend only. A
+Postgres migration that creates a table enables row-level security on it and revokes `anon` and
+`authenticated` in the same file (views and sequences need the revoke too), as
+`migrations-supabase/0014_newcomers.sql` shows; `test/pg/browserRoleAccess.test.ts` fails
+otherwise. Do not manually
 rewrite D1's `d1_migrations` table or Supabase/Postgres's `_migrations` table to make histories
 look aligned. See [`docs/upgrade.md`](docs/upgrade.md) and
 [`docs/release-process.md`](docs/release-process.md).

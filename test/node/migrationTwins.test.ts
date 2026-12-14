@@ -24,7 +24,9 @@ interface Tree {
 }
 
 /** Migrations that change one backend only, as "<directory>/<file>" with the reason. */
-const NO_TWIN: Record<string, string> = {};
+const NO_TWIN: Record<string, string> = {
+  'migrations-supabase/0050_rls_all_tables.sql': 'Row-level security and database roles exist only in Postgres.',
+};
 
 const numberOf = (name: string) => Number(name.slice(0, 4));
 
