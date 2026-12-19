@@ -610,9 +610,25 @@ não constitui aconselhamento jurídico.
 
 ## Contribuindo e roteiro
 
-Contribuições são bem-vindas — relatos de bugs, traduções, novos recursos. Comece pelo
-[`CONTRIBUTING.md`](CONTRIBUTING.md) para a configuração de desenvolvimento e as cinco regras do projeto, e pelo
-[`SECURITY.md`](SECURITY.md) se você encontrou um problema de segurança.
+Contribuições externas são bem-vindas: relatos de bugs, pedidos de recursos e melhorias,
+traduções, documentação e pull requests. Convidamos especialmente falantes nativos a revisar
+e validar as traduções existentes dos 12 idiomas da interface, para conferir a precisão,
+a naturalidade e a terminologia eclesiástica ou teológica. Comece pelo
+[`CONTRIBUTING.md`](CONTRIBUTING.md) para o fluxo de fork e pull request, a configuração de desenvolvimento
+e as cinco regras do projeto, e siga o [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Relate um bug ou proponha uma melhoria em
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Use o modelo de relato de bug
+  ou de pedido de recurso. Ideias abertas e perguntas ficam em
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Falantes nativos podem validar, corrigir ou propor textos da interface com o
+  modelo [Revisão e atualização de tradução](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  Não é preciso programar. Para editar os arquivos de idioma, siga [`docs/i18n.md`](docs/i18n.md)
+  e [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Relate um problema de segurança em particular, como descrito em [`SECURITY.md`](SECURITY.md).
+- O trabalho de engenharia conhecido e ainda não feito — confiabilidade, desempenho, valores
+  fixos no código e tempo de build — está em
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **No horizonte (ainda não construído):** um "mercado de trocas" entre igrejas para compartilhar
 temas e conteúdo é uma ideia que estamos considerando, não uma promessa. Se isso for importante para a sua

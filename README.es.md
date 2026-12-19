@@ -610,9 +610,25 @@ constituye asesoría legal.
 
 ## Contribuir y hoja de ruta
 
-Las contribuciones son bienvenidas: reportes de errores, traducciones, nuevas funciones. Empieza con
-[`CONTRIBUTING.md`](CONTRIBUTING.md) para la configuración de desarrollo y las cinco reglas del proyecto, y
-[`SECURITY.md`](SECURITY.md) si encontraste un problema de seguridad.
+Las contribuciones externas son bienvenidas: reportes de errores, solicitudes de funciones y mejoras,
+traducciones, documentación y pull requests. Invitamos especialmente a hablantes nativos a revisar
+y validar las traducciones existentes de los 12 idiomas de la interfaz, para comprobar la exactitud,
+la naturalidad y la terminología eclesiástica o teológica. Empieza con
+[`CONTRIBUTING.md`](CONTRIBUTING.md) para el flujo de fork y pull request, la configuración de desarrollo
+y las cinco reglas del proyecto, y sigue el [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Reporta un error o propone una mejora en
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Usa la plantilla de reporte de errores
+  o de solicitud de función. Las ideas abiertas y las preguntas van en
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Los hablantes nativos pueden validar, corregir o proponer textos de la interfaz con la
+  plantilla [Revisión y actualización de traducción](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  No hace falta programar. Para editar los archivos de idioma, sigue [`docs/i18n.md`](docs/i18n.md)
+  y [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Informa un problema de seguridad en privado, como se describe en [`SECURITY.md`](SECURITY.md).
+- El trabajo de ingeniería conocido y aún no hecho — fiabilidad, rendimiento, valores fijos en el
+  código y tiempo de compilación — está en
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **En el horizonte (aún sin construir):** un "mercado de intercambio" entre iglesias para compartir
 temas y contenido es una idea que estamos considerando, no una promesa. Si es importante para tu

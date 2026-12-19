@@ -612,9 +612,25 @@ keine Rechtsberatung.
 
 ## Mitwirken & Roadmap
 
-Beiträge sind willkommen — Fehlerberichte, Übersetzungen, neue Funktionen. Beginne mit
-[`CONTRIBUTING.md`](CONTRIBUTING.md) für das Entwicklungs-Setup und die fünf Regeln des Projekts, und mit
-[`SECURITY.md`](SECURITY.md), falls du ein Sicherheitsproblem gefunden hast.
+Externe Beiträge sind willkommen: Fehlerberichte, Funktionswünsche und Verbesserungen,
+Übersetzungen, Dokumentation und Pull Requests. Besonders willkommen sind Muttersprachler,
+die die vorhandenen Übersetzungen der 12 Oberflächensprachen auf Genauigkeit, natürliche
+Formulierung und kirchliche oder theologische Begriffe prüfen. Beginne mit
+[`CONTRIBUTING.md`](CONTRIBUTING.md) für den Fork-und-Pull-Request-Ablauf, das Entwicklungs-Setup
+und die fünf Regeln des Projekts, und halte dich an den [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Melde einen Fehler oder schlage eine Verbesserung in
+  [GitHub Issues](https://github.com/leveo/church4christ/issues) vor. Nutze die Vorlage für Fehlerberichte
+  oder Funktionswünsche. Offene Ideen und Fragen gehören in
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Muttersprachler können Oberflächentexte mit der Vorlage
+  [Übersetzungsprüfung und -aktualisierung](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+  prüfen, korrigieren oder vorschlagen. Programmieren ist nicht nötig. Wer die Sprachdateien selbst
+  bearbeiten möchte, folgt [`docs/i18n.md`](docs/i18n.md) und [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Melde ein Sicherheitsproblem privat, wie in [`SECURITY.md`](SECURITY.md) beschrieben.
+- Bekannte, noch nicht erledigte technische Arbeit — Zuverlässigkeit, Leistung, fest codierte
+  Werte und Build-Zeit — steht in
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **Am Horizont (noch nicht gebaut):** ein „Tauschmarkt“ zwischen Gemeinden zum Teilen von
 Themes und Inhalten ist eine Idee, die wir erwägen, kein Versprechen. Wenn es für deine

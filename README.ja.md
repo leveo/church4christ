@@ -368,7 +368,12 @@ Church4Christ は、**[GNU 一般公衆利用許諾書第 3 版](LICENSE)**（GP
 
 ## コントリビューションとロードマップ
 
-コントリビューションを歓迎します。バグ報告、翻訳、新機能など何でも構いません。開発環境のセットアップとプロジェクトの 5 つのルールについては、まず [`CONTRIBUTING.md`](CONTRIBUTING.md) をお読みください。セキュリティ上の問題を見つけた場合は [`SECURITY.md`](SECURITY.md) をお読みください。
+外部からのコントリビューションを歓迎します。バグ報告、機能リクエストや改善、翻訳、ドキュメント、プルリクエストなどです。とくに、12 のインターフェース言語の既存の翻訳を、正確さ、自然な言い回し、教会や神学の用語の観点から確認してくださる母語話者を歓迎します。fork してプルリクエストを送る流れ、開発環境のセットアップ、プロジェクトの 5 つのルールについては、まず [`CONTRIBUTING.md`](CONTRIBUTING.md) をお読みください。あわせて [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) に従ってください。
+
+- バグ報告や機能の提案は [GitHub Issues](https://github.com/leveo/church4christ/issues) へ。バグ報告または機能リクエストのテンプレートを使ってください。まだ固まっていないアイデアや質問は [GitHub Discussions](https://github.com/leveo/church4christ/discussions) へ。
+- 母語話者は [翻訳レビューと更新のテンプレート](https://github.com/leveo/church4christ/issues/new?template=translation_review.md) で訳文の確認、修正、提案ができます。コードを書く必要はありません。言語ファイルを自分で編集する場合は [`docs/i18n.md`](docs/i18n.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) に従ってください。
+- セキュリティ上の問題は [`SECURITY.md`](SECURITY.md) の手順で非公開に報告してください。
+- まだ終わっていない既知のエンジニアリング作業（信頼性、性能、ハードコードされた値、ビルド時間）は [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md) にあります。
 
 **これから（まだ作っていません）：** テーマやコンテンツを共有するための、教会同士の「交換マーケットプレイス」は、検討しているアイデアであって、約束ではありません。あなたの教会にとって大切なものであれば、issue を開いて話し合いましょう。
 

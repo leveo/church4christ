@@ -613,9 +613,25 @@ không phải là tư vấn pháp lý.
 
 ## Đóng góp & lộ trình
 
-Rất hoan nghênh các đóng góp — báo lỗi, bản dịch, tính năng mới. Hãy bắt đầu với
-[`CONTRIBUTING.md`](CONTRIBUTING.md) để biết cách thiết lập môi trường phát triển và năm quy tắc của dự án, và
-[`SECURITY.md`](SECURITY.md) nếu bạn phát hiện một vấn đề bảo mật.
+Rất hoan nghênh đóng góp từ bên ngoài: báo lỗi, đề xuất tính năng và cải tiến,
+bản dịch, tài liệu, và pull request. Chúng tôi đặc biệt mong người bản ngữ duyệt
+và xác nhận các bản dịch hiện có trên 12 ngôn ngữ giao diện, về độ chính xác,
+cách diễn đạt tự nhiên, và thuật ngữ Hội Thánh hoặc thần học. Hãy bắt đầu với
+[`CONTRIBUTING.md`](CONTRIBUTING.md) để biết quy trình fork và pull request, cách thiết lập môi trường phát triển
+và năm quy tắc của dự án, đồng thời tuân theo [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Báo lỗi hoặc đề xuất cải tiến trên
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Hãy dùng mẫu báo lỗi
+  hoặc mẫu đề xuất tính năng. Ý tưởng mở và hỏi đáp thuộc về
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Người bản ngữ có thể xác nhận, sửa, hoặc đề xuất câu chữ giao diện bằng
+  mẫu [Duyệt và cập nhật bản dịch](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  Không cần viết mã. Nếu muốn tự sửa tệp ngôn ngữ, hãy theo [`docs/i18n.md`](docs/i18n.md)
+  và [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Báo cáo vấn đề bảo mật một cách riêng tư, như mô tả trong [`SECURITY.md`](SECURITY.md).
+- Công việc kỹ thuật đã biết nhưng chưa làm — độ tin cậy, hiệu năng, giá trị
+  gắn cứng trong mã, và thời gian build — được liệt kê trong
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **Trên đường chân trời (chưa được xây dựng):** một "chợ trao đổi" giữa các Hội Thánh để chia sẻ
 giao diện và nội dung là một ý tưởng chúng tôi đang cân nhắc, không phải lời hứa. Nếu điều đó quan trọng với Hội Thánh

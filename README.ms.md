@@ -610,9 +610,25 @@ nasihat undang-undang.
 
 ## Menyumbang & pelan hala tuju
 
-Sumbangan dialu-alukan — laporan pepijat, terjemahan, ciri baharu. Mulakan dengan
-[`CONTRIBUTING.md`](CONTRIBUTING.md) untuk persediaan pembangunan dan lima peraturan projek, dan
-[`SECURITY.md`](SECURITY.md) jika anda menemui isu keselamatan.
+Sumbangan luar dialu-alukan: laporan pepijat, permintaan ciri dan penambahbaikan,
+terjemahan, dokumentasi, dan pull request. Kami amat mengalu-alukan penutur asli untuk
+menyemak dan mengesahkan terjemahan sedia ada merentas 12 bahasa antara muka, bagi ketepatan,
+ungkapan semula jadi, dan istilah gereja atau teologi. Mulakan dengan
+[`CONTRIBUTING.md`](CONTRIBUTING.md) untuk aliran fork dan pull request, persediaan pembangunan,
+dan lima peraturan projek, serta ikut [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Laporkan pepijat atau cadangkan penambahbaikan di
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Gunakan templat laporan pepijat
+  atau permintaan ciri. Idea terbuka dan soal jawab berada di
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Penutur asli boleh mengesahkan, membetulkan, atau mencadangkan teks antara muka dengan
+  templat [Semakan dan kemas kini terjemahan](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  Tidak perlu menulis kod. Untuk menyunting fail bahasa sendiri, ikut [`docs/i18n.md`](docs/i18n.md)
+  dan [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Laporkan isu keselamatan secara peribadi, seperti yang diterangkan dalam [`SECURITY.md`](SECURITY.md).
+- Kerja kejuruteraan yang diketahui dan belum selesai — kebolehpercayaan, prestasi, nilai
+  yang dikodkan keras, dan masa binaan — disenaraikan dalam
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **Di ufuk (belum dibina):** "pasar pertukaran" antara gereja untuk berkongsi
 tema dan kandungan ialah idea yang sedang kami pertimbangkan, bukan janji. Jika ia penting bagi
