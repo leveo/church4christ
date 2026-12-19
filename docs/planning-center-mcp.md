@@ -12,12 +12,11 @@ runs inside the deployed app with a Personal Access Token and links Planning Cen
 records to people who already exist here. It never creates people, so import first if you plan
 to use both.
 
-> **Partly checked against a live account.** In December 2026 the plugin, in Claude Code, read several
-> hundred people from a live Planning Center account, and the converter turned them into import files.
-> Not yet tried: a whole directory with all its households, the upload of such files, and Codex with a
-> live account. The repository's tests use invented records. Planning Center
-> calls its MCP server an experiment, so tool names and response shapes can change. The converter
-> stops with a message when it meets a shape it does not know. Start with the preview on a test
+> **Tested with a real Planning Center account**, in Claude Code, from the sign-in to the finished
+> import files. Not yet tried: a whole directory with all its households, the upload of such files,
+> and Codex with a real account. The repository's tests use invented records. Planning Center calls
+> its MCP server an experiment, so tool names and response shapes can change. The converter stops
+> with a message when it meets a shape it does not know. Start with the preview on a test
 > installation.
 
 ## Before you connect
@@ -74,7 +73,6 @@ the access first. To change it, sign out and in again:
 An organization administrator can also see who is connected, and disconnect them, under **Account
 settings → Integrations → External connections → Planning Center MCP**.
 
-This one permission was enough for both tools in a live sign-in from Claude Code in December 2026.
 Planning Center does not document what each permission grants, so if the People tools are missing
 or refused after you sign in, please report it. In Codex you can ask for another permission for one
 sign-in, for example

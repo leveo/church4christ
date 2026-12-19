@@ -172,8 +172,8 @@ across without hand-built spreadsheets.
   you upload a file. Names and contact details do pass through your AI vendor, so check your
   church's policy and the vendor's training setting first.
 - **Limits.** People and households only. The import creates people; it does not update or merge
-  them. The response format was checked against a live Planning Center account, but a whole
-  directory has not been moved from one yet, and Planning Center calls its MCP server an experiment.
+  them. It was tested with a real Planning Center account, but a whole directory has not been moved
+  from one yet, and Planning Center calls its MCP server an experiment.
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout

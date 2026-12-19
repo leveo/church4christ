@@ -30,7 +30,7 @@ than published to npm.
 
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
-  responses, after a run against a live account. Plugin version 0.1.3; update an installed copy to
+  responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
   get it.
 - The Planning Center converter maps the membership value `Attender` to `regular` by default.
 
