@@ -12,10 +12,12 @@ runs inside the deployed app with a Personal Access Token and links Planning Cen
 records to people who already exist here. It never creates people, so import first if you plan
 to use both.
 
-> **Not tested against a live account.** The repository's tests use invented records. Planning
-> Center calls its MCP server an experiment, so tool names and response shapes can change. The
-> converter stops with a message when it meets a shape it does not know. Start with the preview
-> on a test installation.
+> **Partly checked against a live account.** In December 2026 the two tools and the response shapes
+> the converter reads matched a live Planning Center account. A whole directory has not been
+> exported and imported from one, and the repository's tests use invented records. Planning Center
+> calls its MCP server an experiment, so tool names and response shapes can change. The converter
+> stops with a message when it meets a shape it does not know. Start with the preview on a test
+> installation.
 
 ## Before you connect
 
@@ -113,6 +115,14 @@ Add the server by hand with that tool's own instructions: `https://mcp.planningc
 (Streamable HTTP, OAuth sign-in). Then open the checkout and ask the agent to follow
 [the skill](../plugins/planning-center-import/skills/import-people/SKILL.md).
 
+### If Planning Center is already connected
+
+Planning Center is also in Claude's own connector directory. If `people_search` and
+`people_households` are available from such a connection, the skill uses them and needs no second
+sign-in. That connection is not limited to reading People: it can include giving and other
+products, and tools that change data. The skill uses only the two tools, but the plugin's own
+sign-in is the narrower choice.
+
 ## Privacy rules
 
 These apply to the operator and to the agent:
@@ -129,8 +139,10 @@ These apply to the operator and to the agent:
 ## What the skill does
 
 [The skill](../plugins/planning-center-import/skills/import-people/SKILL.md) is the agent's
-procedure and holds the exact tool calls. It checks the checkout and the connection, asks you to
-agree to the points above, and then works through these steps.
+procedure and holds the exact tool calls. It checks the checkout and the connection, and asks you to
+agree to the points above. It then counts the people, the adults, and the adults with an email
+address, because an adult without one cannot be imported: you decide whether to go on before
+anything is downloaded. After that it works through these steps.
 
 ### 1. Save the people and households
 
@@ -152,8 +164,8 @@ This reads `raw/` and writes to `.church/imports/planning-center/csv/`:
 | File | Content |
 | --- | --- |
 | `people-001.csv`, `people-002.csv`, … | Ready for upload, each checked with the same rules as the import page |
-| `skipped-records.csv` | Every person, household, and household link that is not in those files, with a reason |
-| `report.json` | Counts, reasons, and unmapped membership values; no names or contact details |
+| `skipped-records.csv` | Every person, household, and household link that cannot be imported, with a reason |
+| `report.json` | Counts, reasons, campuses, and unmapped membership values; no personal names or contact details |
 
 Run `npm run planning-center:convert -- --help` for the options. The same input and options
 always give the same files. If the command stops, fix what the message names. Never edit a raw
@@ -163,7 +175,7 @@ file or a CSV to get past it.
 
 - **Membership.** `membership.unmapped` lists your church's own wording. Those people would be
   imported as `visitor`, and an import cannot update them later, so map the values first. Only
-  `Member`, `Regular`, `Regular attender`, `Regular attendee`, `Visitor`, and `Inactive` are
+  `Member`, `Regular`, `Attender`, `Regular attender`, `Regular attendee`, `Visitor`, and `Inactive` are
   mapped by default. The agent asks what each other value means, saves your answers, and converts
   again with `-- --membership-map .church/imports/planning-center/membership.json`:
 
@@ -172,6 +184,7 @@ file or a CSV to get past it.
   ```
 
   The allowed results are `visitor`, `regular`, `member`, and `inactive`.
+- **Campuses.** See [More than one campus](#more-than-one-campus) if `campuses.read` lists several.
 - **Skipped records.** Correct what matters in Planning Center, then export and convert again
   before the first upload. The agent discusses counts and reasons only; open `skipped-records.csv`
   yourself to see who is in it.
@@ -196,6 +209,29 @@ list is finished.
   files, which need less CPU time but the same number of database queries.
 - The import sends no email and gives nobody an administrative role.
 
+### More than one campus
+
+An import puts everyone into one Church4Christ campus: the one selected in the admin's campus
+selector, or the default campus while **All campuses** is selected. `campuses.read` in `report.json`
+lists the Planning Center campuses with their counts, where `none` is people without a primary campus.
+If there are several, convert once for each Church4Christ campus, into a directory of its own:
+
+```sh
+npm run planning-center:convert -- --campus 501 --campus none --output .church/imports/planning-center/csv-north
+npm run planning-center:convert -- --campus 502 --output .church/imports/planning-center/csv-south
+```
+
+Then select the first campus in the admin, upload the first directory, and do the same for the
+next one.
+
+- Use each id, and `none`, in one run only. Then every person is in exactly one directory. Convert all
+  of them from the same saved pages, with the same other options, before you upload the first.
+- A household is never split. It goes to the campus of its primary contact, else of its first adult,
+  then of its first child, who has one. Members with another campus go with it and are counted as
+  `household_campus_used`; a master admin can add their other campus later under **Admin → Campuses**.
+- `campuses.left_out` counts the people of the other campuses. They are not skipped records. Each run
+  repeats the full `skipped-records.csv`.
+
 ## Importing again
 
 The import only creates. It never updates, merges, or attaches.
@@ -210,7 +246,7 @@ The import only creates. It never updates, merges, or attaches.
 
 So if you export again after some files were imported, the new files will mix old and new people
 and be blocked. Tell the converter who is already here: open **Admin → People → Export**
-(`/admin/people/export`), choose **Download all parts (ZIP)**, or the single part of a small
+(`/admin/people/export`) with **All campuses** selected if the site has several, choose **Download all parts (ZIP)**, or the single part of a small
 directory, and unzip it into `.church/imports/planning-center/existing/`. Remove an older export
 from there first. Then run:
 
@@ -239,6 +275,7 @@ whose email changed in either system looks new. Check the preview for duplicates
 | `birthday` | `birthdate`, for adults |
 | `membership_status` | `membership`, through the mapping above; blank when unmapped |
 | `active` | `true` when `status` is `active` |
+| No field | `primary_campus` chooses the file, with `--campus`; see [More than one campus](#more-than-one-campus) |
 | `household_key`, `household_name` | `pc-` and the household id; the household name |
 | `household_role`, `household_primary` | From the adult/child rule; the household's primary contact |
 | `joined_on`, `language`, `household_address`, `household_phone` | Blank: no field has this meaning. `created_at` is when the record was made, not when someone joined |
@@ -292,6 +329,8 @@ When a household cannot be created, its eligible adults are still imported, with
 | --- | --- |
 | `child_flag_blank` | The adult/child rule had to use the birthday |
 | `marked_adult_but_under_18`, `marked_child_but_18_or_older` | Flag and birthday disagree; the flag was used |
+| `campus_not_carried` | There are several campuses and the files mix them; see [More than one campus](#more-than-one-campus) |
+| `household_campus_used` | A member has another campus than the household they are imported with |
 | `primary_contact_replaced` | Another adult became the household's primary contact |
 | `child_details_not_carried` | A child's birthday or contact details stayed behind |
 | `nickname_not_carried` | A nickname stayed behind |

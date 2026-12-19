@@ -10,6 +10,22 @@ than published to npm.
 
 ## [Unreleased]
 
+### Added
+
+- **The Planning Center import keeps campuses apart.** An import puts everyone into one campus, and
+  the converter did not say so when the Planning Center directory had several. The report now lists
+  them, and `npm run planning-center:convert -- --campus <id>` writes the files of one campus, so each
+  can be uploaded with its own campus selected. Households stay together. See
+  [More than one campus](docs/planning-center-mcp.md#more-than-one-campus).
+
+### Changed
+
+- **The `import-people` skill counts before it downloads.** It first tells the operator how many
+  adults have no email address and so cannot be imported. It also uses a Planning Center
+  connection the AI tool already has instead of asking for a second sign-in. Plugin version 0.1.3;
+  update an installed copy to get it.
+- The Planning Center converter maps the membership value `Attender` to `regular` by default.
+
 ## [1.9.0] - 2026-12-14
 
 Upgrading from 1.8.0: see [Upgrading 1.8.0 to 1.9.0](docs/upgrade.md#upgrading-180-to-190).

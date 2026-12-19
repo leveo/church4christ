@@ -23,6 +23,8 @@ interface PersonSpec {
   phones?: Json[];
   addresses?: Json[];
   attributes?: Json;
+  /** Absent: the response does not mention a campus. Named: primary_campus was requested in include. */
+  campus?: number | { id: number; name: string } | null;
 }
 interface HouseholdSpec {
   id: number;
@@ -46,6 +48,9 @@ function personRecord(spec: PersonSpec): { record: Json; included: Json[] } {
   });
   const emails = (spec.emails ?? [`person${spec.id}@example.com`])
     .map((email) => (typeof email === 'string' ? { address: email, primary: false, blocked: false } : email));
+  const campus = typeof spec.campus === 'number' ? { type: 'PrimaryCampus', id: String(spec.campus) }
+    : spec.campus ? { type: 'Campus', id: String(spec.campus.id) } : null;
+  if (spec.campus && typeof spec.campus === 'object') included.push({ ...campus, attributes: { name: spec.campus.name } });
   return {
     record: {
       type: 'Person',
@@ -66,6 +71,7 @@ function personRecord(spec: PersonSpec): { record: Json; included: Json[] } {
         emails: link('Email', 10, emails),
         phone_numbers: link('PhoneNumber', 20, spec.phones ?? []),
         addresses: link('Address', 30, spec.addresses ?? []),
+        ...(spec.campus === undefined ? {} : { primary_campus: { data: campus } }),
       },
     },
     included,
@@ -260,6 +266,13 @@ describe('Planning Center conversion: membership', () => {
     expect(people[1].membershipStatus).toBe('visitor');
   });
 
+  it('maps the standard wordings, in any case, without an operator map', () => {
+    const { people, report } = convert(['Member', 'attender', 'Regular Attender', 'Visitor', 'Inactive']
+      .map((membership, index) => ({ id: index + 1, attributes: { membership } })));
+    expect(people.map((person) => person.membershipStatus)).toEqual(['member', 'regular', 'regular', 'visitor', 'inactive']);
+    expect(report.membership.unmapped).toEqual([]);
+  });
+
   it('applies an operator map and refuses an unusable one', () => {
     const { people, report } = convert(source, [], { membership: membershipMap({ 'example church  member': 'member' }, MEMBERSHIP_STATUSES) });
     expect(people.map((person) => person.membershipStatus).slice(0, 3)).toEqual(['member', 'member', 'member']);
@@ -403,6 +416,74 @@ describe('Planning Center conversion: households', () => {
     expect(report.skipped.people).toEqual({ household_too_large: 200 });
     expect(report.skipped.households).toEqual({ household_too_large: 1 });
     expect(people).toHaveLength(1);
+  });
+});
+
+describe('Planning Center conversion: campuses', () => {
+  const north = { id: 501, name: 'North 北' };
+  const south = { id: 502, name: 'South' };
+  const people: PersonSpec[] = [
+    { id: 1, campus: north },
+    { id: 2, campus: south },
+    { id: 3, campus: null, attributes: { child: true } },
+    { id: 4, campus: south },
+    { id: 5, campus: null },
+    { id: 6, campus: north },
+    { id: 7, campus: null },
+    { id: 8, campus: south, attributes: { child: true } },
+    { id: 9, campus: null, emails: [] },
+  ];
+  const households: HouseholdSpec[] = [
+    { id: 10, primary: 1, people: [1, 2, 3] },
+    { id: 11, primary: 7, people: [7, 8] },
+  ];
+  const emails = (result: { people: { email: string }[] }) => result.people.map((person) => person.email.split('@')[0]);
+
+  it('reports every campus, and says when one import would merge several', () => {
+    const { report, people: all } = convert(people, households);
+    expect(all).toHaveLength(6);
+    expect(report.campuses).toEqual({
+      selected: null,
+      left_out: { people: 0, dependents: 0, households: 0 },
+      read: [
+        { id: '501', name: 'North 北', people: 2 },
+        { id: '502', name: 'South', people: 3 },
+        { id: 'none', name: null, people: 4 },
+      ],
+    });
+    expect(report.notices.campus_not_carried).toBe(5);
+    const single = convert([{ id: 1, campus: 501 }, { id: 2, campus: null }]).report;
+    expect(single.notices).not.toHaveProperty('campus_not_carried');
+    expect(single.campuses.read).toEqual([{ id: '501', name: null, people: 1 }, { id: 'none', name: null, people: 1 }]);
+  });
+
+  it('keeps a household together in the campus of its primary contact, else of a member who has one', () => {
+    const inNorth = convert(people, households, { campuses: ['501'] });
+    expect(emails(inNorth)).toEqual(['person1', 'person2', 'person6']);
+    expect(inNorth.dependents.map((child) => child.displayName)).toEqual(['Person3 Example']);
+    expect(inNorth.report.notices).toMatchObject({ household_campus_used: 1 });
+    expect(inNorth.report.ready).toMatchObject({ people: 3, dependents: 1, households: 1 });
+    expect(inNorth.report.campuses).toMatchObject({ selected: ['501'], left_out: { people: 3, dependents: 1, households: 1 } });
+    const inSouth = convert(people, households, { campuses: ['502'] });
+    expect(emails(inSouth)).toEqual(['person7', 'person4']);
+    expect(inSouth.dependents.map((child) => child.displayName)).toEqual(['Person8 Example']);
+  });
+
+  it('puts everyone in exactly one campus run', () => {
+    const everyone = convert(people, households);
+    const runs = ['501', '502', 'none'].map((campus) => convert(people, households, { campuses: [campus] }));
+    expect(runs.flatMap(emails).sort()).toEqual(emails(everyone).sort());
+    expect(runs.flatMap((run) => run.dependents).length).toBe(everyone.dependents.length);
+    for (const run of runs) expect(run.report.skipped).toEqual(everyone.report.skipped);
+    expect(emails(convert(people, households, { campuses: ['502', 'none'] }))).toEqual(['person7', 'person4', 'person5']);
+  });
+
+  it('refuses a campus nobody has, pages without campuses, and a link to something else', () => {
+    expect(() => convert(people, households, { campuses: ['999'] })).toThrow(/primary campus 999/);
+    expect(() => convert([{ id: 1 }], [], { campuses: ['none'] })).toThrow(/do not say which campus/);
+    const [body] = peoplePages([{ id: 1, campus: 501 }]);
+    body.data[0].relationships.primary_campus.data.type = 'School';
+    expect(() => read([body, ...householdPages([])])).toThrow(/does not point to a campus/);
   });
 });
 
@@ -590,6 +671,20 @@ describe('Planning Center conversion: command', () => {
     writeFileSync(join(out, 'people-002.csv'), 'left over from a longer run');
     expect(command(root, '--input', 'raw', '--output', 'out').stdout).toBe(first.stdout);
     expect(contents(out)).toEqual(before);
+  });
+
+  it('writes one campus and names the campuses only in the report', () => {
+    const { root, out } = workspace([
+      ...peoplePages([{ id: 1, campus: { id: 501, name: 'Northside' } }, { id: 2, campus: { id: 502, name: 'Southside' } }]),
+      ...householdPages([]),
+    ]);
+    const merged = command(root, '--input', 'raw', '--output', 'out');
+    expect(merged.stdout).toMatch(/campus_not_carried: 2[\s\S]*--campus/);
+    const one = command(root, '--input', 'raw', '--output', 'out', '--campus', '502');
+    expect(one.stdout).toMatch(/Wrote 1 import file\(s\): 1 people[\s\S]*Left out for other campuses: 1 people/);
+    expect(merged.stdout + one.stdout).not.toMatch(/Northside|Southside/);
+    expect(readFileSync(join(out, 'people-001.csv'), 'utf8')).toContain('person2@example.com');
+    expect(command(root, '--input', 'raw', '--output', 'out', '--campus', 'Southside').stderr).toMatch(/must be a campus id/);
   });
 
   it('applies a membership map and leaves out people found in a People export', () => {

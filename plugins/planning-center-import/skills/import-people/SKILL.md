@@ -52,7 +52,24 @@ The plugin asks Planning Center for read access to People only. If the sign-in p
 than that, such as changing data or other products, the operator should cancel and update the
 plugin first.
 
+Some operators have already connected Planning Center to their AI tool another way, such as the
+connector in Claude's own directory. If `people_search` and `people_households` are available from
+that connection, use it and do not ask for a second sign-in. It can offer more than this skill
+needs, including tools that change data: the rules above still allow only these two.
+
 Never ask for a password, token, or code in the conversation.
+
+Then count before you download. Call `people_search` with `"per_page": 1`,
+`"output_fields": ["id"]`, and the filters below, and read only `meta.total_count`:
+
+- `"status": "active"`: everyone. Divide by 100 for the number of people pages. Count inactive
+  people too if the operator wants them.
+- `"status": "active", "age_type": "adult"`: the adults.
+- `"status": "active", "age_type": "adult", "email": "%"`: the adults with an email address.
+
+An adult without an email address cannot be imported, and neither can a child whose household has
+no importable adult. Tell the operator all three counts and how many adults would be left out, and ask
+whether to go on or to add addresses in Planning Center first.
 
 ## 4. Save the people
 
@@ -63,7 +80,7 @@ remove them. Call `people_search` with:
 {
   "per_page": 100,
   "status": "active",
-  "include": ["emails", "phone_numbers", "addresses"],
+  "include": ["emails", "phone_numbers", "addresses", "primary_campus"],
   "output_fields": ["id", "first_name", "last_name", "nickname", "birthdate", "child", "membership", "status", "created_at", "updated_at"]
 }
 ```
@@ -132,6 +149,18 @@ operator opens them.
   npm run planning-center:convert -- --membership-map .church/imports/planning-center/membership.json
   ```
 
+- `campuses.read` lists the Planning Center campuses with their counts; `none` is people without one.
+  If there is more than one campus, one import would put everyone into a single Church4Christ
+  campus. Ask which Church4Christ campus each one belongs to, and where the people without a campus
+  go. Then convert once for each Church4Christ campus, into a directory of its own, with every other
+  option unchanged. Repeat `--campus` to put several into one:
+
+  ```sh
+  npm run planning-center:convert -- --campus 501 --campus none --output .church/imports/planning-center/csv-501
+  ```
+
+  Every person is in exactly one of these runs if each campus and `none` is used once. A household
+  stays together in its primary contact's campus. Read the `report.json` of each run.
 - Explain the skipped counts by reason. Fixes belong in Planning Center, made by the operator,
   followed by a new export.
 
@@ -143,9 +172,14 @@ the first file, and commit. The next file then opens by itself; they review and 
 keep the page open until the list is finished. An older site takes one file at a time, in order. They
 must upload the files unchanged and not save them from a spreadsheet program. Do not upload for them.
 
+If you converted by campus, the operator first selects the matching campus in the admin's campus
+selector, uploads that campus's directory, and then does the same for the next. With **All campuses**
+selected, everyone goes into the default campus.
+
 ## 9. Clean up
 
 After the operator confirms that the import is complete, offer to delete
 `.church/imports/planning-center/` and wait for a yes. Remind them to sign out of the server
-(Claude Code: `/mcp`, clear the authentication; Codex: `codex mcp logout planning-center`) and to
+(Claude Code: `/mcp`, clear the authentication; Codex: `codex mcp logout planning-center`), unless you
+used a connection they want to keep, and to
 delete this conversation and any tool-result files the AI tool kept.
