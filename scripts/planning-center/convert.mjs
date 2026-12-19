@@ -9,11 +9,15 @@ import { ConversionError, compareIds } from './pages.mjs';
 export const DEFAULT_MEMBERSHIP_MAP = Object.freeze({
   member: 'member',
   regular: 'regular',
+  attender: 'regular',
   'regular attender': 'regular',
   'regular attendee': 'regular',
   visitor: 'visitor',
   inactive: 'inactive',
 });
+
+/** `--campus` value for people whose record names no primary campus. */
+export const NO_CAMPUS = 'none';
 
 const VALIDATOR_REASONS = {
   too_long: 'value_too_long',
@@ -82,7 +86,7 @@ function exportDate(source, isValidDateStr) {
 /**
  * @param {ReturnType<typeof import('./pages.mjs').readExport>} source
  * @param {any} contract The application's import rules, from contract.mjs.
- * @param {{ membership?: Map<string, string>, existingEmails?: Set<string>, maxRows?: number, asOf?: string }} [options]
+ * @param {{ membership?: Map<string, string>, existingEmails?: Set<string>, maxRows?: number, asOf?: string, campuses?: string[] }} [options]
  */
 export function convertExport(source, contract, options = {}) {
   const { PEOPLE_IMPORT_HEADERS: HEADERS, PEOPLE_IMPORT_LIMITS: LIMITS, parsePeopleImport, normalizeEmail, isValidDateStr } = contract;
@@ -90,6 +94,24 @@ export function convertExport(source, contract, options = {}) {
   const existingEmails = options.existingEmails ?? new Set();
   const maxRows = options.maxRows ?? LIMITS.maxDataRows;
   const asOf = options.asOf ?? exportDate(source, isValidDateStr);
+
+  const campuses = options.campuses?.length ? new Set(options.campuses) : null;
+  const campusOf = (person) => person.campus?.id ?? NO_CAMPUS;
+  const campusNames = new Map();
+  const campusCounts = new Map();
+  for (const person of source.people) {
+    const id = campusOf(person);
+    campusCounts.set(id, (campusCounts.get(id) ?? 0) + 1);
+    if (person.campus?.name) campusNames.set(id, clean(person.campus.name));
+  }
+  if (campuses) {
+    if (source.people.some((person) => person.campus === undefined)) {
+      throw new ConversionError('The saved people pages do not say which campus people belong to, so --campus cannot be used.');
+    }
+    for (const id of campuses) {
+      if (id !== NO_CAMPUS && !campusCounts.has(id)) throw new ConversionError(`No saved person has the primary campus ${id}.`);
+    }
+  }
 
   const HEADER_LINE = `${HEADERS.join(',')}\r\n`;
   const serialize = (row) => `${HEADERS.map((header) => quote(row[header] ?? '')).join(',')}\r\n`;
@@ -249,11 +271,25 @@ export function convertExport(source, contract, options = {}) {
     if (rejected) skip('person', child.id, name, householdsOf.get(child.id)?.[0].id ?? '', rejected);
   }
 
+  // A household is created in one campus, so it is never split: its primary contact decides, else the
+  // first adult, then the first child, who has a campus. This uses the Planning Center records of all
+  // members, so every --campus run of one export gives a household the same answer.
+  const personById = new Map(source.people.map((person) => [person.id, person]));
+  const childIds = new Set(children.map((child) => child.id));
+  const householdCampus = (household) => {
+    const members = household.members.map(({ id }) => personById.get(id)).filter((person) => person?.campus);
+    return campusOf(members.find((person) => person.id === household.primaryContactId)
+      ?? members.find((person) => !childIds.has(person.id)) ?? members[0] ?? {});
+  };
+  const wanted = (campus) => campuses === null || campuses.has(campus);
+  const otherCampuses = { people: 0, dependents: 0, households: 0 };
+
   // 5. Build household rows, primary contact first, then everyone who has no household.
   const units = [];
   const people = [];
   const dependents = [];
   const assigned = new Map();
+  const elsewhere = new Set();
   for (const [id, group] of groups) {
     if (blocked.has(id)) continue;
     const primary = group.adults.find(({ person }) => person.id === group.household.primaryContactId)
@@ -274,14 +310,31 @@ export function convertExport(source, contract, options = {}) {
       for (const child of group.children) skip('person', child.person.id, child.name, id, { reason: 'household_too_large' });
       continue;
     }
-    if (primary.person.id !== group.household.primaryContactId) notice('primary_contact_replaced');
     for (const member of [...group.adults, ...group.children]) assigned.set(member.person.id, id);
+    const campus = householdCampus(group.household);
+    if (!wanted(campus)) {
+      otherCampuses.people += group.adults.length;
+      otherCampuses.dependents += group.children.length;
+      otherCampuses.households += 1;
+      elsewhere.add(id);
+      continue;
+    }
+    if (primary.person.id !== group.household.primaryContactId) notice('primary_contact_replaced');
+    if (campuses) {
+      for (const { person } of [...group.adults, ...group.children]) {
+        if (person.campus && person.campus.id !== campus) notice('household_campus_used');
+      }
+    }
     people.push(...group.adults);
     dependents.push(...group.children);
     units.push({ lines, bytes, households: 1, people: group.adults.length, dependents: group.children.length });
   }
   for (const adult of adults) {
     if (assigned.has(adult.person.id)) continue;
+    if (!wanted(campusOf(adult.person))) {
+      otherCampuses.people += 1;
+      continue;
+    }
     const line = serialize(adult.row);
     people.push(adult);
     units.push({ lines: [line], bytes: bytesOf(line), households: 0, people: 1, dependents: 0 });
@@ -319,6 +372,9 @@ export function convertExport(source, contract, options = {}) {
   }
   for (const { person } of dependents) {
     if (person.email || person.phone || person.address || person.birthdate) notice('child_details_not_carried');
+  }
+  if (!campuses && [...campusCounts.keys()].filter((id) => id !== NO_CAMPUS).length > 1) {
+    for (const { person } of [...people, ...dependents]) if (person.campus) notice('campus_not_carried');
   }
   if (source.households.length === 0) notice('no_households_read');
   if (source.changed) notice('directory_changed_during_export');
@@ -362,7 +418,7 @@ export function convertExport(source, contract, options = {}) {
     return sorted(counts);
   };
   const skippedPeople = skipped.filter((record) => record.type === 'person').length;
-  if (people.length + dependents.length + skippedPeople !== source.people.length) {
+  if (people.length + dependents.length + skippedPeople + otherCampuses.people + otherCampuses.dependents !== source.people.length) {
     throw new ConversionError('Internal error: the record counts do not add up. Please report this.');
   }
 
@@ -388,7 +444,13 @@ export function convertExport(source, contract, options = {}) {
       people: people.length,
       people_without_household: people.length - people.filter((adult) => assigned.has(adult.person.id)).length,
       dependents: dependents.length,
-      households: source.households.length - blocked.size,
+      households: source.households.length - blocked.size - elsewhere.size,
+    },
+    campuses: {
+      selected: campuses ? [...campuses].sort() : null,
+      left_out: otherCampuses,
+      read: [...campusCounts].sort(([left], [right]) => (left < right ? -1 : 1))
+        .map(([id, count]) => ({ id, name: campusNames.get(id) ?? null, people: count })),
     },
     skipped: {
       people: reasonCounts('person'),

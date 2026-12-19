@@ -207,9 +207,30 @@ describe('Planning Center server registration', () => {
     expect(existsSync('.mcp.json')).toBe(false);
     expect(JSON.parse(readFileSync('plugins/planning-center-import/.mcp.json', 'utf8'))).toEqual({
       mcpServers: {
-        'planning-center': { type: 'http', url: OFFICIAL_URL, scopes: ['mcp:people:read'], oauth: { scopes: 'mcp:people:read' } },
+        'planning-center': {
+          type: 'http', url: OFFICIAL_URL, scopes: ['mcp:people:read'], enabled_tools: ['people_search', 'people_households'], oauth: { scopes: 'mcp:people:read' },
+        },
       },
     });
+  });
+
+  it('refuses every other tool of the server in Claude Code, whatever the sign-in granted', () => {
+    const { hooks } = JSON.parse(readFileSync('plugins/planning-center-import/.claude-plugin/plugin.json', 'utf8'));
+    expect(hooks.PreToolUse).toHaveLength(1);
+    const [{ matcher, hooks: [guard] }] = hooks.PreToolUse;
+    // Claude Code tests a matcher like this one as an unanchored JavaScript expression.
+    const blocked = (tool: string) => new RegExp(matcher).test(tool);
+    const own = 'mcp__plugin_planning-center-import_planning-center__';
+    for (const tool of ['people_search', 'people_households']) expect(blocked(own + tool), tool).toBe(false);
+    for (const tool of ['people_notes', 'people_notes_create', 'people_form_submissions_create', 'people_search_create', 'people_households2',
+      'giving_donations', 'services_service_types', 'services_plans_update', 'a_people_search']) expect(blocked(own + tool), tool).toBe(true);
+    // It must not touch the operator's other tools.
+    for (const tool of ['Bash', 'mcp__planning-center__giving_donations', 'mcp__plugin_other_planning-center__giving_donations']) expect(blocked(tool), tool).toBe(false);
+
+    expect(guard).toMatchObject({ type: 'command', command: 'node', onFailure: 'block' });
+    const result = spawnSync(process.execPath, guard.args, { encoding: 'utf8', input: '{}' });
+    expect(result).toMatchObject({ status: 0, stderr: '' });
+    expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
   });
 
   it('uses the official address in every file that mentions it', () => {

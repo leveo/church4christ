@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadImportContract } from './contract.mjs';
-import { convertExport, membershipMap } from './convert.mjs';
+import { NO_CAMPUS, convertExport, membershipMap } from './convert.mjs';
 import { ConversionError, readExport } from './pages.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,6 +28,8 @@ Reads local files only. See docs/planning-center-mcp.md.
                          regular, member, or inactive
   --existing PATH        People export CSV, or the unzipped export directory, from
                          Church4Christ; people already there are left out. Can be repeated
+  --campus ID            Write only the people of this Planning Center primary campus, or
+                         "none" for people without one. Can be repeated
   --max-rows NUMBER      Rows per file, 1 to 200 (default 200)
   --as-of YYYY-MM-DD     Export date for age and birthday checks (default: the newest
                          date in the saved responses)
@@ -137,15 +139,22 @@ function writeResults(directory, { files, skippedCsv, report }) {
 function summary(report) {
   const counts = (entries) => Object.entries(entries).map(([code, count]) => `    ${code}: ${count}`);
   const section = (title, entries) => (Object.keys(entries).length === 0 ? [] : [`  ${title}`, ...counts(entries)]);
-  const { read, ready, skipped, membership, notices } = report;
+  const { read, ready, campuses, skipped, membership, notices } = report;
   const unmapped = membership.unmapped.reduce((total, entry) => total + entry.count, 0);
   return [
     `Read ${read.people} people (${read.active_people} active, ${read.inactive_people} inactive) and ${read.households} households.`,
     `Wrote ${ready.files} import file(s): ${ready.people} people, ${ready.dependents} dependents, ${ready.households} households.`,
+    ...(campuses.selected === null ? [] : [
+      `Left out for other campuses: ${campuses.left_out.people} people, ${campuses.left_out.dependents} dependents, ${campuses.left_out.households} households.`,
+    ]),
     ...section('Skipped people:', skipped.people),
     ...section('Skipped households:', skipped.households),
     ...section('Household links not carried:', skipped.household_links),
     ...section('Notices:', notices),
+    ...(notices.campus_not_carried === undefined ? [] : [
+      `  These people belong to more than one campus, and an import puts everyone into one. ${REPORT} lists`,
+      '  the campuses; convert once for each with --campus.',
+    ]),
     ...(unmapped === 0 ? [] : [
       `  ${membership.unmapped.length} membership value(s) used by ${unmapped} people are not mapped and would import as visitor.`,
       `  They are listed in ${REPORT}. Map them with --membership-map before you upload: an import cannot be updated later.`,
@@ -161,6 +170,7 @@ export async function run(argv, { cwd = process.cwd(), log = console.log } = {})
     output: { type: 'string' },
     'membership-map': { type: 'string' },
     existing: { type: 'string', multiple: true },
+    campus: { type: 'string', multiple: true },
     'max-rows': { type: 'string' },
     'as-of': { type: 'string' },
   } });
@@ -173,6 +183,11 @@ export async function run(argv, { cwd = process.cwd(), log = console.log } = {})
   const asOf = values['as-of'];
   if (asOf !== undefined && !contract.isValidDateStr(asOf)) fail('--as-of must be a real date written as YYYY-MM-DD.');
 
+  const campuses = values.campus ?? [];
+  if (campuses.some((id) => id !== NO_CAMPUS && !/^[1-9]\d{0,19}$/.test(id))) {
+    fail(`--campus must be a campus id from ${REPORT}, or "${NO_CAMPUS}".`);
+  }
+
   const at = (value, fallback) => (value === undefined ? resolve(ROOT, fallback) : resolve(cwd, value));
   const input = assertPrivateDirectory(at(values.input, `${BASE}/raw`), 'input');
   const output = assertPrivateDirectory(at(values.output, `${BASE}/csv`), 'output');
@@ -183,6 +198,7 @@ export async function run(argv, { cwd = process.cwd(), log = console.log } = {})
     existingEmails: readExistingEmails((values.existing ?? []).map((path) => resolve(cwd, path)), contract),
     maxRows,
     asOf,
+    campuses,
   });
   writeResults(output, result);
   log(summary(result.report));
