@@ -371,7 +371,12 @@ Church4Christ 是依据 **[GNU 通用公共许可证第 3 版](LICENSE)**（GPL-
 
 ## 参与贡献与路线图
 
-欢迎贡献，包括错误报告、翻译和新功能。请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，了解开发环境的搭建和项目的五条规则；如果你发现了安全问题，请阅读 [`SECURITY.md`](SECURITY.md)。
+欢迎外部贡献，包括错误报告、功能建议与增强、翻译、文档和拉取请求。我们尤其欢迎母语读者审阅并核对 12 种界面语言的现有译文，确认用词准确、表达自然，以及教会或神学用语是否妥当。请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，了解 fork 与提交拉取请求的流程、开发环境的搭建和项目的五条规则，并遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
+
+- 通过 [GitHub Issues](https://github.com/leveo/church4christ/issues) 报告错误或提出增强与新功能，请使用错误报告或功能请求模板。开放的想法和问答请使用 [GitHub Discussions](https://github.com/leveo/church4christ/discussions)。
+- 母语读者可以用[翻译审阅与更新模板](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)核对、改正或建议界面用语，无需编写代码。若要自己修改语言文件，请按 [`docs/i18n.md`](docs/i18n.md) 和 [`CONTRIBUTING.md`](CONTRIBUTING.md) 操作。
+- 如果发现安全问题，请按 [`SECURITY.md`](SECURITY.md) 私下报告。
+- 已知但尚未完成的工程工作（可靠性、性能、硬编码值和构建时间）列在 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)。
 
 **未来计划（尚未实现）：** 我们正在考虑建立教会之间互相交换主题和内容的“交换市集”，这只是一个想法，并不是承诺。如果这对你的教会很重要，请开一个 issue，我们一起谈谈。
 

@@ -610,9 +610,25 @@ nasihat hukum.
 
 ## Berkontribusi & peta jalan
 
-Kontribusi sangat disambut — laporan bug, terjemahan, fitur baru. Mulailah dengan
-[`CONTRIBUTING.md`](CONTRIBUTING.md) untuk penyiapan pengembangan dan lima aturan proyek, serta
-[`SECURITY.md`](SECURITY.md) jika Anda menemukan masalah keamanan.
+Kontribusi dari luar sangat disambut: laporan bug, permintaan fitur dan peningkatan,
+terjemahan, dokumentasi, dan pull request. Kami terutama menyambut penutur asli untuk
+meninjau dan memvalidasi terjemahan yang sudah ada di 12 bahasa antarmuka, demi ketepatan,
+ungkapan yang alami, dan istilah gereja atau teologi. Mulailah dengan
+[`CONTRIBUTING.md`](CONTRIBUTING.md) untuk alur fork dan pull request, penyiapan pengembangan,
+dan lima aturan proyek, serta ikuti [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Laporkan bug atau usulkan peningkatan di
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Gunakan templat laporan bug
+  atau permintaan fitur. Ide terbuka dan tanya jawab ada di
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Penutur asli dapat memvalidasi, mengoreksi, atau mengusulkan teks antarmuka dengan
+  templat [Tinjauan dan pembaruan terjemahan](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  Tidak perlu menulis kode. Untuk menyunting berkas bahasa sendiri, ikuti [`docs/i18n.md`](docs/i18n.md)
+  dan [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Laporkan masalah keamanan secara privat, seperti dijelaskan di [`SECURITY.md`](SECURITY.md).
+- Pekerjaan rekayasa yang diketahui dan belum selesai — keandalan, kinerja, nilai
+  yang dikodekan keras, dan waktu build — tercantum di
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **Di cakrawala (belum dibangun):** "pasar pertukaran" antargereja untuk berbagi
 tema dan konten adalah gagasan yang sedang kami pertimbangkan, bukan janji. Jika hal itu penting bagi

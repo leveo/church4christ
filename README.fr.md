@@ -610,9 +610,25 @@ constitue pas un conseil juridique.
 
 ## Contribuer et feuille de route
 
-Les contributions sont les bienvenues — signalements de bogues, traductions, nouvelles fonctionnalités. Commencez par
-[`CONTRIBUTING.md`](CONTRIBUTING.md) pour l'environnement de développement et les cinq règles du projet, et par
-[`SECURITY.md`](SECURITY.md) si vous avez découvert une faille de sécurité.
+Les contributions externes sont les bienvenues : signalements de bogues, demandes de fonctionnalités et d'améliorations,
+traductions, documentation et pull requests. Nous invitons tout particulièrement les locuteurs natifs à relire
+et valider les traductions existantes des 12 langues de l'interface, pour l'exactitude, le naturel
+et le vocabulaire ecclésial ou théologique. Commencez par
+[`CONTRIBUTING.md`](CONTRIBUTING.md) pour le flux fork et pull request, l'environnement de développement
+et les cinq règles du projet, et suivez le [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Signalez un bogue ou proposez une amélioration dans
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Utilisez le modèle de signalement de bogue
+  ou de demande de fonctionnalité. Les idées ouvertes et les questions vont dans
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Les locuteurs natifs peuvent valider, corriger ou proposer des formulations d'interface avec le
+  modèle [Relecture et mise à jour de traduction](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  Aucune programmation n'est requise. Pour modifier les fichiers de langue, suivez [`docs/i18n.md`](docs/i18n.md)
+  et [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Signalez une faille de sécurité en privé, comme décrit dans [`SECURITY.md`](SECURITY.md).
+- Le travail d'ingénierie connu et pas encore réalisé — fiabilité, performances, valeurs
+  codées en dur et temps de compilation — est listé dans
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **À l'horizon (pas encore réalisé) :** une « place d'échange » entre églises pour partager
 des thèmes et du contenu est une idée que nous envisageons, pas une promesse. Si cela compte pour votre

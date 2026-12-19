@@ -1,9 +1,103 @@
 # Contributing to Church4Christ
 
-Thanks for helping — bug reports, translations, docs, and features are all welcome. This
-project aims to lower the starting and ongoing maintenance cost of a customized
-church-management system and website, and it stays focused by keeping a few rules tight.
-This guide gets you set up and explains those rules.
+Thanks for helping — bug reports, translations, docs, and features are all welcome. We
+especially welcome native speakers who can review and validate the existing translations
+in the 12 interface languages for accuracy, natural phrasing, and church or theological
+wording. This project aims to lower the starting and ongoing maintenance cost of a
+customized church-management system and website, and it stays focused by keeping a few
+rules tight. This guide gets you set up and explains those rules.
+
+## How to contribute
+
+Church4Christ is community-maintained, and outside contributors are welcome. You do not
+need to be a church staff member or a long-time GitHub user to help.
+
+**Code and documentation** follow the usual GitHub workflow:
+
+1. [Fork](https://github.com/leveo/church4christ/fork) this repository and clone your fork.
+2. Create a branch from `main`, for example `git checkout -b fix/short-description`.
+3. Make your change, then run the checks in [Running the checks](#running-the-checks).
+4. Push the branch to your fork and open a pull request against `main`. Fill in the pull
+   request template, including operator impact.
+
+**Large features and enhancements.** Please open an
+[Issue](https://github.com/leveo/church4christ/issues/new/choose) or a
+[Discussion](https://github.com/leveo/church4christ/discussions) before you start, so
+maintainers and other contributors can agree on the problem, the scope, and how the idea
+fits the project. Small, well-scoped fixes can go straight to a pull request.
+
+**Bugs.** Search existing issues first, then file a report with the
+[bug report template](https://github.com/leveo/church4christ/issues/new?template=bug_report.md).
+Include steps to reproduce, what you expected, and your environment. Use fictional data
+only. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
+
+**Translations and native-speaker review.** The interface ships in 12 languages. Beyond
+feature requests and bug reports, we especially welcome native speakers to review and
+validate the existing translations for accuracy, natural phrasing, and theological or
+church terminology. There are two ways to submit a language update.
+
+**Non-developer path (no Git or coding required)**
+
+1. Read a few screens in your language on the [live demo](https://demo.church4christ.org)
+   or a local site.
+2. Open a
+   [Translation review & update](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+   Issue.
+3. Fill in the target language, the type of update, where the text appears, and a table of
+   current text versus suggested native phrasing. You can list several strings in one Issue.
+4. Say whether you would like a maintainer to apply the change, or whether you will open a
+   pull request yourself.
+
+A validation that finds the current wording already accurate is useful too.
+
+**Developer / pull request path**
+
+1. Follow [docs/i18n.md](docs/i18n.md), including
+   [Add or translate a language](docs/i18n.md#add-or-translate-a-language).
+2. Edit the locale files for that language: `src/i18n/<code>.ts` (including the `design`
+   export), `src/i18n/catalog/<code>.json`, and the glossary column in
+   `docs/i18n/glossary.md` when a church term changes. Keep `{placeholders}` and HTML tags
+   the same as English.
+3. Run the i18n checks:
+
+   ```bash
+   node scripts/i18n/check.mjs --locale <code> --strict
+   npx vitest run test/i18n.test.ts test/node/i18nKeysUsed.test.ts test/node/i18nCheck.test.ts
+   ```
+
+   English and Chinese dictionaries must stay in parity; see rule 2 below.
+4. Open a pull request. A short translation PR description is enough:
+
+   ```markdown
+   ## What this does
+   Language: Spanish (`es`)
+   Updates unnatural phrasing and church terms on the public site and admin labels.
+   Related issue: Closes #123
+
+   ## Operator impact
+   None
+   ```
+
+**Review.** Maintainers review issues and pull requests on a best-effort basis. A first
+reply may take a little while. Keep the change focused, say why it is needed, and be ready
+to adjust after feedback. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Good first contributions
+
+If you are new to the project, start with a small, well-defined task:
+
+- **Native-speaker translation review.** Check existing wording in any of the 12
+  interface languages for accuracy, natural phrasing, and church or theological terms.
+  Use the
+  [Translation review & update](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+  Issue template; no coding is required. If you prefer to edit the files yourself, follow
+  the developer path above and [docs/i18n.md](docs/i18n.md).
+- Issues labeled
+  [`good first issue`](https://github.com/leveo/church4christ/labels/good%20first%20issue)
+  or [`help wanted`](https://github.com/leveo/church4christ/labels/help%20wanted)
+- Documentation fixes that make setup, contributing, or a feature guide clearer
+
+Leave a comment on the issue before you start so two people do not pick up the same task.
 
 ## Getting set up
 
@@ -103,8 +197,9 @@ Once a migration is merged into `main` or applied to a persistent, shared, or de
 installation, never edit, rename, delete, or reorder it. Before merge, a disposable local or
 CI database may be reset and rebuilt while its proposed migration remains under review; that
 does not establish a permanent freeze boundary. Merge to `main` does. The current `main`
-baseline files `0001` through `0015` in both `migrations/` and `migrations-supabase/` are
-already frozen. Add a new numbered forward migration for every correction. A change to both
+baseline is already frozen: D1 files `0001` through `0057` in `migrations/`, and Supabase
+files `0001` through `0050` in `migrations-supabase/`. Add a new numbered forward migration
+for every correction. A change to both
 backends is a pair of files, and the opening comment of each names the other
 (`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);
 `test/node/migrationTwins.test.ts` checks this and lists any migration for one backend only. A

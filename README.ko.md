@@ -368,7 +368,12 @@ Church4Christ는 **[GNU 일반 공중 사용 허가서 3판](LICENSE)**(GPL-3.0)
 
 ## 기여와 로드맵
 
-기여를 환영합니다. 버그 제보, 번역, 새 기능 모두 좋습니다. 개발 환경 설정과 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, 보안 문제를 발견했다면 [`SECURITY.md`](SECURITY.md)를 참고하세요.
+외부 기여를 환영합니다. 버그 제보, 기능 요청과 개선, 번역, 문서, 풀 리퀘스트 모두 좋습니다. 특히 12개 인터페이스 언어의 기존 번역을 정확성, 자연스러운 표현, 교회·신학 용어 면에서 검토하고 확인해 주실 원어민을 환영합니다. fork 후 풀 리퀘스트를 보내는 흐름, 개발 환경 설정, 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)를 따라 주세요.
+
+- 버그 제보나 기능 제안은 [GitHub Issues](https://github.com/leveo/church4christ/issues)에 올려 주세요. 버그 제보 또는 기능 요청 템플릿을 사용하세요. 열린 아이디어와 질문은 [GitHub Discussions](https://github.com/leveo/church4christ/discussions)에 남겨 주세요.
+- 원어민은 [번역 검토 및 업데이트 템플릿](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)으로 번역을 확인하거나 고치거나 제안할 수 있습니다. 코딩은 필요하지 않습니다. 언어 파일을 직접 수정하려면 [`docs/i18n.md`](docs/i18n.md)와 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 따르세요.
+- 보안 문제는 [`SECURITY.md`](SECURITY.md)에 안내된 대로 비공개로 알려 주세요.
+- 아직 끝나지 않은 알려진 엔지니어링 작업(신뢰성, 성능, 하드코딩된 값, 빌드 시간)은 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)에 있습니다.
 
 **앞으로의 계획(아직 만들지 않았습니다):** 교회 사이에서 테마와 콘텐츠를 공유하는 '교환 마켓플레이스'는 검토 중인 아이디어일 뿐, 약속이 아닙니다. 여러분의 교회에 중요하다면 issue를 열어 이야기를 나눠 보세요.
 
