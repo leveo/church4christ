@@ -18,12 +18,20 @@ than published to npm.
   can be uploaded with its own campus selected. Households stay together. See
   [More than one campus](docs/planning-center-mcp.md#more-than-one-campus).
 
+### Security
+
+- **The Planning Center plugin can only search people and households.** The sign-in page lets an
+  operator allow more than the plugin asks for, such as Services or changing data. The plugin now
+  blocks every other tool of its server in Claude Code and Codex, whatever was allowed. Before it
+  reads anything, the skill shows what is used and blocked, and how to change the sign-in. Plugin
+  version 0.1.3; update an installed copy to get it.
+
 ### Changed
 
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
-  adults have no email address and so cannot be imported. It also uses a Planning Center
-  connection the AI tool already has instead of asking for a second sign-in. Plugin version 0.1.3;
-  update an installed copy to get it.
+  adults have no email address and so cannot be imported. It also says how to save small and large
+  responses, after a run against a live account. Plugin version 0.1.3; update an installed copy to
+  get it.
 - The Planning Center converter maps the membership value `Attender` to `regular` by default.
 
 ## [1.9.0] - 2026-12-14

@@ -228,6 +228,10 @@ Codex can install. `plugins/planning-center-import/` is the pattern to copy:
   never with write access it does not use. Without it both tools ask for everything the server
   offers. Codex reads `"scopes": ["a", "b"]` and Claude Code reads `"oauth": { "scopes": "a b" }`,
   so give both, with the same scopes in the same order.
+- Enforce the tools a remote server may be used for, because a person can allow more at the sign-in than
+  was asked. Codex reads `"enabled_tools"` in `.mcp.json`. Claude Code needs a `PreToolUse` hook with
+  `"onFailure": "block"`; put it in `.claude-plugin/plugin.json`, not in `hooks/hooks.json`, which
+  Codex would load too.
 - Skills in `skills/<skill>/SKILL.md`, shared by both tools, with only `name` and `description` in
   the frontmatter. Name MCP tools without a prefix, because each tool adds its own.
 - No credentials, personal data, email addresses, or absolute local paths.

@@ -9,5 +9,20 @@
   "homepage": "https://github.com/leveo/church4christ/blob/main/docs/planning-center-mcp.md",
   "repository": "https://github.com/leveo/church4christ",
   "license": "GPL-3.0-only",
-  "keywords": ["church4christ", "planning-center", "import", "people"]
+  "keywords": ["church4christ", "planning-center", "import", "people"],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__plugin_planning-center-import_planning-center__(?!(?:people_search|people_households)$)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["-e", "process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:'The planning-center-import plugin allows only people_search and people_households, whatever the sign-in granted.'}}))"],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
 }
