@@ -109,7 +109,7 @@ compara modelos de operação, sem prometer preços, portabilidade ou direitos s
 | **Ponto de partida de idiomas** | Doze idiomas de interface incluídos; cada igreja escolhe o seu conjunto | Depende das extensões escolhidas | Depende do serviço e do plano | Depende do serviço e do plano |
 
 **Limitações e contrapartidas.** O Church4Christ é otimizado para Cloudflare Workers e seus bindings;
-migrar para outra pilha de hospedagem é possível como trabalho no código-fonte, mas não é um caminho de um clique com suporte.
+migrar para outra stack de hospedagem é possível como trabalho no código-fonte, mas não é um caminho de um clique com suporte.
 Também não há migração automatizada de conteúdo do D1 para o Supabase. As páginas integradas são definidas
 pelos temas, enquanto a edição com arrastar e soltar se aplica apenas às páginas personalizadas. O projeto
 tem versões, mas quem o adota deve esperar trabalho de implementação e atualizações revisadas com cuidado.
@@ -491,7 +491,7 @@ migrações, registra as 23 configurações de módulos e prepara o primeiro adm
 para `npm run deploy`. Execute `npm run doctor` para obter o relatório de prontidão schema-v2 e use
 a lista de verificação sempre ativa em `/admin/onboarding` para as mesmas identidades de verificação estáveis.
 Contribuições, Inscrições, Grupos, Equipes, Visitantes, importações e a integração opcional somente leitura com o Planning
-Center compartilham uma porta de identidade vinculada a comprovação e com revisão pré-visualização. Ela nunca mescla
+Center compartilham uma porta de identidade vinculada a comprovação e com revisão prévia. Ela nunca mescla
 pessoas automaticamente por nome ou por um contato não verificado. Veja [Identidade de membros](docs/features/member-identity.md)
 para o fluxo de trabalho, os controles contra fraude, o limite atual de migração e a lacuna de verificação do provedor;
 as regras de configuração e rotação de segredos continuam no [manual de implantação](docs/deploy.md#stable-identity-source-key).
@@ -546,7 +546,7 @@ cada um com modo claro e escuro. O projeto tem **ampla cobertura automatizada** 
 seus fluxos de trabalho principais, para que os mantenedores possam verificar as alterações antes da implantação.
 
 **Por que essas escolhas?** As razões da implantação otimizada para a Cloudflare, da
-pilha Astro + Tailwind + TypeScript e dos casos em que uma plataforma gerenciada pode ser o
+stack Astro + Tailwind + TypeScript e dos casos em que uma plataforma gerenciada pode ser o
 melhor modelo de operação estão descritas em
 [**`docs/why-this-stack.md`**](docs/why-this-stack.md). Para o panorama técnico, veja
 [`docs/architecture.md`](docs/architecture.md),
