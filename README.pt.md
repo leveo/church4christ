@@ -20,7 +20,7 @@ e Cloudflare Workers.**
 
 Pessoas e famílias, grupos, escalas de voluntários, check-in infantil, presença,
 acompanhamento de visitantes, cuidado em oração, mensagens, boletins, eventos e, opcionalmente, um portal
-do membro, um registro de contribuições e inscrição em eventos, tudo em um único código que você pode ler, alterar
+do membro, um registro de contribuições e inscrição em eventos, tudo em uma única base de código que você pode ler, alterar
 e hospedar por conta própria.
 
 **Site: [church4christ.org](https://church4christ.org) · Demonstração ao vivo: [demo.church4christ.org](https://demo.church4christ.org).**
@@ -57,7 +57,7 @@ antes de escolher uma configuração de produção.
 **Um espaço de trabalho próprio para cada módulo principal.** O design Sanctuary, que vem por padrão,
 combina superfícies em marfim quente e navegação em verde-floresta com layouts adequados a cada tarefa:
 editores de publicação com pré-visualizações locais, cadastros de pessoas e famílias, filas de cuidado,
-matrizes de escala, check-in infantil próprio para telas sensíveis ao toque, players de cursos e livros-caixa
+matrizes de escala, check-in infantil otimizado para telas sensíveis ao toque, players de cursos e livros-caixa
 financeiros. Os menus públicos, de membros, de líderes e de administradores acompanham os módulos habilitados
 e as permissões de cada pessoa. Harvest e Midnight continuam disponíveis, com modos claro e
 escuro. Veja o [inventário de design dos 21 módulos](docs/design/module-coverage.md).
@@ -69,7 +69,7 @@ as páginas em chinês aceitam conteúdo em chinês e bilíngue. As 29 capturas 
 refeitas a partir do aplicativo em execução; veja o [inventário de capturas e o comando de
 regeneração](docs/design/readme-screenshot-inventory.md).
 
-**Navegação agrupada.** Um site com tudo habilitado condensa seus destinos públicos em
+**Navegação agrupada.** Um site com tudo habilitado reúne suas páginas públicas em
 Boas-vindas, Explorar, Conectar e Participar. Os links integrados ficam no grupo do seu público,
 enquanto páginas personalizadas e links externos aparecem em Mais. A ordem salva em
 Admin → Navegação é preservada dentro de cada grupo, e os grupos vazios desaparecem.
@@ -80,7 +80,7 @@ Doze idiomas de interface estão incluídos: inglês e chinês, além de espanho
 francês, alemão, japonês, coreano, malaio, indonésio, vietnamita e híndi. Cada
 igreja escolhe quais idiomas o seu site oferece e um idioma padrão durante a configuração ou depois em
 Configurações → Idiomas. As dez traduções mais recentes foram feitas com auxílio de IA; correções de falantes
-nativos são bem-vindas. Três visuais prontos e um ponto de partida modular para personalização
+nativos são bem-vindas. Três temas prontos e um ponto de partida modular para personalização
 adicional também estão incluídos.
 
 ---
@@ -101,14 +101,14 @@ compara modelos de operação, sem prometer preços, portabilidade ou direitos s
 
 | | **Church4Christ** | **CMS com plugins autogerenciado** | **Construtor de sites hospedado** | **Plataforma de igreja gerenciada** |
 |---|---|---|---|---|
-| **Principal adequação** | Site multilíngue personalizado e fluxos de trabalho modulares da igreja | Site de conteúdo extensível montado com plugins | Site público gerenciado pelo provedor | Fluxos de trabalho da igreja gerenciados pelo provedor |
+| **Uso principal** | Site multilíngue personalizado e fluxos de trabalho modulares da igreja | Site de conteúdo extensível montado com plugins | Site público gerenciado pelo provedor | Fluxos de trabalho da igreja gerenciados pelo provedor |
 | **Modelo de custo** | Uso de infraestrutura e serviços; alguns perfis podem caber nas cotas gratuitas | Hospedagem, extensões e manutenção | Assinatura e complementos | Assinatura, muitas vezes por plano ou módulo |
 | **Personalização** | Alterações no nível do código-fonte e módulos opcionais | Temas, plugins e alterações no código-fonte, quando disponíveis | Modelos e extensões com suporte do provedor | Configuração e integrações com suporte do provedor |
 | **Operação** | Sua equipe ou um parceiro de implementação implanta, atualiza, monitora e faz backup | Sua equipe ou a hospedagem cuida do núcleo e dos plugins | O provedor gerencia a maior parte da operação da plataforma | O provedor gerencia a maior parte da operação da plataforma |
 | **Portabilidade** | O acesso ao código e ao banco de dados permite migrar, mas a migração é manual | Depende da hospedagem, dos plugins e dos formatos | Depende das exportações e dos termos do provedor | Depende das exportações, das APIs e dos termos do provedor |
 | **Ponto de partida de idiomas** | Doze idiomas de interface incluídos; cada igreja escolhe o seu conjunto | Depende das extensões escolhidas | Depende do serviço e do plano | Depende do serviço e do plano |
 
-**As contrapartidas.** O Church4Christ é otimizado para Cloudflare Workers e seus bindings;
+**Limitações e contrapartidas.** O Church4Christ é otimizado para Cloudflare Workers e seus bindings;
 migrar para outra pilha de hospedagem é possível como trabalho no código-fonte, mas não é um caminho de um clique com suporte.
 Também não há migração automatizada de conteúdo do D1 para o Supabase. As páginas integradas são definidas
 pelos temas, enquanto a edição com arrastar e soltar se aplica apenas às páginas personalizadas. O projeto
@@ -141,13 +141,13 @@ auto-hospedado:
 | Autoatendimento para membros | [Portal do membro](docs/features/member-portal.md) (família, grupos, oração; roda em D1 ou Supabase) |
 | Vários campi | [Multicampus](docs/features/multi-campus.md) com dados e funções isolados por campus |
 
-**Saindo do Planning Center aos poucos.** Uma
+**Migração gradual a partir do Planning Center.** Uma
 [sincronização do Planning Center People](docs/deploy.md#9-optional-configure-planning-center-synchronization)
 opcional e somente leitura vincula os registros de pessoas do Planning Center às pessoas já existentes no Church4Christ e envia
 as correspondências ambíguas para revisão humana, de modo que os dois sistemas possam funcionar lado a lado durante a
 transição. As pessoas são trazidas com o importador de CSV e seus mapeamentos de colunas reutilizáveis.
 
-**Importar pessoas com um assistente de IA.** O plugin `planning-center-import` para Claude Code e OpenAI Codex conecta o servidor MCP oficial do Planning Center. Você entra com a sua própria conta do Planning Center; o plugin pede apenas acesso de leitura a People e não guarda credenciais. O assistente salva as pessoas e as famílias no seu computador, em `.church/imports/planning-center/` (o Git ignora essa pasta e nada é enviado a este repositório), `npm run planning-center:convert` as transforma em arquivos de importação já validados e você mesmo os envia em `/admin/people/import`, com uma prévia antes de qualquer gravação. Nomes e contatos passam pelo seu fornecedor de IA, então confira antes a política da sua igreja. Ainda não foi testado com uma conta real do Planning Center. Veja o [guia para trazer as pessoas do Planning Center](docs/planning-center-mcp.md) (em inglês).
+**Importar pessoas com um assistente de IA.** O plugin `planning-center-import` para Claude Code e OpenAI Codex conecta o servidor MCP oficial do Planning Center. Você entra com a sua própria conta do Planning Center; o plugin pede apenas acesso de leitura a People e não guarda credenciais. O assistente salva as pessoas e as famílias no seu computador, em `.church/imports/planning-center/` (o Git ignora essa pasta e nada é enviado a este repositório), `npm run planning-center:convert` as transforma em arquivos de importação já validados e você mesmo os envia em `/admin/people/import`, com uma pré-visualização antes de qualquer gravação. Nomes e contatos passam pelo seu provedor de IA, então confira antes a política da sua igreja. Ainda não foi testado com uma conta real do Planning Center. Veja o [guia para trazer as pessoas do Planning Center](docs/planning-center-mcp.md) (em inglês).
 
 ```sh
 # Claude Code
@@ -159,7 +159,7 @@ codex plugin add planning-center-import@church4christ
 ```
 
 **O que ele ainda não substitui.** Não há aplicativo móvel nativo, nem mensagens por SMS, nem
-biblioteca de músicas ou planejamento de músicas de louvor (o Service Planning cobre roteiros e
+biblioteca de músicas ou planejamento de louvor (o Service Planning cobre roteiros e
 ensaios). As contribuições on-line pelo Stripe (cartões e débitos bancários)
 funcionam em modo de teste até que você conclua a lista de verificação de entrada em produção; a inscrição paga em eventos
 usa o mesmo modo do Stripe. O módulo de contribuições também registra cheques e dinheiro em um livro-caixa
@@ -190,9 +190,9 @@ em **Configurações → Módulos**. Veja as [edições de recurso único](docs/
 
 ---
 
-## Monte com um assistente de IA
+## Configure com um assistente de IA
 
-Pessoas e agentes compartilham a mesma integração no navegador, o mesmo instalador, o mesmo catálogo de recursos e as mesmas
+Pessoas e agentes compartilham a mesma configuração inicial no navegador, o mesmo instalador, o mesmo catálogo de recursos e as mesmas
 verificações de prontidão. O [AGENTS.md](AGENTS.md) e o [CLAUDE.md](CLAUDE.md) instruem o assistente a inspecionar
 primeiro a instalação, a executar `npm run onboard` em uma configuração nova sem preferências
 e a deixar que você preencha o formulário. Suas respostas ficam no arquivo
@@ -200,7 +200,7 @@ e a deixar que você preencha o formulário. Suas respostas ficam no arquivo
 e os recursos escolhidos. O [guia de configuração](docs/setup.md) inclui os comandos e os passos de recuperação.
 Inicie um assistente com:
 
-> "Leia o AGENTS.md e o docs/setup.md. Inicie a integração no navegador para que eu escolha a marca
+> "Leia o AGENTS.md e o docs/setup.md. Inicie a configuração inicial no navegador para que eu escolha a marca
 > da nossa organização e os primeiros recursos. Use minhas preferências salvas para montar uma
 > pré-visualização local, verifique as páginas do site e de administração e depois informe a URL e as verificações pendentes."
 
@@ -245,14 +245,14 @@ Cada recurso tem seu próprio guia em linguagem simples. Comece por qualquer um 
 
 | | Recurso | O que faz |
 |---|---|---|
-| [![](docs/images/public/home-en.png)](docs/features/public-site-and-themes.md) | **[Site público e temas](docs/features/public-site-and-themes.md)** | A porta de entrada da sua igreja — início, mensagens, eventos, equipe — em um de três visuais prontos. |
+| [![](docs/images/public/home-en.png)](docs/features/public-site-and-themes.md) | **[Site público e temas](docs/features/public-site-and-themes.md)** | A porta de entrada da sua igreja — início, mensagens, eventos, equipe — em um de três temas prontos. |
 | [![](docs/images/admin/dashboard.png)](docs/features/cms-admin.md) | **[A área de administração](docs/features/cms-admin.md)** | Login sem senha, funções e restauração com um clique para o conteúdo editorial versionado que a suporta. |
 | [![](docs/images/admin/person-permissions.png)](docs/features/admin-permissions.md) | **[Permissões de administração](docs/features/admin-permissions.md)** | Dê a cada administrador apenas as áreas de que ele precisa — o mural de oração e o diretório de membros vêm incluídos, o restante por escolha. |
-| [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[Multicampus](docs/features/multi-campus.md)** | Gerencie vários campi em um único backend, com dados, configurações, recursos e funções locais isolados por campus; somente o administrador mestre vê todos os campi. |
-| [![](docs/images/admin/bulletin-editor.png)](docs/features/bulletins.md) | **[Boletins semanais](docs/features/bulletins.md)** | Monte a folha do culto de domingo e programe a publicação automática. |
+| [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[Multicampus](docs/features/multi-campus.md)** | Gerencie vários campi em um único backend, com dados, configurações, recursos e funções locais isolados por campus; somente o superadministrador vê todos os campi. |
+| [![](docs/images/admin/bulletin-editor.png)](docs/features/bulletins.md) | **[Boletins semanais](docs/features/bulletins.md)** | Monte o boletim do culto de domingo e programe a publicação automática. |
 | [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[Arquivo de mensagens](docs/features/sermons.md)** | Cole um link do YouTube e tenha uma biblioteca pesquisável e de carregamento rápido de mensagens anteriores. |
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[Mural de oração](docs/features/prayer-wall.md)** | Receba pedidos de oração e acompanhe-os em um quadro simples, de forma privada. |
-| [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[Escalas de voluntários](docs/features/volunteer-serve.md)** | Planeje um mês de serviço de relance; os voluntários confirmam por e-mail, sem login. |
+| [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[Escalas de voluntários](docs/features/volunteer-serve.md)** | Planeje um mês de serviço em uma única visão; os voluntários confirmam por e-mail, sem login. |
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[Pessoas e famílias](docs/features/people-households.md)** | Perfis e famílias, além de exportação CSV canônica somente para criação e mapeamento reutilizável de colunas de origem para migrações. |
 | [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[Segurança de identidade de membros](docs/features/member-identity.md)** | Identidade vinculada a comprovação em Contribuições, Inscrições, Grupos, Equipes, Visitantes e importações; duplicatas ambíguas vão para revisão em vez de serem mescladas apenas pelo nome, com aprovação vinculada a OTP e uma reversão protegida de 24 horas. |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[Grupos](docs/features/groups.md)** | Pequenos grupos com diretório público, lista de verificação de membros, pedidos de participação, eventos e presença por pessoa por link de e-mail. |
@@ -260,13 +260,13 @@ Cada recurso tem seu próprio guia em linguagem simples. Comece por qualquer um 
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[Presença nos cultos](docs/features/service-attendance.md)** | Registre totais agregados de adultos, obtenha totais opcionais de crianças a partir dos check-ins, corrija o histórico e baixe relatórios CSV sem identidades. |
 | [![](docs/images/admin/newcomers-queue.png)](docs/features/newcomers.md) | **[Acompanhamento de visitantes](docs/features/newcomers.md)** | Receba cartões públicos bilíngues com consentimento, faça a triagem de uma fila da equipe com escopo limitado e encaminhe correspondências exatas para Pessoas sem vazar anotações ou respostas. |
 | [![](docs/images/admin/onboarding.png)](docs/features/onboarding-readiness.md) | **[Prontidão para o lançamento](docs/features/onboarding-readiness.md)** | Uma lista de verificação bilíngue compartilhada pela configuração, pelo doctor e por cada administrador real, com confirmações do superadministrador para verificações manuais. |
-|  | **[Planejamento de cultos](docs/features/service-planning.md)** | Planeje um roteiro cronometrado, ensaios com as pessoas convocadas, disponibilidade dos membros, uma busca de horário em comum, calendários e e-mail automático. |
+|  | **[Planejamento de cultos](docs/features/service-planning.md)** | Planeje um roteiro cronometrado, ensaios com as pessoas escaladas, disponibilidade dos membros, a busca por um horário em comum, calendários e e-mail automático. |
 |  | **[Pontuação de atividade](docs/features/activity-score.md)** | Combine atividades selecionadas ligadas a pessoas em pontuações de membros explicáveis e em um resumo de engajamento de toda a igreja. |
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Aprendizado](docs/features/learning.md)** | Continue a escola bíblica dominical e o discipulado entre os encontros com vídeos bilíngues, arquivos, tarefas, questionários e status sincronizado com o provedor. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Editor de páginas](docs/features/page-builder.md)** | Monte suas próprias páginas personalizadas arrastando e soltando — multilíngues, sempre no tema, e as páginas publicadas carregam sem nenhum JavaScript. Opcional; desativá-lo nunca quebra uma página que você já criou. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Contribuições](docs/features/giving.md)** | Implementado: contribuições on-line pelo Stripe (modo de teste por padrão, ao vivo após a lista de verificação de entrada em produção), um livro-caixa offline para cheques e dinheiro e extratos anuais de contribuições. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Inscrições](docs/features/registration.md)** | Implementado: inscrição gratuita em eventos no D1 ou no Supabase, perguntas personalizadas, lista de espera, etapas do evento e exportação da lista de participantes, além de pagamento pelo Stripe no Supabase, no mesmo modo do Stripe das Contribuições (verifique com uma pequena inscrição real antes de depender dele). |
-|  | **[Logística de eventos](docs/features/event-logistics.md)** | Complemento opcional das Inscrições: coloque as pessoas em quartos, distribua-as em mesas com uma prévia da Distribuição automática, separe-as em pequenos grupos e imprima listas de quartos, placas de porta e cartões de mesa. |
+|  | **[Logística de eventos](docs/features/event-logistics.md)** | Complemento opcional das Inscrições: coloque as pessoas em quartos, distribua-as em mesas com uma pré-visualização da Distribuição automática, separe-as em pequenos grupos e imprima listas de quartos, placas de porta e cartões de mesa. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Portal do membro](docs/features/member-portal.md)** | Um único centro com login para a participação atual e as oportunidades abertas, além de perfis de família, eventos, serviço, calendário, contribuições e oração com escopo limitado. |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Doze idiomas](docs/features/i18n.md)** | Escolha entre 12 idiomas de interface por site, com inglês como alternativa e conversão com um clique de chinês simplificado para tradicional. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[E-mail e automação](docs/features/email-automation.md)** | Links de login, lembretes e resumos, com registro local e uma configuração de produção compatível com planos pagos. |
@@ -333,7 +333,7 @@ Veja o **[guia do recurso Aprendizado](docs/features/learning.md)** para a confi
 do provedor, os limites de privacidade, os orçamentos de sincronização, a demonstração de Gênesis 1 e os
 requisitos separados de operação do Canvas e de código-fonte correspondente.
 
-### Um lar para os seus membros
+### Um espaço para os seus membros
 
 O **Portal do Membro** opcional transforma os registros que a sua igreja já mantém em uma
 experiência útil com login. Sua página de oportunidades mostra em um só lugar todas as formas habilitadas de
@@ -415,7 +415,7 @@ Durante a primeira configuração, escolha **Include demo content** ou **No demo
 mesmo design incluído, as mesmas imagens decorativas locais, os mesmos recursos habilitados e as mesmas ferramentas de administração.
 O conteúdo de demonstração acrescenta pessoas, mensagens, boletins, eventos, ministérios e outros
 exemplos fictícios. A etapa de mídia copia o pacote de imagens geradas de `seed/media/` para o R2 local.
-Sem conteúdo de demonstração, são criados o esquema do banco de dados, os padrões operacionais, as configurações da igreja, a seleção
+Sem conteúdo de demonstração, são criados o esquema do banco de dados, os valores padrão operacionais, as configurações da igreja, a seleção
 de módulos e o primeiro administrador, sem registros de exemplo.
 
 O arquivo de preferências registra a escolha de conteúdo de demonstração do formulário. Para uma configuração com respostas
@@ -467,7 +467,7 @@ Estes são perfis de planejamento, não garantias de preço. Os preços abaixo e
 |---|---|---|
 | **Avaliação local** | Módulos de site ou comunidade com D1 local; módulos completos com Postgres local compatível | Não há cobrança de serviço hospedado para avaliar com D1 local. Você ainda fornece o computador, o tempo de desenvolvimento e quaisquer serviços externos opcionais. |
 | **D1 site/comunidade** | Worker da Cloudflare, D1 e R2 para até 25 módulos compatíveis com D1 | Uma implantação modesta pode caber nas cotas gratuitas da Cloudflare. Tráfego, armazenamento, operações além das cotas, um domínio e outros serviços podem gerar custos; consulte os [preços do Workers](https://developers.cloudflare.com/workers/platform/pricing/). O e-mail de produção é separado. |
-| **E-mail de produção** | Links de login, lembretes, solicitações e resumos transacionais para destinatários arbitrários | O repositório oferece suporte a uma configuração de e-mail da Cloudflare compatível com planos pagos. O envio a destinatários arbitrários exige o Workers Paid, atualmente com mínimo de **US$ 5/mês**, incluindo **3.000 e-mails**, e depois **US$ 0,35 por 1.000 e-mails**. Esses valores estão sujeitos a mudança; consulte os [preços do Cloudflare Email Service](https://developers.cloudflare.com/email-service/platform/pricing/). |
+| **E-mail de produção** | Links de login, lembretes, solicitações e resumos transacionais para quaisquer destinatários | O repositório oferece suporte a uma configuração de e-mail da Cloudflare compatível com planos pagos. O envio a quaisquer destinatários exige o Workers Paid, atualmente com mínimo de **US$ 5/mês**, incluindo **3.000 e-mails**, e depois **US$ 0,35 por 1.000 e-mails**. Esses valores estão sujeitos a mudança; consulte os [preços do Cloudflare Email Service](https://developers.cloudflare.com/email-service/platform/pricing/). |
 | **Supabase/módulos completos** | Implantação na Cloudflare mais Supabase/Postgres para os 21 módulos do Full Church, incluindo Portal do Membro, Contribuições e Inscrições | Os custos da Cloudflare continuam valendo, e o [plano do Supabase](https://supabase.com/pricing) escolhido pode acrescentar assinatura ou cobrança por uso. Em agosto de 2026, o Supabase Free não tem backups diários automáticos, e projetos Free com pouca atividade podem ser [pausados automaticamente](https://supabase.com/docs/guides/platform/free-project-pausing) conforme a atividade em um período de sete dias. Em produção, faça dumps regulares do banco de dados em local externo e ensaios de restauração, ou escolha um plano pago cujas [opções de backup](https://supabase.com/docs/guides/platform/backups) atendam aos seus requisitos de continuidade. Preços e políticas de serviço estão sujeitos a mudança. O Stripe começa em modo de teste; pagamentos reais são uma adesão explícita após a lista de verificação de entrada em produção em [`docs/supabase-setup.md`](docs/supabase-setup.md). |
 
 As cotas gratuitas dos provedores podem ser úteis para avaliação ou para implantações modestas, mas
@@ -491,7 +491,7 @@ migrações, registra as 23 configurações de módulos e prepara o primeiro adm
 para `npm run deploy`. Execute `npm run doctor` para obter o relatório de prontidão schema-v2 e use
 a lista de verificação sempre ativa em `/admin/onboarding` para as mesmas identidades de verificação estáveis.
 Contribuições, Inscrições, Grupos, Equipes, Visitantes, importações e a integração opcional somente leitura com o Planning
-Center compartilham uma porta de identidade vinculada a comprovação e com revisão prévia. Ela nunca mescla
+Center compartilham uma porta de identidade vinculada a comprovação e com revisão pré-visualização. Ela nunca mescla
 pessoas automaticamente por nome ou por um contato não verificado. Veja [Identidade de membros](docs/features/member-identity.md)
 para o fluxo de trabalho, os controles contra fraude, o limite atual de migração e a lacuna de verificação do provedor;
 as regras de configuração e rotação de segredos continuam no [manual de implantação](docs/deploy.md#stable-identity-source-key).
@@ -514,7 +514,7 @@ precisa de Cloudflare e Supabase. Ainda não há migração automatizada de cont
 então escolha o banco de dados de produção antes de inserir conteúdo real. Veja
 [**`docs/supabase-setup.md`**](docs/supabase-setup.md).
 
-**O Stripe começa em modo de teste; o modo ao vivo é uma adesão explícita.** O Stripe hospeda as páginas de pagamento,
+**O Stripe começa em modo de teste; o modo ao vivo exige ativação explícita.** O Stripe hospeda as páginas de pagamento,
 os recibos, o Billing Portal, os reembolsos e as contestações; este aplicativo guarda apenas valores,
 fundos, datas, status e IDs do Stripe. Contribuições e as Inscrições pagas funcionam somente com Supabase; o D1 não
 oferece suporte a elas. Quando a configuração pedir um dos dois módulos, importe uma chave `sk_test_…` e
@@ -535,7 +535,7 @@ as páginas no servidor, rodando como um único **Worker da Cloudflare**. Os dad
 backend escolhido — **D1** da Cloudflare ou **Supabase/Postgres** — e a mídia enviada fica
 no **R2** da Cloudflare (armazenamento de objetos); o e-mail sai pelo binding de e-mail da Cloudflare.
 As páginas voltadas ao visitante **não carregam nenhum framework JavaScript no cliente** — são HTML
-simples e rápido com um toque de script vanilla —
+simples e rápido com um pouco de JavaScript puro (vanilla) —
 o que explica em boa parte por que o site carrega rápido e custa tão pouco para operar. (A única
 exceção fica atrás do login da equipe: o editor de páginas de arrastar e soltar é um pequeno editor
 em React que só a sua equipe baixa; as páginas que ele publica continuam sendo HTML simples.)
@@ -548,7 +548,7 @@ seus fluxos de trabalho principais, para que os mantenedores possam verificar as
 **Por que essas escolhas?** As razões da implantação otimizada para a Cloudflare, da
 pilha Astro + Tailwind + TypeScript e dos casos em que uma plataforma gerenciada pode ser o
 melhor modelo de operação estão descritas em
-[**`docs/why-this-stack.md`**](docs/why-this-stack.md). Para o quadro técnico, veja
+[**`docs/why-this-stack.md`**](docs/why-this-stack.md). Para o panorama técnico, veja
 [`docs/architecture.md`](docs/architecture.md),
 [`docs/design-system.md`](docs/design-system.md) e [`docs/i18n.md`](docs/i18n.md).
 
@@ -566,7 +566,7 @@ O Church4Christ é uma opção. O código-fonte é gratuito sob a GPL-3.0 e voc�
 por conta própria no Cloudflare Workers. Ele cobre pessoas, grupos, check-in, escalas de voluntários,
 presença e um site da igreja, e pode ler o Planning Center People por meio de uma
 sincronização opcional somente leitura durante a transição. Ele não tem os aplicativos móveis,
-o SMS nem o planejamento de músicas de louvor do Planning Center. Veja
+o SMS nem o planejamento de louvor do Planning Center. Veja
 [Procurando uma alternativa de código aberto ao Planning Center?](#procurando-uma-alternativa-de-código-aberto-ao-planning-center)
 
 **É gratuito?**
@@ -582,7 +582,7 @@ para tradicional. Mais idiomas podem ser adicionados; veja [docs/i18n.md](docs/i
 
 **Uma igreja pequena, sem desenvolvedor, consegue operá-lo?**
 Funciona melhor quando um membro da equipe, um voluntário ou um parceiro com boa familiaridade técnica assume
-a implantação e as atualizações. A integração no navegador e os guias para assistentes de IA reduzem esse esforço,
+a implantação e as atualizações. A configuração inicial no navegador e os guias para assistentes de IA reduzem esse esforço,
 mas alguém ainda precisa revisar as alterações, fazer backup dos dados e implantar.
 
 **Com o que ele é construído?**
