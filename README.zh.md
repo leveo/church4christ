@@ -82,21 +82,33 @@ Church4Christ 面向中小型教会、团契和非营利组织，尤其是多语
 | 出席与参与度 | [崇拜出席](docs/features/service-attendance.md)和[活跃度评分](docs/features/activity-score.md) |
 | 新朋友与关怀跟进 | [新朋友队列](docs/features/newcomers.md)、[祷告墙](docs/features/prayer-wall.md)和[社群工作流程](docs/features/community-workflows.md) |
 | 教会网站与 CMS | [公开网站、主题、讲道、周报和页面编辑器](docs/features/public-site-and-themes.md) |
+| 公告与短信 | 附费用估算的[邮件和短信公告](docs/features/announcements.md)，以及经由 Twilio、Brevo 或 Meta 发送的[短信或 WhatsApp](docs/sms.md) |
 | 会友自助服务 | [会友平台](docs/features/member-portal.md)（家庭、小组、祷告；可运行在 D1 或 Supabase 上） |
 | 多堂点 | [多堂点](docs/features/multi-campus.md)，数据和角色按堂点隔离 |
 
-**从 Planning Center 逐步迁移。** 可选的只读 [Planning Center People 同步](docs/deploy.md#9-optional-configure-planning-center-synchronization)会把 Planning Center 的人员记录与 Church4Christ 现有的会友关联起来，对不确定的匹配则交由人工审核，因此在过渡期间两个系统可以并行运行。人员数据则通过 CSV 导入工具及其可重复使用的栏位映射导入。
+**从 Planning Center 逐步迁移。** 可选的只读 [Planning Center People 同步](docs/deploy.md#9-optional-configure-planning-center-synchronization)会把 Planning Center 的人员记录与 Church4Christ 现有的会友关联起来，对不确定的匹配则交由人工审核，因此在过渡期间两个系统可以并行运行。人员数据可以通过 CSV 导入工具及其可重复使用的栏位映射导入，也可以用适用于 Claude Code 和 OpenAI Codex 的 `planning-center-import` 插件：它连接 Planning Center 官方的 MCP 服务器，并准备好导入文件；详见[把会友迁出 Planning Center](docs/planning-center-mcp.md)。
 
-**用 AI 助手导入会友。** 适用于 Claude Code 和 OpenAI Codex 的 `planning-center-import` 插件会连接 Planning Center 官方的 MCP 服务器。你用自己的 Planning Center 账号登录授权；插件只申请 People 的只读权限，本身不保存任何凭据。AI 助手把会友和家庭资料保存在你电脑上的 `.church/imports/planning-center/`（Git 会忽略该目录，资料不会进入本仓库），`npm run planning-center:convert` 把它们转换成已通过校验的导入文件，然后由你自己在 `/admin/people/import` 上传，每个文件在写入前都可以先预览。姓名和联系方式会经过你所用的 AI 服务商，请先确认教会的规定。目前尚未在真实的 Planning Center 账号上验证。详见[用 AI 助手把会友迁出 Planning Center](docs/planning-center-mcp.md)（英文）。
+### 用 Planning Center 插件导入会友
+
+适用于 Claude Code 和 OpenAI Codex 的 `planning-center-import` 插件，让你不用手工整理表格就能把会友名录迁过来。
+
+- **它做什么。** 它注册 Planning Center 官方的 MCP 服务器（`https://mcp.planningcenteronline.com/mcp`），并加入 `import-people` 技能。AI 助手读取人员和家庭资料，把每次返回的结果保存在你的电脑上，然后运行 `npm run planning-center:convert`。这会生成已经符合导入规则的导入文件、一份列出跳过记录及原因的清单，以及一份只含数量统计的报告。文件由你自己在 **Admin → People → Import** 上传：一次选中所有 `people-*.csv` 文件，然后逐个预览并提交。如果中途停下，之后只需用剩下的文件继续。以后要再次转换时，先下载当前的 People 导出（最多 30,000 行），把分卷 ZIP 解压到 `.church/imports/planning-center/existing/`，再按照[再次导入](docs/planning-center-mcp.md#importing-again)排除已有的电子邮件。
+- **访问权限。** 工具提示时，你在浏览器中用自己的 Planning Center 账号登录。插件只申请 People 的只读权限，本身不保存任何凭据。
+- **数据去向。** 所有资料都留在你本地仓库的 `.church/imports/planning-center/` 中，Git 会忽略该目录。资料不会进入本仓库，在你上传文件之前也不会到达任何网站。姓名和联系方式会经过你所用的 AI 服务商，请先确认教会的规定以及服务商的训练数据设置。
+- **限制。** 只处理人员和家庭。导入只会新建人员，不会更新或合并已有记录。插件已在真实的 Planning Center 账号上测试过，但还没有完整迁移过一整份名录；Planning Center 也把它的 MCP 服务器称为实验性功能。
 
 ```sh
-# Claude Code
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
 claude plugin marketplace add leveo/church4christ
 claude plugin install planning-center-import@church4christ
-# OpenAI Codex
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
 codex plugin marketplace add leveo/church4christ
 codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
+
+在 Claude Code 里，`/plugin install planning-center-import --marketplace leveo/church4christ` 也能完成同样的安装。完整步骤、栏位对应和隐私规则请参阅[把会友迁出 Planning Center](docs/planning-center-mcp.md)（英文）。
 
 **目前尚未取代的部分。** 没有原生手机应用（会友可使用[可安装的会友应用](docs/features/member-app.md)），没有双向短信，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
 
@@ -176,13 +188,15 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[奉献](docs/features/giving.md)** | 已实现：通过 Stripe 的线上奉献（默认为测试模式，完成上线清单后切换为正式模式）、记录支票和现金的线下账本，以及年度奉献报表。 |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[活动报名](docs/features/registration.md)** | 已实现：可在 D1 或 Supabase 上运行的免费活动报名、自定义问题、候补名单、活动阶段和名单导出，另有在 Supabase 上运行的 Stripe 付费结账，与奉献使用相同的 Stripe 模式（正式依赖它之前，请先用一笔小额的正式报名验证）。 |
 |  | **[活动后勤](docs/features/event-logistics.md)** | 活动报名的可选附加功能：为参加者分配房间，借助“自动排座”预览安排餐桌座位，把人分进小组，并打印房间名单、门牌和桌卡。 |
+|  | **[认献](docs/features/pledges.md)** | 可选模块：举办信心认献活动，提供实时的计划预览、追加认献用的代码、确认邮件、纸本认献卡录入、目标进度和 CSV 导出。开启奉献后，可以关联一个奉献项目，追踪每个家庭实际奉献了多少。 |
+|  | **[宣教](docs/features/missions.md)** | 可选模块：在世界地图上展示宣教行程，可按年份筛选，附时间线和每趟行程的故事页面；敏感的行程可以列出而不在地图上标点。开启奉献后，每趟行程都可以有自己的奉献项目。 |
 |  | **[邮件和短信公告](docs/features/announcements.md)** | 可选模块：通过邮件、短信（经 [Twilio、Brevo 或 Meta WhatsApp](docs/sms.md) 发送）或两者发送公告，发送前先显示收件人数和费用估算。可选择哪些通知可以发短信，并用自己的颜色、标志、页脚或 HTML 模板为所有邮件和短信设置组织品牌。 |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[会友平台](docs/features/member-portal.md)** | 一个登录后的入口，集中显示目前的参与情况和开放的机会，另有家庭资料、活动、服事、日历、奉献，以及限定范围的祷告。 |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[十二种语言](docs/features/i18n.md)** | 每个站点可从 12 种界面语言中选择，缺失时回退到英文，并支持一键简体转繁体中文。 |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[邮件与自动化](docs/features/email-automation.md)** | 登录链接、提醒和摘要，本地环境记录日志，并提供可使用付费服务的正式配置。 |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[功能模块](docs/features/modules.md)** | 关闭用不到的功能；不会删除任何内容，随时可以重新开启。 |
 
-**选择你的模块。** 大部分可选的功能领域都是**模块**，可以在设置的同一个面板里关闭，包括周报、讲道、祷告墙、服事排班等等。新安装会根据安装时的选择，明确写入每个模块的设置；Full Church 演示选用其中 21 个（服事流程和活动后勤需要另外开启）。只有旧版安装中，缺失的模块记录才会保持以前默认开启的行为。如果某间教会只想要崇拜时间和讲道，一键就能隐藏其余功能：该模块的页面、链接和邮件会一并消失，也不会删除任何内容。请参阅 [**`docs/features/modules.md`**](docs/features/modules.md)。
+**选择你的模块。** 大部分可选的功能领域都是**模块**，可以在设置的同一个面板里关闭，包括周报、讲道、祷告墙、服事排班等等。新安装会根据安装时的选择，明确写入每个模块的设置；Full Church 演示会安装全部 26 个模块并开启其中 21 个（服事流程、活动后勤、认献、宣教和公告通知默认关闭，可在设置中开启）。只有旧版安装中，缺失的模块记录才会保持以前默认开启的行为。如果某间教会只想要崇拜时间和讲道，一键就能隐藏其余功能：该模块的页面、链接和邮件会一并消失，也不会删除任何内容。请参阅 [**`docs/features/modules.md`**](docs/features/modules.md)。
 
 | Key | English | 中文 | Required database |
 |---|---|---|---|
@@ -209,6 +223,9 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 | `learning` | Learning | 学习 | Either |
 | `planning` | Service Planning | 服事流程 | Either |
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
+| `pledges` | Pledges | 认献 | Either |
+| `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 
 ### 社群管理与工作流程
 
@@ -287,7 +304,7 @@ npm run dev
 
 两种内容模式下，安装程序都会同时创建一位新的管理员及其有审计记录的登录身份。重复执行会保留现有的联系人归属；它们不会验证已有的邮箱，也不会恢复已被撤销的权限。如果安装程序报告身份方面的问题，请先完成[身份审核或恢复流程](docs/features/member-identity.md)，再重新执行。
 
-仅限终端的 `npm run setup` 依然可用。安装程序提供 **Website**（8 个专注于发布的模块）、**Website + Community**（18 个模块；在 D1 上可加入会友平台）和 **Full Church**（21 个模块；服事流程需要另外开启）。奉献会自动选择 Supabase（免费活动报名可在 D1 上运行）；与 D1 兼容的选择会选用 D1，除非你明确覆盖后端。所需的账号取决于本地还是部署模式，详见下文。若要自动化，请用 `--yes` 传入所有答案；再加上 `--json` 可得到一份机器可读的结果。若要以人类可读的方式进行非交互式运行，请使用同样完整的参数，执行 `npm run setup -- ... --yes` 并省略 `--json`。若要让 npm 输出的 stdout 保持严格的 JSON，请使用静默形式：
+仅限终端的 `npm run setup` 依然可用。安装程序提供 **Website**（8 个专注于发布的模块）、**Website + Community**（18 个模块；在 D1 上可加入会友平台）和 **Full Church**（安装全部 26 个模块，开启 21 个；服事流程、活动后勤、认献、宣教和公告通知需要另外开启）。奉献会自动选择 Supabase（免费活动报名可在 D1 上运行）；与 D1 兼容的选择会选用 D1，除非你明确覆盖后端。所需的账号取决于本地还是部署模式，详见下文。若要自动化，请用 `--yes` 传入所有答案；再加上 `--json` 可得到一份机器可读的结果。若要以人类可读的方式进行非交互式运行，请使用同样完整的参数，执行 `npm run setup -- ... --yes` 并省略 `--json`。若要让 npm 输出的 stdout 保持严格的 JSON，请使用静默形式：
 
 ```bash
 npm run --silent setup -- --mode local --preset website --site-slug my-church \
@@ -317,7 +334,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 刚接触？请先看 [**`docs/cloudflare-setup.md`**](docs/cloudflare-setup.md)，这份白话指南会说明 Cloudflare 是什么、费用模式，以及上线的两种方式（包括让 AI 助手代劳）。需要具体命令时，[**`docs/deploy.md`**](docs/deploy.md) 提供完整的分步说明。
 
-先运行 `npm run setup`，选择 **Deploy**，回答功能和教会方面的问题。它会创建或导入所需的资源，写入生成的配置，应用迁移，记录全部 23 项模块设置，并建立第一位管理员。然后交接给 `npm run deploy`。运行 `npm run doctor` 可得到 schema-v2 的就绪报告，也可以使用始终开启的 `/admin/onboarding` 清单，它使用同样稳定的检查标识。奉献、活动报名、小组、团队、新朋友、导入，以及可选的只读 Planning Center 集成，共用一个有凭证绑定、先审核再合并的身份网关。它绝不会仅凭姓名或未验证的联系方式自动合并会友。工作流程、防欺诈控制、目前的迁移边界和服务商验证方面的缺口，请参阅[会友身份](docs/features/member-identity.md)；密钥的设置和轮换规则仍记录在[部署手册](docs/deploy.md#stable-identity-source-key)中。部署刻意设计为手动操作：仓库的自动化只会测试改动，不会替你发布改动，也不会迁移正式环境的数据。
+先运行 `npm run setup`，选择 **Deploy**，回答功能和教会方面的问题。它会创建或导入所需的资源，写入生成的配置，应用迁移，记录全部 26 项模块设置，并建立第一位管理员。然后交接给 `npm run deploy`。运行 `npm run doctor` 可得到 schema-v2 的就绪报告，也可以使用始终开启的 `/admin/onboarding` 清单，它使用同样稳定的检查标识。奉献、活动报名、小组、团队、新朋友、导入，以及可选的只读 Planning Center 集成，共用一个有凭证绑定、先审核再合并的身份网关。它绝不会仅凭姓名或未验证的联系方式自动合并会友。工作流程、防欺诈控制、目前的迁移边界和服务商验证方面的缺口，请参阅[会友身份](docs/features/member-identity.md)；密钥的设置和轮换规则仍记录在[部署手册](docs/deploy.md#stable-identity-source-key)中。部署刻意设计为手动操作：仓库的自动化只会测试改动，不会替你发布改动，也不会迁移正式环境的数据。
 
 **首次部署和升级是两种不同的操作。** 引导式安装会创建或导入资源，并建立一个经过审核的安装。对于已存有教会数据的站点，它并不是无人值守的一键升级。现有的运营者应当先阅读[升级手册](docs/upgrade.md)，备份数据库、R2 媒体、配置和密钥清单，在预发布环境中演练，并在应用向前迁移之前查看 [`Unreleased` 更新日志](CHANGELOG.md)。准备发布版本的维护者，请遵循[发布流程](docs/release-process.md)。
 

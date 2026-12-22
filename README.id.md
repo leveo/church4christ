@@ -137,26 +137,61 @@ aplikasi yang di-hosting sendiri:
 | Kehadiran dan keterlibatan | [Kehadiran ibadah](docs/features/service-attendance.md) dan [skor aktivitas](docs/features/activity-score.md) |
 | Tindak lanjut pendatang baru dan penggembalaan | [Antrean pendatang baru](docs/features/newcomers.md), [dinding doa](docs/features/prayer-wall.md), dan [alur kerja komunitas](docs/features/community-workflows.md) |
 | Situs web gereja dan CMS | [Situs publik, tema, khotbah, warta jemaat, dan pembuat halaman](docs/features/public-site-and-themes.md) |
+| Pengumuman dan pesan teks | [Pengumuman email & teks](docs/features/announcements.md) dengan perkiraan biaya, serta [SMS atau WhatsApp](docs/sms.md) melalui Twilio, Brevo, atau Meta |
 | Layanan mandiri anggota | [Portal anggota](docs/features/member-portal.md) (keluarga, kelompok, doa; berjalan di D1 atau Supabase) |
 | Banyak kampus | [Multi-kampus](docs/features/multi-campus.md) dengan data dan peran yang terisolasi per kampus |
 
 **Pindah dari Planning Center secara bertahap.** [Sinkronisasi Planning Center People](docs/deploy.md#9-optional-configure-planning-center-synchronization)
 yang opsional dan bersifat hanya-baca menautkan catatan orang di Planning Center dengan orang yang sudah ada di Church4Christ, dan mengirim
 kecocokan yang meragukan ke peninjauan manual, sehingga kedua sistem dapat berjalan berdampingan selama
-masa transisi. Orang dibawa masuk dengan pengimpor CSV dan pemetaan kolomnya yang dapat dipakai ulang.
+masa transisi. Orang dibawa masuk dengan pengimpor CSV dan pemetaan kolomnya yang dapat dipakai ulang,
+atau dengan plugin `planning-center-import` untuk Claude Code dan OpenAI Codex, yang menghubungkan
+server MCP resmi Planning Center dan menyiapkan berkas impor; lihat
+[Memindahkan jemaat dari Planning Center](docs/planning-center-mcp.md).
 
-**Impor jemaat dengan asisten AI.** Plugin `planning-center-import` untuk Claude Code dan OpenAI Codex menghubungkan server MCP resmi Planning Center. Anda masuk dengan akun Planning Center Anda sendiri; plugin ini hanya meminta akses baca ke People dan tidak menyimpan kredensial apa pun. Asisten menyimpan data jemaat dan keluarga di komputer Anda pada `.church/imports/planning-center/` (diabaikan oleh Git, tidak ada yang dikirim ke repositori ini), `npm run planning-center:convert` mengubahnya menjadi berkas impor yang sudah divalidasi, lalu Anda sendiri mengunggahnya di `/admin/people/import`, dengan pratinjau sebelum ada yang disimpan. Nama dan kontak melewati penyedia AI Anda, jadi periksa dulu kebijakan gereja Anda. Belum diuji dengan akun Planning Center yang nyata. Lihat [panduan memindahkan jemaat dari Planning Center](docs/planning-center-mcp.md) (bahasa Inggris).
+### Impor jemaat dengan plugin Planning Center
+
+Plugin `planning-center-import` untuk Claude Code dan OpenAI Codex memindahkan direktori jemaat
+tanpa spreadsheet yang disusun secara manual.
+
+- **Fungsinya.** Plugin ini mendaftarkan server MCP resmi Planning Center
+  (`https://mcp.planningcenteronline.com/mcp`) dan menambahkan skill `import-people`. Agen membaca
+  data jemaat dan keluarga, menyimpan setiap respons di komputer Anda, lalu menjalankan
+  `npm run planning-center:convert`. Perintah itu menulis berkas impor yang sudah lolos aturan impor,
+  daftar catatan yang dilewati beserta alasannya, dan laporan yang hanya berisi jumlah. Anda sendiri
+  yang mengunggah berkas tersebut di **Admin → Jemaat → Impor**. Pilih semua berkas `people-*.csv`
+  sekaligus, lalu pratinjau dan simpan setiap berkas secara bergantian. Jika Anda berhenti, lanjutkan
+  hanya dengan berkas yang tersisa. Untuk konversi berikutnya, unduh ekspor Jemaat terbaru (hingga
+  30.000 baris), ekstrak setiap ZIP multibagian ke `.church/imports/planning-center/existing/`, dan ikuti
+  [Mengimpor lagi](docs/planning-center-mcp.md#importing-again) untuk mengecualikan email yang sudah dikenal.
+- **Akses.** Saat alat memintanya, Anda masuk ke Planning Center di peramban dengan akun Anda
+  sendiri. Plugin ini hanya meminta akses baca ke People dan tidak menyimpan kredensial apa pun.
+- **Ke mana data pergi.** Semuanya tetap berada di `.church/imports/planning-center/` dalam salinan
+  kode (checkout) Anda, yang diabaikan oleh Git. Tidak ada yang dikirim ke repositori ini, dan tidak ada
+  yang sampai ke situs sebelum Anda mengunggah berkas. Nama dan detail kontak memang melewati penyedia AI
+  Anda, jadi periksa dulu kebijakan gereja Anda dan pengaturan pelatihan data milik penyedia tersebut.
+- **Batasan.** Hanya jemaat dan keluarga. Impor ini membuat data jemaat baru; impor tidak memperbarui
+  atau menggabungkannya. Plugin ini sudah diuji dengan akun Planning Center yang nyata, tetapi belum
+  pernah ada seluruh direktori yang dipindahkan dari sana, dan Planning Center menyebut server MCP-nya
+  sebagai eksperimen.
 
 ```sh
-# Claude Code
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
 claude plugin marketplace add leveo/church4christ
 claude plugin install planning-center-import@church4christ
-# OpenAI Codex
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
 codex plugin marketplace add leveo/church4christ
 codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
 
-**Yang belum digantikannya.** Tidak ada aplikasi seluler native, tidak ada pesan SMS, dan
+Di dalam Claude Code, `/plugin install planning-center-import --marketplace leveo/church4christ`
+melakukan hal yang sama. Prosedur lengkap, pemetaan kolom, dan aturan privasi ada di
+[Memindahkan jemaat dari Planning Center](docs/planning-center-mcp.md) (bahasa Inggris).
+
+**Yang belum digantikannya.** Tidak ada aplikasi seluler native (anggota memakai
+[aplikasi jemaat yang dapat dipasang](docs/features/member-app.md)), tidak ada pesan teks dua arah, dan
 tidak ada pustaka lagu atau perencanaan lagu pujian (Perencanaan Ibadah mencakup rundown dan
 latihan). Pemberian online lewat Stripe (kartu dan debit bank)
 berjalan dalam mode uji sampai Anda menyelesaikan daftar periksa go-live; pendaftaran acara berbayar
@@ -265,6 +300,9 @@ Setiap fitur memiliki panduan berbahasa sederhananya sendiri. Mulailah dengan sa
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Pemberian](docs/features/giving.md)** | Sudah diimplementasikan: pemberian online lewat Stripe (mode uji secara bawaan, mode langsung setelah daftar periksa go-live), buku besar offline untuk cek dan uang tunai, serta laporan pemberian tahunan. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Pendaftaran](docs/features/registration.md)** | Sudah diimplementasikan: pendaftaran acara gratis di D1 atau Supabase, pertanyaan kustom, daftar tunggu, tahapan acara, dan ekspor daftar peserta, plus checkout Stripe berbayar di Supabase dalam mode Stripe yang sama dengan Pemberian (verifikasi dengan pendaftaran langsung kecil sebelum mengandalkannya). |
 |  | **[Logistik acara](docs/features/event-logistics.md)** | Tambahan opsional untuk Pendaftaran: tempatkan orang di kamar, dudukkan mereka di meja dengan pratinjau Atur duduk otomatis, bagi mereka ke dalam kelompok kecil, dan cetak daftar kamar, papan nama pintu, serta kartu meja. |
+|  | **[Janji Iman](docs/features/pledges.md)** | Opsional: jalankan kampanye janji iman dengan pratinjau rencana secara langsung, kode untuk menambah janji iman yang sudah ada, email konfirmasi, pencatatan kartu kertas, kemajuan menuju target, dan ekspor CSV. Dengan Pemberian aktif, tautkan sebuah dana untuk melacak apa yang benar-benar telah diberikan setiap keluarga. |
+|  | **[Misi](docs/features/missions.md)** | Opsional: tampilkan perjalanan misi di peta dunia dengan filter tahun, linimasa, dan halaman cerita untuk setiap perjalanan, serta cara mencantumkan perjalanan yang sensitif tanpa penanda di peta. Dengan Pemberian aktif, sebuah perjalanan dapat menerima pemberian ke dananya sendiri. |
+|  | **[Pengumuman email & teks](docs/features/announcements.md)** | Opsional: kirim pengumuman lewat email, pesan teks (SMS atau WhatsApp melalui [Twilio, Brevo, atau Meta](docs/sms.md)), atau keduanya, dengan jumlah penerima dan perkiraan biaya terlebih dahulu. Pilih pemberitahuan mana yang boleh dikirim lewat pesan teks, dan beri merek setiap email dan pesan teks dengan warna, logo, footer, atau templat HTML Anda sendiri. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Portal anggota](docs/features/member-portal.md)** | Satu hub setelah masuk untuk keterlibatan saat ini dan kesempatan yang terbuka, plus profil keluarga, acara, pelayanan, kalender, pemberian, dan doa yang dibatasi cakupannya. |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Dua belas bahasa](docs/features/i18n.md)** | Pilih dari 12 bahasa antarmuka untuk setiap situs, dengan cadangan bahasa Inggris dan konversi satu klik dari Mandarin Sederhana ke Tradisional. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[Email & otomatisasi](docs/features/email-automation.md)** | Tautan masuk, pengingat, dan rangkuman, dengan pencatatan log lokal dan konfigurasi produksi yang dapat berbayar. |
@@ -273,7 +311,7 @@ Setiap fitur memiliki panduan berbahasa sederhananya sendiri. Mulailah dengan sa
 **Pilih modul Anda.** Sebagian besar kemampuan domain yang opsional adalah **modul** yang dapat Anda matikan
 dari satu panel di Pengaturan — warta jemaat, khotbah, dinding doa, penjadwalan relawan,
 dan lainnya. Instalasi baru menulis setiap pengaturan modul secara eksplisit dari pilihan saat penyiapan;
-demo Full Church memilih ke-21 modulnya (Perencanaan Ibadah dan Logistik Acara diaktifkan secara terpisah). Hanya pada instalasi lama, baris modul yang tidak ada mempertahankan
+demo Full Church memasang ke-26 modul dan mengaktifkan 21 di antaranya (Perencanaan Ibadah, Logistik Acara, Janji Iman, Misi, dan Pengumuman awalnya nonaktif dan diaktifkan di Pengaturan). Hanya pada instalasi lama, baris modul yang tidak ada mempertahankan
 perilaku warisan yaitu aktif secara bawaan. Gereja yang hanya menginginkan jadwal ibadah dan khotbah dapat
 menyembunyikan sisanya dengan satu klik: halaman, tautan, dan email modul itu hilang bersamaan, dan tidak ada
 yang dihapus. Lihat [**`docs/features/modules.md`**](docs/features/modules.md).
@@ -303,6 +341,9 @@ yang dihapus. Lihat [**`docs/features/modules.md`**](docs/features/modules.md).
 | `learning` | Learning | 学习 | Either |
 | `planning` | Service Planning | 服事流程 | Either |
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
+| `pledges` | Pledges | 认献 | Either |
+| `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 
 ### Manajemen komunitas dan alur kerja
 
@@ -344,6 +385,11 @@ tanpa kata sandi yang sama seperti bagian Church4Christ lainnya — tidak ada ak
 yang perlu diingat.
 
 ![Keterlibatan anggota saat ini dan kesempatan yang terbuka dalam satu halaman](docs/images/portal/member-opportunities.png)
+
+Anggota juga dapat memakai **aplikasi jemaat** di `/app`: versi situs yang mengutamakan ponsel dengan
+tab Beranda, Acara, Kelompok, dan Pemberian, yang mereka buka di peramban lalu tambahkan ke layar
+utama, tanpa toko aplikasi. Admin memilih tab-tabnya di **Pengaturan → Aplikasi jemaat**. Lihat
+[**`docs/features/member-app.md`**](docs/features/member-app.md).
 
 Pemimpin pelayanan, kelompok, Sekolah Minggu, dan tim pelayan mendapatkan panel dengan cakupan sumber daya di
 `/<locale>/manage`. Login aplikasi gereja melindunginya, dan setiap operasi memeriksa
@@ -440,7 +486,7 @@ yang sudah ada dan tidak memulihkan akses yang telah dicabut. Jika penyiapan mel
 
 `npm run setup` khusus terminal tetap tersedia. Penyiapan menawarkan **Website** (8 modul
 penerbitan yang terfokus), **Website + Community** (18 modul; Portal Anggota dapat ditambahkan di D1), dan
-**Full Church** (21 modul; Perencanaan Ibadah diaktifkan secara terpisah). Pemberian
+**Full Church** (ke-26 modul terpasang, 21 aktif; Perencanaan Ibadah, Logistik Acara, Janji Iman, Misi, dan Pengumuman diaktifkan secara terpisah). Pemberian
 memilih Supabase secara otomatis (Pendaftaran gratis berjalan di D1); pilihan yang kompatibel dengan D1 memilih D1 kecuali Anda
 menimpa backend secara eksplisit. Persyaratan akun bergantung pada mode Local atau Deploy,
 sebagaimana dirinci di bawah. Untuk otomatisasi, berikan semua jawaban dengan `--yes`; tambahkan `--json` untuk satu
@@ -487,7 +533,7 @@ yang lengkap.
 
 Mulai dengan `npm run setup`, pilih **Deploy**, dan jawab pertanyaan tentang fitur dan gereja.
 Penyiapan membuat atau mengimpor sumber daya yang diperlukan, menulis konfigurasi hasil generate, menerapkan
-migrasi, mencatat semua 23 pengaturan modul, dan menyiapkan admin pertama. Setelah itu penyiapan menyerahkan
+migrasi, mencatat ke-26 pengaturan modul, dan menyiapkan admin pertama. Setelah itu penyiapan menyerahkan
 ke `npm run deploy`. Jalankan `npm run doctor` untuk laporan kesiapan schema-v2, dan gunakan
 daftar periksa `/admin/onboarding` yang selalu aktif untuk identitas pemeriksaan stabil yang sama.
 Pemberian, Pendaftaran, Kelompok, Tim, Pendatang Baru, impor, dan integrasi Planning
@@ -565,8 +611,9 @@ penjadwalan relawan, check-in anak, kehadiran, tindak lanjut pendatang baru, dan
 Church4Christ adalah salah satu pilihan. Kode sumbernya gratis di bawah GPL-3.0 dan Anda meng-hosting-nya
 sendiri di Cloudflare Workers. Ini mencakup orang, kelompok, check-in, penjadwalan relawan,
 kehadiran, dan situs web gereja, serta dapat membaca Planning Center People melalui
-sinkronisasi hanya-baca yang opsional selama masa transisi. Ini tidak memiliki aplikasi seluler,
-SMS, atau perencanaan lagu pujian milik Planning Center. Lihat
+sinkronisasi hanya-baca yang opsional selama masa transisi. Ini mengirim pengumuman lewat email dan,
+secara opsional, SMS atau WhatsApp. Ini tidak memiliki aplikasi seluler native atau perencanaan lagu pujian
+milik Planning Center. Lihat
 [Mencari alternatif sumber terbuka untuk Planning Center?](#mencari-alternatif-sumber-terbuka-untuk-planning-center)
 
 **Apakah gratis?**
