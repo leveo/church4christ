@@ -82,23 +82,35 @@ Planning Center、Breeze、Church Community Builder、またはそれらに似�
 | 出席とエンゲージメント | [礼拝出席](docs/features/service-attendance.md)と[活動スコア](docs/features/activity-score.md) |
 | 新来者とケアのフォローアップ | [新来者キュー](docs/features/newcomers.md)、[祈りの壁](docs/features/prayer-wall.md)、[コミュニティのワークフロー](docs/features/community-workflows.md) |
 | 教会ウェブサイトと CMS | [公開サイト、テーマ、説教、週報、ページビルダー](docs/features/public-site-and-themes.md) |
+| お知らせとテキストメッセージ | [メールとテキストのお知らせ](docs/features/announcements.md)。費用の見積もりに対応し、Twilio、Brevo、Meta を通じた [SMS または WhatsApp](docs/sms.md) も利用可能 |
 | 教会員のセルフサービス | [教会員ポータル](docs/features/member-portal.md)（家庭、グループ、祈り。D1 または Supabase で動作） |
 | 複数のキャンパス | [マルチキャンパス](docs/features/multi-campus.md)。キャンパスごとに分離されたデータと役割 |
 
-**Planning Center から段階的に移行する。** オプションの読み取り専用の [Planning Center People 同期](docs/deploy.md#9-optional-configure-planning-center-synchronization)は、Planning Center の人物記録を Church4Christ に既にいる人と関連付け、あいまいな一致は人による確認に回します。そのため、移行期間中は両方のシステムを並行して運用できます。人の情報は、CSV インポーターと再利用できる列のマッピングで取り込みます。
+**Planning Center から段階的に移行する。** オプションの読み取り専用の [Planning Center People 同期](docs/deploy.md#9-optional-configure-planning-center-synchronization)は、Planning Center の人物記録を Church4Christ に既にいる人と関連付け、あいまいな一致は人による確認に回します。そのため、移行期間中は両方のシステムを並行して運用できます。人の情報は、CSV インポーターと再利用できる列のマッピングで取り込むか、Claude Code と OpenAI Codex 向けの `planning-center-import` プラグインで取り込みます。このプラグインは Planning Center 公式の MCP サーバーに接続し、インポート用のファイルを用意します。詳しくは[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)をご覧ください。
 
-**AI アシスタントで会員データを取り込む。** Claude Code と OpenAI Codex 向けの `planning-center-import` プラグインは、Planning Center 公式の MCP サーバーに接続します。ご自身の Planning Center アカウントでサインインし、プラグインが求めるのは People の読み取り権限だけで、認証情報は保存しません。アシスタントは会員と世帯のデータをお使いのコンピューターの `.church/imports/planning-center/`（Git が無視するフォルダーで、このリポジトリには送られません）に保存し、`npm run planning-center:convert` が検証済みのインポート用ファイルに変換します。その後、ご自身で `/admin/people/import` からアップロードし、保存前にプレビューで確認できます。氏名や連絡先はご利用の AI ベンダーを経由するため、先に教会の方針をご確認ください。実際の Planning Center アカウントではまだ検証していません。詳しくは[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)（英語）をご覧ください。
+### Planning Center プラグインで人の情報を取り込む
+
+Claude Code と OpenAI Codex 向けの `planning-center-import` プラグインを使うと、スプレッドシートを手作業で作らずに、人の名簿を移せます。
+
+- **できること。** Planning Center 公式の MCP サーバー（`https://mcp.planningcenteronline.com/mcp`）を登録し、`import-people` スキルを追加します。エージェントは人と家庭のデータを読み取り、取得した内容をそのつどお使いのコンピューターに保存して、`npm run planning-center:convert` を実行します。これにより、インポートのルールをすでに満たしたインポート用ファイル、スキップした記録とその理由の一覧、件数だけを含むレポートが書き出されます。ファイルは、ご自身で**管理 → 人 → インポート**からアップロードします。`people-*.csv` ファイルをすべてまとめて選び、各ファイルを順にプレビューして確定してください。途中でやめた場合は、残りのファイルだけで再開します。後でもう一度変換する場合は、現在の People のエクスポート（最大 30,000 行）をダウンロードし、複数に分かれた ZIP を `.church/imports/planning-center/existing/` に展開して、[再インポート](docs/planning-center-mcp.md#importing-again)の手順に従って既知のメールアドレスを除外してください。
+- **アクセス。** ツールに求められたら、ご自身のアカウントでブラウザから Planning Center にサインインします。プラグインが求めるのは People の読み取り権限だけで、認証情報は保存しません。
+- **データの保存先。** すべてのデータは、チェックアウト内の `.church/imports/planning-center/` に置かれます。このフォルダーは Git が無視します。このリポジトリには何も送られず、ファイルをアップロードするまで、サイトには何も届きません。ただし、氏名や連絡先はご利用の AI ベンダーを経由するため、先に教会の方針とベンダーの学習利用の設定をご確認ください。
+- **制限事項。** 対象は人と家庭だけです。インポートは人を作成するだけで、更新や統合は行いません。実際の Planning Center アカウントでテストしましたが、名簿全体をそこから移した例はまだなく、Planning Center は自社の MCP サーバーを試験的なものとしています。
 
 ```sh
-# Claude Code
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
 claude plugin marketplace add leveo/church4christ
 claude plugin install planning-center-import@church4christ
-# OpenAI Codex
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
 codex plugin marketplace add leveo/church4christ
 codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
 
-**まだ代替できないもの。** ネイティブのモバイルアプリ、SMS メッセージ、賛美歌ライブラリ、賛美の曲の計画（奉仕フローは進行表とリハーサルをカバーします）はありません。Stripe（カードと銀行引き落とし）によるオンライン献金は、公開前チェックリストを完了するまでテストモードで動作します。有料のイベント申込も同じ Stripe のモードを使います。献金モジュールは、小切手と現金もオフラインの台帳に記録し、年間の献金明細書を作成します。Church4Christ は、自分たちのチームが運用し保守する基盤であり、ベンダーのサポートが付くホスト型サービスではありません。
+Claude Code の中では、`/plugin install planning-center-import --marketplace leveo/church4christ` でも同じことができます。詳しい手順、項目の対応、プライバシーのルールは、[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)にあります。
+
+**まだ代替できないもの。** ネイティブのモバイルアプリ（教会員は[インストールできる教会員アプリ](docs/features/member-app.md)を使います）、双方向のテキストメッセージ、賛美歌ライブラリ、賛美の曲の計画（奉仕フローは進行表とリハーサルをカバーします）はありません。Stripe（カードと銀行引き落とし）によるオンライン献金は、公開前チェックリストを完了するまでテストモードで動作します。有料のイベント申込も同じ Stripe のモードを使います。献金モジュールは、小切手と現金もオフラインの台帳に記録し、年間の献金明細書を作成します。Church4Christ は、自分たちのチームが運用し保守する基盤であり、ベンダーのサポートが付くホスト型サービスではありません。
 
 Planning Center および上記のその他の製品名は、それぞれの所有者の商標です。Church4Christ は独立したプロジェクトであり、これらとは提携していません。
 
@@ -176,12 +188,15 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[献金](docs/features/giving.md)** | 実装済み：Stripe によるオンライン献金（既定はテストモードで、公開前チェックリストの後に本番）、小切手と現金のためのオフライン台帳、年間の献金明細書。 |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[イベント申込](docs/features/registration.md)** | 実装済み：D1 でも Supabase でも使える無料のイベント申込、独自の質問、キャンセル待ち、イベントの段階、名簿のエクスポートに加え、Supabase 上で献金と同じ Stripe のモードを使う Stripe 有料決済（本番で頼る前に、少額の本番申込で確認してください）。 |
 |  | **[イベントの手配](docs/features/event-logistics.md)** | イベント申込のオプションの追加機能：参加者を部屋に割り当て、「自動配席」のプレビューでテーブルに座席を決め、小グループに分け、部屋の名簿、ドアの掲示、テーブルカードを印刷します。 |
+|  | **[誓約献金](docs/features/pledges.md)** | オプション：ライブの計画プレビュー、誓約に追加するためのコード、確認メール、紙のカードの入力、目標の進捗、CSV エクスポートを備えた、信仰による誓約献金のキャンペーンを運営します。献金をオンにしていれば、献金項目を関連付けて、各家庭が実際にささげた額を追跡できます。 |
+|  | **[宣教](docs/features/missions.md)** | オプション：宣教旅行を、年での絞り込み、タイムライン、旅行ごとのストーリーページとともに世界地図に表示します。配慮が必要な旅行は、ピンを付けずに一覧に載せることもできます。献金をオンにしていれば、旅行ごとに専用の献金項目で献金を受け付けられます。 |
+|  | **[メールとテキストのお知らせ](docs/features/announcements.md)** | オプション：お知らせを、メール、テキスト（[Twilio、Brevo、Meta](docs/sms.md) を通じた SMS または WhatsApp）、またはその両方で送ります。送信前に、受信者数と費用の見積もりを確認できます。どの通知をテキストで送ってよいかを選べ、すべてのメールとテキストに、独自の色、ロゴ、フッター、HTML テンプレートでブランドを反映できます。 |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[教会員ポータル](docs/features/member-portal.md)** | 現在の参加状況と参加できる機会を 1 つにまとめたログイン後のハブ。家庭のプロフィール、イベント、奉仕、カレンダー、献金、範囲を絞った祈りもあります。 |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[12 の言語](docs/features/i18n.md)** | サイトごとに 12 の表示言語から選べ、英語へのフォールバックと、簡体字から繁体字へのワンクリック変換があります。 |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[メールと自動化](docs/features/email-automation.md)** | ログインリンク、リマインダー、ダイジェスト。ローカルではログに記録し、有料サービスにも対応した本番構成を備えます。 |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[モジュール](docs/features/modules.md)** | 使わない機能をオフにできます。何も削除されず、いつでも元に戻せます。 |
 
-**モジュールを選ぶ。** オプションの機能分野の多くは**モジュール**で、設定の 1 つのパネルからオフにできます。週報、説教、祈りの壁、奉仕スケジュールなどです。新規インストールでは、セットアップでの選択に基づいて、すべてのモジュール設定を明示的に書き込みます。Full Church のデモでは、その 21 個を選びます（奉仕フローとイベントの手配は別にオンにします）。古いインストールに限り、モジュールの行がない場合は、従来の既定でオンの動作が維持されます。礼拝の時間と説教だけが必要な教会は、ワンクリックでそれ以外を隠せます。そのモジュールのページ、リンク、メールはまとめて消え、何も削除されません。[**`docs/features/modules.md`**](docs/features/modules.md) をご覧ください。
+**モジュールを選ぶ。** オプションの機能分野の多くは**モジュール**で、設定の 1 つのパネルからオフにできます。週報、説教、祈りの壁、奉仕スケジュールなどです。新規インストールでは、セットアップでの選択に基づいて、すべてのモジュール設定を明示的に書き込みます。Full Church のデモでは、26 個すべてをインストールし、そのうち 21 個をオンにします（奉仕フロー、イベントの手配、誓約献金、宣教、お知らせは最初はオフで、設定でオンにします）。古いインストールに限り、モジュールの行がない場合は、従来の既定でオンの動作が維持されます。礼拝の時間と説教だけが必要な教会は、ワンクリックでそれ以外を隠せます。そのモジュールのページ、リンク、メールはまとめて消え、何も削除されません。[**`docs/features/modules.md`**](docs/features/modules.md) をご覧ください。
 
 | Key | English | 中文 | Required database |
 |---|---|---|---|
@@ -208,6 +223,9 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 | `learning` | Learning | 学习 | Either |
 | `planning` | Service Planning | 服事流程 | Either |
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
+| `pledges` | Pledges | 认献 | Either |
+| `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 
 ### コミュニティの管理とワークフロー
 
@@ -232,6 +250,8 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 オプションの**教会員ポータル**は、教会がすでに管理している記録を、ログイン後の便利な体験に変えます。機会の一覧ページには、有効になっている学び、所属、奉仕のあらゆる方法が 1 か所にまとまります。その教会員がすでに関わっているグループ、クラス、チームと、現在参加や申し込みができる機会の両方です。教会員は、家庭の情報の更新、自分の献金の確認、イベントへの申込、奉仕の予定の確認、個人用カレンダーの購読、範囲を絞った祈りの共有もできます。Church4Christ のほかの部分と同じパスワード不要のログインリンクを使うので、新しいアカウントやパスワードを覚える必要はありません。
 
 ![教会員の現在の参加状況と参加できる機会が 1 ページに表示される](docs/images/portal/member-opportunities.png)
+
+教会員は、`/app` の**教会員アプリ**も使えます。ホーム、イベント、グループ、献金のタブを備えたスマートフォン向けのサイトで、ブラウザで開いてホーム画面に追加でき、アプリストアは必要ありません。管理者は**設定 → 教会員アプリ**でタブを選びます。[**`docs/features/member-app.md`**](docs/features/member-app.md) をご覧ください。
 
 ミニストリー、グループ、教会学校、奉仕チームのリーダーは、`/<locale>/manage` でリソースごとに範囲を絞ったパネルを使えます。保護しているのは教会アプリのログインで、すべての操作で、そのリソースに対するリーダーの権限が確認されます。そのため、Cloudflare Zero Trust は `/admin` 全体だけに限定しておけます。
 
@@ -284,7 +304,7 @@ npm run dev
 
 どちらのコンテンツモードでも、セットアップは新しい管理者と、監査対象のログイン用 ID を一緒に作成します。再実行しても、既存の連絡先の所有関係は保たれます。既存のメールアドレスの確認や、取り消されたアクセスの復元は行いません。セットアップが ID に関する問題を報告した場合は、再実行する前に[本人確認の確認・復旧ワークフロー](docs/features/member-identity.md)を完了してください。
 
-ターミナル専用の `npm run setup` も引き続き使えます。セットアップでは、**Website**（公開に絞った 8 モジュール）、**Website + Community**（18 モジュール。D1 では教会員ポータルを追加可能）、**Full Church**（21 モジュール。奉仕フローは別にオンにします）が選べます。献金を選ぶと自動で Supabase になり（無料のイベント申込は D1 で動作します）、D1 互換の選択では、バックエンドを明示的に上書きしない限り D1 が選ばれます。必要なアカウントは、ローカルかデプロイかのモードによって異なり、詳しくは下で説明します。自動化するには、`--yes` ですべての回答を渡します。機械で読める結果を 1 つにまとめるには `--json` を加えます。人が読める形式で非対話式に実行するには、同じ完全なフラグで `npm run setup -- ... --yes` を使い、`--json` を省きます。npm を通しても stdout を厳密な JSON のままにするには、サイレント形式を使います。
+ターミナル専用の `npm run setup` も引き続き使えます。セットアップでは、**Website**（公開に絞った 8 モジュール）、**Website + Community**（18 モジュール。D1 では教会員ポータルを追加可能）、**Full Church**（26 モジュールすべてをインストールし、21 個をオン。奉仕フロー、イベントの手配、誓約献金、宣教、お知らせは別にオンにします）が選べます。献金を選ぶと自動で Supabase になり（無料のイベント申込は D1 で動作します）、D1 互換の選択では、バックエンドを明示的に上書きしない限り D1 が選ばれます。必要なアカウントは、ローカルかデプロイかのモードによって異なり、詳しくは下で説明します。自動化するには、`--yes` ですべての回答を渡します。機械で読める結果を 1 つにまとめるには `--json` を加えます。人が読める形式で非対話式に実行するには、同じ完全なフラグで `npm run setup -- ... --yes` を使い、`--json` を省きます。npm を通しても stdout を厳密な JSON のままにするには、サイレント形式を使います。
 
 ```bash
 npm run --silent setup -- --mode local --preset website --site-slug my-church \
@@ -314,7 +334,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 初めての方は、[**`docs/cloudflare-setup.md`**](docs/cloudflare-setup.md) から始めてください。Cloudflare とは何か、費用の仕組み、オンラインにする 2 つの方法（AI アシスタントに任せる方法を含む）を、やさしい言葉で説明するガイドです。正確なコマンドが必要になったら、[**`docs/deploy.md`**](docs/deploy.md) に完全な手順の解説があります。
 
-まず `npm run setup` を実行し、**Deploy** を選んで、機能と教会についての質問に答えます。必要なリソースを作成またはインポートし、生成された設定を書き込み、マイグレーションを適用し、23 個すべてのモジュール設定を記録して、最初の管理者を用意します。その後 `npm run deploy` に引き継ぎます。`npm run doctor` を実行すると、schema-v2 の準備状況レポートが得られます。また、常に有効な `/admin/onboarding` のチェックリストでも、同じ安定したチェック ID を確認できます。献金、イベント申込、グループ、チーム、新来者、インポート、オプションの読み取り専用の Planning Center 連携は、証明に基づき、確認を優先する ID ゲートウェイを共有しています。名前や未確認の連絡先だけで、人を自動的に統合することは決してありません。ワークフロー、不正対策、現在のマイグレーションの境界、プロバイダーによる検証の不足については、[教会員の本人確認](docs/features/member-identity.md)をご覧ください。シークレットの設定とローテーションのルールは、引き続き[デプロイのランブック](docs/deploy.md#stable-identity-source-key)にあります。デプロイは意図的に手動です。リポジトリの自動化は変更をテストしますが、公開したり、本番データを移行したりはしません。
+まず `npm run setup` を実行し、**Deploy** を選んで、機能と教会についての質問に答えます。必要なリソースを作成またはインポートし、生成された設定を書き込み、マイグレーションを適用し、26 個すべてのモジュール設定を記録して、最初の管理者を用意します。その後 `npm run deploy` に引き継ぎます。`npm run doctor` を実行すると、schema-v2 の準備状況レポートが得られます。また、常に有効な `/admin/onboarding` のチェックリストでも、同じ安定したチェック ID を確認できます。献金、イベント申込、グループ、チーム、新来者、インポート、オプションの読み取り専用の Planning Center 連携は、証明に基づき、確認を優先する ID ゲートウェイを共有しています。名前や未確認の連絡先だけで、人を自動的に統合することは決してありません。ワークフロー、不正対策、現在のマイグレーションの境界、プロバイダーによる検証の不足については、[教会員の本人確認](docs/features/member-identity.md)をご覧ください。シークレットの設定とローテーションのルールは、引き続き[デプロイのランブック](docs/deploy.md#stable-identity-source-key)にあります。デプロイは意図的に手動です。リポジトリの自動化は変更をテストしますが、公開したり、本番データを移行したりはしません。
 
 **初回のデプロイとアップグレードは別の操作です。** ガイド付きのセットアップは、リソースを作成またはインポートし、確認済みのインストールを用意します。すでに教会のデータがあるサイトに対する、無人のワンクリックのアップグレードではありません。既存の運用者は、まず[アップグレードのランブック](docs/upgrade.md)を読み、データベース、R2 のメディア、設定、シークレットの一覧をバックアップし、ステージング環境でリハーサルを行い、前方向のマイグレーションを適用する前に [`Unreleased` の変更履歴](CHANGELOG.md)を確認してください。リリースを準備するメンテナーは、[リリースプロセス](docs/release-process.md)に従ってください。
 
@@ -340,7 +360,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 オープンソースの教会管理システム（ChMS）兼教会 CMS です。多言語の教会ウェブサイト（12 の表示言語）と、人と家庭、グループ、奉仕スケジュール、子どものチェックイン、出席、新来者のフォローアップ、祈りのケアのためのスタッフ用ツールを組み合わせています。
 
 **無料で使えるオープンソースの Planning Center 代替はありますか？**
-Church4Christ はその選択肢の 1 つです。ソースコードは GPL-3.0 のもとで無料で、Cloudflare Workers 上で自分たちでホストします。人、グループ、チェックイン、奉仕スケジュール、出席、教会ウェブサイトをカバーし、移行の間は、オプションの読み取り専用の同期で Planning Center People を読み取ることもできます。Planning Center のモバイルアプリ、SMS、賛美の曲の計画にあたるものはありません。[オープンソースの Planning Center 代替をお探しですか？](#オープンソースの-planning-center-代替をお探しですか)をご覧ください。
+Church4Christ はその選択肢の 1 つです。ソースコードは GPL-3.0 のもとで無料で、Cloudflare Workers 上で自分たちでホストします。人、グループ、チェックイン、奉仕スケジュール、出席、教会ウェブサイトをカバーし、移行の間は、オプションの読み取り専用の同期で Planning Center People を読み取ることもできます。お知らせはメールで送り、オプションで SMS や WhatsApp でも送れます。Planning Center のネイティブのモバイルアプリや賛美の曲の計画にあたるものはありません。[オープンソースの Planning Center 代替をお探しですか？](#オープンソースの-planning-center-代替をお探しですか)をご覧ください。
 
 **無料ですか？**
 ソフトウェアは無料です。ホスティング、メール、データベース、ドメインのサービスには、構成や利用量によって費用がかかることがあります。小規模なデプロイであれば、プロバイダーの無料枠に収まる場合もあります。[導入形態と費用](#導入形態と費用)をご覧ください。

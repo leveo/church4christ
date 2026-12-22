@@ -138,6 +138,7 @@ Anwendung ab:
 | Anwesenheit und Engagement | [Gottesdienstanwesenheit](docs/features/service-attendance.md) und [Aktivitätswerte](docs/features/activity-score.md) |
 | Nachsorge für Neue und Seelsorge | [Warteschlange für Neue](docs/features/newcomers.md), [Gebetswand](docs/features/prayer-wall.md) und [Gemeinschaftsabläufe](docs/features/community-workflows.md) |
 | Gemeinde-Website und CMS | [Öffentliche Website, Themes, Predigten, Gemeindebriefe und Seiteneditor](docs/features/public-site-and-themes.md) |
+| Ankündigungen und Textnachrichten | [E-Mail- & SMS-Ankündigungen](docs/features/announcements.md) mit Kostenschätzung und [SMS oder WhatsApp](docs/sms.md) über Twilio, Brevo oder Meta |
 | Selbstbedienung für Mitglieder | [Mitgliederportal](docs/features/member-portal.md) (Haushalt, Gruppen, Gebet; läuft auf D1 oder Supabase) |
 | Mehrere Standorte | [Mehrere Standorte](docs/features/multi-campus.md) mit standortgetrennten Daten und Rollen |
 
@@ -146,20 +147,52 @@ Anwendung ab:
 verknüpft Personendatensätze aus Planning Center mit vorhandenen Personen in Church4Christ und gibt
 nicht eindeutige Treffer zur menschlichen Prüfung weiter, sodass beide Systeme während
 des Übergangs parallel laufen können. Personen werden mit dem CSV-Importer und seinen wiederverwendbaren Spaltenzuordnungen
-übernommen.
+übernommen oder mit dem Plugin `planning-center-import` für Claude Code und OpenAI Codex, das
+den offiziellen MCP-Server von Planning Center verbindet und die Importdateien vorbereitet; siehe
+[Personen aus Planning Center übernehmen](docs/planning-center-mcp.md).
 
-**Personen mit einem KI-Assistenten importieren.** Das Plugin `planning-center-import` für Claude Code und OpenAI Codex verbindet den offiziellen MCP-Server von Planning Center. Sie melden sich mit Ihrem eigenen Planning-Center-Konto an; das Plugin fordert nur Lesezugriff auf People an und speichert keine Zugangsdaten. Der Assistent speichert Personen und Haushalte auf Ihrem Rechner unter `.church/imports/planning-center/` (von Git ignoriert, nichts gelangt in dieses Repository), `npm run planning-center:convert` erzeugt daraus bereits geprüfte Importdateien, und Sie laden sie selbst unter `/admin/people/import` hoch, mit einer Vorschau, bevor etwas gespeichert wird. Namen und Kontaktdaten laufen über Ihren KI-Anbieter; klären Sie deshalb zuerst die Regeln Ihrer Gemeinde. Noch nicht mit einem echten Planning-Center-Konto getestet. Siehe die [Anleitung zur Übernahme der Personen aus Planning Center](docs/planning-center-mcp.md) (auf Englisch).
+### Personen mit dem Planning-Center-Plugin importieren
+
+Das Plugin `planning-center-import` für Claude Code und OpenAI Codex übernimmt ein Personenverzeichnis
+ohne von Hand gebaute Tabellen.
+
+- **Was es tut.** Es registriert den offiziellen MCP-Server von Planning Center
+  (`https://mcp.planningcenteronline.com/mcp`) und fügt den Skill `import-people` hinzu. Der Agent liest
+  Personen und Haushalte, speichert jede Antwort auf deinem Rechner und führt
+  `npm run planning-center:convert` aus. Das schreibt Importdateien, die die Regeln des Imports bereits erfüllen,
+  eine Liste übersprungener Datensätze mit Begründung und einen Bericht, der nur Zahlen enthält. Die Dateien lädst du
+  selbst unter **Admin → Personen → Import** hoch. Wähle alle `people-*.csv`-Dateien zusammen aus, dann
+  zeige jede Datei der Reihe nach in der Vorschau an und übernimm sie. Wenn du unterbrichst, mach nur mit den restlichen Dateien weiter.
+  Lade für eine spätere Umwandlung den aktuellen People-Export herunter (bis zu 30.000 Zeilen), entpacke ein
+  mehrteiliges ZIP nach `.church/imports/planning-center/existing/` und folge
+  [Erneut importieren](docs/planning-center-mcp.md#importing-again), um bekannte E-Mail-Adressen auszuschließen.
+- **Zugriff.** Wenn das Tool danach fragt, meldest du dich im Browser mit deinem eigenen Konto bei Planning Center
+  an. Das Plugin fordert nur Lesezugriff auf People an und speichert keine Zugangsdaten.
+- **Wohin die Daten gehen.** Alles bleibt unter `.church/imports/planning-center/` in deinem
+  Checkout, den Git ignoriert. Nichts wird an dieses Repository gesendet, und nichts erreicht eine Website, bevor
+  du eine Datei hochlädst. Namen und Kontaktdaten laufen allerdings über deinen KI-Anbieter; prüfe deshalb zuerst die
+  Regeln deiner Gemeinde und die Trainingseinstellung des Anbieters.
+- **Grenzen.** Nur Personen und Haushalte. Der Import legt Personen an; er aktualisiert sie nicht und führt sie nicht
+  zusammen. Er wurde mit einem echten Planning-Center-Konto getestet, aber ein ganzes Verzeichnis wurde noch nicht
+  daraus umgezogen, und Planning Center bezeichnet seinen MCP-Server als Experiment.
 
 ```sh
-# Claude Code
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
 claude plugin marketplace add leveo/church4christ
 claude plugin install planning-center-import@church4christ
-# OpenAI Codex
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
 codex plugin marketplace add leveo/church4christ
 codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
 
-**Was es noch nicht ersetzt.** Es gibt keine native Mobile-App, keine SMS-Nachrichten und
+Innerhalb von Claude Code bewirkt `/plugin install planning-center-import --marketplace leveo/church4christ`
+dasselbe. Das vollständige Vorgehen, die Feldzuordnung und die Datenschutzregeln stehen in
+[Personen aus Planning Center übernehmen](docs/planning-center-mcp.md) (auf Englisch).
+
+**Was es noch nicht ersetzt.** Es gibt keine native Mobile-App (Mitglieder nutzen die
+[installierbare Mitglieder-App](docs/features/member-app.md)), keine wechselseitigen Textnachrichten und
 keine Liederdatenbank und keine Planung von Lobpreisliedern (die Gottesdienstplanung deckt Ablaufpläne und
 Proben ab). Online-Spenden über Stripe (Karten und Bankeinzug)
 laufen im Testmodus, bis du die Go-live-Checkliste abgeschlossen hast; kostenpflichtige Veranstaltungsanmeldung
@@ -268,6 +301,9 @@ Jede Funktion hat ihre eigene leicht verständliche Anleitung. Fang mit einer da
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Spenden](docs/features/giving.md)** | Umgesetzt: Online-Spenden über Stripe (standardmäßig Testmodus, live nach der Go-live-Checkliste), ein Offline-Buch für Schecks und Bargeld und jährliche Spendenbescheinigungen. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Anmeldung](docs/features/registration.md)** | Umgesetzt: kostenlose Veranstaltungsanmeldung auf D1 oder Supabase, eigene Fragen, Warteliste, Veranstaltungsphasen und Teilnehmerlisten-Export, dazu kostenpflichtiger Stripe-Checkout auf Supabase im selben Stripe-Modus wie Spenden (prüfe mit einer kleinen Live-Anmeldung, bevor du dich darauf verlässt). |
 |  | **[Veranstaltungslogistik](docs/features/event-logistics.md)** | Optionale Ergänzung zur Anmeldung: Teile Personen Zimmern zu, setze sie mit einer Vorschau der Auto-Platzierung an Tische, ordne sie Kleingruppen zu und drucke Zimmerlisten, Türschilder und Tischkarten. |
+|  | **[Zusagen](docs/features/pledges.md)** | Optional: Führe eine Kampagne für Zusagen im Glauben mit Live-Vorschau des Plans, einem Code zum Ergänzen einer Zusage, Bestätigungs-E-Mails, Erfassung von Papierkarten, Zielfortschritt und CSV-Export durch. Ist Spenden eingeschaltet, verknüpfe einen Spendenzweck, um zu verfolgen, was jeder Haushalt tatsächlich gegeben hat. |
+|  | **[Mission](docs/features/missions.md)** | Optional: Zeige Missionsreisen auf einer Weltkarte mit Jahresfilter, einer Zeitleiste und einer Berichtsseite pro Reise, mit einer Möglichkeit, sensible Reisen ohne Markierung aufzuführen. Ist Spenden eingeschaltet, kann eine Reise Gaben für einen eigenen Spendenzweck annehmen. |
+|  | **[E-Mail- & SMS-Ankündigungen](docs/features/announcements.md)** | Optional: Sende eine Ankündigung per E-Mail, Textnachricht (SMS oder WhatsApp über [Twilio, Brevo oder Meta](docs/sms.md)) oder beides, mit vorheriger Anzeige der Empfängerzahl und einer Kostenschätzung. Lege fest, welche Hinweise per Textnachricht gehen dürfen, und versieh jede E-Mail und Textnachricht mit deinen eigenen Farben, deinem Logo, einer Fußzeile oder einer HTML-Vorlage. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Mitgliederportal](docs/features/member-portal.md)** | Ein angemeldeter Hub für aktuelle Beteiligung und offene Möglichkeiten, dazu Haushaltsprofile, Veranstaltungen, Dienste, Kalender, Spenden und Gebet im passenden Rahmen. |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Zwölf Sprachen](docs/features/i18n.md)** | Wähle pro Website aus 12 Oberflächensprachen, mit englischem Fallback und Umwandlung von vereinfachtem in traditionelles Chinesisch per Klick. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[E-Mail & Automatisierung](docs/features/email-automation.md)** | Anmelde-Links, Erinnerungen und Zusammenfassungen, mit lokalem Logging und einer Produktivkonfiguration, die auch kostenpflichtig sein kann. |
@@ -276,7 +312,7 @@ Jede Funktion hat ihre eigene leicht verständliche Anleitung. Fang mit einer da
 **Wähle deine Module.** Die meisten optionalen Fachfunktionen sind **Module**, die du
 in den Einstellungen in einem Bereich abschalten kannst — Gemeindebriefe, Predigten, die Gebetswand, Dienstplanung für Ehrenamtliche
 und mehr. Neue Installationen schreiben jede Moduleinstellung ausdrücklich aus der Auswahl bei der Einrichtung;
-die Demo „Full Church“ wählt ihre 21 aus (die Gottesdienstplanung und die Veranstaltungslogistik werden separat eingeschaltet). Nur bei älteren Installationen behalten fehlende Modulzeilen
+die Demo „Full Church“ installiert alle 26 und schaltet 21 davon ein (Gottesdienstplanung, Veranstaltungslogistik, Zusagen, Mission und Ankündigungen starten ausgeschaltet und werden in den Einstellungen eingeschaltet). Nur bei älteren Installationen behalten fehlende Modulzeilen
 das frühere Standardverhalten „an“. Eine Gemeinde, die nur Gottesdienstzeiten und Predigten will, kann
 den Rest mit einem Klick ausblenden: Die Seiten, Links und E-Mails des Moduls verschwinden gemeinsam, und nichts
 wird gelöscht. Siehe [**`docs/features/modules.md`**](docs/features/modules.md).
@@ -306,6 +342,9 @@ wird gelöscht. Siehe [**`docs/features/modules.md`**](docs/features/modules.md)
 | `learning` | Learning | 学习 | Either |
 | `planning` | Service Planning | 服事流程 | Either |
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
+| `pledges` | Pledges | 认献 | Either |
+| `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 
 ### Gemeinschaftsverwaltung und Abläufe
 
@@ -346,6 +385,11 @@ einsehen, einen persönlichen Kalender abonnieren und Gebete im passenden Rahmen
 Anmelde-Links ohne Passwort wie der Rest von Church4Christ — kein neues Konto und kein Passwort, das man sich merken muss.
 
 ![Die aktuelle Beteiligung eines Mitglieds und offene Möglichkeiten auf einer Seite](docs/images/portal/member-opportunities.png)
+
+Mitglieder können außerdem die **Mitglieder-App** unter `/app` nutzen: eine fürs Handy gemachte Version der Website mit
+den Tabs Start, Veranstaltungen, Gruppen und Spenden, die sie im Browser öffnen und zum Home-Bildschirm hinzufügen,
+ganz ohne App Store. Die Administration wählt ihre Tabs unter **Einstellungen → Mitglieder-App**. Siehe
+[**`docs/features/member-app.md`**](docs/features/member-app.md).
 
 Leitende von Dienstbereichen, Gruppen, Sonntagsschule und Dienstteams erhalten ein auf ihre Ressourcen begrenztes Panel unter
 `/<locale>/manage`. Die Anmeldung der Gemeinde-App schützt es, und jede Operation prüft
@@ -442,7 +486,7 @@ vorhandene E-Mail-Adresse und stellen keinen entzogenen Zugang wieder her. Melde
 
 Das reine Terminal-Kommando `npm run setup` bleibt verfügbar. Die Einrichtung bietet **Website** (8 fokussierte
 Veröffentlichungsmodule), **Website + Community** (18 Module; das Mitgliederportal lässt sich auf D1 ergänzen) und
-**Full Church** (21 Module; die Gottesdienstplanung wird separat eingeschaltet). Spenden
+**Full Church** (alle 26 Module installiert, 21 eingeschaltet; Gottesdienstplanung, Veranstaltungslogistik, Zusagen, Mission und Ankündigungen werden separat eingeschaltet). Spenden
 wählt automatisch Supabase (die kostenlose Anmeldung läuft auf D1); D1-kompatible Auswahlen wählen D1, sofern du das Backend nicht
 ausdrücklich überschreibst. Welche Konten du brauchst, hängt vom Modus Lokal oder Deploy ab,
 wie unten beschrieben. Für Automatisierung übergib alle Antworten mit `--yes`; füge `--json` für ein
@@ -489,7 +533,7 @@ Anleitung.
 
 Starte mit `npm run setup`, wähle **Deploy** und beantworte die Fragen zu Funktionen und Gemeinde.
 Der Assistent legt die benötigten Ressourcen an oder importiert sie, schreibt die erzeugte Konfiguration, wendet
-Migrationen an, hält alle 23 Moduleinstellungen fest und richtet die erste Administration ein. Danach übergibt er
+Migrationen an, hält alle 26 Moduleinstellungen fest und richtet die erste Administration ein. Danach übergibt er
 an `npm run deploy`. Führe `npm run doctor` für den Bereitschaftsbericht im Schema v2 aus und nutze
 die immer verfügbare Checkliste unter `/admin/onboarding` mit denselben stabilen Prüfidentitäten.
 Spenden, Anmeldung, Gruppen, Teams, Neue, Importe und die optionale schreibgeschützte Planning-Center-
@@ -567,8 +611,8 @@ Dienstplanung für Ehrenamtliche, Kinder-Check-in, Anwesenheit, Nachsorge für N
 Church4Christ ist eine Möglichkeit. Der Quellcode ist unter GPL-3.0 frei, und du hostest ihn
 selbst auf Cloudflare Workers. Er deckt Personen, Gruppen, Check-in, Dienstplanung für Ehrenamtliche,
 Anwesenheit und eine Gemeinde-Website ab und kann Planning Center People über eine
-optionale schreibgeschützte Synchronisierung lesen, während du umziehst. Die mobilen Apps, SMS und die Planung
-von Lobpreisliedern von Planning Center bietet er nicht. Siehe
+optionale schreibgeschützte Synchronisierung lesen, während du umziehst. Er versendet Ankündigungen per E-Mail und optional
+per SMS oder WhatsApp. Die nativen mobilen Apps und die Planung von Lobpreisliedern von Planning Center bietet er nicht. Siehe
 [Du suchst eine Open-Source-Alternative zu Planning Center?](#du-suchst-eine-open-source-alternative-zu-planning-center)
 
 **Ist es kostenlos?**

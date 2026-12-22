@@ -82,23 +82,35 @@ Planning Center, Breeze, Church Community Builder 같은 호스팅형 교회 관
 | 출석과 참여도 | [예배 출석](docs/features/service-attendance.md)과 [활동 점수](docs/features/activity-score.md) |
 | 새가족과 돌봄 후속 조치 | [새가족 대기열](docs/features/newcomers.md), [기도 게시판](docs/features/prayer-wall.md), [공동체 업무 흐름](docs/features/community-workflows.md) |
 | 교회 웹사이트와 CMS | [공개 사이트, 테마, 설교, 주보, 페이지 빌더](docs/features/public-site-and-themes.md) |
+| 공지와 문자 메시지 | 비용 예상을 보여 주는 [이메일과 문자 공지](docs/features/announcements.md), 그리고 Twilio, Brevo, Meta를 통한 [SMS 또는 WhatsApp](docs/sms.md) |
 | 교인 셀프서비스 | [교인 포털](docs/features/member-portal.md)(가정, 그룹, 기도. D1 또는 Supabase에서 실행) |
 | 여러 캠퍼스 | 캠퍼스별로 데이터와 역할이 분리되는 [다중 캠퍼스](docs/features/multi-campus.md) |
 
-**Planning Center에서 점진적으로 옮겨 오기.** 선택 사항인 읽기 전용 [Planning Center People 동기화](docs/deploy.md#9-optional-configure-planning-center-synchronization)는 Planning Center의 인물 기록을 Church4Christ에 이미 있는 사람과 연결하고, 모호한 일치는 사람이 검토하도록 넘깁니다. 그래서 전환 기간에 두 시스템을 나란히 운영할 수 있습니다. 사람 정보는 CSV 가져오기 도구와 재사용 가능한 열 매핑으로 옮겨 옵니다.
+**Planning Center에서 점진적으로 옮겨 오기.** 선택 사항인 읽기 전용 [Planning Center People 동기화](docs/deploy.md#9-optional-configure-planning-center-synchronization)는 Planning Center의 인물 기록을 Church4Christ에 이미 있는 사람과 연결하고, 모호한 일치는 사람이 검토하도록 넘깁니다. 그래서 전환 기간에 두 시스템을 나란히 운영할 수 있습니다. 사람 정보는 CSV 가져오기 도구와 재사용 가능한 열 매핑으로 옮겨 오거나, Claude Code와 OpenAI Codex용 `planning-center-import` 플러그인으로 옮겨 옵니다. 이 플러그인은 Planning Center의 공식 MCP 서버에 연결해 가져오기 파일을 준비합니다. [Planning Center에서 교인 정보 옮기기](docs/planning-center-mcp.md)를 참고하세요.
 
-**AI 도우미로 교인 정보 가져오기.** Claude Code와 OpenAI Codex용 `planning-center-import` 플러그인은 Planning Center의 공식 MCP 서버에 연결합니다. 본인의 Planning Center 계정으로 로그인하며, 플러그인은 People 읽기 권한만 요청하고 인증 정보를 저장하지 않습니다. 도우미는 교인과 가정 정보를 내 컴퓨터의 `.church/imports/planning-center/`(Git이 무시하는 폴더이며 이 저장소로 전송되지 않습니다)에 저장하고, `npm run planning-center:convert`가 이를 검증된 가져오기 파일로 변환합니다. 그다음 직접 `/admin/people/import`에서 업로드하며, 저장 전에 미리보기로 확인할 수 있습니다. 이름과 연락처는 사용하는 AI 업체를 거치므로 먼저 교회의 방침을 확인하세요. 실제 Planning Center 계정으로는 아직 검증하지 않았습니다. 자세한 내용은 [Planning Center에서 교인 정보를 옮기는 안내서](docs/planning-center-mcp.md)(영문)를 참고하세요.
+### Planning Center 플러그인으로 교인 정보 가져오기
+
+Claude Code와 OpenAI Codex용 `planning-center-import` 플러그인을 쓰면 스프레드시트를 손으로 만들지 않고도 교인 명부를 옮겨 올 수 있습니다.
+
+- **하는 일.** Planning Center의 공식 MCP 서버(`https://mcp.planningcenteronline.com/mcp`)를 등록하고 `import-people` 스킬을 추가합니다. 에이전트는 사람과 가정 정보를 읽어 각 응답을 내 컴퓨터에 저장한 다음 `npm run planning-center:convert`를 실행합니다. 그러면 가져오기 규칙을 이미 통과하는 가져오기 파일, 건너뛴 기록과 그 이유를 적은 목록, 건수만 담은 보고서가 만들어집니다. 파일은 **관리 → 사람 → 가져오기**에서 직접 업로드합니다. `people-*.csv` 파일을 모두 함께 선택한 다음, 파일마다 차례로 미리보기하고 저장하세요. 중간에 멈췄다면 남은 파일로만 이어서 진행하세요. 나중에 다시 변환할 때는 현재 사람 내보내기(최대 30,000행)를 내려받고, 여러 부분으로 나뉜 ZIP은 `.church/imports/planning-center/existing/`에 압축을 푼 다음, [다시 가져오기](docs/planning-center-mcp.md#importing-again)를 따라 이미 있는 이메일을 제외하세요.
+- **접근 권한.** 도구가 요청하면 브라우저에서 본인 계정으로 Planning Center에 로그인합니다. 플러그인은 People 읽기 권한만 요청하며 인증 정보를 보관하지 않습니다.
+- **데이터가 가는 곳.** 모든 데이터는 내 체크아웃의 `.church/imports/planning-center/` 아래에 남으며, Git은 이 폴더를 무시합니다. 이 저장소로는 아무것도 전송되지 않고, 파일을 업로드하기 전까지는 어떤 사이트에도 들어가지 않습니다. 다만 이름과 연락처는 사용하는 AI 업체를 거치므로, 먼저 교회의 방침과 업체의 학습 설정을 확인하세요.
+- **한계.** 사람과 가정 정보만 다룹니다. 가져오기는 사람을 새로 만들 뿐, 기존 사람을 업데이트하거나 합치지 않습니다. 실제 Planning Center 계정으로 테스트했지만, 아직 전체 명부를 옮겨 본 적은 없으며, Planning Center는 자사 MCP 서버를 실험 단계라고 밝히고 있습니다.
 
 ```sh
-# Claude Code
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
 claude plugin marketplace add leveo/church4christ
 claude plugin install planning-center-import@church4christ
-# OpenAI Codex
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
 codex plugin marketplace add leveo/church4christ
 codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
 
-**아직 대체하지 못하는 부분.** 네이티브 모바일 앱, 문자 메시지, 찬양곡 라이브러리, 예배 찬양곡 계획은 없습니다(예배 흐름 모듈은 예배 순서지와 리허설을 다룹니다). Stripe를 통한 온라인 헌금(카드와 계좌 이체)은 서비스 시작 체크리스트를 마칠 때까지 테스트 모드로 실행되며, 유료 행사 등록도 같은 Stripe 모드를 씁니다. 헌금 모듈은 수표와 현금도 오프라인 장부에 기록하고 연간 헌금 내역서를 만들어 줍니다. Church4Christ는 우리 팀이 직접 운영하고 유지 관리하는 기반이며, 업체의 지원이 따르는 호스팅형 서비스가 아닙니다.
+Claude Code 안에서는 `/plugin install planning-center-import --marketplace leveo/church4christ`로도 같은 작업을 할 수 있습니다. 전체 절차, 필드 매핑, 개인정보 규칙은 [Planning Center에서 교인 정보 옮기기](docs/planning-center-mcp.md)에 있습니다.
+
+**아직 대체하지 못하는 부분.** 네이티브 모바일 앱은 없으며(교인은 [설치형 교인 앱](docs/features/member-app.md)을 씁니다), 양방향 문자 대화, 찬양곡 라이브러리, 예배 찬양곡 계획도 없습니다(예배 흐름 모듈은 예배 순서지와 리허설을 다룹니다). Stripe를 통한 온라인 헌금(카드와 계좌 이체)은 서비스 시작 체크리스트를 마칠 때까지 테스트 모드로 실행되며, 유료 행사 등록도 같은 Stripe 모드를 씁니다. 헌금 모듈은 수표와 현금도 오프라인 장부에 기록하고 연간 헌금 내역서를 만들어 줍니다. Church4Christ는 우리 팀이 직접 운영하고 유지 관리하는 기반이며, 업체의 지원이 따르는 호스팅형 서비스가 아닙니다.
 
 Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소유자의 상표입니다. Church4Christ는 독립된 프로젝트이며 이들과 제휴 관계가 없습니다.
 
@@ -176,12 +188,15 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[헌금](docs/features/giving.md)** | 구현됨: Stripe를 통한 온라인 헌금(기본은 테스트 모드이고, 서비스 시작 체크리스트를 마친 뒤 실제 모드), 수표와 현금을 위한 오프라인 장부, 연간 헌금 내역서. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[행사 등록](docs/features/registration.md)** | 구현됨: D1이나 Supabase에서 동작하는 무료 행사 신청, 사용자 지정 질문, 대기자 명단, 행사 단계, 명단 내보내기, 그리고 Supabase에서 헌금과 같은 Stripe 모드를 쓰는 Stripe 유료 결제(의존하기 전에 소액으로 실제 등록을 해 보며 확인하세요). |
 |  | **[행사 배정](docs/features/event-logistics.md)** | 행사 등록의 선택 추가 기능: 사람들을 방에 배정하고, "자동 좌석 배정" 미리 보기로 테이블 좌석을 정하고, 소그룹으로 나누고, 방 명단, 문 안내판, 테이블 카드를 인쇄합니다. |
+|  | **[작정헌금](docs/features/pledges.md)** | 선택 사항: 실시간 계획 미리보기, 기존 작정에 더하기 위한 코드, 확인 이메일, 종이 카드 입력, 목표 진행 상황, CSV 내보내기와 함께 믿음의 작정헌금 캠페인을 운영합니다. 헌금 모듈을 켜면 헌금 항목을 연결해 각 가정이 실제로 드린 금액을 추적할 수 있습니다. |
+|  | **[선교](docs/features/missions.md)** | 선택 사항: 연도 필터가 있는 세계 지도, 연표, 여행마다의 이야기 페이지로 선교 여행을 보여 주며, 민감한 여행은 지도에 표시하지 않고 목록에만 올릴 수 있습니다. 헌금 모듈을 켜면 각 여행이 자체 헌금 항목으로 헌금을 받을 수 있습니다. |
+|  | **[이메일과 문자 공지](docs/features/announcements.md)** | 선택 사항: 공지를 이메일, 문자([Twilio, Brevo, Meta](docs/sms.md)를 통한 SMS 또는 WhatsApp), 또는 둘 다로 보내며, 보내기 전에 수신자 수와 비용 예상을 먼저 보여 줍니다. 문자로 보낼 수 있는 알림을 고르고, 모든 이메일과 문자에 우리 교회의 색상, 로고, 바닥글, HTML 템플릿을 적용할 수 있습니다. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[교인 포털](docs/features/member-portal.md)** | 현재 참여 중인 활동과 참여할 수 있는 기회를 한곳에 모은 로그인 허브이며, 가정 프로필, 행사, 봉사, 캘린더, 헌금, 범위가 제한된 기도도 함께 제공합니다. |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[열두 개 언어](docs/features/i18n.md)** | 사이트마다 12개 화면 언어 중에서 고를 수 있고, 영어로 대체되며, 중국어 간체를 번체로 바꾸는 원클릭 변환도 있습니다. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[이메일과 자동화](docs/features/email-automation.md)** | 로그인 링크, 알림, 요약 메일을 제공하며, 로컬에서는 기록만 남기고 유료 서비스도 쓸 수 있는 운영 환경 구성을 갖췄습니다. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[모듈](docs/features/modules.md)** | 쓰지 않는 기능은 끕니다. 아무것도 삭제되지 않으며 언제든 다시 켤 수 있습니다. |
 
-**모듈을 고르세요.** 선택 가능한 업무 영역 대부분은 설정의 한 패널에서 끌 수 있는 **모듈**입니다. 주보, 설교, 기도 게시판, 봉사 일정 등이 그렇습니다. 새로 설치하면 설치할 때 고른 내용에 따라 모든 모듈 설정이 명시적으로 기록됩니다. Full Church 데모는 그중 21개를 선택합니다(예배 흐름과 행사 배정은 따로 켭니다). 오래된 설치에서만, 빠져 있는 모듈 행은 예전처럼 기본으로 켜진 상태가 유지됩니다. 예배 시간과 설교만 필요한 교회는 클릭 한 번으로 나머지를 숨길 수 있습니다. 해당 모듈의 페이지, 링크, 이메일이 함께 사라지며, 아무것도 삭제되지 않습니다. [**`docs/features/modules.md`**](docs/features/modules.md)를 참고하세요.
+**모듈을 고르세요.** 선택 가능한 업무 영역 대부분은 설정의 한 패널에서 끌 수 있는 **모듈**입니다. 주보, 설교, 기도 게시판, 봉사 일정 등이 그렇습니다. 새로 설치하면 설치할 때 고른 내용에 따라 모든 모듈 설정이 명시적으로 기록됩니다. Full Church 데모는 26개를 모두 설치하고 그중 21개를 켭니다(예배 흐름, 행사 배정, 작정헌금, 선교, 공지는 꺼진 상태로 시작하며 설정에서 켭니다). 오래된 설치에서만, 빠져 있는 모듈 행은 예전처럼 기본으로 켜진 상태가 유지됩니다. 예배 시간과 설교만 필요한 교회는 클릭 한 번으로 나머지를 숨길 수 있습니다. 해당 모듈의 페이지, 링크, 이메일이 함께 사라지며, 아무것도 삭제되지 않습니다. [**`docs/features/modules.md`**](docs/features/modules.md)를 참고하세요.
 
 | Key | English | 中文 | Required database |
 |---|---|---|---|
@@ -208,6 +223,9 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 | `learning` | Learning | 学习 | Either |
 | `planning` | Service Planning | 服事流程 | Either |
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
+| `pledges` | Pledges | 认献 | Either |
+| `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 
 ### 공동체 관리와 업무 흐름
 
@@ -232,6 +250,8 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 선택 모듈인 **교인 포털**은 교회가 이미 관리하고 있는 기록을 로그인 후에 쓸 수 있는 유용한 경험으로 바꿔 줍니다. 기회 안내 페이지는 활성화된 모든 배움, 소속, 봉사의 길을 한곳에 보여 줍니다. 그 교인이 이미 속한 그룹, 반, 팀과, 지금 가입하거나 지원할 수 있는 기회를 모두 보여 줍니다. 교인은 가정 정보를 수정하고, 자신의 헌금 내역을 확인하고, 행사에 등록하고, 봉사 일정을 살펴보고, 개인 캘린더를 구독하고, 범위가 제한된 기도를 나눌 수도 있습니다. Church4Christ의 다른 부분과 같은 비밀번호 없는 로그인 링크를 쓰므로, 새 계정이나 비밀번호를 기억할 필요가 없습니다.
 
 ![한 페이지에 보이는 교인의 현재 참여 활동과 참여할 수 있는 기회](docs/images/portal/member-opportunities.png)
+
+교인은 `/app`에 있는 **교인 앱**도 쓸 수 있습니다. 메인, 행사, 그룹, 헌금 탭이 있는 휴대폰 중심의 사이트 버전으로, 앱 스토어 없이 브라우저에서 열어 홈 화면에 추가합니다. 관리자는 **설정 → 교인 앱**에서 탭을 고릅니다. [**`docs/features/member-app.md`**](docs/features/member-app.md)를 참고하세요.
 
 사역, 그룹, 주일학교, 봉사팀의 리더는 `/<locale>/manage`에서 리소스 범위가 제한된 패널을 씁니다. 교회 앱 로그인이 이를 보호하며, 모든 작업은 해당 리소스에 대한 리더의 권한을 확인합니다. 그래서 Cloudflare Zero Trust는 전체 `/admin` 영역에만 적용해 두면 됩니다.
 
@@ -284,7 +304,7 @@ npm run dev
 
 두 콘텐츠 모드 모두에서 설치 프로그램은 새 관리자와 감사 대상이 되는 로그인 신원을 함께 만듭니다. 다시 실행해도 기존 연락처 소유 관계는 유지되며, 기존 이메일을 인증하거나 취소된 접근 권한을 되살리지는 않습니다. 설치 프로그램이 신원 문제를 알려 오면, 다시 실행하기 전에 [신원 검토 또는 복구 절차](docs/features/member-identity.md)를 마치세요.
 
-터미널 전용 `npm run setup`도 계속 쓸 수 있습니다. 설치에서는 **Website**(게시에 집중한 8개 모듈), **Website + Community**(18개 모듈. D1에서는 교인 포털을 추가할 수 있음), **Full Church**(21개 모듈. 예배 흐름은 따로 켬)를 고를 수 있습니다. 헌금을 고르면 Supabase가 자동으로 선택되고(무료 행사 등록은 D1에서 동작합니다), D1 호환 선택은 백엔드를 명시적으로 바꾸지 않는 한 D1을 택합니다. 필요한 계정은 로컬 모드인지 배포 모드인지에 따라 다르며, 아래에서 자세히 설명합니다. 자동화하려면 `--yes`로 모든 답변을 전달하고, 기계가 읽을 수 있는 결과를 하나 받으려면 `--json`을 덧붙이세요. 사람이 읽을 수 있는 형태로 비대화형 실행을 하려면 같은 전체 플래그에 `npm run setup -- ... --yes`를 쓰고 `--json`은 생략하세요. npm을 거치면서도 stdout을 엄격한 JSON으로 유지하려면 조용한 형식을 쓰세요.
+터미널 전용 `npm run setup`도 계속 쓸 수 있습니다. 설치에서는 **Website**(게시에 집중한 8개 모듈), **Website + Community**(18개 모듈. D1에서는 교인 포털을 추가할 수 있음), **Full Church**(26개 모듈을 모두 설치하고 21개를 켬. 예배 흐름, 행사 배정, 작정헌금, 선교, 공지는 따로 켬)를 고를 수 있습니다. 헌금을 고르면 Supabase가 자동으로 선택되고(무료 행사 등록은 D1에서 동작합니다), D1 호환 선택은 백엔드를 명시적으로 바꾸지 않는 한 D1을 택합니다. 필요한 계정은 로컬 모드인지 배포 모드인지에 따라 다르며, 아래에서 자세히 설명합니다. 자동화하려면 `--yes`로 모든 답변을 전달하고, 기계가 읽을 수 있는 결과를 하나 받으려면 `--json`을 덧붙이세요. 사람이 읽을 수 있는 형태로 비대화형 실행을 하려면 같은 전체 플래그에 `npm run setup -- ... --yes`를 쓰고 `--json`은 생략하세요. npm을 거치면서도 stdout을 엄격한 JSON으로 유지하려면 조용한 형식을 쓰세요.
 
 ```bash
 npm run --silent setup -- --mode local --preset website --site-slug my-church \
@@ -314,7 +334,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 처음이라면 [**`docs/cloudflare-setup.md`**](docs/cloudflare-setup.md)부터 시작하세요. Cloudflare가 무엇인지, 비용 구조는 어떤지, 온라인에 올리는 두 가지 방법(AI 어시스턴트에게 맡기는 방법 포함)을 쉬운 말로 설명한 안내서입니다. 정확한 명령어가 필요할 때는 [**`docs/deploy.md`**](docs/deploy.md)에 전체 단계별 안내가 있습니다.
 
-먼저 `npm run setup`을 실행하고 **Deploy**를 고른 다음, 기능과 교회에 관한 질문에 답하세요. 필요한 리소스를 만들거나 가져오고, 생성된 설정을 쓰고, 마이그레이션을 적용하고, 23개 모듈 설정을 모두 기록하고, 첫 번째 관리자를 만듭니다. 그런 다음 `npm run deploy`로 넘어갑니다. `npm run doctor`를 실행하면 schema-v2 준비 상태 보고서를 볼 수 있고, 항상 켜져 있는 `/admin/onboarding` 체크리스트에서도 같은 고정 점검 식별자를 확인할 수 있습니다. 헌금, 행사 등록, 그룹, 팀, 새가족, 가져오기, 그리고 선택 사항인 읽기 전용 Planning Center 연동은 증빙에 기반해 검토를 우선하는 신원 게이트웨이를 함께 씁니다. 이름이나 확인되지 않은 연락처만으로 사람을 자동으로 합치는 일은 결코 없습니다. 업무 흐름, 사기 방지 장치, 현재의 마이그레이션 경계, 제공업체 검증의 공백은 [교인 신원](docs/features/member-identity.md)을 참고하세요. 시크릿 설정과 교체 규칙은 여전히 [배포 런북](docs/deploy.md#stable-identity-source-key)에 있습니다. 배포는 일부러 수동으로 하도록 했습니다. 저장소의 자동화는 변경 사항을 테스트할 뿐, 게시하거나 운영 데이터를 대신 마이그레이션하지 않습니다.
+먼저 `npm run setup`을 실행하고 **Deploy**를 고른 다음, 기능과 교회에 관한 질문에 답하세요. 필요한 리소스를 만들거나 가져오고, 생성된 설정을 쓰고, 마이그레이션을 적용하고, 26개 모듈 설정을 모두 기록하고, 첫 번째 관리자를 만듭니다. 그런 다음 `npm run deploy`로 넘어갑니다. `npm run doctor`를 실행하면 schema-v2 준비 상태 보고서를 볼 수 있고, 항상 켜져 있는 `/admin/onboarding` 체크리스트에서도 같은 고정 점검 식별자를 확인할 수 있습니다. 헌금, 행사 등록, 그룹, 팀, 새가족, 가져오기, 그리고 선택 사항인 읽기 전용 Planning Center 연동은 증빙에 기반해 검토를 우선하는 신원 게이트웨이를 함께 씁니다. 이름이나 확인되지 않은 연락처만으로 사람을 자동으로 합치는 일은 결코 없습니다. 업무 흐름, 사기 방지 장치, 현재의 마이그레이션 경계, 제공업체 검증의 공백은 [교인 신원](docs/features/member-identity.md)을 참고하세요. 시크릿 설정과 교체 규칙은 여전히 [배포 런북](docs/deploy.md#stable-identity-source-key)에 있습니다. 배포는 일부러 수동으로 하도록 했습니다. 저장소의 자동화는 변경 사항을 테스트할 뿐, 게시하거나 운영 데이터를 대신 마이그레이션하지 않습니다.
 
 **첫 배포와 업그레이드는 서로 다른 작업입니다.** 안내형 설치는 리소스를 만들거나 가져오고, 검토를 거친 설치를 구성합니다. 이미 교회 데이터가 있는 사이트를 무인으로 한 번에 업그레이드하는 방법이 아닙니다. 기존 운영자는 먼저 [업그레이드 런북](docs/upgrade.md)을 읽고, 데이터베이스, R2 미디어, 설정, 시크릿 목록을 백업하고, 스테이징 환경에서 리허설을 한 다음, 순방향 마이그레이션을 적용하기 전에 [`Unreleased` 변경 기록](CHANGELOG.md)을 살펴보세요. 릴리스를 준비하는 유지 관리자는 [릴리스 절차](docs/release-process.md)를 따르세요.
 
@@ -340,7 +360,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 오픈소스 교회 관리 시스템(ChMS)이자 교회 CMS입니다. 다국어 교회 웹사이트(12개 화면 언어)와, 사람과 가정, 그룹, 봉사 일정, 어린이 체크인, 출석, 새가족 후속 돌봄, 기도 돌봄을 위한 교역자용 도구를 하나로 합쳤습니다.
 
 **무료 오픈소스 Planning Center 대안이 있나요?**
-Church4Christ가 그 한 가지 선택지입니다. 소스 코드는 GPL-3.0에 따라 무료이며, Cloudflare Workers에서 직접 호스팅합니다. 사람, 그룹, 체크인, 봉사 일정, 출석, 교회 웹사이트를 다루고, 전환하는 동안에는 선택 사항인 읽기 전용 동기화로 Planning Center People를 읽어 올 수 있습니다. Planning Center의 모바일 앱, 문자 메시지, 예배 찬양곡 계획 기능은 없습니다. [오픈소스 Planning Center 대안을 찾고 계신가요?](#오픈소스-planning-center-대안을-찾고-계신가요)를 참고하세요.
+Church4Christ가 그 한 가지 선택지입니다. 소스 코드는 GPL-3.0에 따라 무료이며, Cloudflare Workers에서 직접 호스팅합니다. 사람, 그룹, 체크인, 봉사 일정, 출석, 교회 웹사이트를 다루고, 전환하는 동안에는 선택 사항인 읽기 전용 동기화로 Planning Center People를 읽어 올 수 있습니다. 공지는 이메일로 보내며, 선택적으로 SMS나 WhatsApp으로도 보낼 수 있습니다. Planning Center의 네이티브 모바일 앱이나 예배 찬양곡 계획 기능은 없습니다. [오픈소스 Planning Center 대안을 찾고 계신가요?](#오픈소스-planning-center-대안을-찾고-계신가요)를 참고하세요.
 
 **무료인가요?**
 소프트웨어는 무료입니다. 호스팅, 이메일, 데이터베이스, 도메인 서비스는 구성과 사용량에 따라 비용이 들 수 있으며, 일부 소규모 배포는 제공업체의 무료 한도 안에 들어갑니다. [배포 유형과 비용](#배포-유형과-비용)을 참고하세요.
