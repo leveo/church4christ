@@ -39,7 +39,7 @@ member portal and other church-management workflows. The project aims to lower t
 startup and ongoing maintenance cost of a customized implementation while keeping the
 code and deployment configuration available to its operators.
 
-The **current source release is 1.8**. Church4Christ is an open-source foundation,
+The **current source release is 1.9**. Church4Christ is an open-source foundation,
 not a turnkey managed service. Local evaluation is free, and some deployments
 can fit within provider free allowances, but production
 hosting, email, databases, domains, backups, and other services may charge based on
@@ -172,8 +172,8 @@ across without hand-built spreadsheets.
   you upload a file. Names and contact details do pass through your AI vendor, so check your
   church's policy and the vendor's training setting first.
 - **Limits.** People and households only. The import creates people; it does not update or merge
-  them. It has not yet been tested against a live Planning Center account, and Planning Center
-  calls its MCP server an experiment.
+  them. It was tested with a real Planning Center account, but a whole directory has not been moved
+  from one yet, and Planning Center calls its MCP server an experiment.
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
@@ -660,12 +660,25 @@ not legal advice.
 
 ## Contributing & roadmap
 
-Contributions are welcome — bug reports, translations, new features. Start with
-[`CONTRIBUTING.md`](CONTRIBUTING.md) for the dev setup and the project's five rules, and
-[`SECURITY.md`](SECURITY.md) if you have found a security issue.
+External contributions are welcome: bug reports, feature requests and enhancements,
+translations, documentation, and pull requests. We especially welcome native speakers to
+review and validate the existing translations across the 12 interface languages for
+accuracy, natural phrasing, and church or theological terminology. Start with
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for the fork-and-pull-request workflow, the dev setup,
+and the project's five rules, and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
-Engineering work that is known and not done yet — reliability, performance, hardcoded values,
-and build time — is listed in [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
+- Report a bug or propose an enhancement with
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Use the bug report or
+  feature request template. Open ideas and Q&A belong in
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Native speakers can validate, correct, or propose interface wording with the
+  [Translation review & update](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+  template. No coding is required. To edit the locale files yourself, follow
+  [`docs/i18n.md`](docs/i18n.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Report a security issue privately, as described in [`SECURITY.md`](SECURITY.md).
+- Engineering work that is known and not done yet — reliability, performance, hardcoded
+  values, and build time — is listed in
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **On the horizon (not built yet):** a between-churches "swap marketplace" for sharing
 themes and content is an idea we are considering, not a promise. If it matters to your

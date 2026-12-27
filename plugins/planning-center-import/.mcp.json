@@ -4,6 +4,7 @@
       "type": "http",
       "url": "https://mcp.planningcenteronline.com/mcp",
       "scopes": ["mcp:people:read"],
+      "enabled_tools": ["people_search", "people_households"],
       "oauth": { "scopes": "mcp:people:read" }
     }
   }

@@ -86,6 +86,11 @@ Getting the code right is only half of it; a secure deployment also depends on y
 - [ ] **Review the email log and admin activity** periodically for anything unexpected.
 - [ ] **Keep the R2 bucket private** — media is exposed only through the `/media` allowlist,
       never by making the bucket public.
+- [ ] **On Supabase, keep the Data API away from the site's tables.** The site never uses
+      Supabase's browser-facing Data API, and the migrations close every table they create to
+      it. Unless you use that API for something of your own, also turn **Enable Data API** off
+      in the Supabase dashboard, and never grant the `anon` or `authenticated` roles access to
+      these tables.
 - [ ] **Backups contain member data.** Scope the D1 export API token to the **minimum**
       (export of that one database only), and treat the backup bucket as sensitive.
 

@@ -84,6 +84,23 @@ function readPhone(phone, where) {
   return value ?? fail(`${where}: none of the known number fields has a value.`);
 }
 
+/**
+ * The server links the primary campus to every person, as `PrimaryCampus`, and as `Campus` with a
+ * name once it is requested in include. `undefined` means the response does not say.
+ */
+function readCampus(record, included, where) {
+  const relationship = isRecord(record.relationships) ? record.relationships.primary_campus : undefined;
+  if (relationship === undefined) return undefined;
+  if (!isRecord(relationship) || relationship.data === undefined) fail(`${where}: relationship "primary_campus" has an unknown shape.`);
+  const link = relationship.data;
+  if (link === null) return null;
+  if (!isRecord(link) || (link.type !== 'Campus' && link.type !== 'PrimaryCampus')) {
+    fail(`${where}: relationship "primary_campus" does not point to a campus.`);
+  }
+  const name = included.get(`${link.type}:${link.id}`)?.name;
+  return { id: readId(link.id, where), name: typeof name === 'string' ? name : null };
+}
+
 function readPerson(record, included, where) {
   const { attributes } = record;
   if (!Object.hasOwn(attributes, 'child')) {
@@ -104,6 +121,7 @@ function readPerson(record, included, where) {
     membership: attribute(attributes, 'membership', where),
     status,
     child: attributes.child,
+    campus: readCampus(record, included, where),
     createdAt: attribute(attributes, 'created_at', where, { optional: true }),
     updatedAt: attribute(attributes, 'updated_at', where, { optional: true }),
     email: email.value && {

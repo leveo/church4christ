@@ -192,6 +192,17 @@ project.
 > prints `set SUPABASE_DB_URL (or DATABASE_URL)`, you forgot the variable. If it reports an
 > SSL error, append `?sslmode=require` to the end of the connection string.
 
+**Supabase's Data API stays closed.** Every Supabase project also offers a Data API that can
+serve tables straight to browsers. Church4Christ does not use it, and the migrations close every
+table they create to it: row-level security is on, with no access rules, so only the server
+connection can read or write. Supabase's Security Advisor lists such tables with the
+informational note "No access rules defined"; that is expected. Two things keep it that way:
+
+- Use the same `postgres` connection string for Hyperdrive (step 3) and for this migration
+  step. The site must connect as the database role that owns the tables.
+- If you do not use Supabase's API for anything of your own, turn **Enable Data API** off on the
+  Data API page of the Supabase dashboard as well.
+
 **Optional — load the demo content.** To fill a *test* project with the same realistic
 sample data as the local demo (sample people, households, funds, gifts, and a couple of
 registration events), run the seed. **Skip this for a real church deployment** — you do not

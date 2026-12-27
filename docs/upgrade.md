@@ -14,7 +14,8 @@ recovery.
 The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current
 LTS line). Install it first (`nvm install` reads `.nvmrc`), then run `npm ci` and a fresh
 `npm run build` before deployment. It adds no database migration, reseeding, bindings,
-secrets, or deployment procedure changes.
+secrets, or deployment procedure changes. Separately, every Supabase installation needs one
+new migration; see [Upgrading 1.8.0 to 1.9.0](#upgrading-180-to-190).
 
 Two packages stay one major version behind:
 
@@ -683,4 +684,72 @@ cron trigger, or dependency. The only new secrets are the optional text-message 
   Giving area or the finance role see the amounts. Use a fund kept for one campaign. No change to
   Stripe settings or webhooks.
 - **Setup doctor** now also expects the new tables. Run the migrations before running doctor.
+- No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
+
+## Upgrading 1.8.0 to 1.9.0
+
+Version 1.9.0 adds one Supabase migration, `migrations-supabase/0050_rls_all_tables.sql`, and no
+D1 migration. There is no new secret, binding or cron trigger. Install Node.js 26.14.0 first, then
+run `npm ci` and a fresh `npm run build`; see [section 1](#1-identify-what-will-change).
+
+### Closing Supabase's browser API (Supabase only)
+
+Every Supabase project comes with a Data API that can serve the database's `public` schema
+straight to browsers. Church4Christ never uses it: the site talks to the database over its own
+server connection. Earlier versions closed only some modules' tables to that API. The rest,
+including people, households, giving, registration, and the Pledges and Missions tables added
+in 1.8.0, relied on the project's defaults. On a project whose defaults give new tables to the
+API's `anon` and `authenticated` roles, someone holding the project's address and its
+publishable (`anon`) key could read or change those tables through the API. The site's own
+pages were never the problem, and Church4Christ does not publish that key; the exposure depends
+on the key having been shared or used somewhere else.
+
+- **Who needs this:** every Supabase (PostgreSQL) installation, whichever modules are turned
+  on, because the tables exist either way. Sites on the default Cloudflare D1 database are not
+  affected; D1 has no such API and gets no new migration.
+- **Until you can upgrade,** open the Data API page in the Supabase dashboard and turn **Enable
+  Data API** off. With it off, Supabase's API serves nothing, whatever the tables allow.
+  Church4Christ does not need it. Leave it on only if you use Supabase's API for something of
+  your own.
+- **Apply the migration** `migrations-supabase/0050_rls_all_tables.sql`
+  (`npm run db:migrate:supabase`). Back up first. It changes no data. It turns row-level
+  security on for every table Church4Christ creates, and removes the `anon` and
+  `authenticated` roles' access to those tables, the two views and the id sequences. It
+  finishes in about a second but briefly locks every table, so run it at a quiet time. Tables
+  you created yourself are not touched.
+- **The site keeps working.** It connects as the database role that owns the tables, which
+  row-level security does not restrict. Keep using the same `postgres` connection string for
+  Hyperdrive and for migrations, as [`supabase-setup.md`](./supabase-setup.md) describes. A
+  different, non-owner database role would now be refused. There is no new secret, binding,
+  setting or dependency.
+- **If you built something of your own on Supabase's API** that reads Church4Christ's tables
+  with the publishable (`anon`) key or a signed-in Supabase user, it stops working after this
+  migration. Move it to a server and use the project's secret (`service_role`) key or a direct
+  database connection. Do not reopen the tables to the browser roles.
+- **Supabase's Security Advisor** stops reporting these tables as publicly accessible. It now
+  lists each one with the informational note "No access rules defined". That is expected: no
+  rules means no access through the API, which is the point.
+- **Optional check.** If you are concerned the data was read, look at your Supabase project's API
+  request logs for requests to these tables. How far back they go depends on your
+  Supabase plan.
+- **Setup doctor** expects the new migration to be recorded. Run it before running doctor.
+- No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
+
+## Upgrading from 1.9.0
+
+### Expenses in the Giving module (Supabase only)
+
+- **Apply the migration** `migrations-supabase/0051_giving_expenses.sql`
+  (`npm run db:migrate:supabase`) before deploying. Back up first. It adds eleven empty tables and
+  allows one more action in `giving_audit_events`; no existing row changes. The new tables are closed
+  to Supabase's browser roles. Sites on Cloudflare D1 have no new migration and see no change.
+- **Nothing appears until you turn it on** under **Giving → Expenses → Settings**. Then upload a
+  budget and choose who approves before you tell members about it; see
+  [Expenses](features/expenses.md).
+- **Receipts** are stored in the existing private R2 bucket, so include that bucket in your backups.
+  There is no new binding or cron trigger.
+- **QuickBooks is optional.** Leave `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`,
+  `QUICKBOOKS_TOKEN_KEY` and `QUICKBOOKS_ENVIRONMENT` unset if you do not use it. To connect it, follow
+  [QuickBooks Online](quickbooks.md) and try the sandbox first.
+- **Setup doctor** expects the new tables. Run the migration before running doctor.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.

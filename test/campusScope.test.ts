@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { scopeDatabase } from '../src/lib/campusScope';
+import { commitPeopleImport } from '../src/lib/peopleImportDb';
+import { parsePeopleImportRecords } from './fixtures/peopleImport';
 
 const db = env.DB;
 
@@ -92,6 +94,24 @@ describe('campus-scoped AppDb', () => {
     expect(await scopeDatabase(db, 80002).prepare(
       'SELECT id FROM people WHERE id = ?1',
     ).bind(created!.id).first()).toBeNull();
+  });
+
+  it('imports people and households into the selected campus, or the default one when none is selected', async () => {
+    const parsed = (name: string) => parsePeopleImportRecords([
+      { record_type: 'person', display_name: name, email: `${name}@example.test`, household_key: name, household_name: `${name} home`, household_role: 'adult', household_primary: 'true' },
+    ]);
+    await commitPeopleImport(scopeDatabase(db, 80001), 'd1', parsed('north-import'));
+    await commitPeopleImport(scopeDatabase(db, null), 'd1', parsed('all-import'));
+    const { results } = await db.prepare(
+      `SELECT p.display_name AS name, cm.campus_id AS person_campus, h.campus_id AS household_campus
+       FROM people p JOIN campus_memberships cm ON cm.person_id = p.id
+       JOIN household_members hm ON hm.person_id = p.id JOIN households h ON h.id = hm.household_id
+       WHERE p.display_name IN ('north-import', 'all-import') ORDER BY p.id`,
+    ).all();
+    expect(results).toEqual([
+      { name: 'north-import', person_campus: 80001, household_campus: 80001 },
+      { name: 'all-import', person_campus: 1, household_campus: 1 },
+    ]);
   });
 
   it('prevents updates and deletes of identities outside the selected campus', async () => {

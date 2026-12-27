@@ -73,7 +73,8 @@ const SUPABASE_MIGRATIONS = [
   '0047_pledges.sql',
   '0048_missions.sql',
   '0049_sms.sql',
-  '0050_giving_expenses.sql',
+  '0050_rls_all_tables.sql',
+  '0051_giving_expenses.sql',
 ];
 
 const rowResult = (rows: Record<string, unknown>[]) => ({ results: rows, meta: { changes: 0 }, success: true });

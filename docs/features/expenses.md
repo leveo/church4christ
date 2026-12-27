@@ -129,7 +129,7 @@ Setup for both is in [QuickBooks Online](../quickbooks.md).
 ## Setting it up
 
 1. Giving must be on; see [its setup](giving.md#setting-it-up).
-2. Apply the migration `migrations-supabase/0050_giving_expenses.sql` (`npm run db:migrate:supabase`).
+2. Apply the migration `migrations-supabase/0051_giving_expenses.sql` (`npm run db:migrate:supabase`).
 3. Turn expenses on under **Giving → Expenses → Settings**.
 
 No binding, schedule or secret is needed without QuickBooks. Receipts use the existing R2 bucket,

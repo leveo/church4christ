@@ -217,6 +217,39 @@ ALTER TABLE expense_quickbooks_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expense_quickbooks_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expense_quickbooks_entries ENABLE ROW LEVEL SECURITY;
 
+DO $$
+DECLARE
+  expense_tables text[] := ARRAY[
+    'expense_budget_lines',
+    'expense_approvers',
+    'expense_requests',
+    'expense_items',
+    'expense_files',
+    'expense_approvals',
+    'expense_events',
+    'expense_quickbooks',
+    'expense_quickbooks_states',
+    'expense_quickbooks_accounts',
+    'expense_quickbooks_entries'
+  ];
+  client_role text;
+  relation text;
+BEGIN
+  FOR client_role IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated') LOOP
+    FOREACH relation IN ARRAY expense_tables LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %I FROM %I', relation, client_role);
+    END LOOP;
+    -- The id sequences that belong to those tables.
+    FOR relation IN
+      SELECT pg_get_serial_sequence(name, 'id') FROM unnest(expense_tables) AS name
+      WHERE name <> 'expense_quickbooks_states'
+    LOOP
+      EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM %I', relation, client_role);
+    END LOOP;
+  END LOOP;
+END
+$$;
+
 -- Keep the identity merge inventory exhaustive for the new people references.
 DROP TRIGGER person_merge_registry_keys_append_only_insert ON person_merge_registry_keys;
 INSERT INTO person_merge_registry_keys(reference_key, policy) VALUES

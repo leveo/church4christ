@@ -18,7 +18,7 @@ than published to npm.
   levels, chosen by budget area, line and amount; finance uploads the yearly budget as a CSV, records
   payments, and sees what is paid, approved and left for each line. Requests and the budget export to
   CSV. See [docs/features/expenses.md](docs/features/expenses.md). Operator impact: apply
-  `migrations-supabase/0050_giving_expenses.sql` before deploying (eleven new tables, one widened
+  `migrations-supabase/0051_giving_expenses.sql` before deploying (eleven new tables, one widened
   check on `giving_audit_events`, no backfill). No new binding or cron trigger; the existing
   five-minute schedule gets one more job. Receipts are stored in the existing R2 bucket under a
   prefix that the public media route does not serve. Setup doctor expects the new tables. D1
@@ -30,6 +30,58 @@ than published to npm.
   second plugin for Claude Code and OpenAI Codex, `quickbooks-expenses`, prepares the budget file from
   QuickBooks and compares paid expenses with the books through Intuit's local MCP server. See
   [docs/quickbooks.md](docs/quickbooks.md). Not yet exercised against a live QuickBooks company.
+- **The Planning Center import keeps campuses apart.** An import puts everyone into one campus, and
+  the converter did not say so when the Planning Center directory had several. The report now lists
+  them, and `npm run planning-center:convert -- --campus <id>` writes the files of one campus, so each
+  can be uploaded with its own campus selected. Households stay together. See
+  [More than one campus](docs/planning-center-mcp.md#more-than-one-campus).
+
+### Security
+
+- **The Planning Center plugin can only search people and households.** The sign-in page lets an
+  operator allow more than the plugin asks for, such as Services or changing data. The plugin now
+  blocks every other tool of its server in Claude Code and Codex, whatever was allowed. Before it
+  reads anything, the skill shows what is used and blocked, and how to change the sign-in. Plugin
+  version 0.1.3; update an installed copy to get it.
+
+### Changed
+
+- **The `import-people` skill counts before it downloads.** It first tells the operator how many
+  adults have no email address and so cannot be imported. It also says how to save small and large
+  responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
+  get it.
+- The Planning Center converter maps the membership value `Attender` to `regular` by default.
+
+## [1.9.0] - 2026-12-14
+
+Upgrading from 1.8.0: see [Upgrading 1.8.0 to 1.9.0](docs/upgrade.md#upgrading-180-to-190).
+**Every Supabase (PostgreSQL) installation should upgrade soon**: this release closes the site's
+tables to Supabase's browser API. Sites on Cloudflare D1 have no new migration. The release also
+adds larger people imports and exports, a backup status on the dashboard, a Planning Center people
+import, and many reliability fixes. Installing and building now need Node.js 26.14.0.
+
+### Security
+
+- **Supabase's browser API can no longer reach the site's data (Supabase sites only).** Every
+  Supabase project comes with a Data API that can serve the database's `public` schema straight to
+  browsers. Church4Christ never uses it: the site talks to the database over its own server
+  connection. Until now only some modules closed their tables to that API. On a project whose
+  defaults give new tables to the API's `anon` and `authenticated` roles, someone holding the
+  project's address and its publishable (`anon`) key could read or change the other tables
+  through it, including people, households, giving, registration, and the Pledges and Missions
+  records added in 1.8.0. Church4Christ does not publish that key anywhere, so the exposure
+  depends on the key having been shared or used somewhere else. The new migration
+  `migrations-supabase/0050_rls_all_tables.sql` turns row-level security on for every table the
+  app creates and removes those two roles' access to the tables, the two views and the id
+  sequences. The site itself keeps working as before. Operator impact: run
+  `npm run db:migrate:supabase`; no data, setting, secret or binding changes. Anything you built
+  yourself that reads these tables through Supabase's API with the publishable key stops
+  working; see [Upgrading 1.8.0 to 1.9.0](docs/upgrade.md#upgrading-180-to-190). Until you upgrade, you
+  can turn **Enable Data API** off in the Supabase dashboard. Sites on the default Cloudflare D1
+  database are not affected and need nothing.
+
+### Added
+
 - **People export and import for larger churches.** The export now covers 30,000 rows (was
   5,000) and offers every part in one ZIP, all taken at the same moment. The import page takes
   several files at once and previews them in turn, in name order; each file is still reviewed
@@ -257,8 +309,10 @@ than published to npm.
 
 - The backup, Planning Center and admin page fixes need no configuration, migration, binding or
   secret change; deploying the new version is enough.
-- Install Node.js 26.14.0 or newer, then run `npm ci` and rebuild. No database migration,
-  reseeding, binding, secret or deployment procedure changes.
+- Supabase (PostgreSQL) installations: back up, then run `npm run db:migrate:supabase` to apply
+  `migrations-supabase/0050_rls_all_tables.sql`. Cloudflare D1 has no new migration.
+- Install Node.js 26.14.0 or newer, then run `npm ci` and rebuild. The dependency refresh itself
+  needs no database migration, reseeding, binding, secret or deployment procedure change.
 - If an earlier guided deploy stopped partway on a computer with more than one Cloudflare login,
   look in the default account for an unused `<site-slug>-db` database and `<site-slug>-media`
   bucket.

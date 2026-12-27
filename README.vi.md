@@ -41,7 +41,7 @@ cổng thông tin thành viên và những quy trình quản lý Hội Thánh kh
 khởi đầu và bảo trì lâu dài của một hệ thống được tùy biến riêng, đồng thời để mã nguồn và
 cấu hình triển khai luôn nằm trong tay người vận hành.
 
-**Bản phát hành mã nguồn hiện tại là 1.8**. Church4Christ là một nền tảng mã nguồn mở,
+**Bản phát hành mã nguồn hiện tại là 1.9**. Church4Christ là một nền tảng mã nguồn mở,
 không phải một dịch vụ được vận hành trọn gói. Việc dùng thử trên máy cục bộ là miễn phí, và một số cấu hình triển khai
 có thể nằm trong hạn mức miễn phí của nhà cung cấp, nhưng khi chạy thật, máy chủ,
 email, cơ sở dữ liệu, tên miền, sao lưu và các dịch vụ khác có thể tính phí tùy theo
@@ -139,6 +139,7 @@ Church4Christ bao quát phần lớn các nhu cầu quản lý Hội Thánh hằ
 | Tham dự và mức độ gắn bó | [Sự tham dự buổi thờ phượng](docs/features/service-attendance.md) và [điểm hoạt động](docs/features/activity-score.md) |
 | Theo dõi người mới và chăm sóc | [Hàng chờ người mới](docs/features/newcomers.md), [bảng cầu nguyện](docs/features/prayer-wall.md) và [quy trình cộng đồng](docs/features/community-workflows.md) |
 | Website Hội Thánh và CMS | [Website công khai, giao diện, bài giảng, bản tin và trình dựng trang](docs/features/public-site-and-themes.md) |
+| Thông báo và tin nhắn văn bản | [Thông báo qua email & tin nhắn](docs/features/announcements.md) kèm ước tính chi phí, và [SMS hoặc WhatsApp](docs/sms.md) qua Twilio, Brevo hoặc Meta |
 | Thành viên tự phục vụ | [Cổng thông tin thành viên](docs/features/member-portal.md) (gia đình, nhóm, cầu nguyện; chạy trên D1 hoặc Supabase) |
 | Nhiều cơ sở | [Nhiều cơ sở](docs/features/multi-campus.md) với dữ liệu và vai trò tách biệt theo từng cơ sở |
 
@@ -147,25 +148,58 @@ Church4Christ bao quát phần lớn các nhu cầu quản lý Hội Thánh hằ
 tùy chọn, chỉ đọc, liên kết các hồ sơ cá nhân của Planning Center với những người đã có trong Church4Christ, chuyển
 các trường hợp khớp chưa rõ ràng cho con người xem xét, để cả hai hệ thống có thể chạy song song trong
 thời gian chuyển đổi. Danh sách người được đưa sang bằng công cụ nhập CSV và các ánh xạ
-cột có thể dùng lại.
+cột có thể dùng lại, hoặc bằng plugin `planning-center-import` cho Claude Code và OpenAI Codex, vốn
+kết nối với máy chủ MCP chính thức của Planning Center và chuẩn bị sẵn các tệp nhập; xem
+[Chuyển danh sách người khỏi Planning Center](docs/planning-center-mcp.md).
 
-**Nhập danh sách thành viên bằng trợ lý AI.** Plugin `planning-center-import` cho Claude Code và OpenAI Codex kết nối với máy chủ MCP chính thức của Planning Center. Bạn đăng nhập bằng tài khoản Planning Center của chính mình; plugin chỉ xin quyền đọc People và không lưu thông tin đăng nhập nào. Trợ lý lưu dữ liệu thành viên và hộ gia đình trên máy tính của bạn tại `.church/imports/planning-center/` (Git bỏ qua thư mục này, không có gì được gửi lên kho mã này), `npm run planning-center:convert` chuyển chúng thành các tệp nhập đã được kiểm tra, rồi bạn tự tải lên tại `/admin/people/import`, có bản xem trước trước khi lưu. Họ tên và thông tin liên lạc đi qua nhà cung cấp AI của bạn, vì vậy hãy xem chính sách của hội thánh trước. Chưa được kiểm thử với tài khoản Planning Center thật. Xem [hướng dẫn chuyển thành viên từ Planning Center](docs/planning-center-mcp.md) (tiếng Anh).
+### Nhập danh sách người bằng plugin Planning Center
+
+Plugin `planning-center-import` cho Claude Code và OpenAI Codex đưa danh bạ cá nhân
+sang mà không cần tự lập bảng tính.
+
+- **Chức năng.** Plugin đăng ký máy chủ MCP chính thức của Planning Center
+  (`https://mcp.planningcenteronline.com/mcp`) và thêm skill `import-people`. Tác nhân đọc
+  dữ liệu cá nhân và gia đình, lưu từng phản hồi trên máy tính của bạn, rồi chạy
+  `npm run planning-center:convert`. Lệnh này tạo ra các tệp nhập đã đáp ứng các quy tắc của trình nhập,
+  một danh sách các hồ sơ bị bỏ qua kèm lý do, và một báo cáo chỉ chứa số liệu thống kê. Bạn tự tải các tệp
+  lên tại **Admin → People → Import**. Hãy chọn cùng lúc tất cả các tệp `people-*.csv`, rồi
+  xem trước và lưu lần lượt từng tệp. Nếu bạn dừng giữa chừng, hãy tiếp tục chỉ với các tệp còn lại.
+  Với một lần chuyển đổi sau đó, hãy tải xuống bản xuất People hiện tại (tối đa 30.000 dòng), giải nén mọi
+  tệp ZIP nhiều phần vào `.church/imports/planning-center/existing/`, và làm theo
+  [Nhập lại](docs/planning-center-mcp.md#importing-again) để loại trừ các email đã có.
+- **Quyền truy cập.** Khi công cụ yêu cầu, bạn đăng nhập Planning Center trên trình duyệt bằng
+  tài khoản của chính mình. Plugin chỉ xin quyền đọc People và không lưu thông tin đăng nhập nào.
+- **Dữ liệu đi đâu.** Mọi thứ nằm trong `.church/imports/planning-center/` trong bản sao mã
+  của bạn, thư mục mà Git bỏ qua. Không có gì được gửi lên kho mã này, và không có gì đến được website cho đến khi
+  bạn tải một tệp lên. Họ tên và thông tin liên lạc vẫn đi qua nhà cung cấp AI của bạn, vì vậy hãy kiểm tra
+  chính sách của Hội Thánh và thiết lập huấn luyện dữ liệu của nhà cung cấp trước.
+- **Giới hạn.** Chỉ cá nhân và gia đình. Việc nhập tạo người mới; nó không cập nhật hay gộp
+  hồ sơ. Plugin đã được kiểm thử với một tài khoản Planning Center thật, nhưng chưa có danh bạ đầy đủ nào được chuyển
+  sang từ đó, và Planning Center gọi máy chủ MCP của mình là một bản thử nghiệm.
 
 ```sh
-# Claude Code
+# Claude Code: install, then run /planning-center-import:import-people in your checkout
 claude plugin marketplace add leveo/church4christ
 claude plugin install planning-center-import@church4christ
-# OpenAI Codex
+
+# OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
 codex plugin marketplace add leveo/church4christ
 codex plugin add planning-center-import@church4christ
+codex mcp login planning-center
 ```
 
-**Những gì nó chưa thay thế được.** Chưa có ứng dụng di động gốc, chưa có tin nhắn SMS, và
+Trong Claude Code, `/plugin install planning-center-import --marketplace leveo/church4christ`
+cũng làm điều tương tự. Toàn bộ quy trình, cách ánh xạ trường dữ liệu và các quy tắc về quyền riêng tư có trong
+[Chuyển danh sách người khỏi Planning Center](docs/planning-center-mcp.md).
+
+**Những gì nó chưa thay thế được.** Chưa có ứng dụng di động gốc (thành viên dùng
+[ứng dụng thành viên có thể cài đặt](docs/features/member-app.md)), chưa có nhắn tin hai chiều, và
 chưa có thư viện bài hát hay việc lên danh sách bài hát thờ phượng (Service Planning bao gồm chương trình chi tiết
 và tập dượt). Dâng hiến trực tuyến qua Stripe (thẻ và ghi nợ ngân hàng)
 chạy ở chế độ thử nghiệm cho đến khi bạn hoàn tất danh sách kiểm tra đưa vào hoạt động; đăng ký sự kiện có thu phí
 dùng chung chế độ Stripe đó. Mô-đun dâng hiến cũng ghi lại séc và tiền mặt trong một sổ cái
-ngoại tuyến và lập bản kê dâng hiến hằng năm. Church4Christ là một nền tảng do nhóm của bạn vận hành và bảo trì, không phải một
+ngoại tuyến và lập bản kê dâng hiến hằng năm. Mô-đun này cũng có thể xử lý việc hoàn lại chi phí,
+nhưng không phải là hệ thống kế toán. Church4Christ là một nền tảng do nhóm của bạn vận hành và bảo trì, không phải một
 dịch vụ trực tuyến có nhà cung cấp hỗ trợ.
 
 Planning Center và các tên sản phẩm khác ở trên là nhãn hiệu của chủ sở hữu tương ứng.
@@ -267,8 +301,12 @@ Mỗi tính năng đều có một hướng dẫn riêng bằng ngôn ngữ đơ
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Học tập](docs/features/learning.md)** | Tiếp tục Trường Chúa Nhật và việc môn đệ hóa giữa các buổi nhóm với video, tệp, bài tập, bài kiểm tra song ngữ và trạng thái được đồng bộ từ nhà cung cấp. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Trình dựng trang](docs/features/page-builder.md)** | Kéo thả để tự dựng các trang tùy chỉnh — đa ngôn ngữ, luôn hợp giao diện, và các trang đã đăng tải không cần JavaScript. Tùy chọn; tắt đi không làm hỏng trang bạn đã dựng. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Dâng hiến](docs/features/giving.md)** | Đã triển khai: dâng hiến trực tuyến qua Stripe (mặc định ở chế độ thử nghiệm, chạy thật sau khi hoàn tất danh sách kiểm tra đưa vào hoạt động), sổ cái ngoại tuyến cho séc và tiền mặt, và bản kê dâng hiến hằng năm. |
+|  | **[Chi phí](docs/features/expenses.md)** | Phần tùy chọn của Dâng hiến: thành viên gửi yêu cầu hoàn tiền kèm biên lai, đúng người duyệt qua tối đa năm cấp, rồi bộ phận tài chính chi trả và theo dõi chi tiêu so với ngân sách đã tải lên. Các khoản đã chi trả có thể được gửi sang [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Đăng ký](docs/features/registration.md)** | Đã triển khai: đăng ký sự kiện miễn phí trên D1 hoặc Supabase, câu hỏi tùy chỉnh, danh sách chờ, các giai đoạn sự kiện và xuất danh sách, cùng thanh toán Stripe có thu phí trên Supabase dùng chung chế độ Stripe với Giving (hãy kiểm tra bằng một lượt đăng ký thật nhỏ trước khi tin cậy dùng). |
 |  | **[Hậu cần sự kiện](docs/features/event-logistics.md)** | Phần bổ sung tùy chọn cho Registration: xếp người vào phòng, xếp chỗ ngồi theo bàn với bản xem trước Xếp chỗ tự động, chia người vào các nhóm nhỏ, và in danh sách phòng, biển cửa và thẻ bàn. |
+|  | **[Cam kết dâng hiến](docs/features/pledges.md)** | Tùy chọn: tổ chức một đợt cam kết dâng hiến bằng đức tin với bản xem trước kế hoạch trực tiếp, mã để bổ sung vào một cam kết, email xác nhận, nhập từ thẻ giấy, tiến độ so với mục tiêu và xuất CSV. Khi bật Giving, hãy liên kết một quỹ để theo dõi số tiền mỗi gia đình đã thực sự dâng. |
+|  | **[Truyền giáo](docs/features/missions.md)** | Tùy chọn: hiển thị các chuyến truyền giáo trên bản đồ thế giới với bộ lọc theo năm, dòng thời gian và một trang câu chuyện cho mỗi chuyến, kèm cách liệt kê các chuyến nhạy cảm mà không gắn ghim trên bản đồ. Khi bật Giving, mỗi chuyến có thể nhận dâng hiến vào quỹ riêng của mình. |
+|  | **[Thông báo qua email & tin nhắn](docs/features/announcements.md)** | Tùy chọn: gửi một thông báo qua email, tin nhắn (SMS hoặc WhatsApp qua [Twilio, Brevo hoặc Meta](docs/sms.md)) hoặc cả hai, có số người nhận và ước tính chi phí trước. Chọn những loại thông báo nào được gửi qua tin nhắn, và gắn thương hiệu cho mọi email và tin nhắn bằng màu sắc, logo, phần chân trang hoặc mẫu HTML của riêng bạn. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Cổng thông tin thành viên](docs/features/member-portal.md)** | Một trung tâm đăng nhập duy nhất cho việc tham gia hiện tại và các cơ hội đang mở, cùng hồ sơ gia đình, sự kiện, hầu việc, lịch, dâng hiến và cầu nguyện theo phạm vi. |
 | [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Mười hai ngôn ngữ](docs/features/i18n.md)** | Chọn trong 12 ngôn ngữ giao diện cho từng website, có dự phòng tiếng Anh và chuyển đổi một cú nhấp từ tiếng Trung giản thể sang phồn thể. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[Email & tự động hóa](docs/features/email-automation.md)** | Liên kết đăng nhập, lời nhắc và bản tóm tắt, với ghi nhật ký cục bộ và cấu hình chạy thật có thể dùng gói trả phí. |
@@ -277,7 +315,7 @@ Mỗi tính năng đều có một hướng dẫn riêng bằng ngôn ngữ đơ
 **Chọn các mô-đun của bạn.** Hầu hết các khả năng nghiệp vụ tùy chọn là **mô-đun** mà bạn có thể tắt
 từ một bảng điều khiển trong Settings — bản tin, bài giảng, bảng cầu nguyện, xếp lịch tình nguyện viên,
 và nhiều mục khác. Các bản cài đặt mới ghi rõ từng thiết lập mô-đun dựa trên lựa chọn khi cài đặt;
-bản demo Full Church chọn cả 21 mô-đun (Service Planning và Event Logistics được bật riêng). Chỉ với các bản cài đặt cũ, những dòng mô-đun còn thiếu giữ
+bản demo Full Church cài đặt cả 26 mô-đun và bật 21 mô-đun (Service Planning, Event Logistics, Pledges, Missions và Announcements ban đầu tắt và được bật trong Settings). Chỉ với các bản cài đặt cũ, những dòng mô-đun còn thiếu giữ
 hành vi mặc định là bật như trước. Một Hội Thánh chỉ muốn giờ thờ phượng và bài giảng có thể ẩn
 phần còn lại chỉ với một cú nhấp: các trang, liên kết và email của mô-đun biến mất cùng lúc, và không có gì
 bị xóa. Xem [**`docs/features/modules.md`**](docs/features/modules.md).
@@ -307,6 +345,9 @@ bị xóa. Xem [**`docs/features/modules.md`**](docs/features/modules.md).
 | `learning` | Learning | 学习 | Either |
 | `planning` | Service Planning | 服事流程 | Either |
 | `event-logistics` | Event Logistics | 活动后勤 | Either |
+| `pledges` | Pledges | 认献 | Either |
+| `missions` | Missions | 宣教 | Either |
+| `announcements` | Announcements | 公告通知 | Either |
 
 ### Quản lý cộng đồng và quy trình
 
@@ -348,6 +389,11 @@ các liên kết đăng nhập không mật khẩu như phần còn lại của 
 ghi nhớ.
 
 ![Việc tham gia hiện tại và các cơ hội đang mở của một thành viên trên cùng một trang](docs/images/portal/member-opportunities.png)
+
+Thành viên cũng có thể dùng **ứng dụng thành viên** tại `/app`: một phiên bản website ưu tiên điện thoại với
+các thẻ Main, Events, Groups và Giving, được mở trong trình duyệt và thêm vào màn hình
+chính mà không cần qua kho ứng dụng. Quản trị viên chọn các thẻ của ứng dụng trong **Settings → Member app**. Xem
+[**`docs/features/member-app.md`**](docs/features/member-app.md).
 
 Những người phụ trách mục vụ, nhóm, Trường Chúa Nhật và đội hầu việc có một bảng điều khiển theo phạm vi tài nguyên tại
 `/<locale>/manage`. Việc đăng nhập vào ứng dụng của Hội Thánh bảo vệ trang này, và mọi thao tác đều kiểm tra
@@ -444,7 +490,7 @@ email đã có hay khôi phục quyền truy cập bị thu hồi. Nếu quá tr
 
 Lệnh `npm run setup` chỉ dùng terminal vẫn còn. Quá trình cài đặt cung cấp **Website** (8 mô-đun
 xuất bản tập trung), **Website + Community** (18 mô-đun; có thể thêm Cổng thông tin thành viên trên D1) và
-**Full Church** (21 mô-đun; Service Planning được bật riêng). Giving
+**Full Church** (cài đặt cả 26 mô-đun, bật 21 mô-đun; Service Planning, Event Logistics, Pledges, Missions và Announcements được bật riêng). Giving
 tự động chọn Supabase (Registration miễn phí chạy trên D1); các lựa chọn tương thích D1 chọn D1 trừ khi bạn
 chủ động ghi đè hệ thống lưu trữ. Yêu cầu về tài khoản phụ thuộc vào chế độ Local hay Deploy,
 như trình bày chi tiết bên dưới. Để tự động hóa, hãy truyền mọi câu trả lời cùng `--yes`; thêm `--json` để có một
@@ -490,7 +536,7 @@ các lệnh cụ thể, [**`docs/deploy.md`**](docs/deploy.md) là hướng dẫ
 
 Hãy bắt đầu với `npm run setup`, chọn **Deploy**, và trả lời các câu hỏi về tính năng và Hội Thánh.
 Nó tạo hoặc nhập các tài nguyên cần thiết, ghi cấu hình được tạo ra, áp dụng các
-migration, ghi lại cả 23 thiết lập mô-đun, và khởi tạo quản trị viên đầu tiên. Sau đó nó bàn giao
+migration, ghi lại cả 26 thiết lập mô-đun, và khởi tạo quản trị viên đầu tiên. Sau đó nó bàn giao
 cho `npm run deploy`. Chạy `npm run doctor` để có báo cáo sẵn sàng schema-v2, và dùng
 danh sách kiểm tra `/admin/onboarding` luôn bật cho cùng các mã định danh kiểm tra ổn định.
 Giving, Registration, Groups, Teams, Newcomer, các lần nhập dữ liệu và tích hợp Planning
@@ -568,8 +614,8 @@ xếp lịch tình nguyện viên, điểm danh trẻ em, điểm danh tham dự
 Church4Christ là một lựa chọn. Mã nguồn miễn phí theo GPL-3.0 và bạn tự lưu trữ
 trên Cloudflare Workers. Nó bao quát cá nhân, nhóm, điểm danh, xếp lịch tình nguyện viên,
 tham dự và website Hội Thánh, và có thể đọc Planning Center People qua một
-đồng bộ hóa chỉ đọc tùy chọn trong lúc bạn chuyển đổi. Nó không có các ứng dụng di động,
-SMS hay việc lên danh sách bài hát thờ phượng của Planning Center. Xem
+đồng bộ hóa chỉ đọc tùy chọn trong lúc bạn chuyển đổi. Nó gửi thông báo qua email và, tùy chọn,
+qua SMS hoặc WhatsApp. Nó không có các ứng dụng di động gốc hay việc lên danh sách bài hát thờ phượng của Planning Center. Xem
 [Bạn đang tìm giải pháp mã nguồn mở thay thế Planning Center?](#bạn-đang-tìm-giải-pháp-mã-nguồn-mở-thay-thế-planning-center)
 
 **Nó có miễn phí không?**
@@ -613,9 +659,25 @@ không phải là tư vấn pháp lý.
 
 ## Đóng góp & lộ trình
 
-Rất hoan nghênh các đóng góp — báo lỗi, bản dịch, tính năng mới. Hãy bắt đầu với
-[`CONTRIBUTING.md`](CONTRIBUTING.md) để biết cách thiết lập môi trường phát triển và năm quy tắc của dự án, và
-[`SECURITY.md`](SECURITY.md) nếu bạn phát hiện một vấn đề bảo mật.
+Rất hoan nghênh đóng góp từ bên ngoài: báo lỗi, đề xuất tính năng và cải tiến,
+bản dịch, tài liệu, và pull request. Chúng tôi đặc biệt mong người bản ngữ duyệt
+và xác nhận các bản dịch hiện có trên 12 ngôn ngữ giao diện, về độ chính xác,
+cách diễn đạt tự nhiên, và thuật ngữ Hội Thánh hoặc thần học. Hãy bắt đầu với
+[`CONTRIBUTING.md`](CONTRIBUTING.md) để biết quy trình fork và pull request, cách thiết lập môi trường phát triển
+và năm quy tắc của dự án, đồng thời tuân theo [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+- Báo lỗi hoặc đề xuất cải tiến trên
+  [GitHub Issues](https://github.com/leveo/church4christ/issues). Hãy dùng mẫu báo lỗi
+  hoặc mẫu đề xuất tính năng. Ý tưởng mở và hỏi đáp thuộc về
+  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+- Người bản ngữ có thể xác nhận, sửa, hoặc đề xuất câu chữ giao diện bằng
+  mẫu [Duyệt và cập nhật bản dịch](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  Không cần viết mã. Nếu muốn tự sửa tệp ngôn ngữ, hãy theo [`docs/i18n.md`](docs/i18n.md)
+  và [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Báo cáo vấn đề bảo mật một cách riêng tư, như mô tả trong [`SECURITY.md`](SECURITY.md).
+- Công việc kỹ thuật đã biết nhưng chưa làm — độ tin cậy, hiệu năng, giá trị
+  gắn cứng trong mã, và thời gian build — được liệt kê trong
+  [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
 
 **Trên đường chân trời (chưa được xây dựng):** một "chợ trao đổi" giữa các Hội Thánh để chia sẻ
 giao diện và nội dung là một ý tưởng chúng tôi đang cân nhắc, không phải lời hứa. Nếu điều đó quan trọng với Hội Thánh
