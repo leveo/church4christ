@@ -36,6 +36,8 @@ What this application adds on top:
 - **A giving history each family can see** — a private **My giving** page with the
   household's gifts (pending, refunded, and disputed gifts are labeled), recurring gifts, and
   year totals.
+- **Expenses** — optional reimbursements with receipts, approval in levels, a budget, and a
+  QuickBooks Online connection. See [Expenses](expenses.md).
 - **Annual giving statements** — a printable page per donor per year, plus an admin action
   that emails everyone a link to theirs.
 
@@ -188,7 +190,8 @@ payment payloads are never shown there.
 ## For developers
 
 - **Backend gating:** `giving` is Supabase-only (`requiresBackend: 'supabase'`). It owns the
-  `/give/checkout`, `/my/giving`, `/api/giving`, and `/admin/giving` prefixes.
+  `/give/checkout`, `/my/giving`, `/my/expenses`, `/my/approvals`, `/api/giving`, and
+  `/admin/giving` prefixes.
 - **Schema:** `migrations-supabase/0002_giving.sql` (funds, gifts, recurring gifts) and
   `0039_giving_production.sql`, which adds `gifts.livemode`, `paid_at`, `refunded_cents`,
   `stripe_charge_id`, the `us_bank_account` method and `disputed` status, `recurring_gifts.livemode`

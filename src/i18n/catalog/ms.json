@@ -74,7 +74,7 @@
     },
     "giving": {
       "label": "Pemberian",
-      "description": "Rekodkan pemberian dan terima pembayaran Stripe secara pilihan."
+      "description": "Rekodkan pemberian, bayar balik perbelanjaan, dan terima pembayaran Stripe secara pilihan."
     },
     "registration": {
       "label": "Pendaftaran",

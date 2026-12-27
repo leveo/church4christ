@@ -51,7 +51,7 @@ const TABLES_BY_CAPABILITY = Object.freeze({
     'group_members', 'group_files', 'prayer_items', 'households', 'household_members',
     'reg_events', 'reg_event_i18n', 'registrations', 'event_admins',
   ]),
-  giving: Object.freeze(['funds', 'fund_i18n', 'gifts', 'recurring_gifts', 'stripe_customers', 'giving_statement_outbox', 'giving_audit_events', 'households', 'household_members', 'identity_giving_checkout_continuations']),
+  giving: Object.freeze(['funds', 'fund_i18n', 'gifts', 'recurring_gifts', 'stripe_customers', 'giving_statement_outbox', 'giving_audit_events', 'expense_budget_lines', 'expense_approvers', 'expense_requests', 'expense_items', 'expense_files', 'expense_approvals', 'expense_events', 'expense_quickbooks', 'expense_quickbooks_states', 'expense_quickbooks_accounts', 'expense_quickbooks_entries', 'households', 'household_members', 'identity_giving_checkout_continuations']),
   registration: Object.freeze([
     'reg_events', 'reg_event_i18n', 'reg_questions', 'reg_question_i18n', 'registrations', 'reg_answers', 'reg_attendees', 'reg_attendee_answers', 'reg_ticket_types', 'reg_ticket_type_i18n', 'reg_checkins', 'reg_activity', 'reg_event_access', 'reg_outbox', 'identity_registration_continuations',
   ]),

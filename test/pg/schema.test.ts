@@ -31,6 +31,18 @@ const SUPABASE_ONLY_TABLES = new Set([
   'stripe_customers',
   'giving_statement_outbox',
   'giving_audit_events',
+  // Expenses, inside Giving
+  'expense_budget_lines',
+  'expense_approvers',
+  'expense_requests',
+  'expense_items',
+  'expense_files',
+  'expense_approvals',
+  'expense_events',
+  'expense_quickbooks',
+  'expense_quickbooks_states',
+  'expense_quickbooks_accounts',
+  'expense_quickbooks_entries',
 ]);
 
 // Private relations are qualified and deliberately separate from the public

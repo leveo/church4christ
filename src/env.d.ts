@@ -24,6 +24,13 @@ declare namespace Cloudflare {
     PLANNING_CENTER_WEBHOOK_SECRET?: string;
     /** Identifying app + contact URL/email required by Planning Center API. */
     PLANNING_CENTER_USER_AGENT?: string;
+    /** QuickBooks Online app (docs/features/expenses.md); all optional, Worker secrets, never in DB/vars. */
+    QUICKBOOKS_CLIENT_ID?: string;
+    QUICKBOOKS_CLIENT_SECRET?: string;
+    /** 32 random bytes in base64; encrypts the stored QuickBooks tokens. */
+    QUICKBOOKS_TOKEN_KEY?: string;
+    /** 'sandbox' (default) or 'production'. */
+    QUICKBOOKS_ENVIRONMENT?: string;
     /** Text messages via Twilio (docs/sms.md); Worker secrets, never in DB/vars. */
     TWILIO_ACCOUNT_SID?: string;
     TWILIO_AUTH_TOKEN?: string;

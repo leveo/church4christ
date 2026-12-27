@@ -1,0 +1,38 @@
+---
+// The lines of an expense: date, what it was for, budget code, amount. Works without JavaScript: blank rows are
+// ignored, and the "more rows" button posts the form back with extra ones.
+import { t } from '../../lib/i18n';
+import type { Locale } from '../../lib/locales';
+import { tin, lab, errorText, btnSecondary } from '../../lib/adminUi';
+import { MAX_ITEMS } from '../../lib/expenseModel';
+import type { BudgetLine } from '../../lib/expenseBudget';
+interface Row { date: string; description: string; amount: string; code: string }
+interface Props { lang: Locale; rows: Row[]; lines: BudgetLine[]; today: string; currency: string; errors: Record<string, string> }
+const { lang, rows, lines, today, currency, errors } = Astro.props;
+const areas = [...new Map(lines.map((l) => [l.area_code, l.area_name])).entries()];
+---
+<fieldset class="space-y-4">
+  <legend class="text-base font-semibold">{t(lang, 'expenses.items')}</legend>
+  <p class="text-sm text-ink-muted">{t(lang, 'expenses.itemsHint')}</p>
+  {errors.items && <p class={errorText} role="alert">{t(lang, errors.items)}</p>}
+  {rows.map((row, index) => (
+    <div class="grid gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-[9.5rem_minmax(0,1.4fr)_minmax(0,1fr)_8rem]" role="group" aria-label={t(lang, 'expenses.itemNumber', { number: String(index + 1) })}>
+      <label class="block"><span class={lab}>{t(lang, 'admin.giving.colDate')}</span><input type="date" name="item_date" max={today} value={row.date} class={tin} /></label>
+      <label class="block"><span class={lab}>{t(lang, 'expenses.itemDescription')}</span><input name="item_description" maxlength="200" value={row.description} class={tin} /></label>
+      <label class="block">
+        <span class={lab}>{t(lang, 'expenses.budgetCode')}</span>
+        <select name="item_code" class={tin}>
+          <option value="">{t(lang, 'expenses.noCode')}</option>
+          {areas.map(([code, name]) => (
+            <optgroup label={name}>
+              {lines.filter((l) => l.area_code === code).map((l) => <option value={l.code} selected={l.code === row.code}>{l.code} · {l.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label class="block"><span class={lab}>{t(lang, 'admin.giving.colAmount')} ({currency.toUpperCase()})</span><input name="item_amount" inputmode="decimal" autocomplete="off" value={row.amount} class={tin} /></label>
+      {errors[`item.${index}`] && <p class={`${errorText} sm:col-span-full`} role="alert">{t(lang, errors[`item.${index}`])}</p>}
+    </div>
+  ))}
+  {rows.length < MAX_ITEMS && <button type="submit" name="action" value="more" formnovalidate class={btnSecondary}>{t(lang, 'expenses.moreRows')}</button>}
+</fieldset>

@@ -34,6 +34,10 @@ try {
   const givingStatements = existsSync('seed/giving-seed.sql')
     ? seedStatements(readFileSync('seed/giving-seed.sql', 'utf8'))
     : [];
+  // Expenses belong to Giving; their demo requests name people from dev-seed.sql.
+  const expenseStatements = existsSync('seed/expenses-seed.sql')
+    ? seedStatements(readFileSync('seed/expenses-seed.sql', 'utf8'))
+    : [];
   // Registration demo data (it includes paid events, which need Postgres) lives in
   // its own seed that only this Postgres path loads. Applied after giving-seed.sql
   // and before the sequence reset, same existsSync tolerance.
@@ -47,7 +51,7 @@ try {
     ? seedStatements(readFileSync('seed/portal-seed.sql', 'utf8'))
     : [];
   await sql.begin(async (tx) => {
-    for (const statement of [...statements, ...givingStatements, ...registrationStatements, ...portalStatements]) {
+    for (const statement of [...statements, ...givingStatements, ...expenseStatements, ...registrationStatements, ...portalStatements]) {
       await tx.unsafe(statement);
     }
     // The seed inserts explicit ids, which never advances the identity
@@ -62,7 +66,7 @@ try {
       );
     }
   });
-  console.log(`seeded ${statements.length + givingStatements.length + registrationStatements.length + portalStatements.length} statements`);
+  console.log(`seeded ${statements.length + givingStatements.length + expenseStatements.length + registrationStatements.length + portalStatements.length} statements`);
 } catch (err) {
   console.error(err);
   process.exitCode = 1;

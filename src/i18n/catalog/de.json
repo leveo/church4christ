@@ -74,7 +74,7 @@
     },
     "giving": {
       "label": "Spenden",
-      "description": "Spenden erfassen und optional Stripe-Zahlungen annehmen."
+      "description": "Spenden erfassen, Auslagen erstatten und optional Stripe-Zahlungen annehmen."
     },
     "registration": {
       "label": "Anmeldung",

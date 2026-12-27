@@ -94,7 +94,8 @@
         "planning.rs.item",
         "planning.rs.min",
         "register.review.total",
-        "admin.reg.lx.kind.hotel"
+        "admin.reg.lx.kind.hotel",
+        "expenses.itemNumber"
       ],
       "values": []
     },
@@ -200,7 +201,9 @@
         "admin.reg.lx.table",
         "admin.reg.lx.tableWord",
         "register.manage.table",
-        "reg.email.assign.table"
+        "reg.email.assign.table",
+        "expenses.budget",
+        "expenses.kindLabel"
       ],
       "values": []
     },

@@ -1,0 +1,56 @@
+---
+// Turns expenses on for members, and the few rules they work by.
+import Admin from '../../../../layouts/Admin.astro';
+import FinanceSurface from '../../../../components/finance/FinanceSurface.astro';
+import FinanceHeader from '../../../../components/finance/FinanceHeader.astro';
+import ExpenseNav from '../../../../components/expenses/ExpenseNav.astro';
+import { t } from '../../../../lib/i18n';
+import { localeMeta, type Locale } from '../../../../lib/locales';
+import { centsToDecimal } from '../../../../lib/givingExport';
+import { tin, lab, btn, card, errorText, noticeErr, noticeOk } from '../../../../lib/adminUi';
+import { badForm, readFormData } from '../../../../lib/http';
+import { expenseDatabase, getExpenseSettings, isExpenseFinance, saveExpenseSettings } from '../../../../lib/expenseSettings';
+import { amountToCents } from '../../../../lib/expenseModel';
+import { field } from '../../../../lib/expenseUi';
+
+const user = Astro.locals.user;
+if (!isExpenseFinance(user)) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const db = expenseDatabase(Astro.locals);
+const settings = await getExpenseSettings(db);
+const errors: Record<string, string> = {};
+let v = { enabled: settings.enabled, instructions: settings.instructions, receipt: centsToDecimal(settings.receiptFromCents), month: settings.yearStartMonth, notify: settings.notifyEmail };
+if (Astro.request.method === 'POST') {
+  const fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
+  v = { enabled: fd.get('enabled') !== null, instructions: field(fd, 'instructions', 4000), receipt: field(fd, 'receipt'), month: Number(field(fd, 'month')), notify: field(fd, 'notify') };
+  const receiptFromCents = v.receipt ? amountToCents(v.receipt) : 0;
+  if (receiptFromCents === null) errors.receipt = 'errors.amountInvalid';
+  if (!Number.isInteger(v.month) || v.month < 1 || v.month > 12) errors.month = 'errors.invalidOption';
+  if (v.notify && (v.notify.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(v.notify))) errors.notify = 'errors.emailInvalid';
+  if (Object.keys(errors).length === 0) {
+    await saveExpenseSettings(db, { enabled: v.enabled, instructions: v.instructions, receiptFromCents: receiptFromCents!, yearStartMonth: v.month, notifyEmail: v.notify });
+    return Astro.redirect('/admin/giving/expenses/settings?saved=1', 303);
+  }
+}
+const monthName = new Intl.DateTimeFormat(localeMeta(lang).intl, { month: 'long', timeZone: 'UTC' });
+const heading = t(lang, 'expenses.settings');
+---
+<Admin title={heading}>
+<FinanceSurface>
+  <FinanceHeader locale={lang} title={heading} description={t(lang, 'expenses.settingsIntro')}>
+    <a href="/admin/giving/expenses" class="text-primary hover:underline">&larr; {t(lang, 'expenses.requests')}</a>
+  </FinanceHeader>
+  <ExpenseNav lang={lang} enabled={settings.enabled} />
+  {Astro.url.searchParams.has('saved') && Object.keys(errors).length === 0 && <p class={noticeOk} role="status">{t(lang, 'admin.form.saved')}</p>}
+  {Object.keys(errors).length > 0 && <p class={noticeErr} role="alert">{t(lang, 'admin.form.fixErrors')}</p>}
+  <form method="post" class={`${card} mt-6 max-w-2xl space-y-6`}>
+    <label class="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="enabled" checked={v.enabled} class="mt-1" /><span><strong class="block font-semibold">{t(lang, 'expenses.enable')}</strong><span class="text-ink-muted">{t(lang, 'expenses.enableHint')}</span></span></label>
+    <label class="block"><span class={lab}>{t(lang, 'expenses.instructions')}</span><textarea name="instructions" rows="5" maxlength="4000" class={tin}>{v.instructions}</textarea><span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.instructionsHint')}</span></label>
+    <label class="block"><span class={lab}>{t(lang, 'expenses.receiptFrom')} ({settings.currency.toUpperCase()})</span><input name="receipt" inputmode="decimal" value={v.receipt} class={tin} /><span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.receiptFromHint')}</span>{errors.receipt && <span class={errorText}>{t(lang, errors.receipt)}</span>}</label>
+    <label class="block"><span class={lab}>{t(lang, 'expenses.yearStart')}</span><select name="month" class={tin}>{Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option value={m} selected={v.month === m}>{monthName.format(new Date(Date.UTC(2026, m - 1, 1)))}</option>)}</select><span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.yearStartHint')}</span>{errors.month && <span class={errorText}>{t(lang, errors.month)}</span>}</label>
+    <label class="block"><span class={lab}>{t(lang, 'expenses.notifyEmail')}</span><input type="email" name="notify" maxlength="254" value={v.notify} class={tin} /><span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.notifyEmailHint')}</span>{errors.notify && <span class={errorText}>{t(lang, errors.notify)}</span>}</label>
+    <button type="submit" class={btn}>{t(lang, 'admin.form.save')}</button>
+  </form>
+</FinanceSurface>
+</Admin>

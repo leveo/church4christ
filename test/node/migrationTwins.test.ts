@@ -24,7 +24,9 @@ interface Tree {
 }
 
 /** Migrations that change one backend only, as "<directory>/<file>" with the reason. */
-const NO_TWIN: Record<string, string> = {};
+const NO_TWIN: Record<string, string> = {
+  'migrations-supabase/0050_giving_expenses.sql': 'Expenses belong to Giving, whose tables exist on PostgreSQL only.',
+};
 
 const numberOf = (name: string) => Number(name.slice(0, 4));
 

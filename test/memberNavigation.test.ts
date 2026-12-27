@@ -23,6 +23,14 @@ describe('member navigation', () => {
       }
     }
   });
+  it('shows expenses and approvals only when they are asked for and Giving is on', () => {
+    const keys = (modules: string[], extra: ('expenses' | 'approvals')[]) => memberNavigation(new Set(modules), 'en', new Set(extra)).map((link) => link.key);
+    expect(keys(['giving'], [])).not.toContain('expenses');
+    expect(keys(['giving'], ['expenses'])).toContain('expenses');
+    expect(keys(['giving'], ['expenses'])).not.toContain('approvals');
+    expect(keys(['giving'], ['expenses', 'approvals'])).toContain('approvals');
+    expect(keys([], ['expenses', 'approvals'])).toEqual(['profile', 'security']);
+  });
   it('localizes labels and links with no duplicate destinations', () => {
     const modules = new Set(['portal', 'registration', 'serve', 'groups', 'giving', 'learning']);
     const en = memberNavigation(modules, 'en');

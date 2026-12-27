@@ -1,0 +1,121 @@
+---
+// Who approves what: up to five levels, per budget line, per area, or for everything, each from an amount upwards.
+import Admin from '../../../../layouts/Admin.astro';
+import FinanceSurface from '../../../../components/finance/FinanceSurface.astro';
+import FinanceHeader from '../../../../components/finance/FinanceHeader.astro';
+import ExpenseNav from '../../../../components/expenses/ExpenseNav.astro';
+import { t } from '../../../../lib/i18n';
+import type { Locale } from '../../../../lib/locales';
+import { formatCents } from '../../../../lib/money';
+import { tin, lab, btn, rowBtn, badge, badgeInactive, errorText, noticeOk, th, td } from '../../../../lib/adminUi';
+import { badForm, readFormData } from '../../../../lib/http';
+import { listPeople } from '../../../../lib/adminDb';
+import { currentBudgetYear, expenseDatabase, getExpenseSettings, isExpenseFinance } from '../../../../lib/expenseSettings';
+import { addApprover, budgetYears, listApprovers, listBudgetLines, removeApprover, usableRules } from '../../../../lib/expenseBudget';
+import { amountToCents, MAX_LEVEL } from '../../../../lib/expenseModel';
+import { field, idOf } from '../../../../lib/expenseUi';
+
+const user = Astro.locals.user;
+if (!isExpenseFinance(user)) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const db = expenseDatabase(Astro.locals);
+const settings = await getExpenseSettings(db);
+const current = currentBudgetYear(settings);
+const years = await budgetYears(db);
+const [rules, lines, people] = await Promise.all([listApprovers(db), listBudgetLines(db, years.includes(current) ? current : years[0] ?? current), listPeople(db, {})]);
+const approvers = people.filter((p) => p.active === 1 && p.email);
+const areas = [...new Map(lines.map((l) => [l.area_code, l.area_name])).entries()];
+// A scope is posted as [area, line] in JSON: a position in this list could mean another line after an upload.
+const scopes = [
+  { area: '', line: '', label: t(lang, 'expenses.scopeAll') },
+  ...areas.flatMap(([code, name]) => [
+    { area: code, line: '', label: name },
+    ...lines.filter((l) => l.area_code === code).map((l) => ({ area: code, line: l.code, label: `${name} › ${l.code} · ${l.name}` })),
+  ]),
+];
+const scopeValue = (s: { area: string; line: string }) => JSON.stringify([s.area, s.line]);
+const errors: Record<string, string> = {};
+let fd: FormData | null = null;
+if (Astro.request.method === 'POST') {
+  fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
+  const saved = () => Astro.redirect('/admin/giving/expenses/approvers?saved=1', 303);
+  if (field(fd, 'action') === 'remove') {
+    const id = idOf(fd.get('id'));
+    if (id) await removeApprover(db, id);
+    return saved();
+  }
+  const posted = field(fd, 'scope');
+  const scope = scopes.find((s) => scopeValue(s) === posted);
+  const level = Number(field(fd, 'level'));
+  const amount = field(fd, 'min_amount');
+  const minAmountCents = amount ? amountToCents(amount) : 0;
+  const personId = idOf(fd.get('person'));
+  if (!scope) errors.scope = 'errors.invalidOption';
+  if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) errors.level = 'errors.invalidOption';
+  if (minAmountCents === null) errors.min_amount = 'errors.amountInvalid';
+  if (!personId || !approvers.some((p) => p.id === personId)) errors.person = 'errors.required';
+  if (scope && Object.keys(errors).length === 0) {
+    await addApprover(db, { areaCode: scope.area, lineCode: scope.line, level, minAmountCents: minAmountCents!, personId: personId! });
+    return saved();
+  }
+}
+const usable = usableRules(rules);
+const everywhere = usable.some((r) => r.areaCode === '' && r.level === 1);
+const uncovered = everywhere ? [] : areas.filter(([code]) => !usable.some((r) => r.level === 1 && r.areaCode === code && r.lineCode === '')).map(([, name]) => name);
+const areaName = new Map(areas);
+const lineName = new Map(lines.map((l) => [l.code, l.name]));
+const scopeLabel = (r: { area_code: string; line_code: string }) =>
+  !r.area_code ? t(lang, 'expenses.scopeAll') : [areaName.get(r.area_code) ?? r.area_code, r.line_code && [r.line_code, lineName.get(r.line_code)].filter(Boolean).join(' · ')].filter(Boolean).join(' › ');
+const heading = t(lang, 'expenses.approvers');
+---
+<Admin title={heading}>
+<FinanceSurface>
+  <FinanceHeader locale={lang} title={heading} description={t(lang, 'expenses.approversIntro')}>
+    <a href="/admin/giving/expenses" class="text-primary hover:underline">&larr; {t(lang, 'expenses.requests')}</a>
+  </FinanceHeader>
+  <ExpenseNav lang={lang} enabled={settings.enabled} />
+  {Astro.url.searchParams.has('saved') && !fd && <p class={noticeOk} role="status">{t(lang, 'admin.form.saved')}</p>}
+  <div class="finance-workspace">
+    <div class="finance-main space-y-5">
+      <ul class="finance-callout list-disc space-y-1 pl-9 text-sm">
+        {['expenses.rule.narrowest', 'expenses.rule.levels', 'expenses.rule.amount', 'expenses.rule.self'].map((key) => <li>{t(lang, key)}</li>)}
+      </ul>
+      {uncovered.length > 0 && <p class="text-sm font-medium text-warn">{t(lang, 'expenses.uncovered', { areas: uncovered.join(', ') })}</p>}
+      {rules.length === 0 ? <p class="finance-empty">{t(lang, 'expenses.approversEmpty')}</p> : (
+        <div class="finance-table relative [&_td]:align-middle!" role="region" aria-label={heading} tabindex="0">
+          <table>
+            <thead class="bg-surface-sunken"><tr>
+              <th class={th}>{t(lang, 'expenses.scope')}</th>
+              <th class={th}>{t(lang, 'expenses.level')}</th>
+              <th class={th}>{t(lang, 'expenses.approver')}</th>
+              <th class={`${th} finance-amount`}>{t(lang, 'expenses.fromAmount')}</th>
+              <th class={th}><span class="sr-only">{t(lang, 'admin.giving.colActions')}</span></th>
+            </tr></thead>
+            <tbody>
+              {rules.map((r) => (
+                <tr class="border-t border-border">
+                  <td class={td}>{scopeLabel(r)}</td>
+                  <td class={`${td} tabular-nums`}>{r.level}</td>
+                  <td class={td}>{r.display_name}{r.usable !== 1 && <span class={`ml-2 ${badge} ${badgeInactive}`}>{t(lang, 'expenses.cannotSignIn')}</span>}</td>
+                  <td class={`${td} finance-amount tabular-nums`}>{r.min_amount_cents > 0 ? formatCents(r.min_amount_cents, settings.currency, lang) : '—'}</td>
+                  <td class={td}><form method="post"><input type="hidden" name="action" value="remove" /><input type="hidden" name="id" value={r.id} /><button type="submit" class={rowBtn} aria-label={`${t(lang, 'admin.form.remove')}: ${r.display_name}, ${scopeLabel(r)}`}>{t(lang, 'admin.form.remove')}</button></form></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+    <form method="post" class="finance-side-form space-y-4">
+      <h2>{t(lang, 'expenses.addApprover')}</h2>
+      <input type="hidden" name="action" value="add" />
+      <label class="block"><span class={lab}>{t(lang, 'expenses.scope')}</span><select name="scope" class={tin}>{scopes.map((s) => <option value={scopeValue(s)} selected={fd ? field(fd, 'scope') === scopeValue(s) : s.area === ''}>{s.label}</option>)}</select>{errors.scope && <span class={errorText}>{t(lang, errors.scope)}</span>}</label>
+      <label class="block"><span class={lab}>{t(lang, 'expenses.level')}</span><select name="level" class={tin}>{Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((n) => <option value={n} selected={fd ? field(fd, 'level') === String(n) : n === 1}>{n}</option>)}</select>{errors.level && <span class={errorText}>{t(lang, errors.level)}</span>}</label>
+      <label class="block"><span class={lab}>{t(lang, 'expenses.approver')}</span><select name="person" required class={tin}><option value=""></option>{approvers.map((p) => <option value={p.id} selected={fd ? field(fd, 'person') === String(p.id) : false}>{p.display_name}</option>)}</select>{errors.person && <span class={errorText}>{t(lang, errors.person)}</span>}</label>
+      <label class="block"><span class={lab}>{t(lang, 'expenses.fromAmount')} ({settings.currency.toUpperCase()})</span><input name="min_amount" inputmode="decimal" value={fd ? field(fd, 'min_amount') : ''} class={tin} /><span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.fromAmountHint')}</span>{errors.min_amount && <span class={errorText}>{t(lang, errors.min_amount)}</span>}</label>
+      <button type="submit" class={btn}>{t(lang, 'expenses.addApprover')}</button>
+    </form>
+  </div>
+</FinanceSurface>
+</Admin>
