@@ -131,7 +131,7 @@ function problems(root: string): string[] {
 
 describe('agent plugin convention', () => {
   it('holds for every plugin in the repository', () => {
-    expect(pluginNames('.')).toContain('planning-center-import');
+    expect(pluginNames('.').sort()).toEqual(['planning-center-import', 'quickbooks-expenses']);
     expect(problems('.')).toEqual([]);
   });
 
@@ -199,6 +199,18 @@ describe('agent plugin convention', () => {
       expect(append(['C:', 'Users', 'someone'].join('\\'))).toMatch(/contains an absolute local path/);
       expect(append(`see ${['', 'home', 'someone', 'x'].join('/')}`)).toMatch(/contains an absolute local path/);
     });
+  });
+});
+
+describe('QuickBooks plugin', () => {
+  it('registers no server: the operator installs Intuit\'s own', () => {
+    expect(existsSync('plugins/quickbooks-expenses/.mcp.json')).toBe(false);
+  });
+
+  it('names no changing tool except creating a purchase', () => {
+    const skills = ['prepare-budget', 'reconcile-expenses'].map((skill) => readFileSync(`plugins/quickbooks-expenses/skills/${skill}/SKILL.md`, 'utf8'));
+    expect(skills[0]).not.toMatch(/\b(?:create|update|delete|send)_[a-z]+/);
+    expect(new Set(skills[1].match(/\b(?:create|update|delete|send)_[a-z]+/g))).toEqual(new Set(['create_purchase']));
   });
 });
 

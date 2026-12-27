@@ -159,6 +159,11 @@ export const IDENTITY_MERGE_REFERENCE_REGISTRY: readonly IdentityMergeReference[
   ref('stripe_customers', 'person_id', 'hard_conflict', 'A donor Stripe customer mapping never silently transfers between people.', 'postgres'),
   ref('giving_audit_events', 'actor_person_id', 'historical_preserve', 'Giving audit actor attribution remains historically exact.', 'postgres'),
   ref('giving_statement_outbox', 'person_id', 'historical_preserve', 'Statement delivery history remains attached to the original recipient.', 'postgres'),
+  ref('expense_approvers', 'person_id', 'hard_conflict', 'Who approves expenses is changed on purpose, never by a merge.', 'postgres'),
+  ref('expense_requests', 'person_id', 'hard_conflict', 'Expense requests require explicit review before an identity merge.', 'postgres'),
+  ref('expense_approvals', 'person_id', 'hard_conflict', 'A waiting expense approval must be answered or reassigned before a merge.', 'postgres'),
+  ref('expense_files', 'uploaded_by', 'historical_preserve', 'Expense file uploader attribution remains historically exact.', 'postgres'),
+  ref('expense_events', 'actor_person_id', 'historical_preserve', 'Expense history attribution remains historically exact.', 'postgres'),
   ref('church_private.stripe_checkout_requests', 'last_action_by', 'historical_preserve', 'Private Stripe action attribution remains historically exact.', 'postgres'),
   ref('church_private.stripe_webhook_events', 'last_action_by', 'historical_preserve', 'Private Stripe webhook attribution remains historically exact.', 'postgres'),
 ];

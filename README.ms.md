@@ -195,7 +195,8 @@ tiada pustaka lagu atau perancangan lagu penyembahan (Perancangan Kebaktian meli
 latihan). Pemberian dalam talian melalui Stripe (kad dan debit bank)
 berjalan dalam mod ujian sehingga anda melengkapkan senarai semak pelancaran; pendaftaran acara berbayar
 menggunakan mod Stripe yang sama. Modul pemberian juga merekodkan cek dan tunai dalam lejar luar talian
-serta menghasilkan penyata pemberian tahunan. Church4Christ ialah asas yang dijalankan dan diselenggara oleh pasukan anda, bukan
+serta menghasilkan penyata pemberian tahunan. Modul ini juga boleh mengurus bayaran balik perbelanjaan,
+tetapi ia bukan sistem perakaunan. Church4Christ ialah asas yang dijalankan dan diselenggara oleh pasukan anda, bukan
 perkhidmatan terhos dengan sokongan pembekal.
 
 Planning Center dan nama produk lain di atas ialah tanda dagangan pemilik masing-masing.
@@ -297,6 +298,7 @@ Setiap ciri mempunyai panduan bahasa mudahnya sendiri. Mulakan dengan mana-mana 
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Pembelajaran](docs/features/learning.md)** | Teruskan Sekolah Minggu dan pemuridan di antara perjumpaan dengan video dwibahasa, fail, tugasan, kuiz, dan status yang diselaraskan pembekal. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Pembina halaman](docs/features/page-builder.md)** | Seret dan lepas untuk menyusun halaman tersuai anda — berbilang bahasa, sentiasa selaras tema, dan halaman yang diterbitkan dimuatkan tanpa JavaScript. Pilihan; mematikannya tidak akan merosakkan halaman yang telah anda bina. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Pemberian](docs/features/giving.md)** | Dilaksanakan: pemberian dalam talian melalui Stripe (mod ujian secara lalai, mod langsung selepas senarai semak pelancaran), lejar luar talian untuk cek dan tunai, serta penyata pemberian tahunan. |
+|  | **[Perbelanjaan](docs/features/expenses.md)** | Bahagian pilihan dalam Pemberian: ahli memohon bayaran balik dengan resit, orang yang berkenaan meluluskan dalam sehingga lima peringkat, dan pasukan kewangan membayar serta menjejak perbelanjaan berbanding belanjawan yang dimuat naik. Perbelanjaan yang telah dibayar boleh dihantar ke [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Pendaftaran](docs/features/registration.md)** | Dilaksanakan: pendaftaran acara percuma di D1 atau Supabase, soalan tersuai, senarai menunggu, peringkat acara, dan eksport senarai peserta, serta pembayaran Stripe berbayar di Supabase dalam mod Stripe yang sama dengan Pemberian (sahkan dengan pendaftaran langsung yang kecil sebelum bergantung padanya). |
 |  | **[Logistik acara](docs/features/event-logistics.md)** | Tambahan pilihan untuk Pendaftaran: tempatkan orang dalam bilik, susun mereka di meja dengan pratonton Tempat duduk automatik, bahagikan mereka kepada kumpulan kecil, dan cetak senarai bilik, papan tanda pintu, serta kad meja. |
 |  | **[Ikrar](docs/features/pledges.md)** | Pilihan: jalankan kempen ikrar iman dengan pratonton pelan secara langsung, kod untuk menambah pada ikrar, e-mel pengesahan, kemasukan kad kertas, kemajuan sasaran, dan eksport CSV. Dengan Pemberian dihidupkan, pautkan dana untuk menjejaki jumlah sebenar yang telah diberikan oleh setiap isi rumah. |

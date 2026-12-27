@@ -1,0 +1,144 @@
+---
+// One request as everybody sees it: details, lines, files, signatures, history. Pages put their own actions around it.
+// A requester never gets internal files or notes; that is decided here, once.
+import { t } from '../../lib/i18n';
+import { localePath, type Locale } from '../../lib/locales';
+import { formatDate } from '../../lib/dates';
+import { formatCents } from '../../lib/money';
+import { badge, badgeActive, badgeInactive, badgeScheduled, card, rowBtn, th, td } from '../../lib/adminUi';
+import { codeLabel, kindLabel, localTime, methodLabel, statusBadgeClass, statusLabel, visibleEvents } from '../../lib/expenseUi';
+import type { ExpenseAccess, ExpenseDetail } from '../../lib/expenseDb';
+import type { BudgetLineStatus } from '../../lib/expenseBudget';
+interface Props {
+  lang: Locale; detail: ExpenseDetail; access: ExpenseAccess; heading?: 'h2' | 'h3';
+  /** Budget of the request's year, to show what is left. Not for requesters. */
+  budget?: BudgetLineStatus[];
+  /** Ids of files the viewer may remove here. The page handles the post (action=remove_file). */
+  removable?: number[];
+}
+const { lang, detail, access, heading: H = 'h2', budget = [], removable = [] } = Astro.props;
+const { request, items, approvals } = detail;
+const money = (cents: number) => formatCents(cents, request.currency, lang);
+const files = detail.files.filter((f) => access !== 'requester' || f.internal === 0);
+const events = visibleEvents(detail.events, access);
+const left = new Map(budget.map((l) => [l.code, l.available_cents]));
+// What the approvers of an approved request still need to know is what is left after it; it is already counted then.
+const counted = request.status === 'approved' || request.status === 'paid';
+const ofCode = new Map<string, number>();
+for (const item of items) ofCode.set(item.line_code, (ofCode.get(item.line_code) ?? 0) + item.amount_cents);
+const facts: [string, string][] = [
+  [t(lang, 'expenses.requester'), request.requester_name],
+  [t(lang, 'expenses.kindLabel'), kindLabel(lang, request.kind)],
+  [t(lang, 'expenses.payee'), request.payee_name],
+  ...(request.payee_address ? [[t(lang, 'expenses.payeeAddress'), request.payee_address] as [string, string]] : []),
+  [t(lang, 'expenses.howPaid'), `${methodLabel(lang, request.payment_method)}${request.card_last4 ? ` ···· ${request.card_last4}` : ''}`],
+  [t(lang, 'expenses.budgetYear'), String(request.budget_year)],
+  ...(request.submitted_at ? [[t(lang, 'expenses.submittedOn'), `${localTime(request.submitted_at)}${request.signed_name ? ` · ${request.signed_name}` : ''}`] as [string, string]] : []),
+  ...(request.paid_on ? [[t(lang, 'expenses.paidOn'), `${formatDate(request.paid_on, lang)}${request.payment_reference ? ` · ${request.payment_reference}` : ''}`] as [string, string]] : []),
+];
+const approvalBadge: Record<string, string> = { pending: badgeScheduled, approved: badgeActive, declined: badgeInactive, returned: badgeInactive, superseded: badgeInactive };
+const shownApprovals = approvals.filter((a) => a.status !== 'superseded');
+---
+<div class="space-y-6">
+  <section class={card}>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0">
+        <span class={`${badge} ${statusBadgeClass(request.status)}`}>{statusLabel(lang, request.status, access !== 'requester')}</span>
+        <p class="mt-3 whitespace-pre-line break-words">{request.purpose}</p>
+      </div>
+      <p class="text-2xl font-semibold tabular-nums">{money(request.total_cents)}</p>
+    </div>
+    <dl class="mt-5 grid gap-4 border-t border-border pt-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      {facts.map(([label, value]) => <div><dt class="text-xs text-ink-muted">{label}</dt><dd class="mt-1 whitespace-pre-line break-words">{value}</dd></div>)}
+    </dl>
+  </section>
+
+  <section class={card}>
+    <H class="text-lg font-semibold">{t(lang, 'expenses.items')}</H>
+    <div class="mt-3 overflow-x-auto" role="region" aria-label={t(lang, 'expenses.items')} tabindex="0">
+      <table class="w-full border-collapse">
+        <thead><tr>
+          <th class={th}>{t(lang, 'admin.giving.colDate')}</th>
+          <th class={th}>{t(lang, 'expenses.itemDescription')}</th>
+          <th class={th}>{t(lang, 'expenses.budgetCode')}</th>
+          <th class={`${th} text-right`}>{t(lang, 'admin.giving.colAmount')}</th>
+        </tr></thead>
+        <tbody>
+          {items.map((item) => (
+            <tr class="border-t border-border align-top">
+              <td class={`${td} whitespace-nowrap tabular-nums`}>{formatDate(item.spent_on, lang)}</td>
+              <td class={`${td} break-words`}>{item.description}</td>
+              <td class={td}>{codeLabel(lang, item)}{item.area_name && <span class="block text-xs text-ink-muted">{item.area_name}</span>}</td>
+              <td class={`${td} whitespace-nowrap text-right tabular-nums`}>{money(item.amount_cents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {access !== 'requester' && budget.length > 0 && (
+      <ul class="mt-4 space-y-1 border-t border-border pt-4 text-sm">
+        {[...ofCode].filter(([code]) => left.has(code)).map(([code, cents]) => {
+          const after = left.get(code)! - (counted ? 0 : cents);
+          return <li class:list={[after < 0 && 'font-semibold text-danger']}>{t(lang, 'expenses.budgetAfter', { code, amount: money(after) })}</li>;
+        })}
+      </ul>
+    )}
+  </section>
+
+  <section class={card} id="files">
+    <H class="text-lg font-semibold">{t(lang, 'expenses.files')}</H>
+    {files.length === 0 && <p class="mt-3 text-sm text-ink-muted">{t(lang, 'expenses.noFiles')}</p>}
+    <ul class="mt-3 divide-y divide-border">
+      {files.map((file) => (
+        <li class="flex flex-wrap items-center justify-between gap-3 py-2">
+          <a href={localePath(lang, `/my/expenses/${request.id}/files/${file.id}`)} target="_blank" rel="noopener" class="inline-flex min-h-11 min-w-0 items-center break-all text-sm text-primary hover:underline">{file.file_name}</a>
+          <span class="flex items-center gap-3 text-xs text-ink-muted">
+            {file.internal === 1 && <span class={`${badge} ${badgeInactive}`}>{t(lang, 'expenses.internal')}</span>}
+            {(file.size_bytes / 1024 / 1024).toFixed(1)} MB
+            {removable.includes(file.id) && (
+              <form method="post" data-confirm={t(lang, 'expenses.removeFileConfirm')}>
+                <input type="hidden" name="action" value="remove_file" /><input type="hidden" name="file" value={file.id} />
+                <button type="submit" class={rowBtn}>{t(lang, 'admin.form.remove')}</button>
+              </form>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+    <slot name="files" />
+  </section>
+
+  {shownApprovals.length > 0 && (
+    <section class={card}>
+      <H class="text-lg font-semibold">{t(lang, 'expenses.approvals')}</H>
+      <ul class="mt-3 divide-y divide-border text-sm">
+        {shownApprovals.map((a) => (
+          <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+            <span class="min-w-0">
+              <strong class="font-semibold">{a.person_name}</strong>
+              <span class="text-ink-muted"> · {t(lang, 'expenses.levelNumber', { level: String(a.level) })} · {a.line_code || t(lang, 'expenses.noCode')}</span>
+            </span>
+            <span class="flex items-center gap-2 text-xs text-ink-muted">
+              {a.decided_at && localTime(a.decided_at)}
+              <span class={`${badge} ${approvalBadge[a.status]}`}>{t(lang, `expenses.signature.${a.status}`)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <section class={card} id="history">
+    <H class="text-lg font-semibold">{t(lang, 'expenses.history')}</H>
+    <ol class="mt-3 space-y-3 text-sm">
+      {events.map((e) => (
+        <li class="border-l-2 border-border pl-3">
+          <span class="text-xs text-ink-muted">{localTime(e.created_at)}{e.actor_name && ` · ${e.actor_name}`}</span>
+          <span class="block">{t(lang, `expenses.event.${e.action}`)}{e.internal === 1 && <span class={`ml-2 ${badge} ${badgeInactive}`}>{t(lang, 'expenses.internal')}</span>}</span>
+          {e.body && <span class="mt-1 block whitespace-pre-line break-words text-ink-muted">{e.body}</span>}
+        </li>
+      ))}
+    </ol>
+    <slot name="history" />
+  </section>
+</div>

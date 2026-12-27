@@ -2,11 +2,12 @@
 import type { Locale } from '../lib/locales';
 import { t } from '../lib/i18n';
 import { memberNavigation, type MemberNavKey } from '../lib/memberNavigation';
+import { expenseNavigation } from '../lib/expenseSettings';
 import Icon from './ui/Icon.astro';
 export type PortalNavTab = MemberNavKey;
 interface Props { locale: Locale; active: MemberNavKey; rail?: boolean }
 const { locale, active, rail = false } = Astro.props;
-const tabs = memberNavigation(Astro.locals.modules, locale);
+const tabs = memberNavigation(Astro.locals.modules, locale, await expenseNavigation(Astro.locals));
 ---
 <nav class:list={['portal-navigation', rail && 'portal-navigation-rail']} aria-label={t(locale, 'portal.nav.myPortal')}>
   {tabs.map(tab => (

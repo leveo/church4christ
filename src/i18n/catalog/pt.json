@@ -74,7 +74,7 @@
     },
     "giving": {
       "label": "Contribuições",
-      "description": "Registre contribuições e, se quiser, aceite pagamentos pelo Stripe."
+      "description": "Registre contribuições, reembolse despesas e, se quiser, aceite pagamentos pelo Stripe."
     },
     "registration": {
       "label": "Inscrições",

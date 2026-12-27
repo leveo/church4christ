@@ -196,7 +196,8 @@ no song library or worship song planning (Service Planning covers run sheets and
 rehearsals). Online giving through Stripe (cards and bank debits)
 runs in test mode until you complete the go-live checklist; paid event registration
 shares the same Stripe mode. The giving module also records checks and cash in an offline
-ledger and produces annual giving statements. Church4Christ is a foundation your team runs and maintains, not a
+ledger and produces annual giving statements, and it can handle expense reimbursements;
+it is not an accounting system. Church4Christ is a foundation your team runs and maintains, not a
 hosted service with vendor support.
 
 Planning Center and the other product names above are trademarks of their respective
@@ -298,6 +299,7 @@ Every feature has its own plain-English guide. Start with any of these:
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Learning](docs/features/learning.md)** | Continue Sunday school and discipleship between meetings with bilingual videos, files, assignments, quizzes, and provider-synchronized status. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Page builder](docs/features/page-builder.md)** | Drag and drop your own custom pages together — multilingual, always on-theme, and published pages load with zero JavaScript. Optional; switching it off never breaks a page you already built. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Giving](docs/features/giving.md)** | Implemented: online gifts through Stripe (test mode by default, live after the go-live checklist), an offline ledger for checks and cash, and annual giving statements. |
+|  | **[Expenses](docs/features/expenses.md)** | Optional part of Giving: members ask for reimbursement with receipts, the right people approve in up to five levels, and finance pays and tracks spending against an uploaded budget. Paid expenses can go to [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Registration](docs/features/registration.md)** | Implemented: free event sign-up on D1 or Supabase, custom questions, waitlist, event stages, and roster export, plus paid Stripe checkout on Supabase in the same Stripe mode as Giving (verify with a small live registration before relying on it). |
 |  | **[Event logistics](docs/features/event-logistics.md)** | Optional add-on to Registration: put people in rooms, seat them at tables with an Auto-seat preview, sort them into small groups, and print room lists, door signs, and table cards. |
 |  | **[Pledges](docs/features/pledges.md)** | Optional: run a faith pledge campaign with a live plan preview, a code for adding to a pledge, confirmation emails, paper-card entry, goal progress, and CSV export. With Giving on, link a fund to track what each household has actually given. |

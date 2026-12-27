@@ -1,0 +1,61 @@
+---
+// Change a draft, or a request that was sent back.
+import Member from '../../../../../layouts/Member.astro';
+import MemberPageHeader from '../../../../../components/ui/MemberPageHeader.astro';
+import ExpenseForm from '../../../../../components/expenses/ExpenseForm.astro';
+import { localePath, parseLocale } from '../../../../../lib/locales';
+import { t } from '../../../../../lib/i18n';
+import { todayInTz } from '../../../../../lib/dates';
+import { noticeErr } from '../../../../../lib/adminUi';
+import { badForm, readFormData } from '../../../../../lib/http';
+import { expenseDatabase, getExpenseSettings } from '../../../../../lib/expenseSettings';
+import { getRequest, listItems, updateRequest } from '../../../../../lib/expenseDb';
+import { isEditable, parseExpenseForm } from '../../../../../lib/expenseModel';
+import { chosenYear, postedRows, rowsOf, yearChoices } from '../../../../../lib/expenseForm';
+import { field, idOf, problemText } from '../../../../../lib/expenseUi';
+
+const locale = parseLocale(Astro.params.locale ?? '');
+const user = Astro.locals.user;
+const id = idOf(Astro.params.id);
+const db = expenseDatabase(Astro.locals);
+const settings = locale && user && id ? await getExpenseSettings(db) : null;
+const request = settings?.enabled ? await getRequest(db, id!) : null;
+if (!locale || !user || !settings || !request || request.person_id !== user.id || request.kind === 'direct') {
+  Astro.response.status = 404;
+  return Astro.rewrite('/404');
+}
+const back = localePath(locale, `/my/expenses/${request.id}`);
+if (!isEditable(request.status)) return Astro.redirect(`${back}?problem=wrong_state`, 303);
+
+const today = todayInTz();
+const years = [...new Set([...(await yearChoices(db, settings)), request.budget_year])].sort((a, b) => b - a);
+let fd: FormData | null = null;
+let errors: Record<string, string> = {};
+let problem = '';
+if (Astro.request.method === 'POST') {
+  fd = await readFormData(Astro.request);
+  if (!fd) return badForm();
+}
+const { year, lines, codes } = await chosenYear(db, years, fd?.get('budget_year'), request.budget_year);
+if (fd && fd.get('action') !== 'more') {
+  const parsed = parseExpenseForm(fd, { today, codes, years });
+  if (!parsed.ok) errors = parsed.errors;
+  else {
+    const saved = await updateRequest(db, request.id, user.id, parsed.data);
+    if (saved.ok) return Astro.redirect(`${back}?saved=1`, 303);
+    problem = problemText(locale, saved.error);
+  }
+}
+const values = fd
+  ? { kind: field(fd, 'kind'), purpose: field(fd, 'purpose'), payee_name: field(fd, 'payee_name'), payee_address: field(fd, 'payee_address'), payment_method: field(fd, 'payment_method'), card_last4: field(fd, 'card_last4') }
+  : request;
+const rows = fd ? postedRows(fd, fd.get('action') === 'more') : rowsOf(await listItems(db, request.id));
+const heading = t(locale, 'expenses.edit');
+---
+<Member active="expenses" title={heading} locale={locale} noindex>
+  <div class="member-content space-y-6">
+    <MemberPageHeader title={heading} />
+    {problem && <p class={noticeErr} role="alert">{problem}</p>}
+    <ExpenseForm lang={locale} values={values} rows={rows} lines={lines} years={years} year={year} today={today} currency={request.currency} errors={errors} cancelHref={back} />
+  </div>
+</Member>

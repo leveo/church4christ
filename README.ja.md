@@ -110,7 +110,7 @@ codex mcp login planning-center
 
 Claude Code の中では、`/plugin install planning-center-import --marketplace leveo/church4christ` でも同じことができます。詳しい手順、項目の対応、プライバシーのルールは、[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)にあります。
 
-**まだ代替できないもの。** ネイティブのモバイルアプリ（教会員は[インストールできる教会員アプリ](docs/features/member-app.md)を使います）、双方向のテキストメッセージ、賛美歌ライブラリ、賛美の曲の計画（奉仕フローは進行表とリハーサルをカバーします）はありません。Stripe（カードと銀行引き落とし）によるオンライン献金は、公開前チェックリストを完了するまでテストモードで動作します。有料のイベント申込も同じ Stripe のモードを使います。献金モジュールは、小切手と現金もオフラインの台帳に記録し、年間の献金明細書を作成します。Church4Christ は、自分たちのチームが運用し保守する基盤であり、ベンダーのサポートが付くホスト型サービスではありません。
+**まだ代替できないもの。** ネイティブのモバイルアプリ（教会員は[インストールできる教会員アプリ](docs/features/member-app.md)を使います）、双方向のテキストメッセージ、賛美歌ライブラリ、賛美の曲の計画（奉仕フローは進行表とリハーサルをカバーします）はありません。Stripe（カードと銀行引き落とし）によるオンライン献金は、公開前チェックリストを完了するまでテストモードで動作します。有料のイベント申込も同じ Stripe のモードを使います。献金モジュールは、小切手と現金もオフラインの台帳に記録し、年間の献金明細書を作成します。立替経費の精算も扱えますが、会計システムではありません。Church4Christ は、自分たちのチームが運用し保守する基盤であり、ベンダーのサポートが付くホスト型サービスではありません。
 
 Planning Center および上記のその他の製品名は、それぞれの所有者の商標です。Church4Christ は独立したプロジェクトであり、これらとは提携していません。
 
@@ -186,6 +186,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[学び](docs/features/learning.md)** | バイリンガルの動画、ファイル、課題、クイズ、プロバイダーと同期した状況で、教会学校や弟子訓練を集会と集会の間も続けられます。 |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[ページビルダー](docs/features/page-builder.md)** | ドラッグ＆ドロップで独自のカスタムページを組み立てます。多言語対応で、常にテーマに沿い、公開されたページは JavaScript なしで読み込まれます。オプションで、オフにしても作成済みのページが壊れることはありません。 |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[献金](docs/features/giving.md)** | 実装済み：Stripe によるオンライン献金（既定はテストモードで、公開前チェックリストの後に本番）、小切手と現金のためのオフライン台帳、年間の献金明細書。 |
+|  | **[支出](docs/features/expenses.md)** | 献金のオプション機能：教会員が領収書を添えて精算を申請し、担当者が最大 5 段階で承認し、会計担当者が支払いを行い、アップロードした予算に対する支出を確認します。支払い済みの支出は [QuickBooks Online](docs/quickbooks.md) に送れます。 |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[イベント申込](docs/features/registration.md)** | 実装済み：D1 でも Supabase でも使える無料のイベント申込、独自の質問、キャンセル待ち、イベントの段階、名簿のエクスポートに加え、Supabase 上で献金と同じ Stripe のモードを使う Stripe 有料決済（本番で頼る前に、少額の本番申込で確認してください）。 |
 |  | **[イベントの手配](docs/features/event-logistics.md)** | イベント申込のオプションの追加機能：参加者を部屋に割り当て、「自動配席」のプレビューでテーブルに座席を決め、小グループに分け、部屋の名簿、ドアの掲示、テーブルカードを印刷します。 |
 |  | **[誓約献金](docs/features/pledges.md)** | オプション：ライブの計画プレビュー、誓約に追加するためのコード、確認メール、紙のカードの入力、目標の進捗、CSV エクスポートを備えた、信仰による誓約献金のキャンペーンを運営します。献金をオンにしていれば、献金項目を関連付けて、各家庭が実際にささげた額を追跡できます。 |

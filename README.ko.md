@@ -110,7 +110,7 @@ codex mcp login planning-center
 
 Claude Code 안에서는 `/plugin install planning-center-import --marketplace leveo/church4christ`로도 같은 작업을 할 수 있습니다. 전체 절차, 필드 매핑, 개인정보 규칙은 [Planning Center에서 교인 정보 옮기기](docs/planning-center-mcp.md)에 있습니다.
 
-**아직 대체하지 못하는 부분.** 네이티브 모바일 앱은 없으며(교인은 [설치형 교인 앱](docs/features/member-app.md)을 씁니다), 양방향 문자 대화, 찬양곡 라이브러리, 예배 찬양곡 계획도 없습니다(예배 흐름 모듈은 예배 순서지와 리허설을 다룹니다). Stripe를 통한 온라인 헌금(카드와 계좌 이체)은 서비스 시작 체크리스트를 마칠 때까지 테스트 모드로 실행되며, 유료 행사 등록도 같은 Stripe 모드를 씁니다. 헌금 모듈은 수표와 현금도 오프라인 장부에 기록하고 연간 헌금 내역서를 만들어 줍니다. Church4Christ는 우리 팀이 직접 운영하고 유지 관리하는 기반이며, 업체의 지원이 따르는 호스팅형 서비스가 아닙니다.
+**아직 대체하지 못하는 부분.** 네이티브 모바일 앱은 없으며(교인은 [설치형 교인 앱](docs/features/member-app.md)을 씁니다), 양방향 문자 대화, 찬양곡 라이브러리, 예배 찬양곡 계획도 없습니다(예배 흐름 모듈은 예배 순서지와 리허설을 다룹니다). Stripe를 통한 온라인 헌금(카드와 계좌 이체)은 서비스 시작 체크리스트를 마칠 때까지 테스트 모드로 실행되며, 유료 행사 등록도 같은 Stripe 모드를 씁니다. 헌금 모듈은 수표와 현금도 오프라인 장부에 기록하고 연간 헌금 내역서를 만들어 줍니다. 지출 정산도 처리할 수 있지만 회계 시스템은 아닙니다. Church4Christ는 우리 팀이 직접 운영하고 유지 관리하는 기반이며, 업체의 지원이 따르는 호스팅형 서비스가 아닙니다.
 
 Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소유자의 상표입니다. Church4Christ는 독립된 프로젝트이며 이들과 제휴 관계가 없습니다.
 
@@ -186,6 +186,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[학습](docs/features/learning.md)** | 이중 언어 영상, 파일, 과제, 퀴즈, 제공업체와 동기화된 상태로 주일학교와 제자훈련을 모임과 모임 사이에도 이어 갑니다. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[페이지 빌더](docs/features/page-builder.md)** | 드래그 앤 드롭으로 나만의 사용자 지정 페이지를 만듭니다. 다국어를 지원하고, 늘 테마에 맞으며, 게시된 페이지는 JavaScript 없이 로드됩니다. 선택 사항이며, 끄더라도 이미 만든 페이지는 망가지지 않습니다. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[헌금](docs/features/giving.md)** | 구현됨: Stripe를 통한 온라인 헌금(기본은 테스트 모드이고, 서비스 시작 체크리스트를 마친 뒤 실제 모드), 수표와 현금을 위한 오프라인 장부, 연간 헌금 내역서. |
+|  | **[지출](docs/features/expenses.md)** | 헌금의 선택 기능: 교인이 영수증을 첨부해 정산을 요청하면 담당자들이 최대 5단계로 승인하고, 재정 담당자가 지급한 뒤 업로드한 예산과 지출을 비교합니다. 지급된 지출은 [QuickBooks Online](docs/quickbooks.md)으로 보낼 수 있습니다. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[행사 등록](docs/features/registration.md)** | 구현됨: D1이나 Supabase에서 동작하는 무료 행사 신청, 사용자 지정 질문, 대기자 명단, 행사 단계, 명단 내보내기, 그리고 Supabase에서 헌금과 같은 Stripe 모드를 쓰는 Stripe 유료 결제(의존하기 전에 소액으로 실제 등록을 해 보며 확인하세요). |
 |  | **[행사 배정](docs/features/event-logistics.md)** | 행사 등록의 선택 추가 기능: 사람들을 방에 배정하고, "자동 좌석 배정" 미리 보기로 테이블 좌석을 정하고, 소그룹으로 나누고, 방 명단, 문 안내판, 테이블 카드를 인쇄합니다. |
 |  | **[작정헌금](docs/features/pledges.md)** | 선택 사항: 실시간 계획 미리보기, 기존 작정에 더하기 위한 코드, 확인 이메일, 종이 카드 입력, 목표 진행 상황, CSV 내보내기와 함께 믿음의 작정헌금 캠페인을 운영합니다. 헌금 모듈을 켜면 헌금 항목을 연결해 각 가정이 실제로 드린 금액을 추적할 수 있습니다. |

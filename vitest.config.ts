@@ -90,6 +90,8 @@ export default defineConfig(async () => {
         {
           test: {
             name: 'pg',
+            // Its own worker limit needs its own group when every project runs in one command.
+            sequence: { groupOrder: 1 },
             include: ['test/pg/**/*.test.ts'],
             environment: 'node',
             // Applies migrations-supabase/ once per run to a template database, and

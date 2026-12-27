@@ -197,7 +197,8 @@ biblioteca de canciones ni planificación de canciones de adoración (Service Pl
 ensayos). Las donaciones en línea con Stripe (tarjetas y débitos bancarios)
 funcionan en modo de prueba hasta que completes la lista de verificación de puesta en producción; la inscripción pagada a eventos
 usa el mismo modo de Stripe. El módulo de donaciones también registra cheques y efectivo en un libro contable
-fuera de línea y genera estados anuales de donaciones. Church4Christ es una base que tu equipo opera y mantiene, no un
+fuera de línea y genera estados anuales de donaciones. También puede gestionar reembolsos de gastos,
+pero no es un sistema de contabilidad. Church4Christ es una base que tu equipo opera y mantiene, no un
 servicio alojado con soporte del proveedor.
 
 Planning Center y los demás nombres de productos mencionados arriba son marcas comerciales de sus respectivos
@@ -299,6 +300,7 @@ Cada función tiene su propia guía en lenguaje sencillo. Empieza con cualquiera
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Aprendizaje](docs/features/learning.md)** | Continúa la escuela dominical y el discipulado entre reuniones con videos bilingües, archivos, tareas, cuestionarios y un estado sincronizado con el proveedor. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Editor de páginas](docs/features/page-builder.md)** | Arma tus propias páginas personalizadas arrastrando y soltando: multilingües, siempre acordes al tema, y las páginas publicadas cargan sin nada de JavaScript. Opcional; desactivarlo nunca rompe una página que ya hayas creado. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Donaciones](docs/features/giving.md)** | Implementado: donaciones en línea con Stripe (modo de prueba por defecto, en vivo tras la lista de verificación de puesta en producción), un libro contable fuera de línea para cheques y efectivo, y estados anuales de donaciones. |
+|  | **[Gastos](docs/features/expenses.md)** | Parte opcional de Donaciones: los miembros piden reembolsos con sus recibos, las personas indicadas aprueban en hasta cinco niveles, y finanzas paga y compara el gasto con un presupuesto que se sube. Los gastos pagados pueden enviarse a [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Inscripciones](docs/features/registration.md)** | Implementado: inscripción gratuita a eventos en D1 o Supabase, preguntas personalizadas, lista de espera, etapas del evento y exportación de la lista de participantes, además de pago con Stripe en Supabase en el mismo modo de Stripe que Donaciones (verifica con una pequeña inscripción en vivo antes de depender de ello). |
 |  | **[Logística de eventos](docs/features/event-logistics.md)** | Complemento opcional de Inscripciones: asigna habitaciones a las personas, siéntalas en mesas con una vista previa de Asignación automática, repártelas en grupos pequeños e imprime listas de habitaciones, carteles para las puertas y tarjetas de mesa. |
 |  | **[Promesas de fe](docs/features/pledges.md)** | Opcional: realiza una campaña de promesas de fe con una vista previa del plan en vivo, un código para sumarse a una promesa, correos de confirmación, registro de tarjetas en papel, avance hacia la meta y exportación CSV. Con Donaciones activado, vincula un fondo para seguir lo que cada familia ha dado realmente. |

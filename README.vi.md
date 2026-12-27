@@ -198,7 +198,8 @@ chưa có thư viện bài hát hay việc lên danh sách bài hát thờ phư�
 và tập dượt). Dâng hiến trực tuyến qua Stripe (thẻ và ghi nợ ngân hàng)
 chạy ở chế độ thử nghiệm cho đến khi bạn hoàn tất danh sách kiểm tra đưa vào hoạt động; đăng ký sự kiện có thu phí
 dùng chung chế độ Stripe đó. Mô-đun dâng hiến cũng ghi lại séc và tiền mặt trong một sổ cái
-ngoại tuyến và lập bản kê dâng hiến hằng năm. Church4Christ là một nền tảng do nhóm của bạn vận hành và bảo trì, không phải một
+ngoại tuyến và lập bản kê dâng hiến hằng năm. Mô-đun này cũng có thể xử lý việc hoàn lại chi phí,
+nhưng không phải là hệ thống kế toán. Church4Christ là một nền tảng do nhóm của bạn vận hành và bảo trì, không phải một
 dịch vụ trực tuyến có nhà cung cấp hỗ trợ.
 
 Planning Center và các tên sản phẩm khác ở trên là nhãn hiệu của chủ sở hữu tương ứng.
@@ -300,6 +301,7 @@ Mỗi tính năng đều có một hướng dẫn riêng bằng ngôn ngữ đơ
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Học tập](docs/features/learning.md)** | Tiếp tục Trường Chúa Nhật và việc môn đệ hóa giữa các buổi nhóm với video, tệp, bài tập, bài kiểm tra song ngữ và trạng thái được đồng bộ từ nhà cung cấp. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Trình dựng trang](docs/features/page-builder.md)** | Kéo thả để tự dựng các trang tùy chỉnh — đa ngôn ngữ, luôn hợp giao diện, và các trang đã đăng tải không cần JavaScript. Tùy chọn; tắt đi không làm hỏng trang bạn đã dựng. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Dâng hiến](docs/features/giving.md)** | Đã triển khai: dâng hiến trực tuyến qua Stripe (mặc định ở chế độ thử nghiệm, chạy thật sau khi hoàn tất danh sách kiểm tra đưa vào hoạt động), sổ cái ngoại tuyến cho séc và tiền mặt, và bản kê dâng hiến hằng năm. |
+|  | **[Chi phí](docs/features/expenses.md)** | Phần tùy chọn của Dâng hiến: thành viên gửi yêu cầu hoàn tiền kèm biên lai, đúng người duyệt qua tối đa năm cấp, rồi bộ phận tài chính chi trả và theo dõi chi tiêu so với ngân sách đã tải lên. Các khoản đã chi trả có thể được gửi sang [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Đăng ký](docs/features/registration.md)** | Đã triển khai: đăng ký sự kiện miễn phí trên D1 hoặc Supabase, câu hỏi tùy chỉnh, danh sách chờ, các giai đoạn sự kiện và xuất danh sách, cùng thanh toán Stripe có thu phí trên Supabase dùng chung chế độ Stripe với Giving (hãy kiểm tra bằng một lượt đăng ký thật nhỏ trước khi tin cậy dùng). |
 |  | **[Hậu cần sự kiện](docs/features/event-logistics.md)** | Phần bổ sung tùy chọn cho Registration: xếp người vào phòng, xếp chỗ ngồi theo bàn với bản xem trước Xếp chỗ tự động, chia người vào các nhóm nhỏ, và in danh sách phòng, biển cửa và thẻ bàn. |
 |  | **[Cam kết dâng hiến](docs/features/pledges.md)** | Tùy chọn: tổ chức một đợt cam kết dâng hiến bằng đức tin với bản xem trước kế hoạch trực tiếp, mã để bổ sung vào một cam kết, email xác nhận, nhập từ thẻ giấy, tiến độ so với mục tiêu và xuất CSV. Khi bật Giving, hãy liên kết một quỹ để theo dõi số tiền mỗi gia đình đã thực sự dâng. |

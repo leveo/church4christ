@@ -1,0 +1,76 @@
+---
+// The member's form for a new or returned request. Receipts and the signature follow on the request's own page.
+import ExpenseItemRows from './ExpenseItemRows.astro';
+import { t } from '../../lib/i18n';
+import type { Locale } from '../../lib/locales';
+import { tin, lab, errorText, btn, noticeErr, card } from '../../lib/adminUi';
+import { kindLabel, methodLabel } from '../../lib/expenseUi';
+import type { BudgetLine } from '../../lib/expenseBudget';
+import type { ItemRow } from '../../lib/expenseForm';
+export interface FormValues { kind: string; purpose: string; payee_name: string; payee_address: string; payment_method: string; card_last4: string }
+interface Props {
+  lang: Locale; values: FormValues; rows: ItemRow[]; lines: BudgetLine[]; years: number[]; year: number; today: string; currency: string;
+  errors: Record<string, string>; cancelHref: string;
+}
+const { lang, values, rows, lines, years, year, today, currency, errors, cancelHref } = Astro.props;
+---
+<form method="post" class:list={[card, 'space-y-6']}>
+  {Object.keys(errors).length > 0 && <p class={noticeErr} role="alert">{t(lang, 'admin.form.fixErrors')}</p>}
+  {/* The Enter key presses a form's first submit button, which would otherwise be "more rows". */}
+  <button type="submit" name="action" value="save" class="sr-only" tabindex="-1" aria-hidden="true">{t(lang, 'expenses.saveContinue')}</button>
+  <fieldset class="space-y-2">
+    <legend class={lab}>{t(lang, 'expenses.whatKind')}</legend>
+    {(['reimbursement', 'card'] as const).map((kind) => (
+      <label class="flex min-h-11 items-start gap-3 text-sm">
+        <input type="radio" name="kind" value={kind} checked={(values.kind === 'card') === (kind === 'card')} class="mt-1" />
+        <span><strong class="block font-semibold">{kindLabel(lang, kind)}</strong><span class="text-ink-muted">{t(lang, `expenses.kindHint.${kind}`)}</span></span>
+      </label>
+    ))}
+  </fieldset>
+  <label class="block">
+    <span class={lab}>{t(lang, 'expenses.purpose')}</span>
+    <textarea name="purpose" rows="2" maxlength="500" class={tin} required>{values.purpose}</textarea>
+    {errors.purpose && <span class={errorText}>{t(lang, errors.purpose)}</span>}
+  </label>
+  {years.length > 1 ? (
+    <label class="block sm:max-w-xs">
+      <span class={lab}>{t(lang, 'expenses.budgetYear')}</span>
+      <select name="budget_year" class={tin}>{years.map((y) => <option value={y} selected={y === year}>{y}</option>)}</select>
+      <span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.budgetYearHint')}</span>
+      {errors.budget_year && <span class={errorText}>{t(lang, errors.budget_year)}</span>}
+    </label>
+  ) : <input type="hidden" name="budget_year" value={year} />}
+  <ExpenseItemRows lang={lang} rows={rows} lines={lines} today={today} currency={currency} errors={errors} />
+  <fieldset class="grid gap-4 sm:grid-cols-2">
+    <legend class="mb-3 text-base font-semibold">{t(lang, 'expenses.payment')}</legend>
+    <label class="block">
+      <span class={lab}>{t(lang, 'expenses.payee')}</span>
+      <input name="payee_name" maxlength="100" value={values.payee_name} class={tin} required />
+      <span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.payeeHint')}</span>
+      {errors.payee_name && <span class={errorText}>{t(lang, errors.payee_name)}</span>}
+    </label>
+    <label class="block">
+      <span class={lab}>{t(lang, 'expenses.howPaid')}</span>
+      <select name="payment_method" class={tin}>
+        {(['check', 'transfer', 'cash'] as const).map((m) => <option value={m} selected={values.payment_method === m}>{methodLabel(lang, m)}</option>)}
+      </select>
+      <span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.howPaidHint')}</span>
+      {errors.payment_method && <span class={errorText}>{t(lang, errors.payment_method)}</span>}
+    </label>
+    <label class="block">
+      <span class={lab}>{t(lang, 'expenses.payeeAddress')}</span>
+      <textarea name="payee_address" rows="2" maxlength="300" class={tin}>{values.payee_address}</textarea>
+      {errors.payee_address && <span class={errorText}>{t(lang, errors.payee_address)}</span>}
+    </label>
+    <label class="block">
+      <span class={lab}>{t(lang, 'expenses.cardLast4')}</span>
+      <input name="card_last4" inputmode="numeric" maxlength="4" autocomplete="off" value={values.card_last4} class={tin} />
+      <span class="mt-1 block text-xs text-ink-muted">{t(lang, 'expenses.cardLast4Hint')}</span>
+      {errors.card_last4 && <span class={errorText}>{t(lang, errors.card_last4)}</span>}
+    </label>
+  </fieldset>
+  <div class="flex flex-wrap items-center gap-4">
+    <button type="submit" name="action" value="save" class={btn}>{t(lang, 'expenses.saveContinue')}</button>
+    <a href={cancelHref} class="text-sm text-primary hover:underline">{t(lang, 'admin.giving.cancelEdit')}</a>
+  </div>
+</form>

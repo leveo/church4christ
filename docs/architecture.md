@@ -218,6 +218,7 @@ reading the switches; "per campus" means it also obeys the switch of each record
 | `15,45 * * * *` | D1 and Supabase | `classroom-registrations` | `learning` | At `:15`, Google Classroom registration cleanup and renewal |
 | `*/5 * * * *` | Supabase only | `stripe-recovery` | - | Stripe webhook inbox and Checkout recovery; checks the Giving and Registration switches itself |
 | `*/5 * * * *` | Supabase only | `giving-statements` | - | A bounded drain of the giving-statement outbox |
+| `*/5 * * * *` | Supabase only | `quickbooks-expenses` | - | Sends paid expenses that wait for QuickBooks Online; does nothing until QuickBooks is set up |
 
 The backup **skips gracefully** (logs a line, no error) when its account/database/token
 config is absent, so the demo deploy runs all its crons without backups configured. Otherwise
