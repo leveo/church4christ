@@ -12,7 +12,7 @@ import { badForm, readFormData } from '../../../../../lib/http';
 import { currentBudgetYear, expenseDatabase, getExpenseSettings } from '../../../../../lib/expenseSettings';
 import { addMessage, getDetail, requestNumber, submitRequest, withdrawRequest, type ExpenseError } from '../../../../../lib/expenseDb';
 import { isAwaitingApproval, isEditable } from '../../../../../lib/expenseModel';
-import { deleteStoredFiles, EXPENSE_FILE_ACCEPT, removeExpenseFile, saveExpenseFiles } from '../../../../../lib/expenseFiles';
+import { deleteStoredFiles, EXPENSE_FILE_ACCEPT, removeExpenseFile, saveExpenseFiles, uploadTooLarge } from '../../../../../lib/expenseFiles';
 import { notifyProgress, notifyReviewers } from '../../../../../lib/expenseNotify';
 import { field, idOf, problemText } from '../../../../../lib/expenseUi';
 import type { EmailEnv } from '../../../../../lib/email';
@@ -34,6 +34,7 @@ const media = (env as unknown as { MEDIA: R2Bucket }).MEDIA;
 const mail = env as unknown as EmailEnv;
 let problem = '';
 if (Astro.request.method === 'POST') {
+  if (uploadTooLarge(Astro.request)) return Astro.redirect(`${here}?problem=upload#files`, 303);
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const done = (query: string) => Astro.redirect(`${here}?${query}`, 303);
@@ -79,6 +80,7 @@ if (Astro.request.method === 'POST') {
 const query = Astro.url.searchParams;
 const asked = query.get('problem');
 if (!problem && asked === 'no_file') problem = t(locale, 'expenses.noFileChosen');
+else if (!problem && asked === 'upload') problem = t(locale, 'expenses.err.uploadSize');
 else if (!problem && asked === 'wrong_state') problem = problemText(locale, asked as ExpenseError);
 const notice = query.has('submitted') ? 'expenses.submitted' : query.has('sent') ? 'expenses.messageSent' : query.has('saved') ? 'admin.form.saved' : '';
 const receipts = detail.files.filter((f) => f.internal === 0);

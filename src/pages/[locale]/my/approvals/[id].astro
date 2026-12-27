@@ -49,7 +49,7 @@ if (Astro.request.method === 'POST') {
     if (action === 'approve' && !signedName) problem = t(locale, 'expenses.signatureMissing');
     else if (action !== 'approve' && !body) problem = t(locale, 'expenses.reasonMissing');
     else {
-      const answered = await decideRequest(db, request.id, user.id, { decision: action as Decision, signedName: signedName || user.displayName, note: body });
+      const answered = await decideRequest(db, request.id, user.id, { decision: action as Decision, signedName: signedName || user.displayName, note: body, seen: fd.getAll('asked').map(Number) });
       if (answered.ok) {
         if (action === 'approve') await notifyProgress(mail, db, answered.request, answered.asked);
         else await notifyRequester(mail, db, answered.request, action === 'return' ? 'returned' : 'declined', body);
@@ -79,6 +79,7 @@ const typed = (name: string) => (fd ? field(fd, name) : '');
     </ExpenseRecord>
     {open.length > 0 && (
       <form method="post" class={`${card} space-y-4`}>
+        {open.map((a) => <input type="hidden" name="asked" value={a.id} />)}
         <h2 class="text-lg font-semibold">{t(locale, 'expenses.yourAnswer')}</h2>
         <p class="text-sm text-ink-muted">{t(locale, 'expenses.approveStatement', { codes: [...new Set(open.map((a) => a.line_code || t(locale, 'expenses.noCode')))].join(', ') })}</p>
         <label class="block sm:max-w-sm"><span class={lab}>{t(locale, 'expenses.signature')}</span><input name="signed_name" maxlength="100" autocomplete="name" value={typed('signed_name')} class={tin} /></label>

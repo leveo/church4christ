@@ -28,7 +28,9 @@ What is included:
 - **Receipts.** PDF and image files that only the people concerned can open.
 - **Questions and history.** Approvers and finance can ask, send a request back, or leave an
   internal note. Every step is kept with name and time.
-- **Email** to the next approver, to the member, and to finance, in each person's language.
+- **Email** to the next approver, to the member, and to finance, in each person's language. Finance
+  means the address in the settings, else everyone with the finance flag or the Giving area, else
+  the super admins.
 - **QuickBooks Online**, optional: [see below](#quickbooks-online).
 
 Bank account numbers are never asked for or stored. If you pay by transfer, keep the details at
@@ -91,11 +93,14 @@ fits.
 - **Amounts.** A level can start at an amount, for example a second signature from $500. The total
   of the request counts, not the single row.
 - **Nobody approves their own request.** If the only approver is the person asking, the next wider
-  rule is used. If nobody is left, or no rule fits, finance chooses somebody, but not themselves
-  or the person asking.
+  rule is used. If nobody is left, for example because the only approver of a level has left the
+  church, or if no rule fits, finance chooses somebody, but not themselves or the person asking.
+  A level is never skipped.
 - **Several areas in one request** each need their own approvers.
 - **Changing the rules** affects requests that are submitted later. For a waiting request, finance
   can use **Apply the approval rules again**.
+- **What you saw is what you sign.** If the request changed while the page was open, the answer is
+  refused and the page shows the new state.
 
 ## Who can see what
 

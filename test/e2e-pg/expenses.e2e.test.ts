@@ -32,6 +32,12 @@ const send = (path: string, actor: Actor, fields: Record<string, string> | [stri
   const body = new URLSearchParams(fields);
   return SELF.fetch(`${ORIGIN}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie: cookies[actor], origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' }, body });
 };
+/** Post one of the page's forms with the hidden fields it carries, such as the signatures an approver is asked for. */
+const sendForm = async (path: string, actor: Actor, fields: Record<string, string>) => {
+  const { html } = await page(path, actor);
+  const hidden = [...html.matchAll(/<input type="hidden" name="(asked|revision)" value="([^"]*)"/g)].map((m): [string, string] => [m[1], m[2]]);
+  return send(path, actor, [...new Map(hidden.map((h) => [h.join('='), h])).values(), ...Object.entries(fields)]);
+};
 const upload = (path: string, actor: Actor, fields: Record<string, string>, name: string, file: File) => {
   const body = new FormData();
   for (const [key, value] of Object.entries(fields)) body.set(key, value);
@@ -168,20 +174,22 @@ describe('expenses', () => {
     const first = await page(`/en/my/approvals/${id}`, 'first');
     expect(first.html).toContain(t('en', 'expenses.budgetAfter', { code: '200-10', amount: '$379.60' }));
     expect((await send(`/en/my/approvals/${id}`, 'first', { action: 'note', note: 'secret remark' })).status).toBe(303);
-    expect((await send(`/en/my/approvals/${id}`, 'first', { action: 'approve', signed_name: '', note: '' })).status).toBe(200);
-    expect((await send(`/en/my/approvals/${id}`, 'first', { action: 'approve', signed_name: 'First Person', note: '' })).status).toBe(303);
+    expect((await sendForm(`/en/my/approvals/${id}`, 'first', { action: 'approve', signed_name: '', note: '' })).status).toBe(200);
+    expect((await sendForm(`/en/my/approvals/${id}`, 'first', { action: 'approve', signed_name: 'First Person', note: '' })).status).toBe(303);
     expect(await statusOf(id)).toBe('pending');
     expect((await page('/en/my/approvals', 'second')).html).toContain(`/en/my/approvals/${id}`);
-    expect((await send(`/en/my/approvals/${id}`, 'second', { action: 'approve', signed_name: 'Second Person', note: '' })).status).toBe(303);
+    expect((await sendForm(`/en/my/approvals/${id}`, 'second', { action: 'approve', signed_name: 'Second Person', note: '' })).status).toBe(303);
     expect(await statusOf(id)).toBe('approved');
     expect((await page(`/en/my/expenses/${id}`, 'member')).html).not.toContain('secret remark');
     expect((await page(`/admin/giving/expenses/${id}`, 'admin')).html).toContain('secret remark');
   });
 
   it('are paid, counted against the budget and exported', async () => {
+    // A form without the revision of the page is an old one.
+    expect(await (await send(`/admin/giving/expenses/${id}`, 'admin', { action: 'pay', paid_on: today, method: 'check', reference: '1' })).text()).toContain(t('en', 'expenses.problem.conflict'));
     const future = await send(`/admin/giving/expenses/${id}`, 'admin', { action: 'pay', paid_on: '2199-01-01', method: 'check', reference: '1042' });
     expect(await future.text()).toContain(t('en', 'expenses.err.futureDate'));
-    expect((await send(`/admin/giving/expenses/${id}`, 'admin', { action: 'pay', paid_on: today, method: 'check', reference: '1042' })).status).toBe(303);
+    expect((await sendForm(`/admin/giving/expenses/${id}`, 'admin', { action: 'pay', paid_on: today, method: 'check', reference: '1042' })).status).toBe(303);
     expect(await statusOf(id)).toBe('paid');
     expect((await page(`/admin/giving/expenses/budget?year=${YEAR}`, 'admin')).html).toContain('$379.60');
     const csv = await (await get(`/admin/giving/expenses/export.csv?status=paid`, cookies.admin)).text();
@@ -197,6 +205,11 @@ describe('expenses', () => {
   it('ask finance when no rule fits, and come back to the member for changes', async () => {
     const saved = await send('/en/my/expenses/new', 'member', REQUEST.map(([k, v]) => [k, k === 'item_code' ? '300-10' : k === 'item_amount' ? '12.00' : v]));
     const next = Number(/expenses\/(\d+)/.exec(saved.headers.get('location')!)![1]);
+    // A receipt of a draft is the member's own, also for finance.
+    expect((await upload(`/en/my/expenses/${next}`, 'member', { action: 'upload' }, 'files', new File([PNG], 'draft.png'))).status).toBe(303);
+    const own = await withDb((db) => db.prepare('SELECT id FROM expense_files WHERE request_id = ?1').bind(next).first<{ id: number }>());
+    expect((await get(`/en/my/expenses/${next}/files/${own!.id}`, cookies.admin)).status).toBe(404);
+    expect((await send(`/en/my/expenses/${next}`, 'member', { action: 'remove_file', file: String(own!.id) })).status).toBe(303);
     // Under the receipt limit: no receipt needed.
     expect((await send(`/en/my/expenses/${next}`, 'member', { action: 'submit', signed_name: 'Test Member' })).status).toBe(303);
     expect(await statusOf(next)).toBe('unrouted');
@@ -204,8 +217,8 @@ describe('expenses', () => {
     expect((await page(admin, 'admin')).html).toContain(t('en', 'expenses.unroutedHint'));
     expect((await send(admin, 'admin', { action: 'assign', person: String(ids.admin) })).status).toBe(200);
     expect((await send(admin, 'admin', { action: 'assign', person: String(ids.other) })).status).toBe(303);
-    expect((await send(`/en/my/approvals/${next}`, 'other', { action: 'return', signed_name: '', note: '' })).status).toBe(200);
-    expect((await send(`/en/my/approvals/${next}`, 'other', { action: 'return', signed_name: '', note: 'Which room?' })).status).toBe(303);
+    expect((await sendForm(`/en/my/approvals/${next}`, 'other', { action: 'return', signed_name: '', note: '' })).status).toBe(200);
+    expect((await sendForm(`/en/my/approvals/${next}`, 'other', { action: 'return', signed_name: '', note: 'Which room?' })).status).toBe(303);
     expect(await statusOf(next)).toBe('needs_info');
     const back = await page(`/en/my/expenses/${next}`, 'member');
     expect(back.html).toContain('Which room?');

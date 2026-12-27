@@ -17,7 +17,7 @@ import {
 } from '../../../../lib/expenseDb';
 import { budgetStatus, listBudgetLines } from '../../../../lib/expenseBudget';
 import { isAwaitingApproval, PAYMENT_METHODS } from '../../../../lib/expenseModel';
-import { EXPENSE_FILE_ACCEPT, removeExpenseFile, saveExpenseFiles } from '../../../../lib/expenseFiles';
+import { EXPENSE_FILE_ACCEPT, removeExpenseFile, saveExpenseFiles, uploadTooLarge } from '../../../../lib/expenseFiles';
 import { notifyProgress, notifyRequester } from '../../../../lib/expenseNotify';
 import { field, idOf, methodLabel, problemText } from '../../../../lib/expenseUi';
 import { getConnection, getEntry, queueEntry, queueIfAutomatic, sendEntry } from '../../../../lib/quickbooksSync';
@@ -40,6 +40,7 @@ const quickbooks = quickbooksConfig(env as unknown as QuickbooksEnv);
 const today = todayInTz();
 let problem = '';
 if (Astro.request.method === 'POST') {
+  if (uploadTooLarge(Astro.request)) return Astro.redirect(`${here}?problem=upload#files`, 303);
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const done = (query = 'saved=1') => Astro.redirect(`${here}?${query}`, 303);
@@ -73,7 +74,7 @@ if (Astro.request.method === 'POST') {
       break;
     }
     case 'recode': {
-      const result = await recodeItems(db, request.id, user.id, items.map((item) => field(fd, `code_${item.position}`)));
+      const result = await recodeItems(db, request.id, user.id, items.map((item) => field(fd, `code_${item.position}`)), field(fd, 'revision', 100));
       if (!result.ok) problem = problemText(lang, result.error);
       else { if (result.asked.length > 0) await notifyProgress(mail, db, result.request, result.asked); return done(); }
       break;
@@ -82,7 +83,7 @@ if (Astro.request.method === 'POST') {
       const paidOn = field(fd, 'paid_on');
       const method = PAYMENT_METHODS.find((m) => m === field(fd, 'method')) ?? request.payment_method;
       if (!isValidDateStr(paidOn) || paidOn > today) { problem = t(lang, paidOn > today ? 'expenses.err.futureDate' : 'errors.dateFormat'); break; }
-      const result = await markPaid(db, request.id, user.id, { paidOn, method, reference: field(fd, 'reference', 60) });
+      const result = await markPaid(db, request.id, user.id, { paidOn, method, reference: field(fd, 'reference', 60), revision: field(fd, 'revision', 100) });
       if (!result.ok) problem = problemText(lang, result.error);
       else {
         await queueIfAutomatic(db, quickbooks, request.id);
@@ -140,6 +141,7 @@ const [{ lines }, codes, people, connection, entry] = await Promise.all([
 const candidates = people.filter((p) => p.active === 1 && p.email && p.id !== user.id && p.id !== request.person_id);
 const mineToSign = detail.approvals.some((a) => a.person_id === user.id && a.status === 'pending');
 const query = Astro.url.searchParams;
+if (!problem && query.get('problem') === 'upload') problem = t(lang, 'expenses.err.uploadSize');
 const notice = query.has('sent') ? 'expenses.messageSent' : query.has('saved') ? 'admin.form.saved' : '';
 const heading = `${requestNumber(request)} · ${request.payee_name}`;
 const entryError = entry?.last_error ? (entry.last_error.startsWith('expenses.') ? t(lang, entry.last_error) : entry.last_error) : '';
@@ -176,7 +178,7 @@ const payMethods = request.kind === 'card' ? (['card'] as const) : (['check', 't
         <form method="post" class="finance-side-form space-y-4">
           <h2>{t(lang, request.kind === 'card' ? 'expenses.checkCard' : 'expenses.pay')}</h2>
           {request.kind === 'card' && <p class="finance-scope">{t(lang, 'expenses.checkCardHint')}</p>}
-          <input type="hidden" name="action" value="pay" />
+          <input type="hidden" name="action" value="pay" /><input type="hidden" name="revision" value={request.revision} />
           <label class="block"><span class={lab}>{t(lang, 'expenses.paidOn')}</span><input type="date" name="paid_on" max={today} value={today} required class={tin} /></label>
           {request.kind !== 'card' && <label class="block"><span class={lab}>{t(lang, 'expenses.howPaid')}</span><select name="method" class={tin}>{payMethods.map((m) => <option value={m} selected={m === request.payment_method}>{methodLabel(lang, m)}</option>)}</select></label>}
           <label class="block"><span class={lab}>{t(lang, 'expenses.reference')}</span><input name="reference" maxlength="60" class={tin} /></label>
@@ -209,7 +211,7 @@ const payMethods = request.kind === 'card' ? (['card'] as const) : (['check', 't
         <form method="post" class="finance-side-form space-y-4">
           <h2>{t(lang, 'expenses.recode')}</h2>
           <p class="finance-scope">{t(lang, request.status === 'paid' ? 'expenses.recodePaidHint' : 'expenses.recodeHint')}</p>
-          <input type="hidden" name="action" value="recode" />
+          <input type="hidden" name="action" value="recode" /><input type="hidden" name="revision" value={request.revision} />
           {items.map((item) => (
             <label class="block">
               <span class={lab}>{item.description}</span>

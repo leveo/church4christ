@@ -6,6 +6,8 @@ import type { ExpenseFile, ExpenseRequest } from './expenseDb';
 
 export const MAX_EXPENSE_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_EXPENSE_FILES = 10;
+/** One form with all its files. A Worker has 128 MB, and the form is read into memory as a whole. */
+export const MAX_EXPENSE_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const EXPENSE_FILE_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
 const startsWith = (bytes: Uint8Array, signature: readonly number[], at = 0) => signature.every((b, i) => bytes[at + i] === b);
@@ -19,7 +21,10 @@ export function sniffReceipt(bytes: Uint8Array): string | null {
   return null;
 }
 
-export type FileProblem = 'expenses.err.fileType' | 'expenses.err.fileSize' | 'expenses.err.fileCount' | 'expenses.err.changed';
+/** Whether to refuse a form before it is read. The allowance is for the other fields. */
+export const uploadTooLarge = (request: Request): boolean => Number(request.headers.get('content-length')) > MAX_EXPENSE_UPLOAD_BYTES + 100_000;
+
+export type FileProblem = 'expenses.err.fileType' | 'expenses.err.fileSize' | 'expenses.err.uploadSize' | 'expenses.err.fileCount' | 'expenses.err.changed';
 
 /** Store the chosen files, all or none. An empty file input posts one nameless empty file, which is skipped. */
 export async function saveExpenseFiles(
@@ -33,24 +38,25 @@ export async function saveExpenseFiles(
   const files = uploads.filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length === 0) return { ok: true, count: 0 };
   if (files.some((f) => f.size > MAX_EXPENSE_FILE_BYTES)) return { ok: false, error: 'expenses.err.fileSize' };
+  if (files.reduce((sum, f) => sum + f.size, 0) > MAX_EXPENSE_UPLOAD_BYTES) return { ok: false, error: 'expenses.err.uploadSize' };
   const kept = await db.prepare('SELECT COUNT(*) AS n FROM expense_files WHERE request_id = ?1 AND internal = ?2').bind(request.id, internal ? 1 : 0).first<{ n: number }>();
   if ((kept?.n ?? 0) + files.length > MAX_EXPENSE_FILES) return { ok: false, error: 'expenses.err.fileCount' };
-  const ready: { key: string; bytes: ArrayBuffer; type: string; name: string }[] = [];
+  const ready: { file: File; key: string; type: string; name: string }[] = [];
   for (const file of files) {
-    const bytes = await file.arrayBuffer();
-    const type = sniffReceipt(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)));
+    const type = sniffReceipt(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
     if (!type) return { ok: false, error: 'expenses.err.fileType' };
-    ready.push({ key: `expense-files/${request.id}/${crypto.randomUUID()}`, bytes, type, name: file.name.slice(0, 200) || 'receipt' });
+    ready.push({ file, key: `expense-files/${request.id}/${crypto.randomUUID()}`, type, name: file.name.slice(0, 200) || 'receipt' });
   }
   const discard = () => Promise.allSettled(ready.map((f) => bucket.delete(f.key)));
   try {
-    for (const f of ready) await bucket.put(f.key, f.bytes, { httpMetadata: { contentType: f.type } });
+    // One at a time, so that only one copy is in memory.
+    for (const f of ready) await bucket.put(f.key, await f.file.arrayBuffer(), { httpMetadata: { contentType: f.type } });
     // The status is checked again here: a receipt never lands on a request that was submitted in the meantime.
     const written = await db.batch(ready.map((f) =>
       db.prepare(`INSERT INTO expense_files (campus_id, request_id, internal, file_name, r2_key, content_type, size_bytes, uploaded_by)
                   SELECT g.campus_id, g.id, CAST(?1 AS INTEGER), CAST(?2 AS TEXT), CAST(?3 AS TEXT), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER)
                   FROM expense_requests g WHERE g.id = ?7 AND g.status = ?8`)
-        .bind(internal ? 1 : 0, f.name, f.key, f.type, f.bytes.byteLength, uploadedBy, request.id, request.status)));
+        .bind(internal ? 1 : 0, f.name, f.key, f.type, f.file.size, uploadedBy, request.id, request.status)));
     if (written.some((r) => (r.meta.changes ?? 0) !== 1)) {
       await db.batch(ready.map((f) => db.prepare('DELETE FROM expense_files WHERE r2_key = ?1').bind(f.key)));
       await discard();

@@ -11,7 +11,7 @@ import { tin, lab, btn, rowBtn, badge, badgeInactive, errorText, noticeOk, th, t
 import { badForm, readFormData } from '../../../../lib/http';
 import { listPeople } from '../../../../lib/adminDb';
 import { currentBudgetYear, expenseDatabase, getExpenseSettings, isExpenseFinance } from '../../../../lib/expenseSettings';
-import { addApprover, budgetYears, listApprovers, listBudgetLines, removeApprover, usableRules } from '../../../../lib/expenseBudget';
+import { addApprover, budgetYears, listApprovers, listBudgetLines, approvalRules, removeApprover } from '../../../../lib/expenseBudget';
 import { amountToCents, MAX_LEVEL } from '../../../../lib/expenseModel';
 import { field, idOf } from '../../../../lib/expenseUi';
 
@@ -60,7 +60,7 @@ if (Astro.request.method === 'POST') {
     return saved();
   }
 }
-const usable = usableRules(rules);
+const usable = approvalRules(rules).filter((r) => r.usable);
 const everywhere = usable.some((r) => r.areaCode === '' && r.level === 1);
 const uncovered = everywhere ? [] : areas.filter(([code]) => !usable.some((r) => r.level === 1 && r.areaCode === code && r.lineCode === '')).map(([, name]) => name);
 const areaName = new Map(areas);

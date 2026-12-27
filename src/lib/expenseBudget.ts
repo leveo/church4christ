@@ -139,21 +139,21 @@ export interface ApproverRow {
   id: number; area_code: string; line_code: string; level: number; min_amount_cents: number; person_id: number; display_name: string; email: string | null; usable: number;
 }
 
-/** Every rule, with whether its person can still sign in. */
+/** Every rule, with whether its person can still sign in. Someone who left the campus is not in its `people` at all. */
 export async function listApprovers(db: AppDb): Promise<ApproverRow[]> {
   const { results } = await db
-    .prepare(`SELECT a.id, a.area_code, a.line_code, a.level, a.min_amount_cents, a.person_id, p.display_name, p.email,
+    .prepare(`SELECT a.id, a.area_code, a.line_code, a.level, a.min_amount_cents, a.person_id, COALESCE(p.display_name, '—') AS display_name, p.email,
                      CASE WHEN p.active = 1 AND p.deleted_at IS NULL AND p.email IS NOT NULL THEN 1 ELSE 0 END AS usable
-              FROM expense_approvers a JOIN people p ON p.id = a.person_id
+              FROM expense_approvers a LEFT JOIN people p ON p.id = a.person_id
               ORDER BY a.area_code, a.line_code, a.level, a.min_amount_cents, p.display_name`)
     .all<ApproverRow>();
   return results;
 }
 
-/** The rules that count: people who can sign in. */
-export const usableRules = (rows: readonly ApproverRow[]): ApprovalRule[] =>
-  rows.filter((r) => r.usable === 1).map((r) => ({
-    areaCode: r.area_code, lineCode: r.line_code, level: r.level, minAmountCents: r.min_amount_cents, personId: r.person_id,
+/** Every rule, for planApprovals(). A person who left stays in, so that their level is not skipped. */
+export const approvalRules = (rows: readonly ApproverRow[]): ApprovalRule[] =>
+  rows.map((r) => ({
+    areaCode: r.area_code, lineCode: r.line_code, level: r.level, minAmountCents: r.min_amount_cents, personId: r.person_id, usable: r.usable === 1,
   }));
 
 export async function addApprover(db: AppDb, rule: ApprovalRule): Promise<void> {

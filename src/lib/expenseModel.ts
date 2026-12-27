@@ -120,7 +120,8 @@ export function parseExpenseForm(fd: FormData, opts: { today: string; codes: Rea
 
 // ── who signs next ───────────────────────────────────────────────────────────
 
-export interface ApprovalRule { areaCode: string; lineCode: string; level: number; minAmountCents: number; personId: number }
+/** `usable: false`: the person cannot sign in anymore. The level still has to be signed, by somebody else. */
+export interface ApprovalRule { areaCode: string; lineCode: string; level: number; minAmountCents: number; personId: number; usable?: boolean }
 /** One budget code of a request. `areaCode` is empty when the code is not in the budget. */
 export interface ApprovalPart { lineCode: string; areaCode: string }
 export interface ApprovalSignature { lineCode: string; level: number; personId: number }
@@ -144,8 +145,8 @@ function rulesFor(rules: readonly ApprovalRule[], part: ApprovalPart, level: num
 /**
  * What a request still needs. Each of its budget codes is signed at every level that has rules for it and for the
  * total of the request, lowest level first. The requester never signs, and one person never signs two levels of the
- * same code; when that leaves nobody in the narrowest scope, a wider one is asked. A code without any rule needs one
- * signature from a person finance chooses.
+ * same code; when that leaves nobody in the narrowest scope, a wider one is asked. A code without any rule, or a level
+ * whose people have all left, needs a signature from a person finance chooses.
  */
 export function planApprovals(input: {
   parts: readonly ApprovalPart[];
@@ -168,7 +169,7 @@ export function planApprovals(input: {
     for (const part of open) {
       const barred = new Set([input.requesterId, ...input.signatures.filter((s) => s.lineCode === part.lineCode).map((s) => s.personId)]);
       const scope = rulesFor(rules, part, level)
-        .map((group) => [...new Set(group.map((r) => r.personId))].filter((id) => !barred.has(id)))
+        .map((group) => [...new Set(group.filter((r) => r.usable !== false).map((r) => r.personId))].filter((id) => !barred.has(id)))
         .find((ids) => ids.length > 0);
       if (scope) asks.push({ lineCode: part.lineCode, level, personIds: scope });
       else missing.push(part.lineCode);

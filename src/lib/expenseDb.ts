@@ -6,7 +6,7 @@
 import type { AppDb, AppStatement } from './appDb';
 import { toUtcSql } from './dates';
 import { isUniqueViolation } from './dbErrors';
-import { listApprovers, usableRules } from './expenseBudget';
+import { approvalRules, listApprovers } from './expenseBudget';
 import {
   isAwaitingApproval, isEditable, planApprovals, requestNumber,
   type ApprovalPart, type ApprovalPlan, type ExpenseInput, type ExpenseItemInput, type ExpenseKind, type ExpenseStatus, type PaymentMethod,
@@ -30,8 +30,12 @@ export type ExpenseError = 'not_found' | 'wrong_state' | 'conflict' | 'not_yours
 export type ExpenseResult<T = object> = ({ ok: true } & T) | { ok: false; error: ExpenseError };
 const fail = (error: ExpenseError): { ok: false; error: ExpenseError } => ({ ok: false, error });
 
-const REQUEST = `SELECT r.*, p.display_name AS requester_name, p.email AS requester_email, p.lang AS requester_lang
-  FROM expense_requests r JOIN people p ON p.id = r.person_id`;
+/**
+ * The requester's columns. `people` holds only the active members of the campus here, so it is always an outer join:
+ * the request of someone who left, or of a super admin without a membership, must not disappear.
+ */
+export const REQUESTER = `COALESCE(p.display_name, NULLIF(r.signed_name, ''), '—') AS requester_name, p.email AS requester_email, p.lang AS requester_lang`;
+const REQUEST = `SELECT r.*, ${REQUESTER} FROM expense_requests r LEFT JOIN people p ON p.id = r.person_id`;
 
 // ── reading ──────────────────────────────────────────────────────────────────
 
@@ -52,8 +56,8 @@ export async function listItems(db: AppDb, requestId: number): Promise<ExpenseIt
 
 async function listApprovals(db: AppDb, requestId: number): Promise<ExpenseApproval[]> {
   const { results } = await db
-    .prepare(`SELECT a.id, a.line_code, a.level, a.person_id, p.display_name AS person_name, a.assigned, a.status, a.signed_name, a.created_at, a.decided_at
-              FROM expense_approvals a JOIN people p ON p.id = a.person_id WHERE a.request_id = ?1 ORDER BY a.level, a.id`)
+    .prepare(`SELECT a.id, a.line_code, a.level, a.person_id, COALESCE(p.display_name, NULLIF(a.signed_name, ''), '—') AS person_name, a.assigned, a.status, a.signed_name, a.created_at, a.decided_at
+              FROM expense_approvals a LEFT JOIN people p ON p.id = a.person_id WHERE a.request_id = ?1 ORDER BY a.level, a.id`)
     .bind(requestId)
     .all<ExpenseApproval>();
   return results;
@@ -75,9 +79,9 @@ export async function getDetail(db: AppDb, id: number): Promise<ExpenseDetail | 
 }
 
 export type ExpenseAccess = 'finance' | 'requester' | 'approver';
-/** How this person may see the request, or null. Someone who was ever asked keeps access to what they signed. */
+/** How this person may see the request, or null. A draft is the member's own; someone who was ever asked keeps access. */
 export function accessOf(detail: Pick<ExpenseDetail, 'request' | 'approvals'>, personId: number, finance: boolean): ExpenseAccess | null {
-  if (finance) return 'finance';
+  if (finance && detail.request.status !== 'draft') return 'finance';
   if (detail.request.person_id === personId) return 'requester';
   return detail.approvals.some((a) => a.person_id === personId) ? 'approver' : null;
 }
@@ -160,9 +164,9 @@ export interface ExpenseExportRow extends ExpenseRequest { spent_on: string; des
 export async function listForExport(db: AppDb, filter: ExpenseFilter): Promise<ExpenseExportRow[]> {
   const { where, values } = filterSql(filter);
   const { results } = await db
-    .prepare(`SELECT r.*, p.display_name AS requester_name, p.email AS requester_email, p.lang AS requester_lang,
+    .prepare(`SELECT r.*, ${REQUESTER},
                      i.spent_on, i.description, i.amount_cents, i.line_code, b.name AS line_name, b.area_name
-              FROM expense_requests r JOIN people p ON p.id = r.person_id JOIN expense_items i ON i.request_id = r.id
+              FROM expense_requests r LEFT JOIN people p ON p.id = r.person_id JOIN expense_items i ON i.request_id = r.id
               LEFT JOIN expense_budget_lines b ON b.campus_id = r.campus_id AND b.year = r.budget_year AND b.code = i.line_code
               WHERE ${where} ORDER BY r.id, i.position`)
     .bind(...values)
@@ -193,12 +197,19 @@ const closePending = (at: string): Dependent => ({
   values: [at],
 });
 
+/**
+ * Whether QuickBooks has, or may already have, an entry. Such a request is corrected there first. Checked again in the
+ * write, because the scheduled run may claim the entry in between; sendEntry() waits for that write in turn.
+ */
+const SENT = `(e.status IN ('sending','sent') OR e.attempts > 0)`;
+const NOT_IN_QUICKBOOKS = `NOT EXISTS (SELECT 1 FROM expense_quickbooks_entries e WHERE e.request_id = expense_requests.id AND ${SENT})`;
+
 /** Swap the revision and write the dependents, or change nothing and return false. */
-async function change(db: AppDb, request: Pick<ExpenseRequest, 'id' | 'revision'>, set: RequestChange, dependents: Dependent[]): Promise<boolean> {
+async function change(db: AppDb, request: Pick<ExpenseRequest, 'id' | 'revision'>, set: RequestChange, dependents: Dependent[], unlessSent = false): Promise<boolean> {
   const revision = crypto.randomUUID();
   const columns = Object.keys(set) as (keyof RequestChange)[];
   const head = db
-    .prepare(`UPDATE expense_requests SET ${[...columns.map((c) => `${c} = ?`), 'revision = ?', 'updated_at = ?'].join(', ')} WHERE id = ? AND revision = ?`)
+    .prepare(`UPDATE expense_requests SET ${[...columns.map((c) => `${c} = ?`), 'revision = ?', 'updated_at = ?'].join(', ')} WHERE id = ? AND revision = ?${unlessSent ? ` AND ${NOT_IN_QUICKBOOKS}` : ''}`)
     .bind(...columns.map((c) => set[c] ?? null), revision, toUtcSql(), request.id, request.revision);
   const statements: AppStatement[] = dependents.map(({ sql, values }) => {
     // `request_id = ?` in an UPDATE or DELETE takes the id once more than the guard does.
@@ -213,7 +224,7 @@ async function change(db: AppDb, request: Pick<ExpenseRequest, 'id' | 'revision'
 async function transition<T extends object>(
   db: AppDb,
   id: number,
-  decide: (request: ExpenseRequest) => Promise<{ ok: false; error: ExpenseError } | { set: RequestChange; dependents: Dependent[]; result: T }>,
+  decide: (request: ExpenseRequest) => Promise<{ ok: false; error: ExpenseError } | { set: RequestChange; dependents: Dependent[]; result: T; unlessSent?: boolean }>,
 ): Promise<ExpenseResult<T & { request: ExpenseRequest }>> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const request = await getRequest(db, id);
@@ -221,7 +232,7 @@ async function transition<T extends object>(
     const next = await decide(request);
     if ('ok' in next) return next;
     try {
-      if (await change(db, request, next.set, next.dependents)) return { ok: true, ...next.result, request: { ...request, ...next.set } as ExpenseRequest };
+      if (await change(db, request, next.set, next.dependents, next.unlessSent)) return { ok: true, ...next.result, request: { ...request, ...next.set } as ExpenseRequest };
     } catch (error) {
       // Two first submissions took the same number.
       if (!('number_seq' in next.set && isUniqueViolation(error))) throw error;
@@ -317,7 +328,7 @@ async function planFor(db: AppDb, request: ExpenseRequest, items: readonly Pick<
   signatures: readonly { line_code: string; level: number; person_id: number }[]): Promise<ApprovalPlan> {
   return planApprovals({
     parts: partsOf(items),
-    rules: usableRules(await listApprovers(db)),
+    rules: approvalRules(await listApprovers(db)),
     signatures: signatures.map((s) => ({ lineCode: s.line_code, level: s.level, personId: s.person_id })),
     requesterId: request.person_id,
     totalCents: request.total_cents,
@@ -362,18 +373,22 @@ export async function submitRequest(
 
 export type Decision = 'approve' | 'return' | 'decline';
 
-/** An approver answers for every budget code they were asked about. */
+/**
+ * An approver answers for every budget code they were asked about. `seen` are the signatures the page asked them for:
+ * a request that came back changed asks for new ones, so an answer from an old page is refused.
+ */
 export async function decideRequest(
   db: AppDb,
   id: number,
   personId: number,
-  input: { decision: Decision; signedName: string; note: string },
+  input: { decision: Decision; signedName: string; note: string; seen: readonly number[] },
 ): Promise<ExpenseResult<Asked & { request: ExpenseRequest }>> {
   return transition<Asked>(db, id, async (request) => {
     if (request.status !== 'pending') return fail('wrong_state');
     const approvals = await listApprovals(db, id);
     const mine = approvals.filter((a) => a.status === 'pending' && a.person_id === personId);
     if (mine.length === 0 || request.person_id === personId) return fail('not_yours');
+    if (mine.length !== input.seen.length || mine.some((a) => !input.seen.includes(a.id))) return fail('conflict');
     const now = toUtcSql();
     const status = { approve: 'approved', return: 'returned', decline: 'declined' }[input.decision];
     const sign: Dependent = {
@@ -404,7 +419,7 @@ export async function decideRequest(
 }
 
 /**
- * Finance chooses who signs what is still open: only the codes nobody can sign when the request is stuck, else
+ * Finance chooses who signs what is still open: only the codes nobody can sign when there are such codes, else
  * everything open at this level instead of the people asked so far. Nobody can choose themselves or the requester.
  */
 export async function assignApprover(db: AppDb, id: number, actorId: number, approverId: number): Promise<ExpenseResult<Asked & { request: ExpenseRequest }>> {
@@ -416,7 +431,7 @@ export async function assignApprover(db: AppDb, id: number, actorId: number, app
     const signatures = approvals.filter((a) => a.status === 'approved');
     const plan = await planFor(db, request, await listItems(db, id), signatures);
     if (plan.state === 'approved') return fail('wrong_state');
-    const stuck = request.status === 'unrouted';
+    const stuck = request.status === 'unrouted' && plan.missing.length > 0;
     const codes = stuck ? plan.missing : [...plan.missing, ...plan.asks.map((a) => a.lineCode)];
     if (!person || approverId === actorId || approverId === request.person_id
       || signatures.some((s) => s.person_id === approverId && codes.includes(s.line_code))) return fail('barred');
@@ -460,10 +475,11 @@ export async function financeReturn(db: AppDb, id: number, actorId: number, deci
   });
 }
 
-/** Record the payment (or, for a church card, that the statement was checked). */
-export async function markPaid(db: AppDb, id: number, actorId: number, input: { paidOn: string; reference: string; method: PaymentMethod }): Promise<ExpenseResult<{ request: ExpenseRequest }>> {
+/** Record the payment (or, for a church card, that the statement was checked). `revision` is what the page showed. */
+export async function markPaid(db: AppDb, id: number, actorId: number, input: { paidOn: string; reference: string; method: PaymentMethod; revision: string }): Promise<ExpenseResult<{ request: ExpenseRequest }>> {
   return transition(db, id, async (request) => {
     if (request.status !== 'approved') return fail('wrong_state');
+    if (request.revision !== input.revision) return fail('conflict');
     return {
       set: { status: 'paid', paid_on: input.paidOn, payment_reference: input.reference, payment_method: request.kind === 'card' ? 'card' : input.method },
       dependents: [event(actorId, 'paid', input.reference)],
@@ -472,11 +488,8 @@ export async function markPaid(db: AppDb, id: number, actorId: number, input: { 
   });
 }
 
-/** Whether QuickBooks has, or may already have, an entry for the request. Such a request is corrected there first. */
-async function inQuickBooks(db: AppDb, id: number): Promise<boolean> {
-  const row = await db.prepare(`SELECT status, attempts FROM expense_quickbooks_entries WHERE request_id = ?1`).bind(id).first<{ status: string; attempts: number }>();
-  return row !== null && (row.status === 'sent' || row.status === 'sending' || row.attempts > 0);
-}
+const inQuickBooks = async (db: AppDb, id: number): Promise<boolean> =>
+  (await db.prepare(`SELECT 1 AS yes FROM expense_quickbooks_entries e WHERE e.request_id = ?1 AND ${SENT}`).bind(id).first()) !== null;
 
 /** Undo a payment that was recorded by mistake. */
 export async function undoPaid(db: AppDb, id: number, actorId: number): Promise<ExpenseResult> {
@@ -490,17 +503,19 @@ export async function undoPaid(db: AppDb, id: number, actorId: number): Promise<
         event(actorId, 'unpaid', '', 1),
       ],
       result: {},
+      unlessSent: true,
     };
   });
 }
 
 /**
  * Finance corrects the budget codes, `codes` in the order of the items. An unpaid request goes back to the approvers
- * of the codes that changed; the other signatures stay. A paid one is only rebooked.
+ * of the codes that changed; the other signatures stay. A paid one is only rebooked. `revision` is what the page showed.
  */
-export async function recodeItems(db: AppDb, id: number, actorId: number, codes: readonly string[]): Promise<ExpenseResult<Asked & { request: ExpenseRequest }>> {
+export async function recodeItems(db: AppDb, id: number, actorId: number, codes: readonly string[], revision: string): Promise<ExpenseResult<Asked & { request: ExpenseRequest }>> {
   return transition<Asked>(db, id, async (request) => {
     if (!isAwaitingApproval(request.status) && request.status !== 'approved' && request.status !== 'paid') return fail('wrong_state');
+    if (request.revision !== revision) return fail('conflict');
     const items = await listItems(db, id);
     if (codes.length !== items.length) return fail('conflict');
     const lines = await db.prepare('SELECT code, area_code FROM expense_budget_lines WHERE year = ?1 AND active = 1').bind(request.budget_year).all<{ code: string; area_code: string }>();
@@ -516,7 +531,7 @@ export async function recodeItems(db: AppDb, id: number, actorId: number, codes:
       })),
       event(actorId, 'recoded', moved.map(({ item, code }) => `${item.line_code || '—'} → ${code || '—'}`).join(', ')),
     ];
-    if (request.status === 'paid') return { set: {}, dependents: writes, result: { asked: [] } };
+    if (request.status === 'paid') return { set: {}, dependents: writes, result: { asked: [] }, unlessSent: true };
     // A signature covers the money its code had when it was given: any code that lost or gained a line is signed again.
     const touched = new Set(moved.flatMap(({ item, code }) => [item.line_code, code]));
     const approvals = await listApprovals(db, id);

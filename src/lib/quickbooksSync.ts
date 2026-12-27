@@ -6,7 +6,7 @@ import { toUtcSql } from './dates';
 import { openDb, type DbEnv } from './dbProvider';
 import { getEffectiveCampusModules } from './campusDb';
 import { getEnabledModules } from './modules';
-import { listItems, getRequest, type ExpenseItem, type ExpenseRequest } from './expenseDb';
+import { REQUESTER, listItems, getRequest, type ExpenseItem, type ExpenseRequest } from './expenseDb';
 import { requestNumber } from './expenseModel';
 import {
   authorizeUrl, createPurchase, decryptTokens, encryptTokens, exchangeCode, fetchCompany, findVendor, quickbooksConfig, QuickbooksError,
@@ -207,8 +207,8 @@ export const getEntry = (db: AppDb, requestId: number): Promise<QuickbooksEntry 
 /** Paid requests that are not in QuickBooks yet, with the reason of the last failure. */
 export async function listUnsent(db: AppDb, limit = 200): Promise<(ExpenseRequest & { entry_status: string | null; last_error: string | null })[]> {
   const { results } = await db
-    .prepare(`SELECT r.*, p.display_name AS requester_name, p.email AS requester_email, p.lang AS requester_lang, e.status AS entry_status, e.last_error
-              FROM expense_requests r JOIN people p ON p.id = r.person_id LEFT JOIN expense_quickbooks_entries e ON e.request_id = r.id
+    .prepare(`SELECT r.*, ${REQUESTER}, e.status AS entry_status, e.last_error
+              FROM expense_requests r LEFT JOIN people p ON p.id = r.person_id LEFT JOIN expense_quickbooks_entries e ON e.request_id = r.id
               WHERE r.status = 'paid' AND (e.id IS NULL OR e.status <> 'sent') ORDER BY r.paid_on, r.id LIMIT ${limit}`)
     .all<ExpenseRequest & { entry_status: string | null; last_error: string | null }>();
   return results;
@@ -259,7 +259,11 @@ export async function sendEntry(db: AppDb, config: QuickbooksConfig, requestId: 
     await finish(`status = 'queued', next_attempt_at = ?, last_error = ?`, later(now, backoffSeconds(claimed.attempts)), reason);
     return 'retry';
   };
+  // Only an answer to the purchase itself proves that nothing is booked under this key.
+  let posting = false;
   try {
+    // Waits for an undo or a rebooking that is being written, so that what is read next is final.
+    await db.prepare('UPDATE expense_requests SET status = status WHERE id = ?1').bind(requestId).run();
     const request = await getRequest(db, requestId);
     if (!request || request.status !== 'paid') return await stop('expenses.err.changed');
     const [{ connection, session }, items, mappings] = await Promise.all([openSession(db, config), listItems(db, requestId), listMappings(db)]);
@@ -268,6 +272,7 @@ export async function sendEntry(db: AppDb, config: QuickbooksConfig, requestId: 
     if (!draft.ok) return await stop(draft.error);
     const vendorId = await findVendor(session, request.payee_name);
     const purchase = vendorId ? { ...draft.purchase, EntityRef: { value: vendorId, type: 'Vendor' } } : draft.purchase;
+    posting = true;
     const id = await createPurchase(session, claimed.request_key, purchase);
     await finish(`status = 'sent', quickbooks_id = ?, sent_at = ?, last_error = ''`, id, toUtcSql(now));
     return 'sent';
@@ -276,7 +281,7 @@ export async function sendEntry(db: AppDb, config: QuickbooksConfig, requestId: 
       await retryLater('error');
       throw error;
     }
-    if (error.kind === 'rejected') return giveUp(error.message);
+    if (error.kind === 'rejected') return posting ? giveUp(error.message) : stop(error.message);
     if (error.kind === 'auth') {
       if (error.message !== 'not connected') {
         const connection = await getConnection(db);

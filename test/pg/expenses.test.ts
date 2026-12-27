@@ -1,7 +1,7 @@
 // Expenses against real Postgres: numbering, several levels and several approvers, simultaneous answers, budget
 // tracking, campus isolation, and the QuickBooks queue. Email, storage and QuickBooks are faked; nothing here proves
 // that a live QuickBooks company accepts the entries.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sendEmailMock = vi.fn(async (..._args: unknown[]) => true);
 vi.mock('../../src/lib/email', () => ({ sendEmail: (...args: unknown[]) => sendEmailMock(...args), escapeHtml: (value: string) => value }));
@@ -17,7 +17,7 @@ import {
   listRequests, listWaitingFor, markPaid, recodeItems, recordDirectExpense, rerouteRequest, submitRequest, undoPaid, updateRequest, withdrawRequest,
 } from '../../src/lib/expenseDb';
 import { parseBudgetCsv, requestNumber, type ExpenseInput } from '../../src/lib/expenseModel';
-import { saveExpenseFiles } from '../../src/lib/expenseFiles';
+import { saveExpenseFiles, uploadTooLarge } from '../../src/lib/expenseFiles';
 import { notifyProgress, notifyReviewers } from '../../src/lib/expenseNotify';
 import { decryptTokens, quickbooksConfig, type QuickbooksConfig } from '../../src/lib/quickbooks';
 import { disconnect, drainQuickbooks, finishConnect, getConnection, getEntry, listUnsent, openSession, queueEntry, saveChoices, sendEntry, startConnect } from '../../src/lib/quickbooksSync';
@@ -69,12 +69,19 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
   };
   const submit = (id: number, person = ASKER, receiptFromCents = Number.MAX_SAFE_INTEGER) => submitRequest(db, id, person, { signedName: 'Ada Asker', receiptFromCents, year: 2027 });
   const submitted = async (data = input()) => { const id = await draft(data); const done = await submit(id); if (!done.ok) throw new Error(done.error); return id; };
-  const approve = (id: number, person: number) => decideRequest(db, id, person, { decision: 'approve', signedName: 'Signed', note: '' });
+  /** What an approver's page shows: the signatures it asks this person for. */
+  const seenBy = async (id: number, person: number) =>
+    ((await getDetail(db, id))?.approvals ?? []).filter((a) => a.person_id === person && a.status === 'pending').map((a) => a.id);
+  const approve = async (id: number, person: number) =>
+    decideRequest(db, id, person, { decision: 'approve', signedName: 'Signed', note: '', seen: await seenBy(id, person) });
+  const revision = async (id: number) => (await getDetail(db, id))!.request.revision;
+  const pay = async (id: number, reference = '1042') => markPaid(db, id, FINANCE, { paidOn: '2027-01-20', reference, method: 'check', revision: await revision(id) });
+  const recode = async (id: number, codes: string[]) => recodeItems(db, id, FINANCE, codes, await revision(id));
   const status = async (id: number) => (await getDetail(db, id))!.request.status;
   const paid = async (data = input()) => {
     const id = await submitted(data);
     expect(await approve(id, YOUTH)).toMatchObject({ ok: true });
-    expect(await markPaid(db, id, FINANCE, { paidOn: '2027-01-20', reference: '1042', method: 'check' })).toMatchObject({ ok: true });
+    expect(await pay(id)).toMatchObject({ ok: true });
     return id;
   };
 
@@ -93,7 +100,7 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     // A receipt that arrives after the submission is refused and not left in storage.
     expect(await saveExpenseFiles(db, bucket, request, ASKER, [new File([PDF], 'late.pdf')], false)).toEqual({ ok: false, error: 'expenses.err.changed' });
     expect(stored.size).toBe(1);
-    await decideRequest(db, id, YOUTH, { decision: 'return', signedName: 'Yan', note: 'Which trip?' });
+    await decideRequest(db, id, YOUTH, { decision: 'return', signedName: 'Yan', note: 'Which trip?', seen: await seenBy(id, YOUTH) });
     await submit(id);
     expect(requestNumber((await getDetail(db, id))!.request)).toBe('2027-0001');
   });
@@ -112,9 +119,10 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     expect((await listWaitingFor(db, YOUTH)).map((r) => r.id)).toEqual([id]);
     expect(await approve(id, STRANGER)).toEqual({ ok: false, error: 'not_yours' });
     expect(await approve(id, FINANCE)).toEqual({ ok: false, error: 'not_yours' });
+    const seen = await seenBy(id, YOUTH2);
     const [a, b] = await Promise.all([
       approve(id, YOUTH),
-      decideRequest(db, id, YOUTH2, { decision: 'decline', signedName: 'Yoel', note: 'No' }),
+      decideRequest(db, id, YOUTH2, { decision: 'decline', signedName: 'Yoel', note: 'No', seen }),
     ]);
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
     const detail = (await getDetail(db, id))!;
@@ -135,7 +143,7 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     expect(await listWaitingFor(db, ELDER)).toEqual([]);
     expect(await approve(large, YOUTH)).toMatchObject({ ok: true, asked: [ELDER] });
     expect(await status(large)).toBe('pending');
-    expect(await markPaid(db, large, FINANCE, { paidOn: '2027-01-20', reference: '', method: 'check' })).toEqual({ ok: false, error: 'wrong_state' });
+    expect(await pay(large)).toEqual({ ok: false, error: 'wrong_state' });
     expect(await approve(large, ELDER)).toMatchObject({ ok: true });
     expect(await status(large)).toBe('approved');
   });
@@ -186,8 +194,8 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     await addApprover(db, { areaCode: 'M', lineCode: '', level: 1, minAmountCents: 0, personId: ELDER });
     const id = await submitted(input([[1000, '100'], [2000, '101']]));
     await approve(id, YOUTH);
-    expect(await recodeItems(db, id, FINANCE, ['100', '999'])).toEqual({ ok: false, error: 'conflict' });
-    expect(await recodeItems(db, id, FINANCE, ['100', '200'])).toMatchObject({ ok: true, asked: [ELDER] });
+    expect(await recode(id, ['100', '999'])).toEqual({ ok: false, error: 'conflict' });
+    expect(await recode(id, ['100', '200'])).toMatchObject({ ok: true, asked: [ELDER] });
     expect(await status(id)).toBe('pending');
     await approve(id, ELDER);
     expect(await status(id)).toBe('approved');
@@ -199,6 +207,9 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     const detail = (await getDetail(db, id))!;
     expect([ASKER, YOUTH, STRANGER].map((p) => accessOf(detail, p, false))).toEqual(['requester', 'approver', null]);
     expect(accessOf(detail, STRANGER, true)).toBe('finance');
+    // Not even finance opens the receipts of a draft.
+    const unsent = (await getDetail(db, await draft()))!;
+    expect([accessOf(unsent, FINANCE, true), accessOf(unsent, ASKER, true)]).toEqual([null, 'requester']);
     expect(await isApprover(db, YOUTH)).toBe(true);
     expect(await isApprover(db, STRANGER)).toBe(false);
     expect(await getDetail(other, id)).toBeNull();
@@ -206,7 +217,7 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     expect(await approveOn(other, id)).toEqual({ ok: false, error: 'not_found' });
     expect(await budgetYears(other)).toEqual([]);
   });
-  const approveOn = (where: AppDb, id: number) => decideRequest(where, id, YOUTH, { decision: 'approve', signedName: 'x', note: '' });
+  const approveOn = (where: AppDb, id: number) => decideRequest(where, id, YOUTH, { decision: 'approve', signedName: 'x', note: '', seen: [] });
 
   it('deletes an unsent draft with its files, and only withdraws what was submitted', async () => {
     await youthRules();
@@ -277,6 +288,101 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
     expect(await listForPerson(db, FINANCE)).toEqual([]);
     expect(await undoPaid(db, id, FINANCE)).toMatchObject({ ok: true });
     expect((await getDetail(db, id))!.request).toMatchObject({ status: 'approved', paid_on: null, payment_reference: '' });
+  });
+
+  describe('people who left', () => {
+    const leave = (id: number) => sql.unsafe(`UPDATE campus_memberships SET active = 0 WHERE person_id = ${id}`);
+    afterEach(async () => {
+      await sql.unsafe('UPDATE campus_memberships SET active = 1');
+      await sql.unsafe('UPDATE people SET active = 1');
+    });
+
+    it('keeps their requests payable and their signatures valid', async () => {
+      await youthRules();
+      await addApprover(db, { areaCode: 'Y', lineCode: '', level: 2, minAmountCents: 0, personId: ELDER });
+      const id = await submitted();
+      await approve(id, YOUTH);
+      await leave(YOUTH);
+      await leave(ASKER);
+      expect(await approve(id, ELDER)).toMatchObject({ ok: true, asked: [] });
+      expect(await status(id)).toBe('approved');
+      expect((await listRequests(db, {})).map((r) => [r.id, r.requester_name, r.requester_email])).toEqual([[id, 'Ada Asker', null]]);
+      expect(await listForExport(db, {})).toHaveLength(1);
+      expect((await getDetail(db, id))!.approvals.map((a) => a.person_name)).toEqual(['Signed', 'Yoel Youth', 'Eli Elder']);
+      expect(await pay(id)).toMatchObject({ ok: true });
+      expect(await listUnsent(db)).toHaveLength(1);
+    });
+
+    it('does not skip a level because its approver is gone', async () => {
+      await youthRules();
+      await addApprover(db, { areaCode: '', lineCode: '', level: 2, minAmountCents: 0, personId: ELDER });
+      const id = await submitted();
+      await leave(ELDER);
+      expect(await approve(id, YOUTH)).toMatchObject({ ok: true, asked: [] });
+      expect(await status(id)).toBe('unrouted');
+      expect(await assignApprover(db, id, FINANCE, STRANGER)).toMatchObject({ ok: true, asked: [STRANGER] });
+      await approve(id, STRANGER);
+      expect(await status(id)).toBe('approved');
+    });
+
+    it('records a direct expense for somebody who is not a member of the campus', async () => {
+      await leave(FINANCE);
+      expect(await recordDirectExpense(db, FINANCE, {
+        payeeName: 'City Power', purpose: 'Electricity', method: 'transfer', paidOn: '2027-02-01', reference: '', budgetYear: 2027, currency: 'usd', year: 2027,
+        items: [{ spentOn: '2027-02-01', description: 'January', amountCents: 9_000, lineCode: '200' }],
+      })).toMatchObject({ ok: true });
+    });
+  });
+
+  it('refuses an answer, a payment or a correction from an outdated page', async () => {
+    await youthRules();
+    const id = await submitted();
+    const old = await seenBy(id, YOUTH);
+    await decideRequest(db, id, YOUTH2, { decision: 'return', signedName: 'Yoel', note: 'Which trip?', seen: await seenBy(id, YOUTH2) });
+    await updateRequest(db, id, ASKER, input([[90_000, '100']]));
+    await submit(id);
+    expect(await decideRequest(db, id, YOUTH, { decision: 'approve', signedName: 'Yan', note: '', seen: old })).toEqual({ ok: false, error: 'conflict' });
+    expect(await status(id)).toBe('pending');
+    const before = await revision(id);
+    await approve(id, YOUTH);
+    expect(await markPaid(db, id, FINANCE, { paidOn: '2027-01-20', reference: '', method: 'check', revision: before })).toEqual({ ok: false, error: 'conflict' });
+    expect(await recodeItems(db, id, FINANCE, ['101'], before)).toEqual({ ok: false, error: 'conflict' });
+    expect(await status(id)).toBe('approved');
+  });
+
+  it('asks whom finance chose, also when a rule was added in the meantime', async () => {
+    const id = await submitted();
+    expect(await status(id)).toBe('unrouted');
+    await youthRules();
+    expect(await assignApprover(db, id, FINANCE, STRANGER)).toMatchObject({ ok: true, asked: [STRANGER] });
+    expect((await listWaitingFor(db, STRANGER)).map((r) => r.id)).toEqual([id]);
+    expect(await listWaitingFor(db, YOUTH)).toEqual([]);
+  });
+
+  it('refuses more than one form may hold', async () => {
+    const { request } = (await getDetail(db, await draft()))!;
+    const big = () => { const bytes = new Uint8Array(9 * 1024 * 1024); bytes.set(PDF); return new File([bytes], 'scan.pdf'); };
+    expect(await saveExpenseFiles(db, bucket, request, ASKER, [big(), big(), big()], false)).toEqual({ ok: false, error: 'expenses.err.uploadSize' });
+    expect(stored.size).toBe(0);
+    const sized = (n: number) => new Request('https://church.example/', { method: 'POST', headers: { 'content-length': String(n) } });
+    expect([uploadTooLarge(sized(25 * 1024 * 1024)), uploadTooLarge(sized(40 * 1024 * 1024))]).toEqual([false, true]);
+  });
+
+  it('tells the finance team of the campus, else the super admins', async () => {
+    const { request } = (await getDetail(db, await submitted()))!;
+    const told = async () => {
+      sendEmailMock.mockClear();
+      await notifyProgress({}, db, request, []);
+      return sendEmailMock.mock.calls.map((c) => (c[2] as { to: string }).to).sort();
+    };
+    expect(await told()).toEqual([`p${FINANCE}@example.com`]);
+    await sql.unsafe(`UPDATE campus_memberships SET role = 'admin', admin_areas = 'groups,giving' WHERE person_id = ${ELDER}`);
+    expect(await told()).toEqual([`p${ELDER}@example.com`, `p${FINANCE}@example.com`]);
+    await sql.unsafe(`UPDATE campus_memberships SET role = 'member', admin_areas = '', finance = 0`);
+    await sql.unsafe(`UPDATE people SET super_admin = 1 WHERE id = ${STRANGER}`);
+    expect(await told()).toEqual([`p${STRANGER}@example.com`]);
+    await sql.unsafe(`UPDATE people SET super_admin = 0 WHERE id = ${STRANGER}`);
+    await sql.unsafe(`UPDATE campus_memberships SET finance = 1 WHERE person_id = ${FINANCE}`);
   });
 
   it('tells the right people', async () => {
@@ -369,7 +475,7 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
       expect(await getEntry(db, id)).toMatchObject({ status: 'sent', quickbooks_id: '77' });
       expect(await listUnsent(db)).toEqual([]);
       expect(await undoPaid(db, id, FINANCE)).toEqual({ ok: false, error: 'in_quickbooks' });
-      expect(await recodeItems(db, id, FINANCE, ['101', '101'])).toEqual({ ok: false, error: 'in_quickbooks' });
+      expect(await recode(id, ['101', '101'])).toEqual({ ok: false, error: 'in_quickbooks' });
     });
 
     it('repeats the same key after a lost answer and a new one after a refusal', async () => {
@@ -392,6 +498,53 @@ describe.skipIf(!hasPg)('expenses (PostgreSQL)', () => {
       await queueEntry(db, (await getConnection(db))!, id);
       expect(await drainQuickbooks(raw, config())).toBe(1);
       expect(key()).not.toBe(first);
+    });
+
+    it('keeps the key when only the payee lookup is refused after a lost answer', async () => {
+      await connect();
+      await map();
+      const id = await paid();
+      await queueEntry(db, (await getConnection(db))!, id);
+      const key = () => new URL(posts().at(-1)!.url).searchParams.get('requestid');
+      answer = (url) => (url.includes('/purchase') ? Promise.reject(new Error('socket')) : standard(url));
+      expect(await sendEntry(db, config(), id)).toBe('retry');
+      const first = key();
+      answer = (url) => (url.includes('Vendor') ? json({ Fault: { Error: [{ Message: 'Bad query', code: '4000' }] } }, 400) : standard(url));
+      expect(await sendEntry(db, config(), id)).toBe('failed');
+      expect(await undoPaid(db, id, FINANCE)).toEqual({ ok: false, error: 'in_quickbooks' });
+      answer = standard;
+      await queueEntry(db, (await getConnection(db))!, id);
+      expect(await sendEntry(db, config(), id)).toBe('sent');
+      expect(key()).toBe(first);
+    });
+
+    it('never undoes a payment that is being sent', async () => {
+      await connect();
+      await map();
+      const id = await paid();
+      await queueEntry(db, (await getConnection(db))!, id);
+      // The undo has written but not committed when the scheduled run claims the entry: the run waits, and sends nothing.
+      let sending: Promise<string> | undefined;
+      await sql.begin(async (tx) => {
+        await tx.unsafe(`UPDATE expense_requests SET status = 'approved', paid_on = NULL WHERE id = ${id}`);
+        sending = sendEntry(db, config(), id);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(posts()).toEqual([]);
+      });
+      expect(await sending).toBe('failed');
+      expect(posts()).toEqual([]);
+      // The run was first: the write itself refuses, although the entry was still waiting when the undo looked.
+      const second = await paid();
+      await queueEntry(db, (await getConnection(db))!, second);
+      const racing: AppDb = {
+        prepare: (text) => db.prepare(text),
+        batch: async (statements) => {
+          await sql.unsafe(`UPDATE expense_quickbooks_entries SET status = 'sending' WHERE request_id = ${second}`);
+          return db.batch(statements);
+        },
+      };
+      expect(await undoPaid(racing, second, FINANCE)).toEqual({ ok: false, error: 'in_quickbooks' });
+      expect(await status(second)).toBe('paid');
     });
 
     it('sends nothing without an account for every code', async () => {

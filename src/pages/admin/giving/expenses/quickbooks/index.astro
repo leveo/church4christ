@@ -55,15 +55,21 @@ if (Astro.request.method === 'POST') {
     const accounts = await readAccounts();
     if (!accounts) problem = 'expenses.qbo.unreachable';
     else {
-      const pick = (list: QuickbooksRef[], name: string) => list.find((a) => a.id === field(fd, name)) ?? null;
+      // An account that QuickBooks no longer lists stays chosen until somebody picks another one.
+      const pick = (list: QuickbooksRef[], name: string, before?: QuickbooksRef) => {
+        const id = field(fd, name);
+        return list.find((a) => a.id === id) ?? (id && before?.id === id ? before : null);
+      };
+      const saved = new Map((await listMappings(db)).map((m) => [m.line_code, m]));
       await saveChoices(db, connection, {
-        bank: pick(accounts.bank, 'bank'),
-        card: pick(accounts.card, 'card'),
+        bank: pick(accounts.bank, 'bank', { id: connection.bank_account_id, name: connection.bank_account_name }),
+        card: pick(accounts.card, 'card', { id: connection.card_account_id, name: connection.card_account_name }),
         autoSend: fd.get('auto_send') !== null,
         codes: ['', ...lines.map((l) => l.code)],
         mappings: ['', ...lines.map((l) => l.code)].flatMap((code, index) => {
-          const account = pick(accounts.expense, `account_${index}`);
-          const klass = pick(accounts.classes, `class_${index}`);
+          const old = saved.get(code);
+          const account = pick(accounts.expense, `account_${index}`, old && { id: old.account_id, name: old.account_name });
+          const klass = pick(accounts.classes, `class_${index}`, old && { id: old.class_id, name: old.class_name });
           return account && field(fd, `code_${index}`, 100) === code
             ? [{ line_code: code, account_id: account.id, account_name: account.name, class_id: klass?.id ?? '', class_name: klass?.name ?? '' }] : [];
         }),
@@ -135,7 +141,7 @@ const gone = (list: QuickbooksRef[], id: string) => id !== '' && !list.some((a) 
       <p class="finance-scope">{t(lang, 'expenses.qbo.mappingHint')}</p>
       <div class="grid gap-4 sm:grid-cols-2">
         {([['bank', 'expenses.qbo.bank', accounts.bank, connection.bank_account_id, connection.bank_account_name], ['card', 'expenses.qbo.card', accounts.card, connection.card_account_id, connection.card_account_name]] as const).map(([name, label, list, id, title]) => (
-          <label class="block"><span class={lab}>{t(lang, label)}</span><select name={name} class={tin}><option value="">—</option>{gone(list, id) && <option value={id} selected disabled>{title}</option>}{list.map((a) => <option value={a.id} selected={a.id === id}>{a.name}</option>)}</select></label>
+          <label class="block"><span class={lab}>{t(lang, label)}</span><select name={name} class={tin}><option value="">—</option>{gone(list, id) && <option value={id} selected>{title}</option>}{list.map((a) => <option value={a.id} selected={a.id === id}>{a.name}</option>)}</select></label>
         ))}
       </div>
       <div class="finance-table relative" role="region" aria-label={t(lang, 'expenses.qbo.mapping')} tabindex="0">
@@ -147,8 +153,8 @@ const gone = (list: QuickbooksRef[], id: string) => id !== '' && !list.some((a) 
               return (
                 <tr class="border-t border-border">
                   <td class={td}>{row.label}<input type="hidden" name={`code_${index}`} value={row.code} /></td>
-                  <td class={td}><select name={`account_${index}`} aria-label={`${row.label}: ${t(lang, 'expenses.qbo.account')}`} class={tin}><option value="">—</option>{chosen && gone(accounts.expense, chosen.account_id) && <option value={chosen.account_id} selected disabled>{chosen.account_name}</option>}{accounts.expense.map((a) => <option value={a.id} selected={a.id === chosen?.account_id}>{a.name}</option>)}</select></td>
-                  {accounts.classes.length > 0 && <td class={td}><select name={`class_${index}`} aria-label={`${row.label}: ${t(lang, 'expenses.qbo.class')}`} class={tin}><option value="">—</option>{accounts.classes.map((c) => <option value={c.id} selected={c.id === chosen?.class_id}>{c.name}</option>)}</select></td>}
+                  <td class={td}><select name={`account_${index}`} aria-label={`${row.label}: ${t(lang, 'expenses.qbo.account')}`} class={tin}><option value="">—</option>{chosen && gone(accounts.expense, chosen.account_id) && <option value={chosen.account_id} selected>{chosen.account_name}</option>}{accounts.expense.map((a) => <option value={a.id} selected={a.id === chosen?.account_id}>{a.name}</option>)}</select></td>
+                  {accounts.classes.length > 0 && <td class={td}><select name={`class_${index}`} aria-label={`${row.label}: ${t(lang, 'expenses.qbo.class')}`} class={tin}><option value="">—</option>{chosen && gone(accounts.classes, chosen.class_id) && <option value={chosen.class_id} selected>{chosen.class_name}</option>}{accounts.classes.map((c) => <option value={c.id} selected={c.id === chosen?.class_id}>{c.name}</option>)}</select></td>}
                 </tr>
               );
             })}
