@@ -9,9 +9,9 @@
 // Sunday = sunday(0)); person 3 (sarah) has a confirmed assignment on the same
 // plan. Plan/bulletin dates are relative (see seed header), so date assertions
 // use the sunday() helper rather than a pinned calendar date.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get, icalDate, ORIGIN, post, sunday } from './helpers';
+import { get, icalDate, ORIGIN, post, sunday, send } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { uploadKey } from '../../src/lib/upload';
 import { beginTeamApplicationIntent } from '../../src/lib/identityBusinessIntent';
@@ -403,7 +403,7 @@ describe('/en/ministries (public ministry index)', () => {
     form.set('ministry_id', '1');
     form.set('cover_image', new File([pngBytes], 'worship-cover.png', { type: 'image/png' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/ministries?tab=ministries`, {
+    const res = await send(`${ORIGIN}/admin/ministries?tab=ministries`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -430,7 +430,7 @@ describe('/en/ministries (public ministry index)', () => {
     form.set('remove_cover', '1');
     form.set('cover_image', new File([pngBytes], 'ignored-cover.png', { type: 'image/png' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/ministries?tab=ministries`, {
+    const res = await send(`${ORIGIN}/admin/ministries?tab=ministries`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -453,7 +453,7 @@ describe('/en/ministries (public ministry index)', () => {
     form.set('ministry_id', '3');
     form.set('cover_image', new File(['not an image'], 'cover.txt', { type: 'text/plain' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/ministries?tab=ministries`, {
+    const res = await send(`${ORIGIN}/admin/ministries?tab=ministries`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -480,7 +480,7 @@ describe('/en/ministries (public ministry index)', () => {
     managed.set('_action', 'updateCover');
     managed.set('ministry_id', '10');
     managed.set('cover_image', new File([pngBytes], 'ben-av.png', { type: 'image/png' }));
-    const managedRes = await SELF.fetch(`${ORIGIN}/admin/ministries?tab=ministries`, {
+    const managedRes = await send(`${ORIGIN}/admin/ministries?tab=ministries`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: managed,
@@ -494,7 +494,7 @@ describe('/en/ministries (public ministry index)', () => {
     unmanaged.set('_action', 'updateCover');
     unmanaged.set('ministry_id', '9');
     unmanaged.set('cover_image', new File([pngBytes], 'ben-hospitality.png', { type: 'image/png' }));
-    const unmanagedRes = await SELF.fetch(`${ORIGIN}/admin/ministries?tab=ministries`, {
+    const unmanagedRes = await send(`${ORIGIN}/admin/ministries?tab=ministries`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: unmanaged,

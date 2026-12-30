@@ -229,10 +229,12 @@ export function childrenFollowupCases() {
       // An events form keeps the campus it was opened for, even once the browser forgot it.
       await db.prepare('UPDATE campuses SET active = 1 WHERE id = 88').run();
       const events = '/admin/children?tab=events';
-      const old = form(await (await get(events, stale)).text(), 'value="save-event"', 'required');
+      const page = await (await get(events, stale)).text();
+      expect(page).toContain(`action="${events}&amp;page_campus=88"`);
+      const old = form(page, 'value="save-event"', 'required');
       old.set('name', 'HillRoom');
       await db.prepare('UPDATE campuses SET active = 0 WHERE id = 88').run();
-      expect((await post(events, old.toString(), { cookie })).status).toBe(409);
+      expect((await post(events + '&page_campus=88', old.toString(), { cookie })).status).toBe(409);
       expect(await db.prepare("SELECT id FROM checkin_events WHERE name = 'HillRoom'").first()).toBeNull();
       // Losing access to a campus that is still active is not the same thing.
       await db.prepare('UPDATE campuses SET active = 1 WHERE id = 88').run();

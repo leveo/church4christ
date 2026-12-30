@@ -1,9 +1,9 @@
 // The per-locale tabbed field group renders one tab per enabled locale, keeps the
 // legacy `<field>_en` / `<field>_zh` names (so handlers are unchanged), preserves
 // the text of a disabled locale in a hidden input, and the same forms still save.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
-import { get, ORIGIN } from './helpers';
+import { get, ORIGIN, send } from './helpers';
 import { loadDict, t } from '../../src/lib/i18n';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 
@@ -18,7 +18,7 @@ async function saveLanguages(enabled: string[], defaultLocale: string): Promise<
   form.set('locale.enabled_form', '1');
   for (const code of enabled) form.append('locale.enabled', code);
   form.set('locale.default', defaultLocale);
-  const res = await SELF.fetch(`${ORIGIN}/admin/settings`, { method: 'POST', headers: { origin: ORIGIN, cookie: await adminCookie() }, body: form, redirect: 'manual' });
+  const res = await send(`${ORIGIN}/admin/settings`, { method: 'POST', headers: { origin: ORIGIN, cookie: await adminCookie() }, body: form, redirect: 'manual' });
   expect(res.status).toBe(303);
 }
 async function editorCookie(): Promise<string> {
@@ -55,7 +55,7 @@ describe('LocaleFields in admin editors', () => {
     form.set('sort', '0');
     form.set('active', 'on');
     form.set('image_key', '');
-    const res = await SELF.fetch(`${ORIGIN}/admin/events`, {
+    const res = await send(`${ORIGIN}/admin/events`, {
       method: 'POST', headers: { origin: ORIGIN, cookie: await editorCookie() }, body: form, redirect: 'manual',
     });
     expect(res.status).toBe(303);
@@ -87,7 +87,7 @@ describe('a third language end to end (es, ja)', () => {
     form.set('sort', '0');
     form.set('active', 'on');
     form.set('image_key', '');
-    const saved = await SELF.fetch(`${ORIGIN}/admin/events`, { method: 'POST', headers: { origin: ORIGIN, cookie }, body: form, redirect: 'manual' });
+    const saved = await send(`${ORIGIN}/admin/events`, { method: 'POST', headers: { origin: ORIGIN, cookie }, body: form, redirect: 'manual' });
     expect(saved.status).toBe(303);
     const row = await env.DB.prepare("SELECT event_id AS id FROM event_i18n WHERE title = 'Spanish Event'").first<{ id: number }>();
     const rows = await env.DB.prepare('SELECT locale, title, blurb FROM event_i18n WHERE event_id = ?1 ORDER BY locale').bind(row!.id).all<{ locale: string; title: string; blurb: string }>();

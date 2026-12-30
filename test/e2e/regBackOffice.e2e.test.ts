@@ -2,9 +2,9 @@
 // review, a registrar accepts, the decision mail is logged), a manual walk-in, roster search and filters, the bulk
 // email composer (preview, queue, drain), CSV (BOM, per person), badges, event settings, and what a per-event
 // viewer / desk volunteer can and cannot reach. Uses the seeded D1 event 920 (open, capacity 3).
-import { SELF, env } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { get, post, ORIGIN } from './helpers';
+import { get, post, ORIGIN, send } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { grantEventRole } from '../../src/lib/regAccess';
@@ -253,7 +253,7 @@ describe('Registration back office on D1', () => {
     for (const fields of writes) {
       expect((await act(fields, sarah)).status, fields.action).toBe(403);
     }
-    expect((await SELF.fetch(`${ORIGIN}/admin/registration/920`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: sarah }, body: JSON.stringify({ questions: [], tickets: [] }), redirect: 'manual' })).status).toBe(403);
+    expect((await send(`${ORIGIN}/admin/registration/920`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: sarah }, body: JSON.stringify({ questions: [], tickets: [] }), redirect: 'manual' })).status).toBe(403);
     expect((await regOf(MARK[1])).status).toBe('confirmed');
     // A viewer of 920 reaches nothing of event 930, and no CSV of it.
     expect((await get('/admin/registration/930', { cookie: sarah })).status).toBe(403);
@@ -282,7 +282,7 @@ describe('Registration back office on D1', () => {
     expect(await env.DB.prepare(`SELECT admin_note FROM registrations WHERE id = ?1`).bind(reg.id).first<string>('admin_note')).toBe('Gluten free');
     expect((await act({ action: 'grant_role', person_id: '5', role: 'viewer' }, sarah)).status).toBe(403);
     expect((await act({ action: 'refund', registration_id: String(reg.id), amount: '1.00' }, sarah)).status).toBe(403);
-    expect((await SELF.fetch(`${ORIGIN}/admin/registration/920`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: sarah }, body: JSON.stringify({ questions: [], tickets: [] }), redirect: 'manual' })).status).toBe(403);
+    expect((await send(`${ORIGIN}/admin/registration/920`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: sarah }, body: JSON.stringify({ questions: [], tickets: [] }), redirect: 'manual' })).status).toBe(403);
     // Cross-event: another event's registration id on this event's page is a 404.
     const other = await env.DB.prepare(`INSERT INTO registrations (event_id, name, email, submission_key, party_size, status) VALUES (930, 'Other', 'other@example.com', 'other-key', 1, 'confirmed') RETURNING id`).first<{ id: number }>();
     expect((await act({ action: 'cancel', registration_id: String(other!.id) }, sarah)).status).toBe(404);

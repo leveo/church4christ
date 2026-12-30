@@ -1,9 +1,9 @@
 // Task 10 boundaries against the built Worker: real middleware/manual route,
 // admin render, scheduled-event dispatch, and both compiled webhook surfaces.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { attendanceSessionCookie as sessionCookie } from './attendanceHelpers';
-import { ORIGIN } from './helpers';
+import { ORIGIN, send } from './helpers';
 // The e2e script always builds first. A glob keeps pre-build type-checking free
 // of a hard dependency on ignored dist/, while Vite eagerly includes the exact
 // generated Worker entry for this built-artifact suite.
@@ -37,14 +37,14 @@ beforeEach(async () => {
 describe('Learning synchronization built-worker boundaries', () => {
   it('renders the mapped course and queues only an authorized same-origin manual sync', async () => {
     const cookie = await sessionCookie(896, 'mara.learning@example.test');
-    const page = await SELF.fetch(`${ORIGIN}/admin/learning`, { headers: { cookie } });
+    const page = await send(`${ORIGIN}/admin/learning`, { headers: { cookie } });
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain('Course synchronization');
-    expect(html).toContain('action="/admin/learning/sync"');
+    expect(html).toContain('action="/admin/learning/sync?page_campus=1"');
     expect(html).toContain('Sync now: Built Course');
 
-    const queued = await SELF.fetch(`${ORIGIN}/admin/learning/sync`, {
+    const queued = await send(`${ORIGIN}/admin/learning/sync`, {
       method: 'POST', redirect: 'manual', body: 'course_id=896',
       headers: { cookie, origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
     });
@@ -52,7 +52,7 @@ describe('Learning synchronization built-worker boundaries', () => {
     expect(queued.headers.get('location')).toBe('/admin/learning?saved=sync_started');
     await queued.arrayBuffer();
 
-    const crossOrigin = await SELF.fetch(`${ORIGIN}/admin/learning/sync`, {
+    const crossOrigin = await send(`${ORIGIN}/admin/learning/sync`, {
       method: 'POST', redirect: 'manual', body: 'course_id=896',
       headers: { cookie, origin: 'https://attacker.test', 'content-type': 'application/x-www-form-urlencoded' },
     });
@@ -78,14 +78,14 @@ describe('Learning synchronization built-worker boundaries', () => {
   });
 
   it('keeps the compiled notification boundaries opaque and no-store', async () => {
-    const canvas = await SELF.fetch(`${ORIGIN}/api/learning/canvas/live-events`, {
+    const canvas = await send(`${ORIGIN}/api/learning/canvas/live-events`, {
       method: 'POST', headers: { 'content-type': 'application/jwt' }, body: 'not-a-compact-jwt',
     });
     expect(canvas.status).toBe(401);
     expect(canvas.headers.get('cache-control')).toBe('no-store');
     expect(await canvas.text()).toBe('');
 
-    const google = await SELF.fetch(`${ORIGIN}/api/learning/google/pubsub`, {
+    const google = await send(`${ORIGIN}/api/learning/google/pubsub`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     });
     expect(google.status).toBe(503);

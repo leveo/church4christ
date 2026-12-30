@@ -1,9 +1,9 @@
 // Learning shell authorization against the BUILT worker (SELF.fetch). These
 // assertions exercise the real middleware, dynamic Astro routes, session
 // loading, module toggle, and per-admin area gate rather than source shape.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { get, ORIGIN, post } from './helpers';
+import { get, ORIGIN, post, send } from './helpers';
 import {
   attendanceModulesBody as modulesBody,
   attendanceSessionCookie as sessionCookie,
@@ -274,7 +274,7 @@ describe('Learning built-worker shell boundaries', () => {
     expect(learningHtml).toContain('https://canvas-learning.example.test');
     expect(learningHtml).toContain('Disconnected');
     expect(learningHtml).toContain('Authorize Canvas with OAuth');
-    expect(learningHtml).toContain('action="/admin/learning/connections"');
+    expect(learningHtml).toContain('action="/admin/learning/connections?page_campus=1"');
 
     const superAdmin = await sessionCookie(1, 'admin@example.com');
     expect(await status(await get('/admin/learning', { cookie: superAdmin }))).toBe(200);
@@ -282,7 +282,7 @@ describe('Learning built-worker shell boundaries', () => {
 
   it('fails closed for built-worker Learning mutations without exact same-origin provenance', async () => {
     const learningAdmin = await sessionCookie(80, 'lena.learning@example.com');
-    const mutate = (headers: Record<string, string>) => SELF.fetch(`${ORIGIN}/admin/learning/connections`, {
+    const mutate = (headers: Record<string, string>) => send(`${ORIGIN}/admin/learning/connections`, {
       method: 'POST',
       headers: {
         cookie: learningAdmin,

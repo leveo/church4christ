@@ -1,6 +1,6 @@
 // Portable People downloads against the BUILT Supabase/PostgreSQL worker.
 // Fixtures are fictional and this file never logs exported CSV values.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import postgres from 'postgres';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { parseUtf8CsvWithRowNumbers } from '../../src/lib/csvParse';
@@ -9,7 +9,7 @@ import { PEOPLE_IMPORT_HEADERS, parsePeopleImport } from '../../src/lib/peopleIm
 import { PEOPLE_NOTES_ACKNOWLEDGEMENT } from '../../src/lib/peopleExportHttp';
 import { PASTORAL_NOTES_EXPORT_HEADERS, PASTORAL_NOTES_EXPORT_LIMITS } from '../../src/lib/pastoralNotesExport';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { get, ORIGIN, post } from '../e2e/helpers';
+import { get, ORIGIN, post, send } from '../e2e/helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const DISCOVERY = '/admin/people/export';
@@ -61,7 +61,7 @@ function modulesBody(disabled: string[]): string {
 }
 
 function notesPost(cookie: string): Promise<Response> {
-  return SELF.fetch(`${ORIGIN}${NOTES}`, {
+  return send(`${ORIGIN}${NOTES}`, {
     method: 'POST',
     headers: {
       cookie,

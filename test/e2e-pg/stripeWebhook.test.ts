@@ -1,10 +1,10 @@
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { MODULE_KEYS } from '../../src/lib/modules';
-import { get, ORIGIN, post } from '../e2e/helpers';
+import { get, ORIGIN, post, send } from '../e2e/helpers';
 
 const E2E_ENV = env as unknown as DbEnv & {
   SESSION_SECRET: string;
@@ -62,7 +62,7 @@ async function stripeEvent(
       .map((byte) => byte.toString(16).padStart(2, '0'))
       .join('');
   }
-  return SELF.fetch(`${ORIGIN}${options.path ?? '/api/stripe/webhook'}`, {
+  return send(`${ORIGIN}${options.path ?? '/api/stripe/webhook'}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -304,7 +304,7 @@ describe('Postgres-backed built worker: Stripe test-mode operations', () => {
     );
     expect(memberResponse.status).toBe(403);
 
-    const crossOrigin = await SELF.fetch(`${ORIGIN}/admin/stripe-events`, {
+    const crossOrigin = await send(`${ORIGIN}/admin/stripe-events`, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',

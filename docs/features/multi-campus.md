@@ -79,6 +79,14 @@ the selected campus in an HTTP-only cookie. Switching changes the authorization 
 effective modules, settings, theme, and database scope together; it is not just a visual
 filter.
 
+The cookie is shared by every tab of the browser, so a staff page can stay open after another
+campus was chosen. Such a page does not save. Middleware adds the page's campus to every POST
+form and to `<meta name="page_campus">`, and refuses a change whose value is missing or is not
+the campus selected now. Nothing is written, and the person sees what they had typed. Page
+scripts send the value with `staffFetch()` from `src/lib/pageCampusClient.ts`. The value only
+guards against mistakes; the session, membership, and route checks decide access.
+`test/node/pageCampusCoverage.test.ts` fails when a new staff page or script is outside this check.
+
 ## Deployment and verification
 
 Apply `migrations/0027_multi_campus.sql` on D1 or the matching

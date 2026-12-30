@@ -2,11 +2,11 @@
 // so what a request pays before its page does any work is a budget. Each bound lists the
 // statements it allows. A bound that has to grow needs a reason: the usual cause is a
 // setting read again by a layout, a header or a footer.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { upsertCampusMembership } from '../../src/lib/campusDb';
-import { get } from './helpers';
+import { get, send } from './helpers';
 import { measure, type MeasuredRequest } from './queryCounter';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -137,7 +137,7 @@ describe('queries for files and feeds', () => {
       }
     }
     // Only downloads take the short path; a write still meets the CSRF check.
-    expect((await SELF.fetch('https://church.example/media/uploads/count.png', { method: 'POST' })).status).toBe(403);
+    expect((await send('https://church.example/media/uploads/count.png', { method: 'POST' })).status).toBe(403);
   });
 
   it('calendar feed and registration QR resolve the campus once', async () => {

@@ -2,9 +2,9 @@
 // zero-JS rendering path (builder-format pages render their layout tree as
 // plain HTML with no island); test/e2e/customPages.e2e.test.ts still covers
 // the markdown path. Admin/builder-route cases are appended by Task 7.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get, post, ORIGIN } from './helpers';
+import { get, post, ORIGIN, send } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { savePageLayout } from '../../src/lib/pagesDb';
 import { t } from '../../src/lib/i18n';
@@ -108,7 +108,7 @@ describe('builder pages render zero-JS on the public route', () => {
 });
 
 function jsonPost(path: string, body: unknown, cookie: string): Promise<Response> {
-  return SELF.fetch(`${ORIGIN}${path}`, {
+  return send(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: ORIGIN, cookie },
     body: JSON.stringify(body),
@@ -206,7 +206,7 @@ describe('builder admin route', () => {
     const fd = new FormData();
     fd.append('action', 'upload');
     fd.append('file', new File(['hello'], 'x.txt', { type: 'text/plain' }));
-    const res = await SELF.fetch(`${ORIGIN}/admin/pages/builder/new`, {
+    const res = await send(`${ORIGIN}/admin/pages/builder/new`, {
       method: 'POST', headers: { origin: ORIGIN, cookie: editor }, body: fd, redirect: 'manual',
     });
     expect(res.status).toBe(400);

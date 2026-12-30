@@ -20,11 +20,17 @@ than published to npm.
   after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 - **A campus that was switched off no longer blocks its last visitors.** When the campus a browser
   remembered is switched off, the next page opens as if no campus had been chosen.
+- **Staff pages save only under the campus they were opened for.** When another campus was chosen in
+  another tab, or the page's campus was switched off, nothing is saved. The person is asked to open
+  the page again and choose the campus, and sees what they had typed. This covers every form, upload,
+  import, bulk action and drag and drop in the staff area. Permissions are unchanged. Operator impact:
+  no database migration and no new setting; reload open staff pages after the update. See the
+  [upgrade notes](docs/upgrade.md#staff-pages-keep-to-their-campus).
+- **Signing out while All campuses is chosen no longer hides the site.** Every page, also the sign-in
+  page, answered "not found" in that browser. Operator impact: none.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
   for another look instead of saving. On Supabase, changing the primary contact and checking the
   same family in at the same time no longer get in each other's way.
-- **Signing out while All campuses is chosen no longer hides the site.** Every page, also the sign-in
-  page, answered "not found" in that browser. Operator impact: none.
 
 ## [1.9.1] - 2026-12-30
 

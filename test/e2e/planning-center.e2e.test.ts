@@ -1,6 +1,6 @@
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ORIGIN } from './helpers';
+import { ORIGIN, send } from './helpers';
 
 const connectionId = 1_765_000_001;
 const webhookSecret = 'e2e-planning-center-webhook-secret-at-least-thirty-two-characters';
@@ -30,7 +30,7 @@ describe('Planning Center webhook through middleware', () => {
 
   it('reaches the raw-body HMAC route without browser Origin headers and commits both jobs before 200', async () => {
     const body = eventBody(`delivery-${crypto.randomUUID()}`);
-    const response = await SELF.fetch(`${ORIGIN}/api/planning-center/webhook/${connectionId}`, {
+    const response = await send(`${ORIGIN}/api/planning-center/webhook/${connectionId}`, {
       method: 'POST', body,
       headers: { 'content-type': 'application/json', 'X-PCO-Webhooks-Authenticity': await signature(body) },
     });
@@ -42,7 +42,7 @@ describe('Planning Center webhook through middleware', () => {
 
   it('still rejects a forged signature after the CSRF exemption', async () => {
     const body = eventBody(`forged-${crypto.randomUUID()}`);
-    const response = await SELF.fetch(`${ORIGIN}/api/planning-center/webhook/${connectionId}`, {
+    const response = await send(`${ORIGIN}/api/planning-center/webhook/${connectionId}`, {
       method: 'POST', body,
       headers: { 'content-type': 'application/json', 'X-PCO-Webhooks-Authenticity': '0'.repeat(64) },
     });
@@ -53,7 +53,7 @@ describe('Planning Center webhook through middleware', () => {
     const notBefore = new Date(Date.now() + 5 * 60 * 1000).toISOString();
     await env.DB.prepare(`UPDATE planning_center_sync_jobs SET state='pending',not_before=?1 WHERE connection_id=?2 AND stream='people'`).bind(notBefore, connectionId).run();
     const body = eventBody(`rate-${crypto.randomUUID()}`);
-    const response = await SELF.fetch(`${ORIGIN}/api/planning-center/webhook/${connectionId}`, {
+    const response = await send(`${ORIGIN}/api/planning-center/webhook/${connectionId}`, {
       method: 'POST', body,
       headers: { 'content-type': 'application/json', 'X-PCO-Webhooks-Authenticity': await signature(body) },
     });

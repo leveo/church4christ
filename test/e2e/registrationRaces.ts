@@ -1,9 +1,9 @@
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { MODULE_KEYS } from '../../src/lib/modules';
-import { get, ORIGIN, post } from './helpers';
+import { get, ORIGIN, post, send } from './helpers';
 
 const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const emails = ['admin@example.com', 'pastor.david@example.com', 'sarah.johnson@example.com', 'grace.lin@example.com', 'mark.liu@example.com'];
@@ -16,7 +16,7 @@ const cookies = new Map<string, string>();
 function overlap(count: number) {
   let release!: () => void;
   const ready = new Promise<void>(resolve => { release = resolve; });
-  return (path: string, form: string, cookie: string) => SELF.fetch(ORIGIN + path, {
+  return (path: string, form: string, cookie: string) => send(ORIGIN + path, {
     method: 'POST', redirect: 'manual',
     headers: { cookie, origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
     body: new ReadableStream<Uint8Array>({

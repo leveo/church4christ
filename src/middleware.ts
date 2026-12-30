@@ -43,6 +43,7 @@ import {
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
 import { createSiteShellReader } from './lib/siteShell';
+import { carryPageCampus, isRead, isStaffRoute, pageCampusChanged, pageCampusOf, sentPageCampus } from './lib/pageCampus';
 
 // Baseline security headers (spec §14) live in ./lib/securityHeaders; the route
 // authorization policy lives in ./lib/routePolicy (both dependency-free +
@@ -388,6 +389,24 @@ const handleRequest = (async (context, next) => {
         campusContext = await resolveCampusContext(db, results[0].slug, campusActor);
       }
     }
+    // A staff page saves under the campus it was opened for, or not at all (lib/pageCampus).
+    const staffRoute = isStaffRoute(rest);
+    const staffChange = person !== null && staffRoute && !isRead(context.request.method);
+    const sentCampus = staffChange ? sentPageCampus(context.url) : null;
+    const campusChanged = async (): Promise<Response> => {
+      const res = await pageCampusChanged(context.request, person?.lang ?? context.locals.locale, campusContext);
+      applySecurityHeaders(res.headers);
+      return finish(res);
+    };
+    if (sentCampus !== null) {
+      // The page's own campus may have been switched off since, which leaves no context.
+      const outdated = campusContext
+        ? sentCampus !== pageCampusOf(campusContext)
+        : await db.prepare('SELECT id FROM campuses WHERE slug = ? AND active = 0')
+          .bind(requestedCampus?.trim().toLowerCase() ?? '').first<{ id: number }>()
+          .then((off) => off !== null && String(off.id) === sentCampus);
+      if (outdated) return await campusChanged();
+    }
     if (!campusContext) {
       return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
     }
@@ -488,7 +507,11 @@ const handleRequest = (async (context, next) => {
       if (!check.ok) return finish(check.status === 404 ? opaqueNotFound() : forbidden(context.locals.locale));
     }
 
-    const res = await next();
+    // Without the value the page is older than this check, so its campus is unknown.
+    if (staffChange && sentCampus === null) return await campusChanged();
+
+    let res = await next();
+    if (staffRoute && context.locals.user) res = carryPageCampus(res, context.url, pageCampusOf(campusContext));
 
     const isAsset =
       pathname.startsWith('/_astro/') ||

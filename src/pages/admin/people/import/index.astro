@@ -251,6 +251,8 @@ const copy = careCopy(lang);
     type PeopleImportUiSummary,
   } from '../../../../lib/peopleImportUi';
 
+  import { staffFetch } from '../../../../lib/pageCampusClient';
+
   const PREVIEW_PATH = '/admin/people/import/preview';
   const COMMIT_PATH = '/admin/people/import/commit';
 
@@ -266,7 +268,7 @@ const copy = careCopy(lang);
     const form = new FormData();
     form.append('csv', file);
     if (acknowledgeWarnings) form.append('acknowledge_warnings', 'true');
-    return fetch(path, {
+    return staffFetch(path, {
       method: 'POST',
       body: form,
       credentials: 'same-origin',

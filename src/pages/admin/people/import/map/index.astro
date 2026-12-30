@@ -358,6 +358,8 @@ const copy = careCopy(lang);
     type PeopleImportMappingUiState,
   } from '../../../../../lib/peopleImportMappingUi';
 
+  import { staffFetch } from '../../../../../lib/pageCampusClient';
+
   const INSPECT_PATH = '/admin/people/import/map/inspect';
   const PROFILES_PATH = '/admin/people/import/map/profiles';
   const PREVIEW_PATH = '/admin/people/import/map/preview';
@@ -698,7 +700,7 @@ const copy = careCopy(lang);
       clearFailure();
       render();
       try {
-        const response = await fetch(INSPECT_PATH, {
+        const response = await staffFetch(INSPECT_PATH, {
           method: 'POST', body: csvForm(file), credentials: 'same-origin', headers: { Accept: 'application/json' },
         });
         const body = await readJson(response);
@@ -783,7 +785,7 @@ const copy = careCopy(lang);
       form.append('profile_name', profileNameInput.value);
       form.append('mapping_config', JSON.stringify(config));
       try {
-        const response = await fetch(PROFILES_PATH, {
+        const response = await staffFetch(PROFILES_PATH, {
           method: 'POST', body: form, credentials: 'same-origin', headers: { Accept: 'application/json' },
         });
         const body = await readJson(response);
@@ -815,7 +817,7 @@ const copy = careCopy(lang);
       const form = csvForm(file);
       form.append('profile_id', String(profile.id));
       try {
-        const response = await fetch(PREVIEW_PATH, {
+        const response = await staffFetch(PREVIEW_PATH, {
           method: 'POST', body: form, credentials: 'same-origin', headers: { Accept: 'application/json' },
         });
         const body = await readJson(response);
@@ -850,7 +852,7 @@ const copy = careCopy(lang);
       form.append('profile_id', String(profile.id));
       if (acknowledged) form.append('acknowledge_warnings', 'true');
       try {
-        const response = await fetch(COMMIT_PATH, {
+        const response = await staffFetch(COMMIT_PATH, {
           method: 'POST', body: form, credentials: 'same-origin', headers: { Accept: 'application/json' },
         });
         const body = await readJson(response);

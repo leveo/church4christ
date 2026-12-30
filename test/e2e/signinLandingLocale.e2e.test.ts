@@ -1,10 +1,10 @@
 // The emailed sign-in link has no language in its URL. The page it opens and the page it lands on
 // follow: the person's or browser's language if the site offers it, then the site default, then English.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLoginToken } from '../../src/lib/auth';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { get, ORIGIN, post } from './helpers';
+import { get, ORIGIN, post, send } from './helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 
@@ -15,7 +15,7 @@ async function saveLanguages(enabled: string[], defaultLocale: string): Promise<
   for (const code of enabled) form.append('locale.enabled', code);
   form.set('locale.default', defaultLocale);
   const cookie = `${SESSION_COOKIE}=${await mintSession(SECRET, { id: 1, email: 'admin@example.com', sessionEpoch: 0 })}`;
-  const res = await SELF.fetch(`${ORIGIN}/admin/settings`, { method: 'POST', headers: { origin: ORIGIN, cookie }, body: form, redirect: 'manual' });
+  const res = await send(`${ORIGIN}/admin/settings`, { method: 'POST', headers: { origin: ORIGIN, cookie }, body: form, redirect: 'manual' });
   expect(res.status).toBe(303);
 }
 

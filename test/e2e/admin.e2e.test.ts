@@ -3,9 +3,9 @@
 // session → 403, and an admin session → 200. Session cookies are minted with the
 // pure session lib (mintSession) using the e2e SESSION_SECRET, for seeded people
 // whose session_epoch is the default 0 — no mail round-trip needed.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get, post, ORIGIN, sunday } from './helpers';
+import { get, post, ORIGIN, sunday, send } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { uploadKey } from '../../src/lib/upload';
 
@@ -166,7 +166,7 @@ describe('announcements + events console + media upload loop', () => {
     form.set('image_key', '');
     form.set('image', new File([pngBytes], 'tiny.png', { type: 'image/png' }));
 
-    const created = await SELF.fetch(`${ORIGIN}/admin/events`, {
+    const created = await send(`${ORIGIN}/admin/events`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -203,7 +203,7 @@ describe('announcements + events console + media upload loop', () => {
 
   it('a garbage multipart body on /admin/events re-renders with the bad-request banner, not a 5xx', async () => {
     const cookie = await sessionCookie(2, 'pastor.david@example.com');
-    const res = await SELF.fetch(`${ORIGIN}/admin/events`, {
+    const res = await send(`${ORIGIN}/admin/events`, {
       method: 'POST',
       headers: {
         origin: ORIGIN,
@@ -453,7 +453,7 @@ describe('settings identity flows to the public site', () => {
     form.set('site.hero_image_key', '');
     form.set('hero_image', new File([pngBytes], 'hero.png', { type: 'image/png' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/settings`, {
+    const res = await send(`${ORIGIN}/admin/settings`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -493,7 +493,7 @@ describe('settings identity flows to the public site', () => {
     form.set('site.hero_image_key', 'uploads/current-hero.webp');
     form.set('remove_hero_image', 'on');
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/settings`, {
+    const res = await send(`${ORIGIN}/admin/settings`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -513,7 +513,7 @@ describe('settings identity flows to the public site', () => {
     form.set('site.hero_image_key', 'https://example.com/x.png');
     form.set('hero_image', new File(['not an image'], 'hero.txt', { type: 'text/plain' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/settings`, {
+    const res = await send(`${ORIGIN}/admin/settings`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -590,7 +590,7 @@ describe('profile avatar uploads', () => {
     invalid.set('joined_on', '');
     invalid.set('avatar', new File(['not an image'], 'avatar.txt', { type: 'text/plain' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/people/new`, {
+    const res = await send(`${ORIGIN}/admin/people/new`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: invalid,
@@ -615,7 +615,7 @@ describe('profile avatar uploads', () => {
     retry.set('address', '');
     retry.set('membership_status', 'member');
     retry.set('joined_on', '');
-    const created = await SELF.fetch(`${ORIGIN}/admin/people/new`, {
+    const created = await send(`${ORIGIN}/admin/people/new`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: retry,
@@ -646,7 +646,7 @@ describe('profile avatar uploads', () => {
     form.set('lang', 'zh');
     form.set('avatar', new File(['not an image'], 'avatar.txt', { type: 'text/plain' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/en/profile`, {
+    const res = await send(`${ORIGIN}/en/profile`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -685,7 +685,7 @@ describe('profile avatar uploads', () => {
     form.set('lang', 'en');
     form.set('remove_avatar', 'on');
 
-    const res = await SELF.fetch(`${ORIGIN}/en/profile`, {
+    const res = await send(`${ORIGIN}/en/profile`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -718,7 +718,7 @@ describe('profile avatar uploads', () => {
     form.set('avatar_url', 'https://example.com/evil.png');
     form.set('avatar_key', 'uploads/evil.png');
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/people/3`, {
+    const res = await send(`${ORIGIN}/admin/people/3`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -739,7 +739,7 @@ describe('profile avatar uploads', () => {
     form.set('lang', 'en');
     form.set('avatar', new File([pngBytes], 'sarah.png', { type: 'image/png' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/en/profile`, {
+    const res = await send(`${ORIGIN}/en/profile`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
@@ -769,7 +769,7 @@ describe('profile avatar uploads', () => {
     form.set('joined_on', '2020-01-01');
     form.set('avatar', new File([pngBytes], 'sarah-admin.png', { type: 'image/png' }));
 
-    const res = await SELF.fetch(`${ORIGIN}/admin/people/3`, {
+    const res = await send(`${ORIGIN}/admin/people/3`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie },
       body: form,
