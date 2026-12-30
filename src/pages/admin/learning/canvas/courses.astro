@@ -1,31 +1,36 @@
 ---
 import { type Locale, isChinese } from '../../../../lib/locales';
 import { userLocale } from '../../../../lib/localeSettings';
+import { env } from 'cloudflare:workers';
 import MemberPageHeader from '../../../../components/ui/MemberPageHeader.astro';
 import Admin from '../../../../layouts/Admin.astro';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { btn, btnSecondary, card, lab, tin } from '../../../../lib/adminUi';
+import { t } from '../../../../lib/i18n';
 import { listCanvasCourseOptions } from '../../../../lib/learningCanvasAdmin';
 import { importLearningCredentialKeyRing } from '../../../../lib/learningCredentials';
 import { readCanvasAllowedOrigins } from '../../../../lib/learningCanvasOrigins';
 
 export const prerender = false;
-if (!Astro.locals.modules.has('learning')) return new Response(null, { status: 404 });
+const headers = { 'cache-control': 'no-store' };
+if (!Astro.locals.modules.has('learning')) return new Response(null, { status: 404, headers });
 const user = Astro.locals.user;
-if (!hasAreaAccess(user, 'learning')) return new Response(null, { status: 403 });
+if (!hasAreaAccess(user, 'learning')) return new Response(null, { status: 403, headers });
 if (Astro.request.method !== 'GET' && Astro.request.method !== 'HEAD') {
-  return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  return new Response(null, { status: 405, headers: { ...headers, allow: 'GET, HEAD' } });
 }
+Astro.response.headers.set('cache-control', 'no-store');
 const connection = Astro.url.searchParams.get('connection_id');
-if (connection === null || !/^[1-9]\d{0,9}$/u.test(connection)) return new Response(null, { status: 400 });
+if (connection === null || !/^[1-9]\d{0,9}$/u.test(connection)) return new Response(null, { status: 400, headers });
 const connectionId = Number(connection);
-const vars = import.meta.env as Record<string, string | undefined>;
+// Worker bindings, not build-time values: secrets are set on the running server.
+const vars = env as unknown as Record<string, unknown>;
 if (
   typeof vars.CANVAS_OAUTH_CLIENT_ID !== 'string'
   || typeof vars.CANVAS_OAUTH_CLIENT_SECRET !== 'string'
   || typeof vars.CANVAS_ALLOWED_ORIGINS !== 'string'
   || typeof vars.LEARNING_CREDENTIAL_KEYS !== 'string'
-) return new Response(null, { status: 503 });
+) return new Response(null, { status: 503, headers });
 let options;
 try {
   options = await listCanvasCourseOptions(Astro.locals.db, {
@@ -38,7 +43,7 @@ try {
     signal: Astro.request.signal,
     now: Date.now,
   });
-} catch { return new Response(null, { status: 503 }); }
+} catch { return new Response(null, { status: 503, headers }); }
 const lang: Locale = userLocale(user!.lang, Astro.locals.locales);
 const copy = isChinese(lang) ? {
   title: '选择 Canvas 课程', intro: '把 Canvas 课程映射到教会的学习事工。',
@@ -47,10 +52,18 @@ const copy = isChinese(lang) ? {
   title: 'Select Canvas courses', intro: 'Map Canvas courses into a church Learning program.',
   program: 'Learning program', course: 'Canvas course', map: 'Map course', unmap: 'Unmap', back: 'Back to Learning settings',
 };
+const saved = Astro.url.searchParams.has('saved');
+const failed = Astro.url.searchParams.has('error');
 ---
 <Admin title={copy.title}>
   <a class={btnSecondary} href="/admin/learning">{copy.back}</a>
   <div class="mt-6"><MemberPageHeader title={copy.title} description={copy.intro} eyebrow="Canvas" /></div>
+  {saved && <p role="status" class="mt-4 max-w-3xl rounded-card bg-success/10 px-4 py-3 text-sm text-success">{t(lang, 'admin.learning.saved')}</p>}
+  {failed && <p role="alert" class="mt-4 max-w-3xl rounded-card bg-danger/10 px-4 py-3 text-sm text-danger">{t(lang, 'admin.learning.failed')}</p>}
+  {options.programs.length === 0 && (
+    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{t(lang, 'admin.learning.setup.programHint')}{' '}
+      <a class="text-link underline" href="/admin/learning/programs">{t(lang, 'admin.learning.setup.program')}</a></p>
+  )}
 
   <div class="mt-6 grid gap-4">
     {options.courses.map(({ course, mappedProgramId }) => (
@@ -66,7 +79,7 @@ const copy = isChinese(lang) ? {
             <label class={lab}>{copy.program}<select class={tin} name="program_id" required>
               {options.programs.map((program) => <option value={program.programId}>{program.displayName}</option>)}
             </select></label>
-            <button class={btn} type="submit">{copy.map}</button>
+            <button class={btn} type="submit" disabled={options.programs.length === 0}>{copy.map}</button>
           </form>
         ) : (
           <form method="post" action="/admin/learning/canvas/map-course" class="mt-4">

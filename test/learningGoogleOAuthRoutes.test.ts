@@ -97,6 +97,29 @@ describe('Google OAuth admin start route', () => {
   });
 });
 
+describe('optional participant email permission', () => {
+  const start = async (body: string) => {
+    const injected = startDeps();
+    const response = await createGoogleOAuthStartHandler(injected)(context(new Request('https://church.test/admin/learning/google/start', {
+      method: 'POST', body,
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://church.test' },
+    })));
+    return { injected, location: response.headers.get('location') };
+  };
+
+  it('is requested only when the box was ticked', async () => {
+    const plain = await start('connection_id=73&revision=3');
+    expect(plain.injected.beginState).toHaveBeenCalledWith({}, expect.objectContaining({ requestEmailScope: false }));
+    const ticked = await start('connection_id=73&revision=3&email_suggestions=1');
+    expect(ticked.injected.beginState).toHaveBeenCalledWith({}, expect.objectContaining({ requestEmailScope: true }));
+    for (const body of ['connection_id=73&revision=3&email_suggestions=yes', 'connection_id=73&revision=3&email_suggestions=1&x=1']) {
+      const refused = await start(body);
+      expect(refused.injected.beginState).not.toHaveBeenCalled();
+      expect(refused.location).toBe('/admin/learning?error=google_authorization_failed');
+    }
+  });
+});
+
 describe('Google OAuth admin callback route', () => {
   it('claims state, exchanges the exact code+verifier, and atomically completes before safe redirect', async () => {
     const injected = callbackDeps();

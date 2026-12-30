@@ -1,6 +1,8 @@
 ---
 import { userLocale } from '../../../lib/localeSettings';
 // Provider-neutral Learning provider administration.
+import { env } from 'cloudflare:workers';
+import LearningSetupSteps from '../../../components/learning/LearningSetupSteps.astro';
 import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
 import { operationsCopy } from '../../../i18n/designOperations';
 import Admin from '../../../layouts/Admin.astro';
@@ -8,6 +10,8 @@ import { hasAreaAccess } from '../../../lib/adminAreas';
 import { badge, btn, btnSecondary, card, lab, tin } from '../../../lib/adminUi';
 import { t } from '../../../lib/i18n';
 import { listLearningConnections } from '../../../lib/learningConnectionDb';
+import { learningServerReady } from '../../../lib/learningServerReadiness';
+import { getLearningSetupState } from '../../../lib/learningStaffDb';
 import { listLearningAdminSyncCourses } from '../../../lib/learningSyncOrchestration';
 import { type Locale, isChinese } from '../../../lib/locales';
 import type { LearningConnectionStatus, LearningErrorCode } from '../../../lib/learningModel';
@@ -31,6 +35,11 @@ if (Astro.request.method !== 'GET' && Astro.request.method !== 'HEAD') {
 const lang: Locale = userLocale(user!.lang, Astro.locals.locales);
 const connections = await listLearningConnections(Astro.locals.db, { includeDeleted: true, limit: 100 });
 const syncCourses = await listLearningAdminSyncCourses(Astro.locals.db);
+const setupState = await getLearningSetupState(Astro.locals.db);
+const serverReady = learningServerReady(
+  env as unknown as Record<string, unknown>,
+  connections.filter((connection) => connection.deletedAt === null).map((connection) => connection.provider),
+);
 const copy = isChinese(lang) ? {
   providers: '学习平台连接',
   none: '尚未连接 Google Classroom 或 Canvas。',
@@ -163,6 +172,9 @@ if (queryEntries.length === 1) {
   if (name === 'error' && value === 'sync_unavailable') {
     banner = { tone: 'danger', text: copy.syncUnavailable };
   }
+  if (name === 'error' && value === 'participants_unavailable') {
+    banner = { tone: 'danger', text: t(lang, 'admin.learning.failed') };
+  }
   if (name === 'error' && value === 'sync_invalid') {
     banner = { tone: 'danger', text: copy.syncInvalid };
   }
@@ -178,7 +190,10 @@ if (queryEntries.length === 1) {
     banner.tone === 'success' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
   }`}>{banner.text}</p>}
 
-<div class="learning-admin-workspace"><div>  <section class="learning-connections">
+  <LearningSetupSteps lang={lang} state={setupState} serverReady={serverReady} />
+  <p class="mt-4"><a class={btnSecondary} href="/admin/learning/programs">{t(lang, 'admin.learning.programs.title')}</a></p>
+
+<div class="learning-admin-workspace"><div>  <section class="learning-connections" id="learning-connections">
     <h2 class="font-display text-heading-sm font-bold">{copy.providers}</h2>
     {connections.length === 0 && <p class={`mt-4 ${card} text-ink-muted`}>{copy.none}</p>}
     <div class="mt-4 grid gap-4">
@@ -213,10 +228,15 @@ if (queryEntries.length === 1) {
               </form>
               <div class="flex flex-wrap gap-3">
                 {connection.provider === 'google_classroom' && (
-                  <form method="post" action="/admin/learning/google/start">
+                  <form method="post" action="/admin/learning/google/start" class="grid gap-2">
                     <input type="hidden" name="connection_id" value={connection.connectionId} />
                     <input type="hidden" name="revision" value={connection.revision} />
-                    <button class={btn} type="submit">{copy.authorizeGoogle}</button>
+                    <label class="flex max-w-prose items-start gap-2 text-sm">
+                      <input type="checkbox" name="email_suggestions" value="1" class="mt-1" />
+                      <span>{t(lang, 'admin.learning.google.emailOption')}
+                        <span class="block text-ink-muted">{t(lang, 'admin.learning.google.emailHint')}</span></span>
+                    </label>
+                    <button class={`${btn} justify-self-start`} type="submit">{copy.authorizeGoogle}</button>
                   </form>
                 )}
                 {connection.provider === 'canvas' && connection.baseUrl && (
@@ -260,7 +280,7 @@ if (queryEntries.length === 1) {
   </section>
 
   {syncCourses.length > 0 && (
-    <section class="mt-8 learning-sync">
+    <section class="mt-8 learning-sync" id="learning-sync">
       <h2 class="font-display text-heading-sm font-bold">{copy.syncHeading}</h2>
       <div class="mt-4 grid gap-3">
         {syncCourses.map((course) => (
@@ -273,16 +293,19 @@ if (queryEntries.length === 1) {
                 }
               </p>
             </div>
-            <form method="post" action="/admin/learning/sync">
-              <input type="hidden" name="course_id" value={course.courseId} />
-              <button class={btnSecondary} type="submit">{copy.syncNow}: {course.displayName}</button>
-            </form>
+            <div class="flex flex-wrap gap-3">
+              <a class={btnSecondary} href={`/admin/learning/participants?course_id=${course.courseId}`}>{t(lang, 'admin.learning.participants.title')}</a>
+              <form method="post" action="/admin/learning/sync">
+                <input type="hidden" name="course_id" value={course.courseId} />
+                <button class={btnSecondary} type="submit">{copy.syncNow}: {course.displayName}</button>
+              </form>
+            </div>
           </article>
         ))}
       </div>
     </section>
   )}
-</div><aside><p class="section-eyebrow mb-4">{operationsCopy(lang).addProvider}</p>  <section class="learning-add">
+</div><aside><p class="section-eyebrow mb-4">{operationsCopy(lang).addProvider}</p>  <section class="learning-add" id="learning-add">
     <form method="post" action="/admin/learning/connections" class={card}>
       <input type="hidden" name="action" value="create" />
       <input type="hidden" name="provider" value="canvas" />

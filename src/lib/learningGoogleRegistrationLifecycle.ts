@@ -275,7 +275,8 @@ export async function commitGoogleClassroomCourseMapping(
       WHERE id=?4 AND provider='google_classroom' AND status='active' AND revision=?5
         AND deleted_at IS NULL AND operation_marker IS NULL
         AND EXISTS (SELECT 1 FROM learning_programs p
-          WHERE p.id=?6 AND p.status='active' AND p.deleted_at IS NULL)
+          WHERE p.id=?6 AND p.status='active' AND p.deleted_at IS NULL
+            AND p.campus_id=learning_provider_connections.campus_id)
         AND (SELECT COUNT(*) FROM learning_google_registrations r
           WHERE r.connection_id=?4 AND r.external_course_id=?7)=?8
         AND (SELECT COUNT(*) FROM learning_google_registrations r
@@ -287,9 +288,9 @@ export async function commitGoogleClassroomCourseMapping(
         expectedRegistrationIds[0] ?? null, expectedRegistrationIds[1] ?? null,
       ),
     db.prepare(`INSERT INTO learning_courses
-      (program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
+      (campus_id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
        provider_updated_at,last_synced_at,created_at,updated_at,deleted_at)
-      SELECT ?1,c.id,'google_classroom',?2,?3,?4,'active',?5,?6,datetime('now'),datetime('now'),NULL
+      SELECT c.campus_id,?1,c.id,'google_classroom',?2,?3,?4,'active',?5,?6,datetime('now'),datetime('now'),NULL
       FROM learning_provider_connections c
       WHERE c.id=?7 AND c.revision=?8 AND c.operation_marker=?9
       ON CONFLICT(connection_id,external_course_id) DO UPDATE SET

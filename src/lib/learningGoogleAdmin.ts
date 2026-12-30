@@ -5,6 +5,7 @@ import {
   type LearningConnectionRecord,
 } from './learningConnectionDb';
 import {
+  GOOGLE_CLASSROOM_EMAIL_SCOPE,
   LearningGoogleAuthConflictError,
   loadGoogleCredential,
   loadGoogleCredentialForAdmin,
@@ -148,6 +149,7 @@ async function activeAccessToken(
   readonly accessToken: string;
   readonly revision: number;
   readonly refreshTokenExpiresAt: string | null;
+  readonly grantedScopes: readonly string[];
 }> {
   const connection = (await getLearningConnection(db, input.connectionId, { includeDeleted: false })) ?? invalid();
   if (
@@ -162,6 +164,7 @@ async function activeAccessToken(
       accessToken: loaded.credential.accessToken,
       revision: loaded.revision,
       refreshTokenExpiresAt: loaded.credential.refreshTokenExpiresAt,
+      grantedScopes: loaded.credential.grantedScopes,
     });
   }
   const credential = await refreshGoogleAccessToken({
@@ -186,6 +189,7 @@ async function activeAccessToken(
       accessToken: credential.accessToken,
       revision: rotated.revision,
       refreshTokenExpiresAt: credential.refreshTokenExpiresAt,
+      grantedScopes: credential.grantedScopes,
     });
   } catch (error) {
     if (!(error instanceof LearningGoogleAuthConflictError)) throw error;
@@ -197,6 +201,7 @@ async function activeAccessToken(
       accessToken: loaded.credential.accessToken,
       revision: loaded.revision,
       refreshTokenExpiresAt: loaded.credential.refreshTokenExpiresAt,
+      grantedScopes: loaded.credential.grantedScopes,
     });
   }
 }
@@ -216,6 +221,18 @@ async function providerContext(db: AppDb, rawInput: GoogleAdminEnvironment, allo
       fetcher: input.fetcher,
       now: () => input.nowEpochMs,
     }),
+  });
+}
+
+/** The current access token for a live, staff-only roster read. Never return it to a browser. */
+export async function getGoogleClassroomRosterAccess(
+  db: AppDb,
+  rawInput: GoogleAdminEnvironment,
+): Promise<{ readonly accessToken: string; readonly emailAccess: boolean }> {
+  const { access } = await providerContext(db, rawInput);
+  return Object.freeze({
+    accessToken: access.accessToken,
+    emailAccess: access.grantedScopes.includes(GOOGLE_CLASSROOM_EMAIL_SCOPE),
   });
 }
 

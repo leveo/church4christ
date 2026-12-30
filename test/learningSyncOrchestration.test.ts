@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test';
+import { FakeClassroom } from './support/fakeClassroom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
 import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/learningGoogleAuth';
@@ -253,6 +254,45 @@ describe('bounded Learning synchronization orchestration', () => {
     }
     expect(tokenAttempts).toBe(2);
     expect(queries).toBeLessThanOrEqual(50);
+  });
+
+  it('lets one attempt use the whole page budget and never retries past it', async () => {
+    const ring = await importLearningCredentialKeyRing(KEY_SECRET);
+    const envelope = await encryptLearningCredential(ring, {
+      provider: 'google_classroom', connectionId: 31002, expiresAt: null,
+      plaintext: encodeGoogleCredential({
+        version: 1, accessToken: 'made-up-access', refreshToken: 'made-up-refresh',
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(), refreshTokenExpiresAt: null,
+        grantedScopes: GOOGLE_CLASSROOM_SCOPES,
+      }),
+    });
+    await env.DB.prepare(`INSERT INTO learning_provider_credentials
+      (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at) VALUES (31002,?1,?2,?3,?4,?5,NULL)`)
+      .bind(envelope.ciphertext, envelope.nonce, envelope.algorithm, envelope.keyVersion, envelope.envelopeVersion).run();
+    const run = async (assignments: number, failLast: boolean) => {
+      const classroom = new FakeClassroom();
+      const course = classroom.addCourse('course-old', 'Old course');
+      for (let index = 1; index <= assignments; index += 1) course.work.set(`w${index}`, `Assignment ${index}`);
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => (
+        failLast && classroom.calls.length >= 40
+          ? (classroom.calls.push('outage'), new Response('{}', { status: 503 }))
+          : classroom.fetch(input, init)
+      ));
+      const result = await reconcileLearningProviderCourse({
+        LEARNING_CREDENTIAL_KEYS: KEY_SECRET, GOOGLE_CLASSROOM_CLIENT_ID: 'client.apps.googleusercontent.com',
+        GOOGLE_CLASSROOM_CLIENT_SECRET: 'private-client-secret',
+      }, env.DB as AppDb, {
+        connectionId: 31002, provider: 'google_classroom', externalCourseId: 'course-old',
+        trigger: 'manual', maxProviderPages: LEARNING_SYNC_RUN_LIMITS.googleMaxPagesPerAttempt,
+      }).then((value) => value.status, (error: { code: string }) => error.code);
+      return { result, calls: classroom.calls.length };
+    };
+    try {
+      // Course, two rosters, two activity lists, then two reads per assignment.
+      expect(await run(19, false)).toEqual({ result: 'succeeded', calls: 43 });
+      expect(await run(20, false)).toEqual({ result: 'pagination_limit', calls: 43 });
+      expect(await run(18, true)).toEqual({ result: 'provider_unavailable', calls: 41 });
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('marks a real revoked refresh credential as reconnect-required without retrying', async () => {

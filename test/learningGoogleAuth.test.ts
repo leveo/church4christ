@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GOOGLE_CLASSROOM_EMAIL_SCOPE,
   GOOGLE_CLASSROOM_SCOPES,
   GOOGLE_OAUTH_STATE_TTL_MS,
   createGoogleOAuthAuthorizationRequest,
@@ -50,6 +51,28 @@ describe('Google Classroom OAuth protocol', () => {
     expect(result.expiresAt).toBe(new Date(NOW + GOOGLE_OAUTH_STATE_TTL_MS).toISOString());
     expect(result.authorizationUrl).not.toContain(result.codeVerifier);
     expect(Object.isFrozen(result)).toBe(true);
+  });
+
+  it('adds only the email scope when staff opt in, and accepts a grant with or without it', async () => {
+    const result = await createGoogleOAuthAuthorizationRequest({
+      clientId: 'classroom-client.apps.googleusercontent.com', redirectUri: REDIRECT, nowEpochMs: NOW,
+      randomBytes: (size: number) => new Uint8Array(size).map((_, index) => (index * 13 + 7) & 0xff),
+      requestEmailScope: true,
+    });
+    const requested = new URL(result.authorizationUrl).searchParams.get('scope')!.split(' ');
+    expect(requested.filter((scope) => !(GOOGLE_CLASSROOM_SCOPES as readonly string[]).includes(scope)))
+      .toEqual([GOOGLE_CLASSROOM_EMAIL_SCOPE]);
+    const response = (scope: string) => ({
+      access_token: 'access', expires_in: 3_600, refresh_token: 'refresh', scope, token_type: 'Bearer',
+    });
+    const options = { nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null };
+    for (const scopes of [requested, GOOGLE_CLASSROOM_SCOPES]) {
+      const credential = normalizeGoogleTokenResponse(response([...scopes].reverse().join(' ')), options);
+      expect(credential.grantedScopes).toEqual(scopes);
+      expect(decodeGoogleCredential(encodeGoogleCredential(credential))).toEqual(credential);
+    }
+    // One required scope swapped for the optional one is still an incomplete grant.
+    expect(() => normalizeGoogleTokenResponse(response(requested.slice(1).join(' ')), options)).toThrow();
   });
 
   it('rejects redirect aliases, credentials/fragments, weak randomness, and malformed client ids', async () => {

@@ -181,6 +181,15 @@ async function providerContext(db: AppDb, rawInput: CanvasAdminEnvironment, allo
   });
 }
 
+/** The current access token for a live, staff-only roster read. Never return it to a browser. */
+export async function getCanvasRosterAccess(
+  db: AppDb,
+  rawInput: CanvasAdminEnvironment,
+): Promise<{ readonly baseUrl: string; readonly accessToken: string }> {
+  const { loaded } = await providerContext(db, rawInput);
+  return Object.freeze({ baseUrl: loaded.baseUrl, accessToken: loaded.credential.accessToken });
+}
+
 async function activePrograms(db: AppDb): Promise<readonly LearningProgramRecord[]> {
   const result = await db.prepare(`SELECT id AS program_id,slug,display_name,status
     FROM learning_programs WHERE status='active' AND deleted_at IS NULL
@@ -327,12 +336,12 @@ export async function mapSelectedCanvasCourse(
         AND deleted_at IS NULL AND operation_marker IS NULL`)
       .bind(marker, new Date(context.nowEpochMs + 30_000).toISOString(), actorPersonId, input.connectionId, expectedRevision),
     db.prepare(`INSERT INTO learning_courses
-      (program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
+      (campus_id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
        provider_updated_at,last_synced_at,created_at,updated_at)
-      SELECT ?1,c.id,'canvas',?2,?3,?4,?5,?6,NULL,datetime('now'),datetime('now')
+      SELECT c.campus_id,?1,c.id,'canvas',?2,?3,?4,?5,?6,NULL,datetime('now'),datetime('now')
       FROM learning_provider_connections c JOIN learning_programs p ON p.id=?1
       WHERE c.id=?7 AND c.provider='canvas' AND c.revision=?8 AND c.operation_marker=?9
-        AND p.status='active' AND p.deleted_at IS NULL
+        AND p.status='active' AND p.deleted_at IS NULL AND p.campus_id=c.campus_id
       ON CONFLICT(connection_id,external_course_id) DO UPDATE SET
         program_id=excluded.program_id,display_name=excluded.display_name,launch_url=excluded.launch_url,
         lifecycle_state=excluded.lifecycle_state,provider_updated_at=excluded.provider_updated_at,

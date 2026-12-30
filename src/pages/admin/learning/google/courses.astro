@@ -136,7 +136,8 @@ const banner = Astro.url.searchParams.get('saved') === 'course_mapped'
   {options === null ? (
     <p class={`mt-6 max-w-3xl ${card} text-danger`}>{copy.loadedError}</p>
   ) : options.programs.length === 0 ? (
-    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{copy.noPrograms}</p>
+    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{copy.noPrograms}{' '}
+      <a class="text-link underline" href="/admin/learning/programs">{t(lang, 'admin.learning.setup.program')}</a></p>
   ) : options.courses.length === 0 ? (
     <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{copy.noCourses}</p>
   ) : (

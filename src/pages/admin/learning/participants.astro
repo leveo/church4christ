@@ -1,0 +1,193 @@
+---
+// Who is who: staff match a provider account to a church person, one confirmation at a time.
+// The roster is read live for this page and never stored.
+import { env } from 'cloudflare:workers';
+import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badge, btn, btnSecondary, card, lab, tin } from '../../../lib/adminUi';
+import { t } from '../../../lib/i18n';
+import { learningFormExternalId, learningFormId } from '../../../lib/learningAdminForm';
+import { openLearningRoster } from '../../../lib/learningParticipants';
+import type { LearningRoster, LearningRosterParticipant, LearningRosterRole } from '../../../lib/learningRoster';
+import {
+  getLearningStaffCourse, listLearningStaffLinks, searchLearningPeople, suggestLearningPeople,
+  type LearningPersonChoice, type LearningStaffLink,
+} from '../../../lib/learningStaffDb';
+import type { LearningSynchronizationEnv } from '../../../lib/learningSyncOrchestration';
+import { userLocale } from '../../../lib/localeSettings';
+
+export const prerender = false;
+const headers = { 'cache-control': 'no-store' };
+if (!Astro.locals.modules.has('learning')) return new Response(null, { status: 404, headers });
+const user = Astro.locals.user;
+if (!hasAreaAccess(user, 'learning')) return new Response(null, { status: 403, headers });
+if (Astro.request.method !== 'GET' && Astro.request.method !== 'HEAD') {
+  return new Response(null, { status: 405, headers: { ...headers, allow: 'GET, HEAD' } });
+}
+Astro.response.headers.set('cache-control', 'no-store');
+const query = Astro.url.searchParams;
+const courseId = learningFormId(query.get('course_id'));
+if (courseId === null) return new Response(null, { status: 400, headers });
+const db = Astro.locals.db;
+const course = await getLearningStaffCourse(db, courseId);
+if (course === null) return new Response(null, { status: 404, headers });
+const lang = userLocale(user!.lang, Astro.locals.locales);
+const pageHref = `/admin/learning/participants?course_id=${courseId}`;
+
+const links = await listLearningStaffLinks(db, course);
+const linkFor = new Map(links.map((link) => [link.externalUserId, link]));
+const pickedId = learningFormExternalId(query.get('participant'));
+const picking = pickedId !== null && !linkFor.has(pickedId);
+
+let roster: LearningRoster | null = null;
+let picked: LearningRosterParticipant | null = null;
+let suggestion: LearningPersonChoice | null = null;
+let rosterFailed = false;
+try {
+  const reader = await openLearningRoster(db, env as unknown as LearningSynchronizationEnv, course);
+  if (picking) picked = await reader.find(pickedId);
+  else roster = await reader.list();
+} catch { rosterFailed = true; }
+const search = (query.get('q') ?? '').trim().slice(0, 100);
+let choices: readonly LearningPersonChoice[] = [];
+if (picked !== null) {
+  if (picked.email !== null) {
+    suggestion = (await suggestLearningPeople(db, {
+      connectionId: course.connectionId, emails: [picked.email],
+    })).get(picked.email) ?? null;
+  }
+  choices = (await searchLearningPeople(db, { connectionId: course.connectionId, query: search }))
+    .filter((person) => person.personId !== suggestion?.personId);
+}
+
+const byName = (left: LearningRosterParticipant, right: LearningRosterParticipant) => (
+  (left.displayName ?? left.externalUserId).localeCompare(right.displayName ?? right.externalUserId, lang)
+);
+const participants = [...(roster?.participants ?? [])].sort(byName);
+const unlinked = participants.filter((participant) => !linkFor.has(participant.externalUserId));
+const linkedHere = participants.flatMap((participant) => {
+  const link = linkFor.get(participant.externalUserId);
+  return link === undefined ? [] : [{ link, participant }];
+});
+const onRoster = new Set(participants.map((participant) => participant.externalUserId));
+const linkedElsewhere: { link: LearningStaffLink; participant: LearningRosterParticipant | null }[] = links
+  .filter((link) => !onRoster.has(link.externalUserId)).map((link) => ({ link, participant: null }));
+
+const roleLabel = (role: LearningRosterRole) => t(lang, `admin.learning.participants.${role}`);
+const saved = query.get('saved');
+const error = query.get('error');
+const errorKeys: Record<string, string> = {
+  conflict: 'admin.learning.participants.errorConflict', person: 'admin.learning.participants.errorPerson',
+  participant: 'admin.learning.participants.errorParticipant', roster: 'admin.learning.participants.unavailable',
+};
+const errorText = picking && !rosterFailed && picked === null
+  ? t(lang, errorKeys.participant)
+  : error !== null ? t(lang, Object.hasOwn(errorKeys, error) ? errorKeys[error] : 'admin.learning.failed') : null;
+---
+
+<Admin title={t(lang, 'admin.learning.participants.title')}>
+  <a class={btnSecondary} href={picking ? pageHref : '/admin/learning'}>{t(lang, picking ? 'admin.learning.participants.cancel' : 'admin.learning.back')}</a>
+  <div class="mt-6"><MemberPageHeader title={t(lang, 'admin.learning.participants.title')} description={t(lang, 'admin.learning.participants.intro')} eyebrow={course.displayName} /></div>
+  {saved === 'linked' && <p role="status" class="mt-4 max-w-3xl rounded-card bg-success/10 px-4 py-3 text-sm text-success">{t(lang, 'admin.learning.participants.savedLinked')}</p>}
+  {saved === 'unlinked' && <p role="status" class="mt-4 max-w-3xl rounded-card bg-success/10 px-4 py-3 text-sm text-success">{t(lang, 'admin.learning.participants.savedUnlinked')}</p>}
+  {errorText && <p role="alert" class="mt-4 max-w-3xl rounded-card bg-danger/10 px-4 py-3 text-sm text-danger">{errorText}</p>}
+  {rosterFailed && error !== 'roster' && <p role="alert" class="mt-4 max-w-3xl rounded-card bg-danger/10 px-4 py-3 text-sm text-danger">{t(lang, 'admin.learning.participants.unavailable')}</p>}
+
+  {picked !== null && (
+    <section class="mt-6 grid max-w-3xl gap-4">
+      <div class={card} data-picked={picked.externalUserId}>
+        <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.learning.participants.pickTitle')}</h2>
+        <p class="mt-3 font-semibold">{picked.displayName ?? picked.externalUserId}</p>
+        <p class="mt-1 text-sm text-ink-muted">{roleLabel(picked.role)}{picked.email ? ` · ${picked.email}` : ''}</p>
+        <p class="mt-1 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.accountId')}: {picked.externalUserId}</p>
+        <form method="get" action="/admin/learning/participants" class="mt-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="course_id" value={courseId} />
+          <input type="hidden" name="participant" value={picked.externalUserId} />
+          <label class={`${lab} min-w-0 flex-1`}>{t(lang, 'admin.learning.participants.search')}
+            <input class={tin} type="search" name="q" value={search} maxlength="100" autocomplete="off" />
+          </label>
+          <button class={btnSecondary} type="submit">{t(lang, 'admin.learning.participants.searchButton')}</button>
+        </form>
+        {search !== '' && choices.length === 0 && <p class="mt-3 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.noResults')}</p>}
+      </div>
+      {(suggestion !== null || choices.length > 0) && (
+        <form method="post" action="/admin/learning/link-participant" class={card}>
+          <input type="hidden" name="action" value="link" />
+          <input type="hidden" name="course_id" value={courseId} />
+          <input type="hidden" name="external_user_id" value={picked.externalUserId} />
+          <fieldset class="grid gap-3">
+            <legend class={lab}>{t(lang, 'admin.learning.participants.choose')}</legend>
+            {[...(suggestion ? [suggestion] : []), ...choices].map((person) => (
+              <label class="flex items-start gap-3 text-sm">
+                <input type="radio" name="person_id" value={person.personId} required class="mt-1" />
+                <span>
+                  <span class="font-semibold">{person.displayName}</span>
+                  {person.email && <span class="block text-ink-muted">{person.email}</span>}
+                  {person.personId === suggestion?.personId && <span class="block text-success" data-suggested>{t(lang, 'admin.learning.participants.suggested')}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p class="mt-4 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.warning')}</p>
+          <button class={`${btn} mt-4`} type="submit">{t(lang, 'admin.learning.participants.confirm')}</button>
+        </form>
+      )}
+    </section>
+  )}
+
+  {!picking && (
+    <Fragment>
+      {roster?.truncated && <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{t(lang, 'admin.learning.participants.truncated')}</p>}
+      {roster !== null && (
+        <section class="mt-8 max-w-3xl" data-section="unlinked">
+          <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.learning.participants.unlinked')} ({unlinked.length})</h2>
+          {unlinked.length === 0 && <p class="mt-3 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.noUnlinked')}</p>}
+          <ul class="mt-4 grid gap-3">
+            {unlinked.map((participant) => (
+              <li class={`${card} flex flex-wrap items-center justify-between gap-3`}>
+                <div>
+                  <p class="font-semibold">{participant.displayName ?? `${t(lang, 'admin.learning.participants.accountId')}: ${participant.externalUserId}`}</p>
+                  <p class="text-sm text-ink-muted">{roleLabel(participant.role)}</p>
+                </div>
+                <a class={btnSecondary} href={`${pageHref}&participant=${encodeURIComponent(participant.externalUserId)}`}>{t(lang, 'admin.learning.participants.choose')}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {links.length > 0 && (
+        <section class="mt-8 max-w-3xl" data-section="linked">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.learning.participants.linked')} ({links.length})</h2>
+            <form method="post" action="/admin/learning/sync">
+              <input type="hidden" name="course_id" value={courseId} />
+              <button class={btn} type="submit">{t(lang, 'admin.learning.setup.sync')}</button>
+            </form>
+          </div>
+          <p class="mt-2 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.unlinkHint')}</p>
+          <ul class="mt-4 grid gap-3">
+            {[...linkedHere, ...linkedElsewhere].map(({ link, participant }) => (
+              <li class={`${card} flex flex-wrap items-center justify-between gap-3`} data-link={link.identityLinkId} data-usable={link.usable}>
+                <div>
+                  <p class="font-semibold">{link.personName ?? `#${link.personId}`}</p>
+                  <p class="text-sm text-ink-muted">{participant?.displayName ?? `${t(lang, 'admin.learning.participants.accountId')}: ${link.externalUserId}`}{participant ? ` · ${roleLabel(participant.role)}` : ''}</p>
+                  {!link.usable
+                    ? <p class="mt-1 text-sm text-danger">{t(lang, 'admin.learning.participants.unusable')}</p>
+                    : <span class={`${badge} mt-1`}>{t(lang, link.synced ? 'admin.learning.participants.synced'
+                      : participant === null ? 'admin.learning.participants.otherCourse' : 'admin.learning.participants.notSynced')}</span>}
+                </div>
+                <form method="post" action="/admin/learning/link-participant">
+                  <input type="hidden" name="action" value="unlink" />
+                  <input type="hidden" name="course_id" value={courseId} />
+                  <input type="hidden" name="identity_link_id" value={link.identityLinkId} />
+                  <button class={btnSecondary} type="submit">{t(lang, 'admin.learning.participants.unlink')}</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </Fragment>
+  )}
+</Admin>

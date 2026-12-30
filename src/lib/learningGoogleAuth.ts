@@ -15,6 +15,15 @@ export const GOOGLE_CLASSROOM_SCOPES = Object.freeze([
   'https://www.googleapis.com/auth/classroom.rosters.readonly',
 ] as const);
 
+/**
+ * Optional. Staff may grant it when authorizing so that the participants page can suggest a
+ * church person by verified email. Everything else works without it.
+ */
+export const GOOGLE_CLASSROOM_EMAIL_SCOPE = 'https://www.googleapis.com/auth/classroom.profile.emails';
+const GOOGLE_CLASSROOM_SCOPES_WITH_EMAIL: readonly string[] = Object.freeze(
+  [...GOOGLE_CLASSROOM_SCOPES, GOOGLE_CLASSROOM_EMAIL_SCOPE].sort(),
+);
+
 export const GOOGLE_OAUTH_STATE_TTL_MS = 10 * 60 * 1_000;
 const GOOGLE_AUTHORIZATION_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_CALLBACK_PATH = '/admin/learning/google/callback';
@@ -151,8 +160,13 @@ export async function createGoogleOAuthAuthorizationRequest(rawInput: {
   readonly redirectUri: string;
   readonly nowEpochMs: number;
   readonly randomBytes?: (size: number) => Uint8Array;
+  readonly requestEmailScope?: boolean;
 }): Promise<GoogleOAuthAuthorizationRequest> {
-  const input = exactRecord(rawInput, ['clientId', 'redirectUri', 'nowEpochMs', 'randomBytes']);
+  const input = exactRecord(rawInput, [
+    'clientId', 'redirectUri', 'nowEpochMs', 'randomBytes',
+    ...(Object.hasOwn(rawInput, 'requestEmailScope') ? ['requestEmailScope'] : []),
+  ]);
+  if (input.requestEmailScope !== undefined && typeof input.requestEmailScope !== 'boolean') invalid();
   const id = clientId(input.clientId);
   const redirect = redirectUri(input.redirectUri);
   const now = epoch(input.nowEpochMs);
@@ -171,7 +185,9 @@ export async function createGoogleOAuthAuthorizationRequest(rawInput: {
   url.searchParams.set('prompt', 'consent');
   url.searchParams.set('redirect_uri', redirect);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', GOOGLE_CLASSROOM_SCOPES.join(' '));
+  url.searchParams.set('scope', (
+    input.requestEmailScope === true ? GOOGLE_CLASSROOM_SCOPES_WITH_EMAIL : GOOGLE_CLASSROOM_SCOPES
+  ).join(' '));
   url.searchParams.set('state', state);
   return Object.freeze({
     authorizationUrl: url.toString(),
@@ -188,19 +204,17 @@ export interface GoogleCredential {
   readonly refreshToken: string;
   readonly accessTokenExpiresAt: string;
   readonly refreshTokenExpiresAt: string | null;
-  readonly grantedScopes: typeof GOOGLE_CLASSROOM_SCOPES;
+  /** The required scopes, with or without the optional email scope; always sorted. */
+  readonly grantedScopes: readonly string[];
 }
 
-function normalizedScopes(value: unknown): typeof GOOGLE_CLASSROOM_SCOPES {
+function normalizedScopes(value: unknown): readonly string[] {
   if (typeof value !== 'string' || value.length > 2_048 || /[\u0000-\u001f\u007f]/u.test(value)) invalid();
   const scopes = (value as string).split(' ');
-  if (scopes.some((scope) => scope === '') || new Set(scopes).size !== GOOGLE_CLASSROOM_SCOPES.length) invalid();
   const sorted = [...scopes].sort();
-  if (
-    sorted.length !== GOOGLE_CLASSROOM_SCOPES.length
-    || sorted.some((scope, index) => scope !== GOOGLE_CLASSROOM_SCOPES[index])
-  ) invalid();
-  return GOOGLE_CLASSROOM_SCOPES;
+  return [GOOGLE_CLASSROOM_SCOPES, GOOGLE_CLASSROOM_SCOPES_WITH_EMAIL].find((accepted) => (
+    sorted.length === accepted.length && sorted.every((scope, index) => scope === accepted[index])
+  )) ?? invalid();
 }
 
 function exactTokenResponse(value: unknown): Record<string, unknown> {
@@ -275,8 +289,8 @@ function normalizeGoogleCredential(value: unknown): GoogleCredential {
     if (typeof scope !== 'string') invalid();
     return scope;
   });
-  normalizedScopes(scopes.join(' '));
-  if (scopes.some((scope, index) => scope !== GOOGLE_CLASSROOM_SCOPES[index])) invalid();
+  const grantedScopes = normalizedScopes(scopes.join(' '));
+  if (scopes.some((scope, index) => scope !== grantedScopes[index])) invalid();
   let accessTokenExpiresAt: string;
   try { accessTokenExpiresAt = learningValidation.timestamp(row.accessTokenExpiresAt); } catch { return invalid(); }
   let refreshTokenExpiresAt: string | null = null;
@@ -289,7 +303,7 @@ function normalizeGoogleCredential(value: unknown): GoogleCredential {
     refreshToken: asciiToken(row.refreshToken, MAX_REFRESH_TOKEN_BYTES),
     accessTokenExpiresAt,
     refreshTokenExpiresAt,
-    grantedScopes: GOOGLE_CLASSROOM_SCOPES,
+    grantedScopes,
   });
 }
 
@@ -660,6 +674,7 @@ export async function beginGoogleOAuthState(
     readonly keyRing: LearningCredentialKeyRing;
     readonly nowEpochMs: number;
     readonly randomBytes?: (size: number) => Uint8Array;
+    readonly requestEmailScope?: boolean;
   },
 ): Promise<BegunGoogleOAuthState> {
   const connectionId = databaseInteger(rawInput.connectionId);
@@ -673,6 +688,7 @@ export async function beginGoogleOAuthState(
     redirectUri: rawInput.redirectUri,
     nowEpochMs: now,
     randomBytes: rawInput.randomBytes,
+    requestEmailScope: rawInput.requestEmailScope,
   });
   const sessionHash = await bindingHash(binding);
   const verifierEnvelope = await encryptLearningCredential(rawInput.keyRing, {
