@@ -21,8 +21,13 @@ export function childrenCases(overlap: Overlap = start => start()) {
         const roster = async () => (await db.prepare(
           'SELECT id, security_code, checked_out_at FROM checkins WHERE event_id = ? ORDER BY household_member_id',
         ).bind(event!.id).all<Entry>()).results;
-        const body = `action=checkin&serviceDay=${todayInTz()}&member=8&member=9&event=${event!.id}`;
-        const response = await post(path + '2', body);
+        const family = await db.prepare("INSERT INTO households (name) VALUES ('Lin') RETURNING id").first<{ id: number }>();
+        const children = await db.prepare(`INSERT INTO household_members (household_id, display_name, role)
+          VALUES (?, 'Noah Lin', 'child'), (?, 'Lily Lin', 'child') RETURNING id`)
+          .bind(family!.id, family!.id).all<{ id: number }>();
+        const members = children.results.map(row => '&member=' + row.id).join('');
+        const body = `action=checkin&serviceDay=${todayInTz()}${members}&event=${event!.id}`;
+        const response = await post(path + family!.id, body);
         expect(response.status).toBe(200);
         const html = await response.text();
         const initial = await roster();
@@ -36,7 +41,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
         expect(html).toContain('Lily Lin');
         expect(html.match(/<p class="kiosk-pickup-code[^"]*">([^<]+)<\/p>/)?.[1]).toBe(code);
 
-        const pickup = async (value: string, household = 2) => {
+        const pickup = async (value: string, household = family!.id) => {
           const result = await post(path + household, `action=checkout&checkinId=${first.id}&code=${value}`);
           expect(result.status).toBe(200);
           return result.text();
@@ -62,12 +67,12 @@ export function childrenCases(overlap: Overlap = start => start()) {
             cookie: `${SESSION_COOKIE}=${admin}`,
           });
           expect(override.status).toBe(303);
-          const late = await post(path + '2', body);
+          const late = await post(path + family!.id, body);
           expect(await late.text()).toContain('reopen the household page');
           expect(await roster()).toEqual([{ ...first, checked_out_at: expect.any(String) }, second]);
         } else {
           const form = (id: number) => `name="checkinId" value="${id}"`;
-          const reload = await get(path + '2');
+          const reload = await get(path + family!.id);
           expect(reload.status).toBe(200);
           const page = await reload.text();
           expect(page).toContain(form(first.id));
@@ -204,6 +209,16 @@ export function childrenCases(overlap: Overlap = start => start()) {
         expect(late.html).toContain('reopen the household page');
         expect(await roster()).toEqual(released);
         const fresh = await picker();
+        const field = `pickup-${a}-${event!.id}`;
+        expect(fresh.get(field)).toBe(released[0].checked_out_at);
+        for (const variation of ['changed', 'repeated', 'missing day']) {
+          const changed = new URLSearchParams(fresh);
+          if (variation === 'changed') changed.set(field, fresh.get(field) + '0');
+          if (variation === 'repeated') changed.append(field, fresh.get(field)!);
+          if (variation === 'missing day') changed.delete('serviceDay');
+          expect((await submit([a, a], changed)).receipt).toBeUndefined();
+          expect(await roster()).toEqual(released);
+        }
         const mixed = await submit([a, b, c], fresh);
         expect(mixed.receipt).toBeTruthy();
         expect(mixed.receipt).not.toBe(first.security_code);
@@ -221,6 +236,20 @@ export function childrenCases(overlap: Overlap = start => start()) {
         expect(final[0].checked_out_at).toBeTruthy();
         expect((await submit([a], fresh)).receipt).toBeUndefined();
         expect(await roster()).toEqual(final);
+        const other = await db.prepare("INSERT INTO checkin_events (name, active) VALUES ('Lake', 1) RETURNING id")
+          .first<{ id: number }>();
+        const moved = new URLSearchParams(fresh);
+        moved.set('event', String(other!.id));
+        expect((await submit([a, b], moved)).receipt).toBeUndefined();
+        const currentPicker = await picker();
+        currentPicker.set('event', String(other!.id));
+        const next = await submit([a, a, b], currentPicker);
+        expect(next.receipt).toBeTruthy();
+        expect(next.receipt).not.toBe(mixed.receipt);
+        expect(next.html).toContain('Elm Oak — Already checked in');
+        const admitted = await db.prepare('SELECT household_member_id, security_code FROM checkins WHERE event_id = ?')
+          .bind(other!.id).all();
+        expect(admitted.results).toEqual([{ household_member_id: a, security_code: next.receipt }]);
         await pickup(second, second.security_code);
         expect((await roster())[1].checked_out_at).toBeTruthy();
       } finally {

@@ -47,7 +47,6 @@ const events = await listActiveEvents(db, weekday);
 
 let confirmation: { code: string; checkedIn: string[] } | null = null;
 let skipped: number[] = [];
-let submittedEvent: number | null = null;
 let retry = false;
 let checkoutErrorId: number | null = null;
 let checkinError = false;
@@ -63,7 +62,6 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'checkin') {
     const eventId = Number(fd.get('event'));
-    submittedEvent = eventId;
     const memberIds = fd.getAll('member').map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (fd.get('serviceDay') !== date) {
       retry = true;
@@ -74,11 +72,19 @@ if (Astro.request.method === 'POST') {
     } else if (memberIds.length > 0) {
       try {
         const pickups = new Map<number, string>();
+        const otherPickups = new Map<number, Map<number, string>>();
         for (const child of household.children) {
-          const pickup = fd.get(`pickup-${child.memberId}-${eventId}`);
-          if (typeof pickup === 'string') pickups.set(child.memberId, pickup);
+          const seen = new Map<number, string>();
+          for (const entry of child.checkins) {
+            if (entry.eventId === eventId || !entry.checkedOutAt) continue;
+            const values = fd.getAll(`pickup-${child.memberId}-${entry.eventId}`);
+            if (values.length === 1 && values[0] === entry.checkedOutAt) seen.set(entry.eventId, entry.checkedOutAt);
+          }
+          otherPickups.set(child.memberId, seen);
+          const pickup = fd.getAll(`pickup-${child.memberId}-${eventId}`);
+          if (pickup.length === 1 && typeof pickup[0] === 'string') pickups.set(child.memberId, pickup[0]);
         }
-        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups });
+        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups });
         if (result.code) confirmation = { code: result.code, checkedIn: result.checkedIn };
         skipped = result.skipped;
       } catch {
@@ -114,7 +120,7 @@ const checkedIn = confirmation ? [] : household!.children.filter(hasOpenCheckin)
 const present: string[] = [];
 for (const child of household.children) {
   if (!skipped.includes(child.memberId)) continue;
-  if (child.checkins.some(ci => ci.eventId === submittedEvent && !ci.checkedOutAt)) present.push(child.name);
+  if (hasOpenCheckin(child)) present.push(child.name);
   else retry = true;
 }
 

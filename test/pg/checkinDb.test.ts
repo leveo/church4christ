@@ -68,21 +68,21 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
     });
   });
 
-  it.each(['same child', 'siblings'])('matches simultaneous admissions to the roster for %s', async scenario => {
-    const date = scenario === 'siblings' ? '2026-08-02' : '2026-08-09';
+  it.each(['same child', 'siblings', 'two events'])('matches simultaneous admissions to the roster for %s', async scenario => {
+    const date = scenario === 'two events' ? '2026-08-16' : scenario === 'siblings' ? '2026-08-02' : '2026-08-09';
     const ids = [1, scenario === 'siblings' ? 2 : 1];
     const clients = [pgClient(), pgClient()];
     try {
       await Promise.all(clients.map(client => client.unsafe('SELECT 1')));
-      // Hold both inserts until the two connections are waiting to write.
+      // Hold both admission locks until the two connections are waiting to write.
       const pending = await sql.begin(async tx => {
-        await tx.unsafe('LOCK TABLE checkins IN SHARE MODE');
+        await tx.unsafe('LOCK TABLE household_members IN EXCLUSIVE MODE');
         const requests = clients.map((client, i) => inFlight(
-          checkInChildren(scopeDatabase(new PgAdapter(client), 1), { eventId: 10, householdId: 1, memberIds: [ids[i]], date }),
+          checkInChildren(scopeDatabase(new PgAdapter(client), 1), { eventId: scenario === 'two events' && i ? 11 : 10, householdId: 1, memberIds: [ids[i]], date }),
         ));
         await vi.waitFor(async () => {
           const waiting = await tx.unsafe(`
-            SELECT relation = 'checkins'::regclass AS writing
+            SELECT relation = 'household_members'::regclass AS writing
             FROM pg_locks JOIN pg_stat_activity USING (pid)
             WHERE NOT granted AND datname = current_database()
           `);

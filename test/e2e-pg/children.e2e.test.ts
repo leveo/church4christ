@@ -24,14 +24,14 @@ childrenCases(async start => {
   const sql = postgres(HYPERDRIVE.connectionString, { max: 1, prepare: false, fetch_types: false });
   try {
     const pending = await sql.begin(async tx => {
-      await tx.unsafe('LOCK TABLE checkins IN SHARE MODE');
+      await tx.unsafe('LOCK TABLE household_members IN EXCLUSIVE MODE');
       const requests = start();
       requests.catch(() => undefined);
       await vi.waitFor(async () => {
         const waiting = await tx.unsafe(`
-          SELECT pid FROM pg_locks WHERE relation = 'checkins'::regclass
+          SELECT pid FROM pg_locks WHERE relation = 'household_members'::regclass
             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-            AND NOT granted AND mode = 'RowExclusiveLock'
+            AND NOT granted AND mode = 'RowShareLock'
         `);
         expect(waiting).toHaveLength(2);
       }, { timeout: 3000 });

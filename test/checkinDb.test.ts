@@ -207,11 +207,27 @@ describe('check-in/out, roster, and weekly stats', () => {
   });
 
   describe('checkInChildren', () => {
-    it.each(['same child', 'siblings'])('matches simultaneous admissions to the roster for %s', async scenario => {
+    it.each(['same child', 'siblings', 'two events'])('matches simultaneous admissions to the roster for %s', async scenario => {
       const ids = [ethanId, scenario === 'siblings' ? miaId : ethanId];
-      const receipts = await Promise.all(ids.map(id =>
-        checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [id], date }),
-      ));
+      const other = await saveEvent(env.DB, { name: 'Garden', weekday: null });
+      // Both functions must finish their reads before either batch starts.
+      // D1 itself can still serialize the two transactions.
+      let arrived = 0;
+      let release!: () => void;
+      const ready = new Promise<void>(resolve => { release = resolve; });
+      const receipts = await Promise.all(ids.map((id, i) => {
+        const db = scopeDatabase(env.DB, 1);
+        const batch = db.batch.bind(db);
+        db.batch = async statements => {
+          if (++arrived === 2) release();
+          await ready;
+          return batch(statements);
+        };
+        return checkInChildren(db, {
+          eventId: scenario === 'two events' && i ? other : eventId, householdId: chenId, memberIds: [id], date,
+        });
+      }));
+      expect(arrived).toBe(2);
       const rows = await todayRoster(env.DB, date);
       expect(rows).toHaveLength(new Set(ids).size);
       expect(receipts.filter(r => r.code)).toHaveLength(rows.length);

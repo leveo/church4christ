@@ -31,7 +31,7 @@ each child being dropped off and press **Check in**. The kiosk hands back one co
 for the children listed on that confirmation. Siblings arriving together share it.
 Each submission draws from 923,521 possible four-character codes. Independent
 draws can coincide. A returning child needs a different code from the previous
-visit to that event today. If the kiosk asks you to try again, reopen the family page.
+visit today, even if they switch events. If the kiosk asks you to try again, reopen the family page.
 Keep each confirmation if you check children in separately. If a child is already
 present, use the first confirmation or ask staff to look up the code on **Today**.
 

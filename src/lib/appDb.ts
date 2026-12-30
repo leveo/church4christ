@@ -17,6 +17,7 @@ export interface AppStatement {
   run<T = unknown>(): Promise<AppDbResult<T>>;
 }
 export interface AppDb {
+  readonly supportsRowLocks?: boolean;
   prepare(sql: string): AppStatement;
   batch<T = unknown>(statements: AppStatement[]): Promise<AppDbResult<T>[]>;
   /** Optional stronger read seam. D1's transactional batch is the fallback. */

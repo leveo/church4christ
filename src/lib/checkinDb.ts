@@ -216,6 +216,7 @@ export async function checkInChildren(
   input: {
     eventId: number; householdId: number; memberIds: number[]; date: string;
     pickups?: ReadonlyMap<number, string>;
+    otherPickups?: ReadonlyMap<number, ReadonlyMap<number, string>>;
   },
 ) {
   const campusId = campusIdForDatabase(db);
@@ -227,34 +228,57 @@ export async function checkInChildren(
   // Resolve form choices from the household, keeping bind counts bounded
   // and acquiring rows in the same order on every device.
   const { results: children } = await db
-    .prepare(`SELECT id, display_name FROM household_members
+    .prepare(`SELECT id FROM household_members
               WHERE household_id = ? AND role = 'child' ORDER BY id`)
     .bind(householdId)
-    .all<{ id: number; display_name: string }>();
+    .all<{ id: number }>();
   const selected = children.filter(child => requested.has(child.id));
   if (!selected.length) throw new Error('no_children');
 
   const candidate = generateSecurityCode();
+  // D1 serializes batches. On Postgres lock each selected child before
+  // reading visit state in a subsequent statement, even across events.
+  const locks = db.supportsRowLocks ? selected.map(child => db.prepare(
+    `SELECT id FROM household_members WHERE id = ? AND household_id = ? FOR UPDATE`,
+  ).bind(child.id, householdId)) : [];
+
   // A conflict outside the current household/campus must abort the entire
   // batch. The NOT NULL constraint makes this atomic on both databases.
-  const writes = selected.map(child => db.prepare(
-    `INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(event_id, household_member_id, checkin_date) DO UPDATE SET
-       security_code = CASE WHEN checkins.campus_id = excluded.campus_id
-                             AND checkins.household_id = excluded.household_id
-                            THEN excluded.security_code ELSE NULL END,
-       checked_in_at = excluded.checked_in_at, checked_out_at = NULL
-     WHERE checkins.campus_id <> excluded.campus_id OR checkins.household_id <> excluded.household_id
-        OR (checkins.checked_out_at IS NOT NULL AND checkins.checked_out_at = ?
-            AND UPPER(checkins.security_code) <> excluded.security_code)
-     RETURNING household_member_id`,
-  ).bind(eventId, householdId, child.id, child.display_name, candidate, date, input.pickups?.get(child.id) ?? null));
-  const results = await db.batch<{ household_member_id: number }>(writes);
+  const writes = selected.map(child => {
+    // Delimit exact event/time pairs. The pattern is built from database
+    // values only. All picker entries together cost just one SQL parameter.
+    const seen = [...(input.otherPickups?.get(child.id) ?? [])]
+      .map(([id, time]) => `|${id}:${time}|`).join('');
+    return db.prepare(
+      `INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
+       SELECT ?, m.household_id, m.id, m.display_name, ?, ?
+       FROM household_members m
+       WHERE m.id = ? AND m.household_id = ? AND m.role = 'child'
+         AND NOT EXISTS (
+         SELECT 1 FROM checkins prior
+         WHERE prior.household_member_id = m.id AND prior.household_id = m.household_id
+           AND prior.checkin_date = ? AND prior.event_id <> ?
+           AND (prior.checked_out_at IS NULL OR UPPER(prior.security_code) = ?
+                OR ? NOT LIKE '%|' || prior.event_id || ':' || prior.checked_out_at || '|%')
+       )
+       ON CONFLICT(event_id, household_member_id, checkin_date) DO UPDATE SET
+         security_code = CASE WHEN checkins.campus_id = excluded.campus_id
+                               AND checkins.household_id = excluded.household_id
+                              THEN excluded.security_code ELSE NULL END,
+         child_name = excluded.child_name, checked_in_at = excluded.checked_in_at, checked_out_at = NULL
+       WHERE checkins.campus_id <> excluded.campus_id OR checkins.household_id <> excluded.household_id
+          OR (checkins.checked_out_at IS NOT NULL AND checkins.checked_out_at = ?
+              AND UPPER(checkins.security_code) <> excluded.security_code)
+       RETURNING household_member_id, child_name`,
+    ).bind(eventId, candidate, date,
+      child.id, householdId, date, eventId, candidate, seen, input.pickups?.get(child.id) ?? null);
+  });
+  const results = (await db.batch<{ household_member_id: number; child_name: string }>([...locks, ...writes])).slice(locks.length);
   const checkedIn: string[] = [];
   const skipped: number[] = [];
   selected.forEach((child, i) => {
-    if (results[i].results.length) checkedIn.push(child.display_name);
+    const [saved] = results[i].results;
+    if (saved) checkedIn.push(saved.child_name);
     else skipped.push(child.id);
   });
   return { code: checkedIn.length ? candidate : null, checkedIn, skipped };
