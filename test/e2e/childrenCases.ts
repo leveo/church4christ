@@ -76,6 +76,8 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(reload.status).toBe(200);
           const page = await reload.text();
           expect(page).toContain(form(first.id));
+          expect(page).toContain('Use the first confirmation or ask a staff member');
+          expect(page).toContain(`for="code-${first.id}"`);
           expect(page).not.toContain('class="kiosk-pickup-code');
           expect(page).not.toMatch(new RegExp(`\\b${code}\\b`));
           const wrong = await pickup(code === 'AAAA' ? 'BBBB' : 'AAAA');
