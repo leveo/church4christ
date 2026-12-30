@@ -35,14 +35,6 @@ IDENTITY_RECOVERY_COOLING_HOURS=24
 # PLANNING_CENTER_WEBHOOK_SECRET=change-me-at-least-16-characters
 # PLANNING_CENTER_USER_AGENT=Church CMS <https://church.example/contact>
 
-# QuickBooks Online for paid expenses (optional; docs/features/expenses.md). The redirect URI of the Intuit app is
-# APP_ORIGIN plus /admin/giving/expenses/quickbooks/callback. QUICKBOOKS_TOKEN_KEY is 32 random bytes in base64.
-# QUICKBOOKS_ENVIRONMENT is sandbox (default) or production. Production uses `npx wrangler secret put <NAME>`.
-# QUICKBOOKS_CLIENT_ID=
-# QUICKBOOKS_CLIENT_SECRET=
-# QUICKBOOKS_TOKEN_KEY=
-# QUICKBOOKS_ENVIRONMENT=sandbox
-
 # AES-256-GCM key ring for encrypted Learning provider credentials. The value is
 # strict JSON: {"currentVersion":1,"keys":{"1":"<32-byte canonical base64>"}}.
 # Generate keys outside the repository and never paste the value into

@@ -4,7 +4,7 @@
 // exports, so Giving keeps its own table (migrations-supabase/0039).
 import type { AppDb } from './appDb';
 
-export type GivingAuditAction = 'manual_gift_recorded' | 'fund_saved' | 'statements_queued' | 'gifts_exported' | 'expenses_exported';
+export type GivingAuditAction = 'manual_gift_recorded' | 'fund_saved' | 'statements_queued' | 'gifts_exported';
 
 /** Append one audit row. Failures propagate so the caller never silently loses the trail. */
 export async function recordGivingAudit(

@@ -227,10 +227,6 @@ const HARD_CONFLICT_QUERIES: readonly HardConflictQuery[] = [
     ? 'SELECT COUNT(*) n FROM gifts WHERE person_id=?1' : null },
   { referenceKey: 'stripe_customers.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM stripe_customers WHERE person_id=?1' : null },
   { referenceKey: 'recurring_gifts.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM recurring_gifts WHERE person_id=?1' : null },
-  { referenceKey: 'expense_approvers.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM expense_approvers WHERE person_id=?1' : null },
-  { referenceKey: 'expense_requests.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM expense_requests WHERE person_id=?1' : null },
-  { referenceKey: 'expense_approvals.person_id', sql: (backend) => backend === 'supabase'
-    ? "SELECT COUNT(*) n FROM expense_approvals WHERE person_id=?1 AND status='pending'" : null },
 ] as const;
 
 function boundedId(value: unknown, label: string): number {

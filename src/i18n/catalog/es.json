@@ -18,7 +18,7 @@
     "activity-score": { "label": "Puntaje de actividad", "description": "Supervisa la actividad explicable de los miembros y la participación de toda la iglesia." },
     "page-builder": { "label": "Editor de páginas", "description": "Crea páginas bilingües personalizadas con bloques." },
     "portal": { "label": "Portal de miembros", "description": "Ofrece a los miembros herramientas de familia, grupos, calendario, oración y descubrimiento de oportunidades." },
-    "giving": { "label": "Donaciones", "description": "Registra donaciones, reembolsa gastos y, opcionalmente, acepta pagos con Stripe." },
+    "giving": { "label": "Donaciones", "description": "Registra donaciones y, opcionalmente, acepta pagos con Stripe." },
     "registration": { "label": "Inscripciones", "description": "Gestiona inscripciones a eventos gratuitas o de pago." },
     "learning": { "label": "Aprendizaje", "description": "Continúa los cursos del ministerio más allá del horario de clase." },
     "planning": { "label": "Planificación de cultos", "description": "Planifica guiones, ensayos, disponibilidad y calendarios de cultos y eventos." },

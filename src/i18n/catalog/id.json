@@ -74,7 +74,7 @@
     },
     "giving": {
       "label": "Pemberian",
-      "description": "Catat pemberian, ganti pengeluaran, dan, jika diinginkan, terima pembayaran Stripe."
+      "description": "Catat pemberian dan, jika diinginkan, terima pembayaran Stripe."
     },
     "registration": {
       "label": "Pendaftaran",

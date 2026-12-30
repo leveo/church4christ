@@ -74,7 +74,7 @@
     },
     "giving": {
       "label": "献金",
-      "description": "献金の記録と立替経費の精算を行い、必要に応じてStripeでの支払いを受け付けます。"
+      "description": "献金を記録し、必要に応じてStripeでの支払いを受け付けます。"
     },
     "registration": {
       "label": "イベント申込",
