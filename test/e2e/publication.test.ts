@@ -94,6 +94,58 @@ for (const [table, list, marker, changes] of [
   });
 }
 
+for (const [table, id, route, newest, previous] of [
+  ['bulletins', 7, 'bulletin', 'Psalm 84', 'Psalm 95'],
+  ['prayer_sheets', 92, 'prayer', 'River weekly request', 'River earlier request'],
+] as const) {
+  it(`falls back to the previous issue when the latest ${route} is hidden`, async () => {
+    const { db, end } = openDb(env);
+    try {
+      // English filters by language, while Chinese can display either language.
+      // Both seed sheets are Chinese, so add an English pair after them.
+      if (table === 'prayer_sheets') {
+        for (const [key, date, text] of [[91, '2098-01-01', previous], [92, '2098-01-08', newest]] as const) {
+          await db.prepare(`INSERT INTO prayer_sheets (id,sheet_date,locale,sections_json,status,updated_by)
+            VALUES (?,?,'en',?,'published','admin@example.com')`)
+            .bind(key, date, JSON.stringify([{ heading: 'Requests', items: [text] }])).run();
+        }
+      }
+      // A hidden row can leak as a second service tab even when the reader
+      // selects the correct older issue. Check its date within service 1 only.
+      const serviceDates = (html: string) => Array.from(
+        html.matchAll(/href="\/zh\/bulletin\?service=1"[^>]*>([\s\S]*?)<\/a>/g),
+        match => match[1].match(/<time\b[^>]*datetime="([^"]+)"/)?.[1],
+      );
+      const bulletinDate = (key: number) =>
+        db.prepare('SELECT bulletin_date FROM bulletins WHERE id=?').bind(key).first<string>('bulletin_date');
+      for (const change of dated) {
+        for (const locale of ['en', 'zh']) {
+          const html = await read(`/${locale}/${route}`);
+          expect(html).toContain(newest);
+          if (table === 'bulletins' && locale === 'zh') expect(serviceDates(html)).toEqual([await bulletinDate(7)]);
+        }
+        await db.prepare(`UPDATE ${table} SET ${change} WHERE id=?`).bind(id).run();
+        try {
+          for (const locale of ['en', 'zh']) {
+            const path = `/${locale}/${route}`;
+            const html = await read(path);
+            expect.soft(html, `${path} ${change}`).not.toContain(newest);
+            expect.soft(html, `${path} ${change}`).toContain(previous);
+            if (table === 'bulletins' && locale === 'zh') {
+              expect.soft(serviceDates(html), change).toEqual([await bulletinDate(2)]);
+            }
+          }
+        } finally {
+          await db.prepare(`UPDATE ${table} SET status='published',publish_at=NULL,deleted_at=NULL WHERE id=?`).bind(id).run();
+        }
+      }
+    } finally {
+      if (table === 'prayer_sheets') await db.prepare('DELETE FROM prayer_sheets WHERE id IN (91,92)').run();
+      await end();
+    }
+  });
+}
+
 it('applies the demo setting to article lists and readers', async () => {
   const { db, end } = openDb(env);
   const path = '/en/articles/psalms-of-ascent';
@@ -129,6 +181,18 @@ it('updates builder preview, navigation and sitemap with the publication flag', 
     expect(preview).toContain('Welcome Home');
     expect(preview).toContain('Draft — visible to editors and admins only.');
     expect.soft((await get(path, limited)).status).toBe(404);
+    const grant = (areas: string) => db.batch([
+      db.prepare('UPDATE people SET admin_areas=? WHERE id=11').bind(areas),
+      db.prepare('UPDATE campus_memberships SET admin_areas=? WHERE person_id=11').bind(areas),
+    ]);
+    try {
+      await grant('pages');
+      const grantedPreview = await read(path, limited);
+      expect(grantedPreview).toContain('Welcome Home');
+      expect(grantedPreview).toContain('Draft — visible to editors and admins only.');
+    } finally {
+      await grant('groups,events');
+    }
     expect.soft((await get(path)).status).toBe(404);
     expect.soft(await read('/en/')).not.toContain(path);
     expect.soft(await read('/sitemap.xml')).not.toContain(path);
@@ -166,6 +230,7 @@ it('keeps Spanish interface and document language around fallback article text',
   }
 });
 
+// Under load, 7 of 112 PostgreSQL runs exceeded 5s for these sequential requests.
 it('retains the chosen theme through a new sign-in and across public templates', async () => {
   const { db, end } = openDb(env);
   const admin = await session(1, 'admin@example.com');
@@ -197,4 +262,4 @@ it('retains the chosen theme through a new sign-in and across public templates',
     await post('/admin/settings', 'theme.name=sanctuary', admin);
     await end();
   }
-});
+}, 20_000);
