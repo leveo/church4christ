@@ -1,3 +1,4 @@
+import { todayInTz } from '../../src/lib/dates';
 // Children's check-in e2e against the BUILT worker (SELF.fetch): the kiosk is
 // gated by the token in the URL (no session — a bad token 404s), the search →
 // household → check-in flow issues a pickup code, /admin/children is
@@ -10,6 +11,7 @@
 // weekday=0). Because that seeded event only offers on real Sundays, the
 // search→checkin test inserts its own weekday-agnostic event directly so the
 // flow is deterministic regardless of which day the suite runs.
+import { childrenCases, kioskLanguages } from './childrenCases';
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
 import { get, post } from './helpers';
@@ -31,6 +33,8 @@ function modulesBody(disabled: string[]): string {
   return body.toString();
 }
 
+kioskLanguages();
+
 describe('children check-in kiosk', () => {
   it('kiosk 404s on a bad token', async () => {
     const res = await get('/kiosk/wrongtoken12345');
@@ -48,6 +52,7 @@ describe('children check-in kiosk', () => {
     // Search by child name (household 2's Lin children) surfaces the household.
     const search = await get(`/kiosk/${KIOSK_TOKEN}/?lang=en&q=Lin`);
     expect(search.status).toBe(200);
+    expect(search.headers.get('cache-control')).toContain('no-store');
     const searchBody = await search.text();
     expect(searchBody).toContain('data-theme="sanctuary"');
     expect(searchBody).toContain('data-mode="light"');
@@ -57,6 +62,7 @@ describe('children check-in kiosk', () => {
     // Check in Noah Lin (household_member id 8) to the freshly created event.
     const body = new URLSearchParams();
     body.append('action', 'checkin');
+    body.append('serviceDay', todayInTz());
     body.append('lang', 'en');
     body.append('member', '8');
     body.append('event', String(eventId));
@@ -66,7 +72,10 @@ describe('children check-in kiosk', () => {
     expect(checkinBody).toContain('data-theme="sanctuary"');
     expect(checkinBody).toContain('data-mode="light"');
     expect(checkinBody).toContain('Noah Lin');
-    expect(checkinBody).toMatch(/[A-HJ-NP-Z2-9]{4}/);
+    const saved = await env.DB.prepare('SELECT security_code FROM checkins WHERE event_id = ? AND household_member_id = 8')
+      .bind(eventId).first<{ security_code: string }>();
+    expect(saved?.security_code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+    expect(checkinBody.match(/<p class="kiosk-pickup-code[^"]*">([^<]+)<\/p>/)?.[1]).toBe(saved!.security_code);
   });
 });
 
@@ -122,3 +131,5 @@ describe('children module off', () => {
     expect((await get('/admin/children', { cookie: admin })).status).toBe(200);
   });
 });
+
+childrenCases();

@@ -5,7 +5,7 @@
 // (see migrations/0003_people.sql).
 import type { AppDb } from './appDb';
 import { addDays } from './dates';
-import { isUniqueViolation } from './dbErrors';
+import { campusIdForDatabase } from './campusScope';
 
 export interface CheckinEvent {
   id: number;
@@ -153,7 +153,7 @@ export async function searchHouseholds(db: AppDb, q: string): Promise<KioskHouse
 export interface KioskChildStatus {
   memberId: number;
   name: string;
-  checkins: { checkinId: number; eventId: number; eventName: string; securityCode: string; checkedOutAt: string | null }[];
+  checkins: { checkinId: number; eventId: number; eventName: string; checkedOutAt: string | null }[];
 }
 
 export interface RosterRow {
@@ -182,8 +182,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /**
  * Random 4-char security code, e.g. `4X7Q`. The code guards child pickup, so
  * the default path uses the CSPRNG (crypto.getRandomValues); the injectable
- * `rand` exists for deterministic tests only. The tiny modulo bias over a
- * 31-char alphabet is acceptable for a staff-supervised 4-char code.
+ * `rand` exists for deterministic tests only. Discard the incomplete group at the
+ * end of the uint32 range so every character has the same probability.
  */
 export function generateSecurityCode(rand?: () => number): string {
   let code = '';
@@ -192,8 +192,14 @@ export function generateSecurityCode(rand?: () => number): string {
     return code;
   }
   const buf = new Uint32Array(4);
-  crypto.getRandomValues(buf);
-  for (let i = 0; i < 4; i++) code += CODE_ALPHABET[buf[i] % CODE_ALPHABET.length];
+  const limit = Math.floor(2 ** 32 / CODE_ALPHABET.length) * CODE_ALPHABET.length;
+  while (code.length < 4) {
+    crypto.getRandomValues(buf);
+    for (const word of buf) {
+      if (word < limit) code += CODE_ALPHABET[word % CODE_ALPHABET.length];
+      if (code.length === 4) break;
+    }
+  }
   return code;
 }
 
@@ -203,68 +209,82 @@ function weekStartOf(dateStr: string): string {
   return addDays(dateStr, -dow);
 }
 
-/**
- * Check in one or more children of a household to an event on `date`. Member
- * ids are validated against `household_id` + `role = 'child'` — ids from
- * another household or belonging to an adult are silently dropped, and if
- * NONE validate the whole call throws `Error('no_children')`. Siblings
- * checking in together share one security code (reused if the household
- * already has a code for this event+date, otherwise freshly generated).
- * Re-checking in an already-checked-in child is idempotent: the duplicate
- * insert is swallowed via `isUniqueViolation` and treated as success. A child
- * who was already checked OUT today (the kiosk makes them pickable again)
- * hits the same unique violation on `(event_id, household_member_id,
- * checkin_date)` — in that case this is a genuine re-admission, so the
- * existing row is re-opened (`checked_out_at` cleared) rather than left
- * checked out under a confirmation that did nothing.
- */
+/** One receipt per submission. A pickup timestamp identifies the visit the
+ * picker offered for readmission. A missing timestamp means first admission. */
 export async function checkInChildren(
   db: AppDb,
-  input: { eventId: number; householdId: number; memberIds: number[]; date: string },
-): Promise<{ code: string; checkedIn: string[] }> {
+  input: {
+    eventId: number; householdId: number; memberIds: number[]; date: string;
+    pickups?: ReadonlyMap<number, string>;
+    otherPickups?: ReadonlyMap<number, ReadonlyMap<number, string>>;
+  },
+) {
+  const campusId = campusIdForDatabase(db);
+  if (campusId === null) throw new Error('campus_required');
   const { eventId, householdId, memberIds, date } = input;
-  if (memberIds.length === 0) throw new Error('no_children');
-
-  // The household's children are read and matched here, not with an IN list: the ids come
-  // from a public form, and D1 refuses a statement with more than 100 bound values.
   const requested = new Set(memberIds);
+  if (!requested.size) throw new Error('no_children');
+
+  // Resolve form choices from the household, keeping bind counts bounded
+  // and acquiring rows in the same order on every device.
   const { results: children } = await db
-    .prepare(`SELECT id, display_name FROM household_members WHERE household_id = ? AND role = 'child'`)
+    .prepare(`SELECT id FROM household_members
+              WHERE household_id = ? AND role = 'child' ORDER BY id`)
     .bind(householdId)
-    .all<{ id: number; display_name: string }>();
-  const validated = children.filter((child) => requested.has(child.id));
-  if (validated.length === 0) throw new Error('no_children');
+    .all<{ id: number }>();
+  const selected = children.filter(child => requested.has(child.id));
+  if (!selected.length) throw new Error('no_children');
 
-  const existing = await db
-    .prepare(`SELECT security_code FROM checkins WHERE event_id = ? AND household_id = ? AND checkin_date = ? LIMIT 1`)
-    .bind(eventId, householdId, date)
-    .first<{ security_code: string }>();
-  const code = existing?.security_code ?? generateSecurityCode();
+  const candidate = generateSecurityCode();
+  // D1 serializes batches. On Postgres lock each selected child before
+  // reading visit state in a subsequent statement, even across events.
+  const locks = db.supportsRowLocks ? selected.map(child => db.prepare(
+    `SELECT id FROM household_members WHERE id = ? AND household_id = ? FOR UPDATE`,
+  ).bind(child.id, householdId)) : [];
 
-  // Sequential (not batched): each insert independently swallows a duplicate
-  // (already checked in today) without aborting the siblings around it.
-  for (const child of validated) {
-    try {
-      await db
-        .prepare(
-          `INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(eventId, householdId, child.id, child.display_name, code, date)
-        .run();
-    } catch (e) {
-      if (!isUniqueViolation(e)) throw e;
-      // Row already exists for this event/child/day — either a duplicate
-      // submit (already checked in, no-op) or a re-admission (was checked
-      // out, so re-open it).
-      await db
-        .prepare(`UPDATE checkins SET checked_out_at = NULL WHERE event_id = ? AND household_member_id = ? AND checkin_date = ?`)
-        .bind(eventId, child.id, date)
-        .run();
-    }
-  }
+  // After a lock wait, the next statement must see the previous writer's commit.
+  if (db.supportsRowLocks) locks.unshift(db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'));
 
-  return { code, checkedIn: validated.map((c) => c.display_name) };
+  // A conflict outside the current household/campus must abort the entire
+  // batch. The NOT NULL constraint makes this atomic on both databases.
+  const writes = selected.map(child => {
+    // Delimit exact event/time pairs. The pattern is built from database
+    // values only. All picker entries together cost just one SQL parameter.
+    const seen = [...(input.otherPickups?.get(child.id) ?? [])]
+      .map(([id, time]) => `|${id}:${time}|`).join('');
+    return db.prepare(
+      `INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
+       SELECT ?, m.household_id, m.id, m.display_name, ?, ?
+       FROM household_members m
+       WHERE m.id = ? AND m.household_id = ? AND m.role = 'child'
+         AND NOT EXISTS (
+         SELECT 1 FROM checkins prior
+         WHERE prior.household_member_id = m.id AND prior.household_id = m.household_id
+           AND prior.checkin_date = ? AND prior.event_id <> ?
+           AND (prior.checked_out_at IS NULL OR UPPER(prior.security_code) = ?
+                OR ? NOT LIKE '%|' || prior.event_id || ':' || prior.checked_out_at || '|%')
+       )
+       ON CONFLICT(event_id, household_member_id, checkin_date) DO UPDATE SET
+         security_code = CASE WHEN checkins.campus_id = excluded.campus_id
+                               AND checkins.household_id = excluded.household_id
+                              THEN excluded.security_code ELSE NULL END,
+         child_name = excluded.child_name, checked_in_at = excluded.checked_in_at, checked_out_at = NULL
+       WHERE checkins.campus_id <> excluded.campus_id OR checkins.household_id <> excluded.household_id
+          OR (checkins.checked_out_at IS NOT NULL AND checkins.checked_out_at = ?
+              AND UPPER(checkins.security_code) <> excluded.security_code)
+       RETURNING household_member_id, child_name`,
+    ).bind(eventId, candidate, date,
+      child.id, householdId, date, eventId, candidate, seen, input.pickups?.get(child.id) ?? null);
+  });
+  const results = (await db.batch<{ household_member_id: number; child_name: string }>([...locks, ...writes])).slice(locks.length);
+  const checkedIn: string[] = [];
+  const skipped: number[] = [];
+  selected.forEach((child, i) => {
+    const [saved] = results[i].results;
+    if (saved) checkedIn.push(saved.child_name);
+    else skipped.push(child.id);
+  });
+  return { code: checkedIn.length ? candidate : null, checkedIn, skipped };
 }
 
 /**
@@ -291,12 +311,12 @@ export async function getHouseholdForKiosk(
   const { results: checkins } = await db
     .prepare(
       `SELECT c.id AS "checkinId", c.household_member_id AS "memberId", c.event_id AS "eventId", e.name AS "eventName",
-              c.security_code AS "securityCode", c.checked_out_at AS "checkedOutAt"
+              c.checked_out_at AS "checkedOutAt"
        FROM checkins c JOIN checkin_events e ON e.id = c.event_id
        WHERE c.household_id = ? AND c.checkin_date = ?`,
     )
     .bind(householdId, date)
-    .all<{ checkinId: number; memberId: number; eventId: number; eventName: string; securityCode: string; checkedOutAt: string | null }>();
+    .all<{ checkinId: number; memberId: number; eventId: number; eventName: string; checkedOutAt: string | null }>();
 
   return {
     id: household.id,
@@ -306,20 +326,28 @@ export async function getHouseholdForKiosk(
       name: c.display_name,
       checkins: checkins
         .filter((ci) => ci.memberId === c.id)
-        .map((ci) => ({ checkinId: ci.checkinId, eventId: ci.eventId, eventName: ci.eventName, securityCode: ci.securityCode, checkedOutAt: ci.checkedOutAt })),
+        .map((ci) => ({ checkinId: ci.checkinId, eventId: ci.eventId, eventName: ci.eventName, checkedOutAt: ci.checkedOutAt })),
     })),
   };
 }
 
+// Preserve UTC SQL timestamps while distinguishing even two pickups within
+// the same millisecond. Only the exact value from the picker admits a return.
+function pickupTime(): string {
+  const fraction = crypto.getRandomValues(new Uint32Array(1))[0].toString().padStart(10, '0');
+  return new Date().toISOString().slice(0, -1).replace('T', ' ') + fraction;
+}
+
 /**
  * Parent-facing checkout: requires the security code (case-insensitive) and
- * only closes an open row. Returns false for a wrong code, an already
+ * only closes an open row for this household and service day. Returns false for a wrong code, an already
  * checked-out row, or an unknown checkinId — never throws.
  */
-export async function checkOutChild(db: AppDb, input: { checkinId: number; code: string }): Promise<boolean> {
+export async function checkOutChild(db: AppDb, input: { checkinId: number; householdId: number; date: string; code: string }): Promise<boolean> {
+  if (campusIdForDatabase(db) === null) return false;
   const { meta } = await db
-    .prepare(`UPDATE checkins SET checked_out_at = datetime('now') WHERE id = ? AND checked_out_at IS NULL AND UPPER(security_code) = UPPER(?)`)
-    .bind(input.checkinId, input.code)
+    .prepare(`UPDATE checkins SET checked_out_at = ? WHERE id = ? AND household_id = ? AND checkin_date = ? AND checked_out_at IS NULL AND UPPER(security_code) = UPPER(?)`)
+    .bind(pickupTime(), input.checkinId, input.householdId, input.date, input.code)
     .run();
   return meta.changes > 0;
 }
@@ -327,8 +355,8 @@ export async function checkOutChild(db: AppDb, input: { checkinId: number; code:
 /** Staff-facing checkout override: no security code required. */
 export async function staffCheckOut(db: AppDb, checkinId: number): Promise<void> {
   await db
-    .prepare(`UPDATE checkins SET checked_out_at = datetime('now') WHERE id = ? AND checked_out_at IS NULL`)
-    .bind(checkinId)
+    .prepare(`UPDATE checkins SET checked_out_at = ? WHERE id = ? AND checked_out_at IS NULL`)
+    .bind(pickupTime(), checkinId)
     .run();
 }
 
@@ -404,4 +432,12 @@ export async function weeklyStats(db: AppDb, opts: { today: string; weeksBack?: 
   const activeEvents = activeRow?.n ?? 0;
 
   return { weeks, byEvent, thisWeek, fourWeekAvg, distinctChildrenThisMonth, activeEvents };
+}
+
+// The check-in batch uses this specific constraint to signal a roster conflict.
+export function isRosterConflict(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const pg = error as Error & { code?: string; table_name?: string; column_name?: string };
+  return (pg.code === '23502' && pg.table_name === 'checkins' && pg.column_name === 'security_code')
+    || /NOT NULL constraint failed: checkins\.security_code\b/.test(error.message);
 }
