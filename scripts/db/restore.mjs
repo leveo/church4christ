@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { restoreD1 } from './restore-d1.mjs';
 import { restorePostgres } from './restore-postgres.mjs';
 import { readManifest, reportRisks } from './manifest.mjs';
+import { nestedRuleTables } from './restore-checks.mjs';
 import { cleanInterrupted } from './restore-temp.mjs';
 
 const usage = `Use npm run restore -- followed by one of:
@@ -60,6 +61,10 @@ export async function restore(args) {
   console.log(manifest?.snapshot === 'matched'
     ? 'File checksum and all table counts match the backup manifest. Link checks passed. Individual values were not compared.'
     : 'Database restored, completeness cannot be confirmed. Compare these counts with independent records before use.');
+  // A copy made after a plain pg_restore can already lack these rows.
+  const empty = kind === 'postgres' && manifest?.snapshot !== 'matched'
+    ? nestedRuleTables.filter(table => counts['public.' + table] === 0) : [];
+  if (empty.length) console.warn(`WARNING: Check these empty tables first. An earlier plain pg_restore or psql import can have lost their rows: ${empty.join(', ')}`);
   console.log(Object.entries(counts).map(([table, count]) => `${table}: ${count}`).join(', '));
   console.log('Media and Worker secrets are separate. Recover uploads from your R2 copy and configure secrets and bindings before reconnecting the site.');
 }

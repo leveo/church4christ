@@ -151,6 +151,9 @@ deployment's Hyperdrive binding to the restored database using the
   was missing or the database changed during export. Compare the printed table
   counts with independent records before use. A complete-looking SQL file can
   still lack rows. For a new backup, repeat during a quiet period.
+  For PostgreSQL the command names `newcomer_activity`, `service_attendance` and
+  `service_type_checkin_events` when they are empty. A plain `pg_restore` or `psql`
+  import loses their rows, so a copy made after one may already lack them.
 - **Restore stopped** means do not use this destination. Check the filename,
   matching manifest, permissions, available memory and disk space. If the command closed unexpectedly or loading
   started, try again with a **new empty database**. Never clear the original.
