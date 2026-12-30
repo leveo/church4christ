@@ -52,6 +52,7 @@ if (events instanceof Response) return events;
 let confirmation: { code: string; checkedIn: string[] } | null = null;
 let skipped: number[] = [];
 let retry = false;
+let recorded = false;
 let askStaff = false;
 let checkoutErrorId: number | null = null;
 let checkinError = false;
@@ -100,11 +101,15 @@ if (Astro.request.method === 'POST') {
     }
   } else if (action === 'checkout') {
     const checkinId = Number(fd.get('checkinId'));
-    const code = String(fd.get('code') ?? '');
     if (Number.isInteger(checkinId) && checkinId > 0) {
-      const visit = { checkinId, householdId, date, code };
+      const visit = { checkinId, householdId, date };
       try {
-        if (!await checkOutChild(db, visit) && !await pickupComplete(db, visit)) checkoutErrorId = checkinId;
+        recorded = await pickupComplete(db, visit);
+        if (!recorded && !await checkOutChild(db, { ...visit, code: String(fd.get('code') ?? '') })) {
+          // Another tablet may have completed the pickup during this request.
+          recorded = await pickupComplete(db, visit);
+          if (!recorded) checkoutErrorId = checkinId;
+        }
       } catch (error) {
         return failure(error);
       }
@@ -112,7 +117,7 @@ if (Astro.request.method === 'POST') {
   }
 
   // Refresh the picker and any notices about children skipped in a mixed submission.
-  if (!confirmation || skipped.length) {
+  if (!recorded && (!confirmation || skipped.length)) {
     household = await getHouseholdForKiosk(db, householdId, date).catch(failure);
     if (household instanceof Response) return household;
     if (!household) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -154,6 +159,12 @@ const copy = gatheringsCopy(lang);
     )
   }
 
+  {recorded ? (
+    <div class="flex w-full flex-col gap-6 text-center">
+      <p role="status">{t(lang, 'kiosk.pickupRecorded')}</p>
+      <a href={searchHref} class={bigBtn}>{t(lang, 'kiosk.backToStart')}</a>
+    </div>
+  ) : (
   <GatheringSurface mode="kiosk">
   <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, copy.keepCode].map((label, i) => <li aria-current={i === (confirmation ? 2 : 1) ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
   {present.length > 0 && <p class={kioskNotice}>{present.join(', ')} — {t(lang, 'kiosk.alreadyPresent')}</p>}
@@ -273,6 +284,7 @@ const copy = gatheringsCopy(lang);
     )
   }
   </GatheringSurface>
+  )}
   <script>
     import { guardKioskSubmit } from '../../../../lib/kioskSubmit';
     document.querySelectorAll<HTMLFormElement>('form[data-kiosk-submit]').forEach(form => {

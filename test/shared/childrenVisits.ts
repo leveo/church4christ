@@ -47,7 +47,7 @@ export async function familyVisits(raw: AppDb, backend: DbBackend) {
   expect(await checkOutChild(db, pickup)).toBe(true);
   const after = await roster();
   expect(await pickupComplete(db, pickup)).toBe(true);
-  expect(await pickupComplete(db, { ...pickup, code: second.code! })).toBe(false);
+  expect(await checkOutChild(db, { ...pickup, code: second.code! })).toBe(false);
   expect(await pickupComplete(db, { ...pickup, date: '2027-04-10' })).toBe(false);
   expect(await pickupComplete(db, { ...pickup, householdId: 92 })).toBe(false);
   expect(await pickupComplete(scopeDatabase(raw, 2), pickup)).toBe(false);

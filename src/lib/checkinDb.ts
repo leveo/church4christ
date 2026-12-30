@@ -357,12 +357,12 @@ export async function checkOutChild(db: AppDb, input: { checkinId: number; house
 
 /** A repeated confirmation is read-only and must match the completed visit. */
 export async function pickupComplete(db: AppDb, input: {
-  checkinId: number; householdId: number; date: string; code: string;
+  checkinId: number; householdId: number; date: string;
 }): Promise<boolean> {
   if (campusIdForDatabase(db) === null) return false;
   return !!await db.prepare(`SELECT id FROM checkins WHERE id = ? AND household_id = ? AND checkin_date = ?
-    AND checked_out_at IS NOT NULL AND UPPER(security_code) = UPPER(?)`)
-    .bind(input.checkinId, input.householdId, input.date, input.code).first();
+    AND checked_out_at IS NOT NULL`)
+    .bind(input.checkinId, input.householdId, input.date).first();
 }
 
 /** Staff-facing checkout override: no security code required. */

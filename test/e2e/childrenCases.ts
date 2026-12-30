@@ -207,8 +207,8 @@ export function childrenCases(overlap: Overlap = start => start()) {
         expect(html).toContain('Lily Lin');
         expect(html.match(/<p class="kiosk-pickup-code[^"]*">([^<]+)<\/p>/)?.[1]).toBe(code);
 
-        const pickup = async (value: string, household = family!.id) => {
-          const result = await post(path + household, `action=checkout&checkinId=${first.id}&code=${value}`);
+        const pickup = async (value?: string, household = family!.id) => {
+          const result = await post(path + household, `action=checkout&checkinId=${first.id}` + (value === undefined ? '' : '&code=' + value));
           expect(result.status).toBe(200);
           return result.text();
         };
@@ -249,6 +249,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(page).not.toMatch(new RegExp(`\\b${code}\\b`));
           const wrong = await pickup(code === 'AAAA' ? 'BBBB' : 'AAAA');
           expect(wrong).toContain(form(first.id));
+          expect(wrong).toContain('That code does not match');
           expect(await roster()).toEqual(initial);
           const done = await pickup(code.toLowerCase());
           expect(done).not.toContain(form(first.id));
@@ -259,13 +260,16 @@ export function childrenCases(overlap: Overlap = start => start()) {
           await db.prepare("UPDATE checkins SET checked_out_at = '2001-01-01 12:00:00' WHERE id = ?").bind(first.id).run();
           const beforeReplay = await roster();
           const repeated = await pickup(code.toLowerCase());
-          expect(repeated).not.toContain('Please ask a staff member for help');
+          expect(repeated).toContain('This pickup has already been recorded.');
           expect(repeated).not.toContain('That code does not match');
           expect(repeated).not.toContain(form(first.id));
-          const refused = await pickup('0000');
-          expect(refused).toContain('Please ask a staff member for help');
-          expect(refused).not.toContain(code);
+          expect(repeated).not.toContain('2001-01-01 12:00:00');
+          expect(repeated).not.toContain(code);
           expect(await roster()).toEqual(beforeReplay);
+          for (const value of ['0000', undefined]) {
+            expect(await pickup(value)).toBe(repeated);
+            expect(await roster()).toEqual(beforeReplay);
+          }
         }
       } finally {
         await opened.end();
