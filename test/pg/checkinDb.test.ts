@@ -83,7 +83,7 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
       const pending = await sql.begin(async tx => {
         await tx.unsafe('LOCK TABLE household_members IN EXCLUSIVE MODE');
         const requests = clients.map((client, i) => inFlight(
-          checkInChildren(scopeDatabase(new PgAdapter(client), 1), { eventId: scenario === 'two events' && i ? 11 : 10, householdId: 1, memberIds: [ids[i]], date }),
+          checkInChildren(scopeDatabase(new PgAdapter(client), 1), { eventId: scenario === 'two events' && i ? 11 : 10, householdId: 1, memberIds: [ids[i]], date }, 'supabase'),
         ));
         await vi.waitFor(async () => {
           const waiting = await tx.unsafe(`
@@ -110,8 +110,15 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
     }
   });
 
+  it('checks admission capabilities on a scoped adapter', async () => {
+    const wrapped = scopeDatabase({ prepare: db.prepare.bind(db), batch: db.batch.bind(db) }, 1);
+    await expect(checkInChildren(wrapped, {
+      eventId: 10, householdId: 1, memberIds: [1], date: '2027-10-10',
+    }, 'supabase')).rejects.toThrow('row_locks_unavailable');
+  });
+
   it.each(['same event', 'another event'])('checks the return confirmation for %s', event =>
-    returnVisit(db, event === 'another event'));
-  it('tracks a family through multiple visits', () => familyVisits(db));
-  it('applies a family submission as one campus batch', () => familyBatch(db));
+    returnVisit(db, 'supabase', event === 'another event'));
+  it('tracks a family through multiple visits', () => familyVisits(db, 'supabase'));
+  it('applies a family submission as one campus batch', () => familyBatch(db, 'supabase'));
 });
