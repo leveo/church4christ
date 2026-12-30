@@ -274,9 +274,8 @@ npx wrangler secret put GOOGLE_CLASSROOM_CLIENT_ID
 npx wrangler secret put GOOGLE_CLASSROOM_CLIENT_SECRET
 ```
 
-The implementation requests exactly these scopes; review Google's consent/verification rules for
-the selected deployment and do not grant broader write, Drive, profile-email, or domain-wide
-delegation access:
+The implementation always requests these five scopes; review Google's consent/verification rules for
+the selected deployment and do not grant broader write, Drive, or domain-wide delegation access:
 
 ```text
 https://www.googleapis.com/auth/classroom.courses.readonly
@@ -285,6 +284,17 @@ https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly
 https://www.googleapis.com/auth/classroom.push-notifications
 https://www.googleapis.com/auth/classroom.rosters.readonly
 ```
+
+One more read-only scope is optional and off by default. It is requested only when the staff member
+ticks *Also allow reading participants' email addresses* while authorizing:
+
+```text
+https://www.googleapis.com/auth/classroom.profile.emails
+```
+
+It lets the participants page suggest a church person who has verified the same address. The address
+is not stored, and linking by hand works without it. Add this scope to the consent screen only if the
+church wants the suggestion. To stop using it, authorize the connection again without the box.
 
 Domain-wide delegation is not supported for Google Classroom notification registrations; the
 authorizing administrator/teacher must retain the OAuth grant and access to each mapped course.
@@ -413,7 +423,8 @@ remain at or below 50. The 47 Google pages plus three reserved provider/JWKS/ref
 23 Canvas normalized pages plus reserved Live Events JWK/refresh/course reads are provider-library
 internal hard maxima; a Canvas page may cost two provider requests. Every production sync
 trigger—manual, scheduled, Google Pub/Sub, and Canvas Live Events—uses the lower orchestration caps
-of 21 Google pages or 10 Canvas pages per attempt. Do not raise page, item, byte, elapsed-time,
+of 21 Google pages or 10 Canvas pages per attempt. The two attempts share that budget: the first may
+use all 42 Google or 20 Canvas pages, and a retry starts only with what is left. Do not raise page, item, byte, elapsed-time,
 retry, query, or subrequest constants without rerunning boundary tests against current
 [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and
 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).

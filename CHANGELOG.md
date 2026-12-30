@@ -12,6 +12,16 @@ than published to npm.
 
 ### Added
 
+- **Learning can be set up from its own screens.** Staff with the Learning permission create, rename
+  and archive programs, see who in a class is not linked yet, and link or unlink each account to a
+  church person. A seven-step checklist on the Learning page shows what is left. A person confirms
+  every link; a verified email may be suggested, a name never is. Works for Google Classroom and
+  Canvas, on D1 and Supabase. See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
+  Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
+  `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger, no data change). One
+  new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
+  against a real Google Classroom or Canvas account.
+
 - **Expenses: reimbursements with receipts, approvals and a budget.** Part of Giving, so Supabase
   only, and off until finance turns it on under **Giving → Expenses → Settings**. Members send
   reimbursement requests and church card purchases with receipts; approvers sign in up to five
@@ -35,6 +45,15 @@ than published to npm.
   them, and `npm run planning-center:convert -- --campus <id>` writes the files of one campus, so each
   can be uploaded with its own campus selected. Households stay together. See
   [More than one campus](docs/planning-center-mcp.md#more-than-one-campus).
+
+### Fixed
+
+- **Learning synchronizes a normal class.** A class with two linked members and a few assignments used
+  to stop at a limit. Up to 2,000 records and about 19 Google Classroom assignments now fit in one run.
+- **Google Classroom and Canvas requests work on the deployed Worker.** Course lists and
+  synchronization reported the provider as unavailable because of how the request function was called.
+- **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always
+  answered with an error.
 
 ### Security
 

@@ -5,7 +5,8 @@
 Learning gives Sunday school, discipleship, membership classes, and similar ministries an
 authenticated place to continue between in-person meetings. Learners can find prepared
 privacy-enhanced YouTube videos, provider-hosted files, ordinary links, assignments, quizzes,
-due dates, and their current submission state in English or Chinese.
+due dates, and their current submission state in any of the site's interface languages. Course and
+activity titles appear as they are written in the provider.
 
 Church4Christ is the provider-neutral learner hub and synchronization control plane; Google
 Classroom or Canvas remains provider authoritative. Learners submit assignments and quizzes in
@@ -16,7 +17,7 @@ does not become a second gradebook or quiz engine.
 
 ## Learner experience
 
-An enrolled learner opens `/en/learn` or `/zh/learn`, chooses a course, and sees only the
+A linked, enrolled learner opens `/en/learn` (or the same page in another site language), chooses a course, and sees only the
 normalized metadata authorized for that live Person, provider identity, and enrollment. The
 course page uses a click-to-load `youtube-nocookie.com` facade with no autoplay. An unlisted
 YouTube URL is convenient but is not private or access control. Provider files and ordinary
@@ -36,11 +37,66 @@ Assignments and quizzes are always completed in Google Classroom or Canvas. Chur
 due, submitted, and returned metadata only. Grades are not stored; answers are not stored;
 comments, assignment bodies, uploaded files, and file bytes are not stored or rendered either.
 
+## Set it up, step by step
+
+A staff member with the **Learning** permission does everything below at **Admin → Learning**
+(`/admin/learning`). The page shows the same seven steps, marks what is finished, and names the
+one to do next. No demo data or database work is needed.
+
+1. **Server settings.** Whoever runs the website adds the provider keys once. See the
+   [deployment runbook](../deploy.md#learning-module-and-shared-credential-key-ring).
+2. **Add a connection.** Give the Google Classroom or Canvas connection a name.
+3. **Authorize the account.** Sign in with a teacher account that belongs to the classes. For
+   Google Classroom there is one optional box: *Also allow reading participants' email addresses*.
+   It is used only for the suggestion in step 6.
+4. **Create a program.** A program groups courses the way your church speaks about them, such as
+   Sunday School. You can rename it later. **Archive** hides its courses from members and pauses
+   their synchronization; nothing is deleted, and **Restore** brings them back.
+5. **Choose courses.** Put each class into a program.
+6. **Link participants.** Open **Participants** beside a course, choose an account, find the church
+   person, and press **Confirm and link**. Nobody sees a course before this step.
+7. **Sync now.** Linked members then see their own courses at `/en/learn`. Later synchronizations
+   also run by themselves, one course at a time.
+
+### Linking people safely
+
+A link decides who can read a person's course work, so the rules are strict:
+
+- **A person confirms every link.** With the optional email permission the page may point out a
+  church person who has verified the same address. It never selects them for you, and it never
+  suggests anyone because of a name. An address that was only copied from an old record does not
+  count as verified.
+- **One account, one person.** Within a connection an account belongs to one person at most, and a
+  person has one account at most. Remove the old link before making a different one.
+- **The provider is asked again** when you confirm, so an account that is not in that class cannot
+  be linked.
+- **Unlink** stops access at once and deletes the progress stored for that link. Nothing changes in
+  the classroom, and the account and the person can be linked again. The audit log keeps an entry for
+  each link and unlink.
+- **People who are deleted, merged, deactivated, or no longer in the campus** lose access without
+  any action. The page marks their link so that staff can unlink it and choose the right person.
+  Records never move to another person. Unlink a duplicate person before merging the two records.
+- **Another campus** cannot see these courses, participants, or links.
+
+The participant list is read from the provider each time the page opens and is not stored. It
+contains the account ID, the name if the provider shares one, the role, and, only while one account
+is being linked with the optional permission, its email address. Synchronization stores nothing
+about participants who are not linked.
+
+### Limits of one synchronization
+
+One synchronization reads a whole course or changes nothing, so members never see half a course.
+Google Classroom allows about 19 assignments and quizzes in a course (a material counts as half of
+one). For both providers a course may hold up to 2,000 participants, activities, resources, and
+submissions together, counting the classmates who are not linked. When a course is larger, the
+Learning page says that the last sync stopped, and members keep the previous result. Archive finished
+work by starting a new class for the next term.
+
 ## Administrator experience
 
 An administrator with the dedicated Learning area grant opens `/admin/learning` to create and
-authorize provider connections, map courses, inspect connection health and last-sync state, and
-start a manual sync. Scheduled reconciliation scans only enabled Learning installations with
+authorize provider connections, manage programs, map courses, link participants, inspect connection
+health and last-sync state, and start a manual sync. Scheduled reconciliation scans only enabled Learning installations with
 active mapped courses. Authenticated provider notifications can accelerate reconciliation, but
 the official provider API remains authoritative and every pass stays bounded.
 
@@ -107,7 +163,8 @@ Document the church's purpose, retention duration, deletion approver, backup imp
 pastoral hold process before production. Person deletion cascades the Person-scoped Learning graph;
 provider/course history can be purged only through a reviewed lifecycle after its connection is
 disabled/deleted or course is soft-deleted. Do not bypass the active-parent and append-only database
-guards with ad-hoc migration-history edits. A restore can reintroduce deleted rows, so include
+guards with ad-hoc migration-history edits. Unlinking a participant on the Learning page is the
+supported way to delete one person's stored course work before that. A restore can reintroduce deleted rows, so include
 Learning in backup-retention and restore-erasure procedures. Disabling the module alone is not a
 deletion request and does not alter saved provider or Activity Score configuration.
 
@@ -181,5 +238,8 @@ by the harness.
 Core implementation lives in `src/lib/learningModel.ts`, the Google and Canvas adapters,
 `src/lib/learningDb.ts`, `src/lib/learningSync.ts`, `src/lib/learningLearnerDb.ts`, the learner
 pages under `src/pages/[locale]/learn/`, and the admin pages under
-`src/pages/admin/learning/`. Portable migrations are `0017` through `0025`; the optional Activity
-Score bridge is forward migration `0026_activity_score_learning.sql`.
+`src/pages/admin/learning/`. Staff programs, links, and the live
+participant list are in `src/lib/learningStaffDb.ts` and `src/lib/learningRoster.ts`. Portable
+migrations are `0017` through `0025`; the optional Activity Score bridge is forward migration
+`0026_activity_score_learning.sql`; unlinking adds `0058_learning_unlink.sql` on D1 and
+`0052_learning_unlink.sql` on Supabase.

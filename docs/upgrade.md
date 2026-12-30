@@ -737,6 +737,25 @@ on the key having been shared or used somewhere else.
 
 ## Upgrading from 1.9.0
 
+### Learning: programs, participant links and larger classes
+
+- **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
+  (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
+  (`npm run db:migrate:supabase`). It replaces one trigger so that staff can remove a participant
+  link. No table, column, or row changes.
+- **Members see courses only through a link that staff confirmed.** Links that already exist keep
+  working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
+  beside each course to link everyone else.
+- **People who are inactive, deleted, merged, or no longer in the connection's campus** stop seeing
+  Learning courses.
+- **Google Classroom email permission is optional.** Existing connections keep working without it.
+  To get suggestions, add the scope to your consent screen and authorize again with the box ticked;
+  see the [deployment runbook](deploy.md#google-classroom-oauth-and-optional-pubsub).
+- **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
+  secrets that you already set.
+- **Setup doctor** expects the new migration to be recorded.
+- No down migration. The previous version runs with the new trigger.
+
 ### Expenses in the Giving module (Supabase only)
 
 - **Apply the migration** `migrations-supabase/0051_giving_expenses.sql`
