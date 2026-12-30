@@ -463,8 +463,42 @@ export function learningLinkSuite(openDb: () => AppDb): void {
     classroom.outage = 403;
     await expect(sync(mapped)).rejects.toBeDefined();
     classroom.outage = null;
-    expect(await state()).toMatchObject({ waitingForSync: 1, lastSyncError: 'permission_denied' });
+    expect(await state()).toMatchObject({ waitingForSync: 1, lastSyncError: { code: 'permission_denied', courseName: 'Genesis' } });
     await sync(mapped);
     expect(await state()).toMatchObject({ waitingForSync: 0, peopleWithCourses: 1, lastSyncError: null });
+    // Somebody who may no longer have access is not somebody a synchronization would bring in.
+    const waiting = await person('Setup Waiting', north);
+    target.students.push({ id: `${target.id}-late`, name: 'Late', email: 'late@example.test' });
+    await link(mapped, `${target.id}-late`, waiting);
+    expect(await state()).toMatchObject({ waitingForSync: 1 });
+    await run('UPDATE people SET active=0 WHERE id=?1', waiting);
+    expect(await state()).toMatchObject({ waitingForSync: 0 });
+  });
+
+  it('keeps naming the course that is too large while another course synchronizes', async () => {
+    const campus = NORTH + 2;
+    await run("INSERT INTO campuses (id,slug,name) VALUES (?1,'size-links','Size')", campus);
+    const connectionId = await connection(campus);
+    const large = course(1, 19);
+    const small = course(1);
+    large.name = 'Year Course';
+    const mappedLarge = await mapCourse(connectionId, large.id, campus);
+    const mappedSmall = await mapCourse(connectionId, small.id, campus);
+    const learner = await person('Year Learner', campus);
+    turnIn(large, 1);
+    await link(mappedLarge, `${large.id}-s1`, learner);
+    await sync(mappedLarge);
+    const before = await sees(learner, campus);
+    expect(before).toHaveLength(20);
+    large.work.set('w20', 'One too many');
+    await expect(sync(mappedLarge)).rejects.toMatchObject({ code: 'pagination_limit' });
+    await sync(mappedSmall);
+    const error = async () => (await getLearningSetupState(scopeDatabase(db, campus))).lastSyncError;
+    expect(await error()).toEqual({ code: 'pagination_limit', courseName: 'Year Course' });
+    // Members keep the last complete result, and the message goes away once the course fits again.
+    expect(await sees(learner, campus)).toEqual(before);
+    large.work.delete('w20');
+    await sync(mappedLarge);
+    expect(await error()).toBeNull();
   });
 }

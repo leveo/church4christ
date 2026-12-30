@@ -5,8 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
 import { scopeDatabase } from '../src/lib/campusScope';
 import { encryptLearningCredential, importLearningCredentialKeyRing } from '../src/lib/learningCredentials';
-import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/learningGoogleAuth';
+import {
+  encodeGoogleCredential, GOOGLE_CLASSROOM_EMAIL_SCOPE, GOOGLE_CLASSROOM_SCOPES,
+} from '../src/lib/learningGoogleAuth';
+import { openLearningRoster } from '../src/lib/learningParticipants';
 import { learningServerReady } from '../src/lib/learningServerReadiness';
+import { getLearningStaffCourse } from '../src/lib/learningStaffDb';
 import { ALL as linkOther, POST as linkPost } from '../src/pages/admin/learning/link-participant';
 import { ALL as programOther, POST as programPost } from '../src/pages/admin/learning/save-program';
 import { FakeClassroom, runtimeLikeFetch } from './support/fakeClassroom';
@@ -171,6 +175,46 @@ describe('staff Learning form routes', () => {
     expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}`, NORTH)).headers.get('location'))
       .toBe(`/admin/learning/participants?course_id=${NORTH_COURSE}&saved=unlinked`);
     expect(await links()).toEqual([]);
+  });
+
+  it('still removes a link, but adds none, while the connection waits to be authorized again', async () => {
+    const page = `/admin/learning/participants?course_id=${HOME_COURSE}`;
+    await send(linkPost, 'link-participant', linkBody(HOME_COURSE, 'home-1', 62_003));
+    const [{ id }] = (await db.prepare('SELECT id FROM learning_identity_links WHERE connection_id=62010').all<{ id: number }>()).results;
+    await db.prepare("UPDATE learning_provider_connections SET status='error' WHERE id=62010").run();
+    try {
+      expect((await send(linkPost, 'link-participant', linkBody(HOME_COURSE, 'home-2', 62_004))).headers.get('location'))
+        .toBe(`${page}&error=roster`);
+      expect((await send(linkPost, 'link-participant', `action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}`))
+        .headers.get('location')).toBe(`${page}&saved=unlinked`);
+      expect(await links()).toEqual([]);
+    } finally { await db.prepare("UPDATE learning_provider_connections SET status='active' WHERE id=62010").run(); }
+  });
+
+  it('asks for an email only for the one account being linked, even with the optional permission', async () => {
+    const envelope = await encryptLearningCredential(await importLearningCredentialKeyRing(KEY_SECRET), {
+      provider: 'google_classroom', connectionId: HOME_COURSE, expiresAt: null,
+      plaintext: encodeGoogleCredential({
+        version: 1, accessToken: 'made-up-access', refreshToken: 'made-up-refresh',
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(), refreshTokenExpiresAt: null,
+        grantedScopes: [...GOOGLE_CLASSROOM_SCOPES, GOOGLE_CLASSROOM_EMAIL_SCOPE].sort(),
+      }),
+    });
+    await db.prepare('UPDATE learning_provider_credentials SET ciphertext=?1,nonce=?2 WHERE connection_id=?3')
+      .bind(envelope.ciphertext, envelope.nonce, HOME_COURSE).run();
+    classroom.grantedScopes = [...GOOGLE_CLASSROOM_SCOPES, GOOGLE_CLASSROOM_EMAIL_SCOPE];
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', runtimeLikeFetch(async (input, init) => {
+      if (String(input).includes('emailAddress')) asked.push(new URL(String(input)).pathname);
+      return classroom.fetch(input, init);
+    }));
+    const course = (await getLearningStaffCourse(db, HOME_COURSE))!;
+    const roster = await openLearningRoster(db, env as never, course);
+    expect(roster.emailAccess).toBe(true);
+    expect((await roster.list()).participants.map((row) => row.email)).toEqual([null, null]);
+    expect(asked).toEqual([]);
+    expect((await roster.find('home-1'))?.email).toBe('one@example.test');
+    expect(asked).toEqual(['/v1/courses/home/teachers/home-1', '/v1/courses/home/students/home-1']);
   });
 });
 

@@ -91,7 +91,11 @@ export interface LearningStaffCourse {
   readonly externalCourseId: string;
 }
 
-/** A mapped course this staff member may work on; null also covers another campus's course. */
+/**
+ * A mapped course this staff member may work on; null also covers another campus's course.
+ * A connection that waits to be authorized again is included, so links can still be removed;
+ * its participants cannot be read, and so nobody can be linked, until it is active.
+ */
 export async function getLearningStaffCourse(db: AppDb, courseId: number): Promise<LearningStaffCourse | null> {
   const row = await db.prepare(`SELECT course.id AS course_id,course.display_name,course.connection_id,
       course.provider,course.external_course_id
@@ -99,7 +103,7 @@ export async function getLearningStaffCourse(db: AppDb, courseId: number): Promi
     JOIN learning_provider_connections connection ON connection.id=course.connection_id
       AND connection.provider=course.provider
     WHERE course.id=?1 AND course.deleted_at IS NULL
-      AND connection.status='active' AND connection.deleted_at IS NULL`)
+      AND connection.status IN ('active','error') AND connection.deleted_at IS NULL`)
     .bind(positive(courseId)).first<Record<string, unknown>>();
   if (row === null) return null;
   return Object.freeze({
@@ -258,11 +262,11 @@ export interface LearningSetupState {
   readonly mappedCourses: number;
   readonly firstCourseId: number | null;
   readonly linkedPeople: number;
-  /** Linked people without any stored course yet: the next synchronization brings them in. */
+  /** Linked people who may have access but have no stored course yet: a synchronization brings them in. */
   readonly waitingForSync: number;
   readonly peopleWithCourses: number;
-  /** Set when the most recent finished synchronization failed. */
-  readonly lastSyncError: string | null;
+  /** The newest failure among courses whose own latest finished synchronization failed. */
+  readonly lastSyncError: { readonly code: string; readonly courseName: string } | null;
 }
 
 export async function getLearningSetupState(db: AppDb): Promise<LearningSetupState> {
@@ -285,7 +289,9 @@ export async function getLearningSetupState(db: AppDb): Promise<LearningSetupSta
       (SELECT MIN(course.id) FROM ${courseJoin} WHERE ${liveCourse}) AS first_course,
       (SELECT COUNT(*) FROM ${activeLink}) AS links,
       (SELECT COUNT(*) FROM ${activeLink} AND NOT EXISTS (
-        SELECT 1 FROM learning_enrollments e WHERE e.identity_link_id=link.id)) AS waiting,
+        SELECT 1 FROM learning_enrollments e WHERE e.identity_link_id=link.id)
+        AND EXISTS (SELECT 1 FROM people person WHERE person.id=link.person_id
+          AND ${learningEligiblePersonSql('person', 'connection.campus_id')})) AS waiting,
       (SELECT COUNT(DISTINCT e.identity_link_id) FROM learning_enrollments e
         JOIN learning_identity_links i ON i.id=e.identity_link_id AND i.status='active'
         JOIN learning_courses course ON course.id=e.course_id
@@ -294,9 +300,15 @@ export async function getLearningSetupState(db: AppDb): Promise<LearningSetupSta
         WHERE e.state='active' AND ${liveCourse}) AS with_courses`),
     db.prepare(`SELECT c.id,c.provider FROM learning_provider_connections c
       WHERE c.deleted_at IS NULL AND c.status='active' ORDER BY c.id LIMIT 1`),
-    db.prepare(`SELECT r.status,r.error_code FROM learning_sync_runs r
-      JOIN learning_provider_connections c ON c.id=r.connection_id AND c.deleted_at IS NULL
-      WHERE r.status IN ('succeeded','failed') ORDER BY r.id DESC LIMIT 1`),
+    // Judged course by course: a class that keeps failing must not be hidden by another that succeeds.
+    db.prepare(`SELECT r.error_code,course.display_name FROM learning_courses course
+      JOIN learning_programs program ON program.id=course.program_id
+        AND program.status='active' AND program.deleted_at IS NULL
+      JOIN learning_provider_connections c ON c.id=course.connection_id AND c.deleted_at IS NULL
+      JOIN learning_sync_runs r ON r.id=(SELECT MAX(latest.id) FROM learning_sync_runs latest
+        WHERE latest.course_id=course.id AND latest.status IN ('succeeded','failed'))
+      WHERE course.deleted_at IS NULL AND course.lifecycle_state='active' AND r.status='failed'
+      ORDER BY r.id DESC LIMIT 1`),
   ]);
   const row = counts.results[0];
   const first = connection.results[0];
@@ -311,6 +323,8 @@ export async function getLearningSetupState(db: AppDb): Promise<LearningSetupSta
     firstCourseId: row.first_course === null ? null : positive(Number(row.first_course)),
     linkedPeople: Number(row.links), waitingForSync: Number(row.waiting),
     peopleWithCourses: Number(row.with_courses),
-    lastSyncError: last?.status === 'failed' ? String(last.error_code ?? 'internal_error') : null,
+    lastSyncError: last === undefined ? null : Object.freeze({
+      code: String(last.error_code ?? 'internal_error'), courseName: String(last.display_name),
+    }),
   });
 }

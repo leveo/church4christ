@@ -54,7 +54,8 @@ export async function openLearningRoster(
       };
       return Object.freeze({
         emailAccess: access.emailAccess,
-        list: () => readGoogleClassroomRoster(request),
+        // The class list never shows an address, so it never asks for one.
+        list: () => readGoogleClassroomRoster({ ...request, emailAccess: false }),
         find: (externalUserId: string) => readGoogleClassroomParticipant({ ...request, externalUserId }),
       });
     }
