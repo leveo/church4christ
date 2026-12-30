@@ -752,8 +752,8 @@ Only super administrators see this, and only while all three values are set: if 
 backups stop and the notice disappears with them. From the checkout you deploy with
 (`church.config.json` in `deploy` mode), `npm run doctor` reads the same record and warns on a
 failed or old backup; a `local` checkout reads the local database, where no backup runs. A run
-that fails stores no file for that night; the full error is in the Worker log as
-`backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
+that fails stores no file for that night; the Worker log has only a short reason, and the HTTP
+status if there was one, as `backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
 routine.
 
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
@@ -767,8 +767,9 @@ If writes moved the bookmark, those counts are advisory. The Worker uses
 or the [multipart ETag](https://developers.cloudflare.com/r2/objects/upload-objects/)
 without buffering another copy. A missing manifest does not fail the SQL backup.
 The dashboard warns when matching counts are unavailable. A bounded check in
-the same table scan flags possible D1 export changes to line breaks and large
-integers. If the inventory times out or cannot run, keep the SQL and treat the
+the same table scan flags possible D1 export changes to line breaks, NUL characters and large
+integers. The dashboard names up to ten of these rows, or gives only
+the total if there are more. If the inventory times out or cannot run, keep the SQL and treat the
 snapshot as unchecked. [Practice restoring both files](restore.md)
 before relying on them. Uploaded media and Worker secrets need separate recovery plans.
 

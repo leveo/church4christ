@@ -78,8 +78,27 @@ embedded NUL characters (which can prevent import) and integers outside the safe
 range of JavaScript. Each location gives the table, source row ID and columns.
 A number starting with # means the row position in primary key order, starting
 at 1. Above ten affected rows only the total is shown. If the check was unavailable,
-review these risks manually. Remote restore refuses a single statement over
-100,000 bytes. Large files must also fit in memory during local verification.
+review these risks manually. Large files must also fit in memory during local verification.
+
+**Long pages.** D1 refuses a single statement over 100,000 bytes, and one long page can
+need more. The restore sends such a value in pieces and inserts the complete row at
+the end, so you don't have to shorten anything. We tested the longest page text, layout and
+page history that the site can save. D1 stores at most 2,000,000 bytes in one row.
+Only a local practice site can hold more: the backup command then names the table and
+the row, counted in the order of the file. Such a row can be restored locally, but a remote restore stops before
+it changes anything. Shorten that page or remove that old version in the original, then make a new backup.
+
+After saving a D1 file the backup command also loads it once in memory. **This backup did not
+pass a practice load** means the file is saved but could not be restored as it is. Keep it,
+check that the source is a complete Church4Christ database from 1.8.0 or later, and try again.
+
+**The daily limit of Cloudflare's free plan.** The free plan allows
+[100,000 written rows per day](https://developers.cloudflare.com/d1/platform/pricing/) for the whole account, and each
+index counts as another row. In a local measurement a backup of 26,020 rows caused
+101,895 written rows, about four times as many. Cloudflare doesn't say clearly whether an
+import counts. If the limit is reached, no D1 query runs until 00:00 UTC, also
+for a live site in the same account. Before a remote recovery of more than about 20,000 rows,
+consider the paid Workers plan for that account.
 
 ## PostgreSQL
 
@@ -118,7 +137,8 @@ npm run restore -- postgres ../church.dump --host localhost --user postgres --ta
 psql -h localhost -U postgres -d drill -c "SELECT COUNT(*),MAX(name) FROM _migrations"
 ```
 
-The restore loads schema, rows and constraints in one transaction, repairs
+The restore loads schema, rows and constraints in one transaction, checks that no
+constraint, trigger, access policy or row security setting is missing, repairs
 generated IDs and sets function lookup only for that transaction. The restoring
 login owns the objects. The expanded SQL of each section must be below 512 MiB.
 A managed database with existing tables or functions will be refused. That
@@ -128,8 +148,9 @@ includes a new Supabase project.
 practice restore to stop. Such a backup also holds Supabase's own tables, extensions
 and access rules for roles that an ordinary PostgreSQL server does not have. In a
 local imitation with one such missing role, the restore stopped and kept nothing.
-Keep the backup, but do not count on it as your only copy: use Supabase's own
-backups as well, and ask your database administrator about recovery.
+`npm run backup` itself has not been tried on a live Supabase project either. Make
+[Supabase's own three exports](supabase-setup.md#10-what-stays-on-cloudflare) first, and
+ask your database administrator about recovery.
 
 Two more kinds of archive are refused before the target is contacted: one that does
 not store text as UTF-8 (our backup command always does), and one with PostgreSQL
@@ -165,7 +186,7 @@ deployment's Hyperdrive binding to the restored database using the
   not compared. A checksum doesn't
   authenticate the sender or prove the original data was correct.
 - **Database restored, completeness cannot be confirmed** means the manifest
-  was missing or the database changed during export. Compare the printed table
+  was missing or the database may have changed during export. Compare the printed table
   counts with independent records before use. A complete-looking SQL file can
   still lack rows. For a new backup, repeat during a quiet period.
   For PostgreSQL the command names `newcomer_activity`, `service_attendance` and

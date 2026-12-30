@@ -86,7 +86,8 @@ Back up:
      ```
 
    - Supabase/Postgres: prefer the provider's managed backup or snapshot and verify its restore
-     instructions. For your own export of a database from 1.9.0 or later, use
+     instructions. On Supabase, make [its own three exports](supabase-setup.md#10-what-stays-on-cloudflare):
+     `npm run backup` has not been tried on a live Supabase project. On other PostgreSQL servers, for a database from 1.9.0 or later, use
      `npm run backup -- postgres` as shown in the [practice restore guide](restore.md#postgresql);
      it also saves a `.manifest.json` file. Otherwise run `pg_dump`. Keep connection metadata and the password in
      separate libpq files outside the repository. The service file must not contain a password;
@@ -873,8 +874,9 @@ deploy. The dashboard shows when the row counts could not be confirmed.
 
 - With a matching manifest, the file is unchanged since the backup, the migration history is complete, every
   table has the recorded number of rows, and the main links between people, households, groups, check-ins and
-  registrations are intact. If a table came back short, the restore stops and never reports success.
-- They do not compare single values. A D1 export can change some line breaks and very large numbers. With a
+  registrations are intact. On PostgreSQL the numbers of constraints, triggers, access policies and tables with row
+  security match too. If anything came back short, the restore stops and never reports success.
+- They do not compare single values. A D1 export can change some line breaks, NUL characters and very large numbers. With a
   manifest, the command names up to ten rows to check, or gives the total if there are more. It does not repair them.
   Without a manifest, it can only say that this was not checked.
 - They do not cover uploaded media or Worker secrets.
