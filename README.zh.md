@@ -33,7 +33,7 @@
 
 [![观看《为你的事工量身打造》宣传视频](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
-观看 **[为你的事工量身打造（Built Around Your Ministry）](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)**，这是演示站点的宣传视频（MP4）。
+观看 [**为你的事工量身打造（Built Around Your Ministry）**](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)，这是演示站点的宣传视频（MP4）。
 
 **从这里开始：[面向人和 AI 代理的安装指南](docs/setup.md)。** 运行 `npm run onboard`，在本地浏览器页面中选择你的机构身份、配色、标志和最初要启用的功能，然后把保存的偏好交给现有的安装程序。编码代理请先阅读 [AGENTS.md](AGENTS.md)；Claude 也会读取 [CLAUDE.md](CLAUDE.md)。
 
@@ -256,7 +256,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 |---|---|---|
 | [![英文版创世记第 1 章课程](docs/images/learning/genesis-1-en.png)](docs/images/learning/genesis-1-en.png) | [![中文版创世记第 1 章课程](docs/images/learning/genesis-1-zh.png)](docs/images/learning/genesis-1-zh.png) | [![Google Classroom 和 Canvas 连接管理](docs/images/learning/admin-overview.png)](docs/images/learning/admin-overview.png) |
 
-服务商设置、隐私边界、同步额度、创世记第 1 章演示，以及另行运营 Canvas 的相关要求和对应源码要求，请参阅**[学习功能指南](docs/features/learning.md)**。
+服务商设置、隐私边界、同步额度、创世记第 1 章演示，以及另行运营 Canvas 的相关要求和对应源码要求，请参阅[**学习功能指南**](docs/features/learning.md)。
 
 ### 会友的家
 
@@ -361,7 +361,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 给好奇的读者：Church4Christ 使用 **[Astro](https://astro.build/)** 在服务器端渲染页面，作为单一的 **Cloudflare Worker** 运行。应用数据存放在所选的后端，即 Cloudflare **D1** 或 **Supabase/Postgres**；上传的媒体存放在 Cloudflare **R2**（对象存储）；邮件通过 Cloudflare 的邮件绑定发出。面向访客的页面**没有客户端 JavaScript 框架**，只是简洁、快速的 HTML，再加上一点原生脚本，这正是网站加载迅速、运行成本很低的重要原因。（唯一的例外在同工登录之后：拖放式的页面编辑器是一个小型 React 编辑器，只有你的团队才会下载它；它发布出来的页面仍然是纯 HTML。）
 
-整套外观来自**[设计令牌](design/README.md)**：一组颜色和字体的数值，编译成三种现成的主题（Sanctuary、Harvest、Midnight），每种都有浅色和深色模式。项目对核心工作流程有**完善的自动化测试覆盖**，让维护者能在部署之前验证改动。
+整套外观来自[**设计令牌**](design/README.md)：一组颜色和字体的数值，编译成三种现成的主题（Sanctuary、Harvest、Midnight），每种都有浅色和深色模式。项目对核心工作流程有**完善的自动化测试覆盖**，让维护者能在部署之前验证改动。
 
 **为什么这样选择？** 针对 Cloudflare 优化部署的理由、Astro + Tailwind + TypeScript 技术栈的选择，以及托管平台可能是更好的运营模式的情形，都写在 [**`docs/why-this-stack.md`**](docs/why-this-stack.md) 中。技术层面的全貌，请参阅 [`docs/architecture.md`](docs/architecture.md)、[`docs/design-system.md`](docs/design-system.md) 和 [`docs/i18n.md`](docs/i18n.md)。
 
@@ -409,7 +409,7 @@ Astro 运行在 Cloudflare Workers 上，数据使用 Cloudflare D1 或 Supabase
 
 ## 许可证
 
-Church4Christ 是依据 **[GNU 通用公共许可证第 3 版](LICENSE)**（GPL-3.0）发布的自由开源软件。你可以使用和研究它、私下修改、分享副本，也可以对副本、定制开发、托管、支持或其他商业服务收费。
+Church4Christ 是依据 [**GNU 通用公共许可证第 3 版**](LICENSE)（GPL-3.0）发布的自由开源软件。你可以使用和研究它、私下修改、分享副本，也可以对副本、定制开发、托管、支持或其他商业服务收费。
 
 如果你分发了受该许可证约束的修改版本，GPL 的条件随之适用：接收者必须获得 GPL 所规定的各项自由，并且必须按许可证的要求，依据 GPL 提供对应的源代码。私下的修改不必公开。仅仅把修改后的版本作为网络服务运行、而不分发副本，本身并不会依 GPLv3 触发类似 AGPL 的源代码共享义务。
 

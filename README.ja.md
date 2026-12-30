@@ -33,7 +33,7 @@
 
 [![プロモーション動画「Built Around Your Ministry」を見る](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
-デモサイトのプロモーション動画 **[Built Around Your Ministry](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)**（MP4）をご覧ください。
+デモサイトのプロモーション動画 [**Built Around Your Ministry**](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)（MP4）をご覧ください。
 
 **まずはこちらから：[人と AI エージェントのためのセットアップ](docs/setup.md)。** `npm run onboard` を実行すると、ローカルのブラウザページで団体の名称、色、ロゴ、最初に使う機能を選べます。保存された設定を既存のインストーラーに渡します。コーディングエージェントは [AGENTS.md](AGENTS.md) から読み始めてください。Claude は [CLAUDE.md](CLAUDE.md) も読み込みます。
 
@@ -256,7 +256,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 |---|---|---|
 | [![英語版の創世記 1 章のコース](docs/images/learning/genesis-1-en.png)](docs/images/learning/genesis-1-en.png) | [![中国語版の創世記 1 章のコース](docs/images/learning/genesis-1-zh.png)](docs/images/learning/genesis-1-zh.png) | [![Google Classroom と Canvas の接続管理](docs/images/learning/admin-overview.png)](docs/images/learning/admin-overview.png) |
 
-プロバイダーの設定、プライバシーの境界、同期の上限、創世記 1 章のデモ、そして別に運用する Canvas の運用と対応するソースの要件については、**[学びの機能ガイド](docs/features/learning.md)**をご覧ください。
+プロバイダーの設定、プライバシーの境界、同期の上限、創世記 1 章のデモ、そして別に運用する Canvas の運用と対応するソースの要件については、[**学びの機能ガイド**](docs/features/learning.md)をご覧ください。
 
 ### 教会員のための居場所
 
@@ -361,7 +361,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 興味のある方へ。Church4Christ は、サーバー側でページを描画する **[Astro](https://astro.build/)** で構築され、1 つの **Cloudflare Worker** として動作します。アプリケーションのデータは選んだバックエンド、つまり Cloudflare **D1** または **Supabase/Postgres** に置かれ、アップロードされたメディアは Cloudflare **R2**（オブジェクトストレージ）に置かれます。メールは Cloudflare のメールバインディングから送信されます。訪問者向けのページには**クライアント側の JavaScript フレームワークがなく**、素のままの高速な HTML に、少しのバニラのスクリプトを加えただけです。これが、サイトの読み込みが速く、運用費用がとても小さい大きな理由です。（唯一の例外はスタッフのログインの内側にあります。ドラッグ＆ドロップのページビルダーは小さな React エディターで、ダウンロードするのはあなたのチームだけです。それが公開するページは、やはり素の HTML です。）
 
-見た目はすべて**[デザイントークン](design/README.md)**から生まれます。色と書体の値のセットが、すぐに使える 3 つのテーマ（Sanctuary、Harvest、Midnight）にコンパイルされ、それぞれにライトモードとダークモードがあります。このプロジェクトには、コアのワークフロー全体にわたる**充実した自動テスト**があり、メンテナーはデプロイの前に変更を検証できます。
+見た目はすべて[**デザイントークン**](design/README.md)から生まれます。色と書体の値のセットが、すぐに使える 3 つのテーマ（Sanctuary、Harvest、Midnight）にコンパイルされ、それぞれにライトモードとダークモードがあります。このプロジェクトには、コアのワークフロー全体にわたる**充実した自動テスト**があり、メンテナーはデプロイの前に変更を検証できます。
 
 **なぜこの選択なのか。** Cloudflare に最適化したデプロイ、Astro + Tailwind + TypeScript のスタック、そしてマネージド型のプラットフォームのほうが適した運用モデルになる場合について、その理由を [**`docs/why-this-stack.md`**](docs/why-this-stack.md) にまとめています。技術的な全体像は、[`docs/architecture.md`](docs/architecture.md)、[`docs/design-system.md`](docs/design-system.md)、[`docs/i18n.md`](docs/i18n.md) をご覧ください。
 
@@ -409,7 +409,7 @@ Cloudflare Workers 上の Astro で、データには Cloudflare D1 または Su
 
 ## ライセンス
 
-Church4Christ は、**[GNU 一般公衆利用許諾書第 3 版](LICENSE)**（GPL-3.0）のもとで公開されている、自由でオープンソースのソフトウェアです。使用、研究、個人的な改変、コピーの共有ができ、コピー、カスタム開発、ホスティング、サポート、そのほかの商用サービスに対して料金を請求することもできます。
+Church4Christ は、[**GNU 一般公衆利用許諾書第 3 版**](LICENSE)（GPL-3.0）のもとで公開されている、自由でオープンソースのソフトウェアです。使用、研究、個人的な改変、コピーの共有ができ、コピー、カスタム開発、ホスティング、サポート、そのほかの商用サービスに対して料金を請求することもできます。
 
 対象となる改変版を配布する場合は、GPL の条件が適用されます。受け取った人は GPL で定められた自由を得なければならず、対応するソースを、ライセンスの求めるとおり GPL のもとで利用できるようにしなければなりません。個人的な改変を公開する必要はありません。改変版を、コピーを配布せずにネットワークサービスとして動かすだけでは、それ自体が GPLv3 のもとで AGPL のようなソース共有の義務を生じさせることはありません。
 
