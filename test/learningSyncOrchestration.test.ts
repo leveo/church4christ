@@ -116,7 +116,7 @@ describe('bounded Learning synchronization orchestration', () => {
     new LearningSynchronizationError('authentication_required', 'canvas', { httpStatus: 401, retryAfterSeconds: null }),
     new LearningSynchronizationError('permission_denied', 'canvas', { httpStatus: 403, retryAfterSeconds: null }),
     new LearningSynchronizationError('rate_limited', 'canvas', { httpStatus: 400, retryAfterSeconds: 1 }),
-  ])('never retries permanent failures and requests reconnect only for auth failures', async (failure) => {
+  ])('never retries permanent failures and asks to authorize again only when the sign-in was refused', async (failure) => {
     const reconnect = vi.fn(async () => undefined);
     const reconcile = vi.fn(async () => { throw failure; });
     await expect(runLearningSyncWithRetry({
@@ -125,7 +125,7 @@ describe('bounded Learning synchronization orchestration', () => {
       .rejects.toBe(failure);
     expect(reconcile).toHaveBeenCalledOnce();
     expect(reconnect).toHaveBeenCalledTimes(
-      failure.code === 'authentication_required' || failure.code === 'permission_denied' ? 1 : 0,
+      failure.code === 'authentication_required' ? 1 : 0,
     );
   });
 

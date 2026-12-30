@@ -8,9 +8,16 @@ import {
   LearningIdentityConflictError,
   LearningPersistenceError,
   linkLearningIdentity,
+  type LearningIdentityRecord,
 } from '../../src/lib/learningDb';
 import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../../src/lib/learningGoogleAuth';
-import { mapSelectedGoogleClassroomCourse } from '../../src/lib/learningGoogleAdmin';
+import {
+  listGoogleClassroomCourseOptions, mapSelectedGoogleClassroomCourse, unmapSelectedGoogleClassroomCourse,
+} from '../../src/lib/learningGoogleAdmin';
+import { listCanvasCourseOptions, mapSelectedCanvasCourse, unmapSelectedCanvasCourse } from '../../src/lib/learningCanvasAdmin';
+import { listGoogleClassroomRegistrationsDue } from '../../src/lib/learningGooglePubSub';
+import { GOOGLE_RESOURCE_ORIGINS } from '../../src/lib/learningProviderUrls';
+import { LearningSyncPausedError } from '../../src/lib/learningSync';
 import { reconcileGoogleClassroomCourse } from '../../src/lib/learningGoogleReconcile';
 import { listLearningCoursesForLearner } from '../../src/lib/learningLearnerDb';
 import {
@@ -28,7 +35,7 @@ import {
   type LearningStaffCourse,
 } from '../../src/lib/learningStaffDb';
 import {
-  LEARNING_SYNC_RUN_LIMITS, listLearningSyncTargets, reconcileLearningProviderCourse, type LearningSynchronizationEnv,
+  LEARNING_SYNC_RUN_LIMITS, listLearningAdminSyncCourses, listLearningSyncTargets, reconcileLearningProviderCourse, type LearningSynchronizationEnv,
 } from '../../src/lib/learningSyncOrchestration';
 import { encodeCanvasCredential } from '../../src/lib/learningCanvasAuth';
 import { CANVAS_EARLIER_SCOPES, CANVAS_REQUIRED_SCOPES } from '../../src/lib/learningCanvasProvider';
@@ -159,8 +166,9 @@ export function learningLinkSuite(openDb: () => AppDb): void {
   const link = (target: LearningStaffCourse, externalUserId: string, personId: number) => linkLearningIdentity(db, {
     connectionId: target.connectionId, provider: 'google_classroom', externalUserId, personId, actorPersonId: STAFF,
   });
-  const unlink = (target: LearningStaffCourse, identityLinkId: number) => unlinkLearningIdentity(db, {
-    connectionId: target.connectionId, identityLinkId, actorPersonId: STAFF,
+  const unlink = (target: LearningStaffCourse, shown: LearningIdentityRecord) => unlinkLearningIdentity(db, {
+    connectionId: target.connectionId, identityLinkId: shown.identityLinkId,
+    externalUserId: shown.externalUserId, personId: shown.personId, actorPersonId: STAFF,
   });
 
   /** What one member sees: their course ids and the status of each assignment. */
@@ -329,7 +337,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await listLearningStaffLinks(north, mapped)).toEqual([]);
       expect(await searchLearningPeople(north, { connectionId: mapped.connectionId, query: 'Learner' })).toEqual([]);
       expect(await unlinkLearningIdentity(north, {
-        connectionId: mapped.connectionId, identityLinkId: created.identityLinkId, actorPersonId: STAFF,
+        connectionId: mapped.connectionId, identityLinkId: created.identityLinkId,
+        externalUserId: created.externalUserId, personId: created.personId, actorPersonId: STAFF,
       })).toBeNull();
       await expect(linkLearningIdentity(north, {
         connectionId: mapped.connectionId, provider: 'google_classroom', externalUserId: 'other', personId: northern,
@@ -382,6 +391,25 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await suggest('verified-owner@example.test')).toEqual([]);
     });
 
+    it('suggests nobody for an address that a family shares', async () => {
+      const mapped = await mapCourse(await connection(), course(1).id);
+      const address = 'shared-family@example.test';
+      const parent = await person('Parent', 1, address);
+      const child = await person('Child', 1, 'child-of-family@example.test');
+      await ownEmail(parent, address, 'email_link');
+      const suggested = async () => (await suggestLearningPeople(db, { connectionId: mapped.connectionId, emails: [address] })).size;
+      expect(await suggested()).toBe(1);
+      const [{ id: contact }] = await rows("SELECT id FROM contact_points WHERE kind='email' AND normalized_value=?1", address);
+      await run("INSERT INTO person_contact_links (person_id,contact_point_id,kind,source) VALUES (?1,?2,'email','test')", child, contact);
+      expect(await suggested()).toBe(0);
+      await run("UPDATE person_contact_links SET ended_at=datetime('now') WHERE person_id=?1 AND contact_point_id=?2", child, contact);
+      expect(await suggested()).toBe(1);
+      const household = nextId += 1;
+      await run("INSERT INTO households (id,campus_id,name) VALUES (?1,1,'Family')", household);
+      await run('INSERT INTO household_contact_links (campus_id,household_id,contact_point_id,source) VALUES (1,?1,?2,?3)', household, contact, 'test');
+      expect(await suggested()).toBe(0);
+    });
+
     it('keeps a confirmed link when the provider email changes, even to another member’s address', async () => {
       const target = course(1);
       const mapped = await mapCourse(await connection(), target.id);
@@ -413,8 +441,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await count('SELECT COUNT(*) AS n FROM learning_activity_events WHERE person_id=?1', learner)).toBeGreaterThan(0);
       const classmateEvents = await count('SELECT COUNT(*) AS n FROM learning_activity_events WHERE person_id=?1', classmate);
 
-      expect(await unlink(mapped, created.identityLinkId)).toEqual({ externalUserId: `${target.id}-s1`, personId: learner });
-      expect(await unlink(mapped, created.identityLinkId)).toBeNull();
+      expect(await unlink(mapped, created)).toEqual({ externalUserId: `${target.id}-s1`, personId: learner });
+      expect(await unlink(mapped, created)).toBeNull();
       for (const round of ['before', 'after']) {
         if (round === 'after') await sync(mapped);
         expect(await sees(learner)).toEqual([]);
@@ -435,7 +463,7 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       turnIn(target, 1);
       const created = await link(mapped, `${target.id}-s1`, wrong);
       await sync(mapped);
-      await unlink(mapped, created.identityLinkId);
+      await unlink(mapped, created);
       await link(mapped, `${target.id}-s1`, right);
       expect(await sees(right)).toEqual([]);
       await sync(mapped);
@@ -455,7 +483,7 @@ export function learningLinkSuite(openDb: () => AppDb): void {
         const response = await classroom.fetch(input, init);
         if (!changed && String(input).includes('studentSubmissions')) {
           changed = true;
-          await unlink(mapped, created.identityLinkId);
+          await unlink(mapped, created);
           await link(mapped, `${target.id}-s1`, right);
         }
         return response;
@@ -502,10 +530,477 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       const learner = await person('Dropped Student');
       await link(mapped, `${target.id}-s1`, learner);
       await sync(mapped);
+      const shownAsSynced = async () => (await listLearningStaffLinks(scopeDatabase(db, 1), mapped))[0].synced;
+      expect(await shownAsSynced()).toBe(true);
       target.students.shift();
       await sync(mapped);
       expect(await sees(learner)).toEqual([]);
+      expect(await shownAsSynced()).toBe(false);
     });
+  });
+
+  /** The way the button, the schedule and a notification all run, with what happens to the connection. */
+  async function orchestrate(
+    target: { readonly connectionId: number; readonly externalCourseId: string },
+    provider: 'google_classroom' | 'canvas', answer: typeof fetch, origin = 'https://canvas.example',
+  ): Promise<void> {
+    vi.stubGlobal('fetch', answer);
+    try {
+      await reconcileLearningProviderCourse({
+        LEARNING_CREDENTIAL_KEYS: KEY_SECRET, GOOGLE_CLASSROOM_CLIENT_ID: CLIENT.clientId,
+        GOOGLE_CLASSROOM_CLIENT_SECRET: CLIENT.clientSecret, CANVAS_OAUTH_CLIENT_ID: 'canvas-client',
+        CANVAS_OAUTH_CLIENT_SECRET: 'made-up-secret', CANVAS_ALLOWED_ORIGINS: JSON.stringify([origin]),
+      } as LearningSynchronizationEnv, db, {
+        connectionId: target.connectionId, provider, externalCourseId: target.externalCourseId,
+        trigger: 'notification', maxProviderPages: PAGES / 2,
+      });
+    } finally { vi.unstubAllGlobals(); }
+  }
+  const connectionRow = async (id: number) => (await rows(
+    'SELECT status,last_error_code,revision,operation_marker FROM learning_provider_connections WHERE id=?1', id,
+  ))[0];
+  const programOf = async (courseId: number) => Number(
+    (await rows('SELECT program_id FROM learning_courses WHERE id=?1', courseId))[0].program_id,
+  );
+  /** What staff are told about one class on the Learning page. */
+  const leftOut = async (courseId: number) => {
+    const shown = (await listLearningAdminSyncCourses(db, 100)).find((row) => row.courseId === courseId);
+    return shown && { skipped: shown.skippedCount, withheld: shown.withheldCount };
+  };
+  const everythingStored = async (courseId: number) => ({
+    activities: await rows(`SELECT external_activity_id AS id,title,lifecycle_state AS state FROM learning_activities
+      WHERE course_id=?1 ORDER BY external_activity_id`, courseId),
+    resources: await rows(`SELECT r.external_resource_id AS id FROM learning_resources r
+      JOIN learning_activities a ON a.id=r.activity_id WHERE a.course_id=?1 ORDER BY r.external_resource_id`, courseId),
+    submissions: await rows(`SELECT activity_id,enrollment_id,status,submitted_at,returned_at FROM learning_submission_snapshots
+      WHERE course_id=?1 ORDER BY activity_id,enrollment_id`, courseId),
+    enrollments: await rows('SELECT external_enrollment_id AS id,state FROM learning_enrollments WHERE course_id=?1 ORDER BY 1', courseId),
+  });
+
+  describe('what Google Classroom really answers', () => {
+    it('stores work the teacher returned although it was never handed in online', async () => {
+      const target = course(1);
+      const mapped = await mapCourse(await connection(), target.id);
+      const learner = await person('Paper Work');
+      await link(mapped, `${target.id}-s1`, learner);
+      target.submissions.set(`w1/${target.id}-s1`, { state: 'RETURNED', at: '2026-08-17T12:00:00.000Z', onPaper: true });
+      await sync(mapped);
+      expect(await sees(learner)).toEqual([`course:${mapped.courseId}`, 'Assignment 1:returned']);
+      expect((await everythingStored(mapped.courseId)).submissions).toMatchObject([{ submitted_at: null, status: 'returned' }]);
+      expect(await leftOut(mapped.courseId)).toEqual({ skipped: 0, withheld: 0 });
+    });
+
+    it('never stores work given to some students only, and removes what was stored before', async () => {
+      const target = course(2, 2);
+      target.materials.set('m1', 'Extra reading');
+      const mapped = await mapCourse(await connection(), target.id);
+      const learners = [await person('Whole Class'), await person('Extra Work')];
+      for (const [index, learner] of learners.entries()) await link(mapped, `${target.id}-s${index + 1}`, learner);
+      turnIn(target, 2, 2);
+      await sync(mapped);
+      expect(await sees(learners[0])).toContain('Assignment 2:not_submitted');
+      target.individually.set('w2', [`${target.id}-s2`]);
+      target.individually.set('m1', [`${target.id}-s2`]);
+      await sync(mapped);
+      for (const learner of learners) {
+        expect(await sees(learner)).toEqual([`course:${mapped.courseId}`, 'Assignment 1:not_submitted']);
+      }
+      const stored = await everythingStored(mapped.courseId);
+      expect(stored.activities.filter((row) => row.state !== 'deleted').map((row) => row.id)).toEqual(['coursework:w1']);
+      expect(stored.resources).toEqual([]);
+      expect(stored.submissions).toHaveLength(2);
+      expect(await leftOut(mapped.courseId)).toEqual({ skipped: 0, withheld: 2 });
+      // An audience Google adds later, or no answer about it, is treated the same way.
+      for (const assigneeMode of ['SOMETHING_NEW', undefined]) {
+        target.individually.clear();
+        target.alter = (list, row) => (list === 'courseWork' ? { ...row, assigneeMode } : row);
+        await sync(mapped);
+        expect((await sees(learners[1])).filter((item) => item.startsWith('Assignment'))).toEqual([]);
+      }
+    });
+
+    it('skips and counts single unreadable rows, and keeps what was stored for them', async () => {
+      const target = course(3, 3);
+      target.materials.set('m1', 'Reading');
+      const mapped = await mapCourse(await connection(), target.id);
+      const learners = [await person('Skip One'), await person('Skip Two')];
+      for (const [index, learner] of learners.entries()) await link(mapped, `${target.id}-s${index + 1}`, learner);
+      turnIn(target, 1, 1);
+      turnIn(target, 1, 2);
+      turnIn(target, 2, 2);
+      await sync(mapped);
+      const before = await everythingStored(mapped.courseId);
+      const seen = await Promise.all(learners.map((learner) => sees(learner)));
+      const breaks: Record<string, FakeCourse['alter']> = {
+        'an unknown kind of work': (list, row) => (list === 'courseWork' && row.id === 'w1' ? { ...row, workType: 'PUZZLE' } : row),
+        'a submission in an unknown state': (list, row) => (list === 'studentSubmissions' && row.courseWorkId === 'w2'
+          && row.userId === `${target.id}-s1` ? { ...row, state: 'LOST' } : row),
+        'an attachment without an address': (list, row) => (list === 'courseWorkMaterials'
+          ? { ...row, materials: [{ link: { title: 'No address' } }, (row.materials as unknown[])[1]] } : row),
+        'an enrollment without its class': (list, row) => (list === 'students' && row.userId === `${target.id}-s2`
+          ? { ...row, courseId: undefined } : row),
+        'work without its own id': (list, row) => (list === 'courseWork' && row.id === 'w3' ? { ...row, id: undefined, assigneeMode: 'ALL_STUDENTS' } : row),
+      };
+      for (const [name, alter] of Object.entries(breaks)) {
+        target.alter = alter;
+        await expect(sync(mapped), name).resolves.toMatchObject({ status: 'succeeded', removedCount: 0 });
+        expect(await leftOut(mapped.courseId), name).toEqual({ skipped: 1, withheld: 0 });
+        expect(await everythingStored(mapped.courseId), name).toEqual(before);
+        expect(await Promise.all(learners.map((learner) => sees(learner))), name).toEqual(seen);
+      }
+      // Only what cannot be read is protected: work that is really gone still goes away.
+      target.alter = breaks['an unknown kind of work'];
+      target.work.delete('w3');
+      await sync(mapped);
+      expect(await sees(learners[0])).toEqual([`course:${mapped.courseId}`, 'Assignment 1:submitted', 'Assignment 2:submitted', 'Reading:none']);
+      // An unreadable row never protects an item that is no longer for the whole class.
+      target.individually.set('w2', [`${target.id}-s1`]);
+      target.alter = (list, row) => (list === 'courseWork' && row.id === 'w1' ? { ...row, id: undefined } : row);
+      await sync(mapped);
+      expect(await sees(learners[1])).toEqual([`course:${mapped.courseId}`, 'Assignment 1:not_submitted', 'Reading:none']);
+      expect(await count(`SELECT COUNT(*) AS n FROM learning_submission_snapshots s JOIN learning_activities a ON a.id=s.activity_id
+        WHERE a.course_id=?1 AND a.external_activity_id='coursework:w2'`, mapped.courseId)).toBe(0);
+    });
+
+    it('is not stopped by an unreadable row about a classmate nobody linked, and does not count it', async () => {
+      const target = course(60, 30);
+      const mapped = await mapCourse(await connection(), target.id);
+      for (let index = 1; index <= 45; index += 1) await link(mapped, `${target.id}-s${index}`, await person('Most'));
+      target.alter = (list, row) => (row.userId === `${target.id}-s60`
+        ? { ...row, ...(list === 'students' ? { courseId: undefined } : { state: 'LOST' }) } : row);
+      classroom.submissionReads.length = 0;
+      await expect(sync(mapped)).resolves.toMatchObject({ status: 'succeeded' });
+      expect(classroom.submissionReads).toContain(null);
+      expect(await leftOut(mapped.courseId)).toEqual({ skipped: 0, withheld: 0 });
+    });
+
+    it('reads long names, missing optional fields and smaller pages than it asked for', async () => {
+      const target = course(120, 70);
+      target.name = '圣'.repeat(700);
+      target.work.set('w1', 'T'.repeat(3_000));
+      target.alter = (list, row) => (list === 'courseWork' && row.id === 'w2'
+        ? { ...row, creationTime: undefined, updateTime: undefined, dueDate: { year: 2026, month: 9, day: 1 } } : row);
+      classroom.pageLimit = 30;
+      try {
+        const mapped = await mapCourse(await connection(), target.id);
+        const learner = await person('Small Pages');
+        await link(mapped, `${target.id}-s120`, learner);
+        await sync(mapped);
+        const seen = await sees(learner);
+        expect(seen).toHaveLength(71);
+        expect(seen.some((title) => title.startsWith('TTT') && title.includes('…'))).toBe(true);
+        expect(await leftOut(mapped.courseId)).toEqual({ skipped: 0, withheld: 0 });
+        expect((await rows(`SELECT due_at FROM learning_activities WHERE course_id=?1 AND external_activity_id='coursework:w2'`, mapped.courseId))[0].due_at)
+          .toBe('2026-09-01T23:59:00.000Z');
+      } finally { classroom.pageLimit = 100; }
+    });
+  });
+
+  describe('what Canvas really answers', () => {
+    async function canvasClass(host: string, students: string[]) {
+      const canvas = new FakeCanvas(`https://${host}.example`);
+      const target = canvas.addCourse(`real-${nextId += 1}`, 'Real');
+      target.students = students;
+      const mapped = await canvasCourse(canvas, target.id);
+      const learners: number[] = [];
+      for (const externalUserId of students) {
+        const personId = await person('Canvas Learner');
+        learners.push(personId);
+        await linkLearningIdentity(db, { connectionId: mapped.connectionId, provider: 'canvas', externalUserId, personId, actorPersonId: STAFF });
+      }
+      return { canvas, target, learners, ...mapped, run: () => syncCanvas(canvas, mapped.connectionId, target.id) };
+    }
+
+    it('copes with Student View, practice quizzes and work graded on paper', async () => {
+      const real = await canvasClass('canvas-ordinary', ['71']);
+      real.target.assignments = 1;
+      real.target.studentView = true;
+      real.target.gradedOnPaper.add('1/71');
+      real.target.quizzes.push({ id: 5, assignmentId: 50, forEveryone: true }, { id: 6, assignmentId: null, forEveryone: true });
+      await expect(real.run()).resolves.toMatchObject({ status: 'succeeded' });
+      expect(await sees(real.learners[0])).toEqual([`course:${real.courseId}`, 'Assignment 1:returned', 'Quiz 5:not_submitted']);
+      expect(await leftOut(real.courseId)).toEqual({ skipped: 0, withheld: 1 });
+    });
+
+    it('never stores work given to some students only, and removes it and earlier module items', async () => {
+      const real = await canvasClass('canvas-individual', ['81', '82']);
+      real.target.assignments = 2;
+      real.target.quizzes.push({ id: 5, assignmentId: 50, forEveryone: true });
+      await real.run();
+      await run(`INSERT INTO learning_activities (campus_id,course_id,external_activity_id,title,kind,lifecycle_state,launch_url)
+        VALUES (1,?1,'module:7:item:8','Earlier page','material','published',?2)`, real.courseId, `${real.canvas.origin}/courses/${real.target.id}/modules/items/8`);
+      expect(await sees(real.learners[0])).toEqual(expect.arrayContaining(['Assignment 2:not_submitted', 'Quiz 5:not_submitted', 'Earlier page:none']));
+      real.target.individually.set(2, ['82']);
+      real.target.quizzes[0] = { id: 5, assignmentId: 50, forEveryone: false };
+      await real.run();
+      for (const learner of real.learners) expect(await sees(learner)).toEqual([`course:${real.courseId}`, 'Assignment 1:not_submitted']);
+      expect(await leftOut(real.courseId)).toEqual({ skipped: 0, withheld: 2 });
+      expect(real.canvas.calls.some((path) => path.includes('/modules'))).toBe(false);
+      real.target.alter = (list, row) => (list === 'assignments' ? { ...row, visible_to_everyone: undefined } : row);
+      await real.run();
+      expect(await sees(real.learners[0])).toEqual([`course:${real.courseId}`]);
+    });
+
+    it('skips and counts single unreadable rows, and keeps what was stored for them', async () => {
+      const real = await canvasClass('canvas-unreadable', ['91', '92']);
+      real.target.assignments = 2;
+      real.target.quizzes.push({ id: 5, assignmentId: 50, forEveryone: true }, { id: 6, assignmentId: null, forEveryone: true });
+      real.target.returned.add('1/91');
+      await real.run();
+      const before = await everythingStored(real.courseId);
+      const breaks: Record<string, typeof real.target.alter> = {
+        'an assignment without a name': (list, row) => (list === 'assignments' && row.id === 1 ? { ...row, name: null } : row),
+        'a submission in an unknown state': (list, row) => (list === 'submissions' && row.id === '1-91' ? { ...row, workflow_state: 'new_state' } : row),
+        'an unknown kind of enrollment': (list, row) => (list === 'enrollments' && row.user_id === '92' ? { ...row, type: 'GuestEnrollment' } : row),
+        'a quiz with an unreadable assignment': (list, row) => (list === 'quizzes' && row.id === 5 ? { ...row, assignment_id: {} } : row),
+        'an assignment without its own id': (list, row) => (list === 'assignments' && row.id === 2 ? { ...row, id: null } : row),
+      };
+      for (const [name, alter] of Object.entries(breaks)) {
+        real.target.alter = alter;
+        await expect(real.run(), name).resolves.toMatchObject({ status: 'succeeded', removedCount: 0 });
+        expect(await leftOut(real.courseId), name).toEqual({ skipped: 1, withheld: 1 });
+        expect(await everythingStored(real.courseId), name).toEqual(before);
+      }
+    });
+
+    it('unmaps a class that was synchronized, and maps it again with its history', async () => {
+      const canvas = new FakeCanvas('https://canvas-unmap.example');
+      const target = canvas.addCourse(`unmap-${nextId += 1}`, 'Unmap');
+      target.assignments = 1;
+      target.students = ['61', '62'];
+      const { connectionId, courseId } = await canvasCourse(canvas, target.id);
+      const leaver = await person('Leaves');
+      const stays = await person('Stays');
+      for (const [externalUserId, personId] of [['61', leaver], ['62', stays]] as const) {
+        await linkLearningIdentity(db, { connectionId, provider: 'canvas', externalUserId, personId, actorPersonId: STAFF });
+      }
+      await syncCanvas(canvas, connectionId, target.id);
+      expect(await sees(leaver)).toHaveLength(2);
+      const environment = async () => ({
+        connectionId, allowedOrigins: Object.freeze([canvas.origin]), clientId: 'canvas-client', clientSecret: 'made-up-secret',
+        keyRing: await importLearningCredentialKeyRing(KEY_SECRET), fetcher: canvas.fetch,
+        signal: new AbortController().signal, now: Date.now,
+      });
+      const change = async () => ({
+        ...await environment(), externalCourseId: target.id, actorPersonId: STAFF,
+        expectedRevision: Number((await connectionRow(connectionId)).revision),
+      });
+      await unmapSelectedCanvasCourse(db, await change());
+      expect(await sees(leaver)).toEqual([]);
+      expect((await listLearningAdminSyncCourses(db, 100)).some((row) => row.courseId === courseId)).toBe(false);
+      expect(await count('SELECT COUNT(*) AS n FROM learning_sync_runs WHERE course_id=?1', courseId)).toBe(1);
+      target.students = ['62'];
+
+      // A program that may not be used changes nothing: not the connection, and not its settings.
+      const archived = await createLearningStaffProgram(scopeDatabase(db, 1), { displayName: 'Archived', actorPersonId: STAFF });
+      await setLearningProgramStatus(db, { programId: archived.programId, status: 'archived', actorPersonId: STAFF });
+      const untouched = await connectionRow(connectionId);
+      await expect(mapSelectedCanvasCourse(db, { ...await change(), programId: archived.programId })).rejects.toBeDefined();
+      expect(await connectionRow(connectionId)).toEqual(untouched);
+      expect(await count('SELECT COUNT(*) AS n FROM learning_canvas_webhook_configs WHERE connection_id=?1', connectionId)).toBe(0);
+
+      const program = await createLearningStaffProgram(scopeDatabase(db, 1), { displayName: 'Again', actorPersonId: STAFF });
+      await expect(mapSelectedCanvasCourse(db, { ...await change(), programId: program.programId }))
+        .resolves.toMatchObject({ courseId, programId: program.programId });
+      // Who belongs to the class is decided by the next synchronization, not by what was stored earlier.
+      expect(await sees(leaver)).toEqual([]);
+      expect(await sees(stays)).toEqual([]);
+      await syncCanvas(canvas, connectionId, target.id);
+      expect(await sees(leaver)).toEqual([]);
+      expect(await sees(stays)).toEqual([`course:${courseId}`, 'Assignment 1:not_submitted']);
+      expect((await connectionRow(connectionId)).status).toBe('active');
+      // A class the account can no longer see stays on the list, so that it can still be unmapped.
+      canvas.courses.delete(target.id);
+      expect((await listCanvasCourseOptions(db, await environment())).lostCourses)
+        .toEqual([{ externalCourseId: target.id, displayName: 'Unmap' }]);
+    });
+
+    it('keeps the connection when Canvas refuses one class, and not when it refuses the sign-in', async () => {
+      const real = await canvasClass('canvas-refused', ['95']);
+      real.canvas.refusedCourses.add(real.target.id);
+      const target = { connectionId: real.connectionId, externalCourseId: real.target.id };
+      await expect(orchestrate(target, 'canvas', real.canvas.fetch, real.canvas.origin)).rejects.toMatchObject({ code: 'permission_denied' });
+      expect(await connectionRow(real.connectionId)).toMatchObject({ status: 'active' });
+      real.canvas.tokenRefused = true;
+      await expect(orchestrate(target, 'canvas', real.canvas.fetch, real.canvas.origin)).rejects.toMatchObject({ code: 'authentication_required' });
+      expect(await connectionRow(real.connectionId)).toMatchObject({ status: 'error' });
+    });
+  });
+
+  it('names a refused class and keeps the other classes of its connection', async () => {
+    const campus = nextId += 1;
+    await run('INSERT INTO campuses (id,slug,name) VALUES (?1,?2,?2)', campus, `refused-${campus}`);
+    const connectionId = await connection(campus);
+    const kept = course(1);
+    const refused = course(1);
+    refused.name = 'Refused Class';
+    const mappedKept = await mapCourse(connectionId, kept.id, campus);
+    const mappedRefused = await mapCourse(connectionId, refused.id, campus);
+    const learner = await person('Two Classes', campus);
+    await link(mappedKept, `${kept.id}-s1`, learner);
+    await sync(mappedKept);
+    classroom.refusedCourses.add(refused.id);
+    await expect(orchestrate(mappedRefused, 'google_classroom', classroom.fetch)).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(await connectionRow(connectionId)).toMatchObject({ status: 'active' });
+    expect(await sees(learner, campus)).toHaveLength(2);
+    expect((await getLearningSetupState(scopeDatabase(db, campus))).lastSyncError).toEqual({ code: 'permission_denied', courseName: 'Refused Class' });
+    await expect(orchestrate(mappedKept, 'google_classroom', classroom.fetch)).resolves.toBeUndefined();
+  });
+
+  describe('an archived program', () => {
+    it('is not changed by a notification, and neither is its connection', async () => {
+      const target = course(1, 2);
+      turnIn(target, 1);
+      const mapped = await mapCourse(await connection(), target.id);
+      await link(mapped, `${target.id}-s1`, await person('Archived Learner'));
+      await sync(mapped);
+      const program = { programId: await programOf(mapped.courseId), actorPersonId: STAFF };
+      const before = [await everythingStored(mapped.courseId), await connectionRow(mapped.connectionId)];
+      const runs = () => rows('SELECT status FROM learning_sync_runs WHERE course_id=?1 ORDER BY id', mapped.courseId);
+      target.work.clear();
+      await setLearningProgramStatus(db, { ...program, status: 'archived' });
+      classroom.calls.length = 0;
+      classroom.outage = 403;
+      try {
+        await expect(orchestrate(mapped, 'google_classroom', classroom.fetch)).rejects.toBeInstanceOf(LearningSyncPausedError);
+      } finally { classroom.outage = null; }
+      expect(classroom.calls).toEqual([]);
+      expect(await runs()).toEqual([{ status: 'succeeded' }]);
+      expect([await everythingStored(mapped.courseId), await connectionRow(mapped.connectionId)]).toEqual(before);
+
+      // Archived while the class was being read: nothing of that reading is stored.
+      await setLearningProgramStatus(db, { ...program, status: 'active' });
+      await expect(orchestrate(mapped, 'google_classroom', async (input, init) => {
+        const answer = await classroom.fetch(input, init);
+        if (String(input).includes('/courseWork?')) await setLearningProgramStatus(db, { ...program, status: 'archived' });
+        return answer;
+      })).rejects.toBeInstanceOf(LearningSyncPausedError);
+      expect(await runs()).toEqual([{ status: 'succeeded' }, { status: 'cancelled' }]);
+      expect([await everythingStored(mapped.courseId), await connectionRow(mapped.connectionId)]).toEqual(before);
+      await setLearningProgramStatus(db, { ...program, status: 'active' });
+      await orchestrate(mapped, 'google_classroom', classroom.fetch);
+      expect((await everythingStored(mapped.courseId)).activities.every((row) => row.state === 'deleted')).toBe(true);
+    });
+
+    it('does not have its Google notifications renewed until it is restored', async () => {
+      const target = course(1);
+      const mapped = await mapCourse(await connection(), target.id);
+      await run(`INSERT INTO learning_google_registrations
+        (campus_id,connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time)
+        VALUES (1,?1,?2,'COURSE_ROSTER_CHANGES',?3,'projects/made-up/topics/classroom','2026-08-18T12:00:00.000Z')`,
+      mapped.connectionId, target.id, `registration-${mapped.connectionId}`);
+      const due = async () => (await listGoogleClassroomRegistrationsDue(db, {
+        now: '2026-08-17T12:00:00.000Z', renewalHorizon: '2026-08-19T12:00:00.000Z',
+        topicName: 'projects/made-up/topics/classroom', limit: 100,
+      })).filter((row) => row.connectionId === mapped.connectionId).length;
+      const program = { programId: await programOf(mapped.courseId), actorPersonId: STAFF };
+      expect(await due()).toBe(1);
+      await setLearningProgramStatus(db, { ...program, status: 'archived' });
+      expect(await due()).toBe(0);
+      await setLearningProgramStatus(db, { ...program, status: 'active' });
+      expect(await due()).toBe(1);
+      await run('DELETE FROM learning_google_registrations WHERE connection_id=?1', mapped.connectionId);
+    });
+  });
+
+  it('shows nothing of a class that was unmapped and mapped again until it is synchronized', async () => {
+    const target = course(2);
+    const mapped = await mapCourse(await connection(), target.id);
+    const leaver = await person('Left Meanwhile');
+    const stays = await person('Still There');
+    await link(mapped, `${target.id}-s1`, leaver);
+    await link(mapped, `${target.id}-s2`, stays);
+    await sync(mapped);
+    const environment = async () => ({
+      connectionId: mapped.connectionId, ...CLIENT, keyRing: await importLearningCredentialKeyRing(KEY_SECRET),
+      fetcher: classroom.fetch, nowEpochMs: Date.now(),
+    });
+    const unmap = async () => unmapSelectedGoogleClassroomCourse(db, {
+      ...await environment(), externalCourseId: target.id, actorPersonId: STAFF,
+      expectedRevision: Number((await connectionRow(mapped.connectionId)).revision),
+    });
+    const inactive = () => count("SELECT COUNT(*) AS n FROM learning_enrollments WHERE course_id=?1 AND state='inactive'", mapped.courseId);
+    await unmap();
+    expect(await inactive()).toBe(2);
+    // A class unmapped by an earlier version still has its enrollments; mapping it again ends them too.
+    await run("UPDATE learning_enrollments SET state='active' WHERE course_id=?1", mapped.courseId);
+    target.students.shift();
+    expect((await mapCourse(mapped.connectionId, target.id)).courseId).toBe(mapped.courseId);
+    expect(await sees(leaver)).toEqual([]);
+    expect(await sees(stays)).toEqual([]);
+    await sync(mapped);
+    expect(await sees(leaver)).toEqual([]);
+    expect(await sees(stays)).toHaveLength(2);
+    // Choosing another program for a class that is still mapped takes nothing away.
+    await mapCourse(mapped.connectionId, target.id);
+    expect(await sees(stays)).toHaveLength(2);
+    classroom.courses.delete(target.id);
+    expect((await listGoogleClassroomCourseOptions(db, await environment())).lostCourses)
+      .toEqual([{ externalCourseId: target.id, displayName: 'Genesis' }]);
+  });
+
+  it('offers and accepts only programs of the connection’s own campus, also without a campus choice', async () => {
+    const target = course(1);
+    const connectionId = await connection(NORTH);
+    const own = await createLearningStaffProgram(scopeDatabase(db, NORTH), { displayName: 'North Program', actorPersonId: STAFF });
+    const other = await createLearningStaffProgram(scopeDatabase(db, 1), { displayName: 'Main Program', actorPersonId: STAFF });
+    const { programs } = await listGoogleClassroomCourseOptions(db, {
+      connectionId, ...CLIENT, keyRing: await importLearningCredentialKeyRing(KEY_SECRET), fetcher: classroom.fetch, nowEpochMs: Date.now(),
+    });
+    expect(programs.map((row) => row.programId)).toContain(own.programId);
+    expect(programs.map((row) => row.programId)).not.toContain(other.programId);
+    const map = (programId: number) => mapLearningCourse(db, {
+      programId,
+      course: {
+        connectionId, provider: 'google_classroom', externalCourseId: target.id, displayName: 'Class',
+        launchUrl: `https://classroom.google.com/c/${target.id}`, lifecycleState: 'active', providerUpdatedAt: null, lastSyncedAt: null,
+      },
+      urlPolicy: { connectionId, provider: 'google_classroom', baseUrl: null, ...GOOGLE_RESOURCE_ORIGINS },
+    });
+    await expect(map(other.programId)).rejects.toBeInstanceOf(LearningPersistenceError);
+    await expect(map(own.programId)).resolves.toMatchObject({ programId: own.programId });
+  });
+
+  it('lets the events of a link be deleted only while that link is being removed', async () => {
+    const target = course(1);
+    const mapped = await mapCourse(await connection(), target.id);
+    turnIn(target, 1);
+    const { identityLinkId } = await link(mapped, `${target.id}-s1`, await person('Guarded'));
+    await sync(mapped);
+    const events = () => count('SELECT COUNT(*) AS n FROM learning_activity_events WHERE identity_link_id=?1', identityLinkId);
+    const stored = await events();
+    expect(stored).toBeGreaterThan(0);
+    for (const status of ['active', 'conflict']) {
+      await run('UPDATE learning_identity_links SET status=?2 WHERE id=?1', identityLinkId, status);
+      await expect(run('DELETE FROM learning_activity_events WHERE identity_link_id=?1', identityLinkId), status)
+        .rejects.toThrow(/append_only/u);
+      expect(await events(), status).toBe(stored);
+    }
+    await run("UPDATE learning_identity_links SET status='disabled' WHERE id=?1", identityLinkId);
+    await run('DELETE FROM learning_activity_events WHERE identity_link_id=?1', identityLinkId);
+    expect(await events()).toBe(0);
+  });
+
+  it('unlinks only the account and person that staff saw, even when the id was used again', async () => {
+    const target = course(2);
+    const mapped = await mapCourse(await connection(), target.id);
+    const [anna, ben] = [await person('Anna'), await person('Ben')];
+    turnIn(target, 2);
+    const shown = await link(mapped, `${target.id}-s1`, anna);
+    await unlink(mapped, shown);
+    const current = await link(mapped, `${target.id}-s2`, ben);
+    // SQLite gives the highest free id out again; PostgreSQL never does.
+    if (current.identityLinkId !== shown.identityLinkId) expect(current.identityLinkId).toBeGreaterThan(shown.identityLinkId);
+    await sync(mapped);
+    const before = await sees(ben);
+    expect(before).toHaveLength(2);
+    for (const stale of [
+      { ...shown, identityLinkId: current.identityLinkId },
+      { ...current, personId: anna }, { ...current, externalUserId: `${target.id}-s1` },
+    ]) expect(await unlink(mapped, stale)).toBeNull();
+    expect(await sees(ben)).toEqual(before);
+    expect(await count("SELECT COUNT(*) AS n FROM identity_audit_events WHERE event_type='learning_identity_unlinked' AND subject_person_id=?1", ben)).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM learning_activity_events WHERE person_id=?1', ben)).toBeGreaterThan(0);
   });
 
   it('walks the setup checklist from nothing to finished', async () => {
@@ -613,7 +1108,6 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       const canvas = new FakeCanvas(`https://canvas-year-${linked}.example`);
       const target = canvas.addCourse(`year-${nextId += 1}`, 'Year');
       target.assignments = assignments;
-      target.materials = materials;
       target.students = Array.from({ length: students }, (_, index) => `1000000000000${1_000 + index}`);
       const learners = target.students.slice(-linked);
       for (const learner of learners) for (let work = 1; work <= assignments; work += 1) target.returned.add(`${work}/${learner}`);
@@ -623,15 +1117,15 @@ export function learningLinkSuite(openDb: () => AppDb): void {
           connectionId, provider: 'canvas', externalUserId: learner, personId: await person('Canvas Year'), actorPersonId: STAFF,
         });
       }
-      for (const changedCount of [linked + assignments + materials * 2 + linked * assignments, 0]) {
+      for (const changedCount of [linked + assignments + linked * assignments, 0]) {
         canvas.calls.length = 0;
         canvas.submissionQueries.length = 0;
         await expect(syncCanvas(canvas, connectionId, target.id)).resolves.toMatchObject({ status: 'succeeded', changedCount });
-        // The course, its people, modules, assignments and quizzes, then 100 submissions a page.
-        expect(canvas.calls.length).toBe(linked === 40 ? 29 : 15);
+        // The course, its people, assignments and quizzes, then 100 submissions a page.
+        expect(canvas.calls.length).toBe(linked === 40 ? 28 : 14);
         expect(new Set(canvas.submissionQueries.flatMap((query) => query.getAll('student_ids[]')))).toEqual(new Set(learners));
         expect(await stored(courseId)).toEqual({
-          people: linked, activities: assignments + materials, resources: materials,
+          people: linked, activities: assignments, resources: 0,
           returned: linked * assignments, submissions: linked * assignments,
         });
       }
@@ -666,8 +1160,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await sees(learner)).toEqual(before);
       expect((await getLearningSetupState(scopeDatabase(db, 1))).lastSyncError)
         .toEqual({ code: 'permission_denied', courseName: 'Earlier' });
-      // An account that Canvas refuses altogether still takes the connection out of use.
-      canvas.scopes = [];
+      // A sign-in that Canvas refuses altogether still takes the connection out of use.
+      canvas.tokenRefused = true;
       await expect(synchronize()).rejects.toMatchObject({ code: 'authentication_required', connectionAccepted: false });
       expect(await connectionState()).toBe('error');
     } finally { vi.unstubAllGlobals(); }

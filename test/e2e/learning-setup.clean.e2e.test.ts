@@ -53,10 +53,13 @@ beforeAll(async () => {
       return new Response(JSON.stringify([{
         id: 901, name: 'Canvas Bible Class', workflow_state: 'available',
         created_at: '2026-08-01T00:00:00.000Z', updated_at: '2026-08-17T11:00:00.000Z',
-      }]));
+        course_code: 'CBC', enrollments: [{ type: 'teacher', role: 'TeacherEnrollment', enrollment_state: 'active' }],
+      }, { id: 902, access_restricted_by_date: true }]));
     }
     if (url.origin === CANVAS && url.pathname === '/api/v1/courses/901/enrollments') {
       return new Response(JSON.stringify([{
+        user_id: 56, type: 'StudentViewEnrollment', user: { id: 56, name: 'Test Student' },
+      }, {
         user_id: 55, type: 'StudentEnrollment', user: { id: 55, name: 'Canvas Student', login_id: 'private-login@school.test' },
       }]));
     }
@@ -205,6 +208,33 @@ describe('Learning from an empty installation to the member’s page', () => {
     expect((await read('other', '/en/learn')).html).not.toContain('Bible 101');
   });
 
+  it('tells staff how much of a class was left out, without its content', async () => {
+    const course = classroom.courses.get('bible-101')!;
+    const overview = async () => (await read('teacher', '/admin/learning')).html;
+    expect(await overview()).not.toMatch(/data-skipped|data-withheld/u);
+    course.work.set('w2', 'Only For Peter');
+    course.individually.set('w2', ['g-peter']);
+    course.work.set('w3', 'Not Readable');
+    course.alter = (list, row) => (list === 'courseWork' && row.id === 'w3' ? { ...row, workType: 'PUZZLE' } : row);
+    const { id } = await one('SELECT MAX(id) AS id FROM learning_sync_runs');
+    await submit('teacher', '/admin/learning/sync', { course_id: String(courseId) });
+    await vi.waitFor(async () => {
+      expect(await one('SELECT status,id>?1 AS newer FROM learning_sync_runs ORDER BY id DESC LIMIT 1', id)).toEqual({ status: 'succeeded', newer: 1 });
+    }, { timeout: 10_000, interval: 100 });
+    const html = await overview();
+    expect(html).toContain('Items that could not be read at the last sync: 1.');
+    expect(html).toContain('Items left out on purpose: 1.');
+    expect(html).not.toMatch(/Only For Peter|Not Readable/u);
+    for (const name of ['grace', 'peter'] as const) {
+      const detail = (await read(name, `/en/learn/${courseId}`)).html;
+      expect(detail).toContain('Read Genesis 1');
+      expect(detail).not.toMatch(/Only For Peter|Not Readable/u);
+    }
+    course.work.delete('w2');
+    course.work.delete('w3');
+    await env.DB.prepare('DELETE FROM learning_sync_runs WHERE id>?1').bind(id).run();
+  });
+
   it('searches people only for staff who can already open the People list with names and emails', async () => {
     // The Learning permission alone: no other area, not a super administrator.
     const directory = await read('teacher', '/admin/people?q=peter');
@@ -227,15 +257,21 @@ describe('Learning from an empty installation to the member’s page', () => {
     const { html } = await read('teacher', participants());
     const messages = [...html.matchAll(/data-confirm="([^"]+)"/gu)].map((match) => match[1].replace(/&#39;/gu, "'"));
     expect(messages).toHaveLength(2);
-    expect(messages).toContainEqual("Unlink Grace O'Learner? Their access ends at once, and the course progress stored here for this account is deleted. Linking the account again and syncing brings back whatever the provider still has.");
+    expect(messages).toContainEqual("Unlink Grace O'Learner? Their access ends at once in every class of this connection, not only in this one, and the course progress stored here for this account is deleted. Linking the account again and syncing brings back whatever the provider still has.");
     await env.DB.prepare("UPDATE people SET display_name='Grace Learner' WHERE id=4").run();
   });
 
   it('stops access as soon as staff unlink, and a later sync does not bring it back', async () => {
-    const { id } = await one('SELECT id FROM learning_identity_links WHERE person_id=4');
-    expect((await submit('teacher', '/admin/learning/link-participant', {
-      action: 'unlink', course_id: String(courseId), identity_link_id: String(id),
-    })).location).toBe(`${participants()}&saved=unlinked`);
+    // The form as the page sends it, and an old copy of it that names somebody else.
+    const { html } = await read('teacher', participants());
+    const form = /<form[^>]*>(?:(?!<\/form>)[\s\S])*name="external_user_id" value="g-grace"(?:(?!<\/form>)[\s\S])*<\/form>/u.exec(html)![0];
+    const fields = Object.fromEntries([...form.matchAll(/name="(\w+)" value="([^"]*)"/gu)].map((match) => [match[1], match[2]]));
+    expect(fields).toMatchObject({ action: 'unlink', external_user_id: 'g-grace', person_id: '4' });
+    expect((await submit('teacher', '/admin/learning/link-participant', { ...fields, external_user_id: 'g-visitor' })).location)
+      .toBe(`${participants()}&error=changed`);
+    expect((await read('teacher', `${participants()}&error=changed`)).html).toContain('Nothing was unlinked');
+    expect((await read('grace', `/en/learn/${courseId}`)).status).toBe(200);
+    expect((await submit('teacher', '/admin/learning/link-participant', fields)).location).toBe(`${participants()}&saved=unlinked`);
     for (const round of [1, 2]) {
       expect((await read('grace', `/en/learn/${courseId}`)).status).toBe(404);
       expect((await read('grace', '/en/learn')).html).not.toContain('Bible 101');
@@ -269,6 +305,14 @@ describe('Learning from an empty installation to the member’s page', () => {
     expect(page.html).toContain('Canvas Bible Class');
     expect(page.html).toContain('Sunday School');
     expect(page.html).not.toContain('made-up-canvas');
+    expect(page.html).toContain('data-unreadable="1"');
+    expect(page.html).not.toContain('data-lost-course');
+    // A mapped class that Canvas no longer lists can still be taken out.
+    await env.DB.prepare(`INSERT INTO learning_courses (id,program_id,connection_id,provider,external_course_id,display_name,launch_url)
+      VALUES (702,(SELECT MIN(id) FROM learning_programs),?1,'canvas','999','Closed Class',?2)`).bind(id, `${CANVAS}/courses/999`).run();
+    expect((await read('teacher', `/admin/learning/canvas/courses?connection_id=${id}`)).html)
+      .toMatch(/data-lost-course="999"[\s\S]*Closed Class[\s\S]*value="unmap"/u);
+    await env.DB.prepare('DELETE FROM learning_courses WHERE id=702').run();
 
     // The same participants screen serves Canvas.
     await env.DB.prepare(`INSERT INTO learning_courses (id,program_id,connection_id,provider,external_course_id,display_name,launch_url)
@@ -276,6 +320,7 @@ describe('Learning from an empty installation to the member’s page', () => {
     const roster = await read('teacher', '/admin/learning/participants?course_id=701');
     expect(roster.html).toContain('Canvas Student');
     expect(roster.html).not.toContain('private-login');
+    expect(roster.html).not.toContain('Test Student');
     expect((await submit('teacher', '/admin/learning/link-participant', {
       action: 'link', course_id: '701', external_user_id: '55', person_id: '4',
     })).location).toBe('/admin/learning/participants?course_id=701&saved=linked');
@@ -293,15 +338,17 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     (await one(`SELECT campus_id FROM ${table} WHERE ${where}=?1`, value)).campus_id
   );
   const all = {} as { cookie: string };
-  const asOwner = async (path: string) => {
-    const response = await get(path, { cookie: all.cookie });
+  const asOwner = async (path: string, cookie = all.cookie) => {
+    const response = await get(path, { cookie });
     return { status: response.status, location: response.headers.get('location'), html: await response.text() };
   };
-  const ownerSubmits = async (path: string, fields: Record<string, string>) => {
-    const response = await post(path, new URLSearchParams(fields).toString(), { cookie: all.cookie });
+  const ownerSubmits = async (path: string, fields: Record<string, string>, cookie = all.cookie) => {
+    const response = await post(path, new URLSearchParams(fields).toString(), { cookie });
     await response.arrayBuffer();
     return response.headers.get('location');
   };
+  /** The super administrator after choosing the second campus. */
+  const chosen = {} as { cookie: string };
   const staff = {} as { cookie: string };
   const learner = {} as { cookie: string };
   const page = async (cookie: string, path: string) => {
@@ -319,6 +366,7 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     const overview = await asOwner('/admin/learning');
     expect(overview.status).toBe(200);
     expect(overview.html).toContain('Bible 101');
+    expect(overview.html).not.toContain('data-choose-campus');
     expect((await asOwner(participants(main.course))).html).toContain('Class Teacher');
     expect(await ownerSubmits('/admin/learning/save-program', { action: 'create', display_name: 'Made By Owner' }))
       .toBe('/admin/learning/programs?saved=program');
@@ -352,9 +400,34 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     north.connection = Number((await one("SELECT id FROM learning_provider_connections WHERE display_name='North Classroom'")).id);
     expect(await campusOf('learning_provider_connections', 'id', north.connection)).toBe(2);
 
-    const consent = new URL((await ownerSubmits('/admin/learning/google/start', {
-      connection_id: String(north.connection), revision: await revision(north.connection),
-    }))!);
+    // From all campuses, nothing can be set up before a campus is chosen.
+    const counts = `SELECT (SELECT COUNT(*) FROM learning_programs) AS programs,(SELECT COUNT(*) FROM learning_provider_connections) AS connections,
+      (SELECT COUNT(*) FROM learning_google_oauth_states) AS states,(SELECT COUNT(*) FROM learning_sync_runs) AS runs`;
+    const untouched = await one(counts);
+    const begin = { connection_id: String(north.connection), revision: await revision(north.connection) };
+    for (const [path, fields] of [
+      ['/admin/learning/connections', { action: 'create', provider: 'google_classroom', display_name: 'Which Campus' }],
+      ['/admin/learning/save-program', { action: 'create', display_name: 'Which Campus' }],
+      ['/admin/learning/google/start', begin], ['/admin/learning/sync', { course_id: String(main.course) }],
+      ['/admin/learning', {}],
+    ] as const) expect(await ownerSubmits(path, fields), path).toBe('/admin/learning');
+    expect(await one(counts)).toEqual(untouched);
+    for (const path of ['/admin/learning/programs', participants(main.course), `/admin/learning/google/courses?connection_id=${north.connection}`]) {
+      expect(await asOwner(path), path).toMatchObject({ status: 303, location: '/admin/learning' });
+    }
+    const choice = await asOwner('/admin/learning');
+    expect(choice.status).toBe(200);
+    expect(choice.html).toContain('Choose a campus first');
+    expect(choice.html).toMatch(/action="\/campus\/switch"[\s\S]*name="campus" value="north"/u);
+    for (const hidden of ['Bible 101', 'data-learning-setup', 'action="/admin/learning/connections"']) expect(choice.html).not.toContain(hidden);
+    const picked = await post('/campus/switch', new URLSearchParams({ campus: 'north', next: '/admin/learning' }).toString(), { cookie: all.cookie });
+    await picked.arrayBuffer();
+    expect(picked.headers.get('location')).toBe('/admin/learning');
+    expect(picked.headers.get('set-cookie')).toContain('c4c_campus=north');
+    chosen.cookie = `${cookies.owner}; c4c_campus=north`;
+
+    const consent = new URL((await ownerSubmits('/admin/learning/google/start', begin, chosen.cookie))!);
+    // The way back from the provider finds the connection's campus by itself.
     expect((await asOwner(`/admin/learning/google/callback?${googleAnswer(consent)}`)).location)
       .toBe('/admin/learning?saved=google_connected');
     // Stored under the campus that owns the connection, so that campus's staff can use it.
@@ -367,7 +440,10 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     const map = async (program: string) => ownerSubmits('/admin/learning/google/map-course', {
       action: 'map', connection_id: String(north.connection), revision: await revision(north.connection),
       external_course_id: 'north-201', program_id: String((await one('SELECT id FROM learning_programs WHERE display_name=?1', program)).id),
-    });
+    }, chosen.cookie);
+    const offered = (await asOwner(`/admin/learning/google/courses?connection_id=${north.connection}`, chosen.cookie)).html;
+    expect(offered).toContain('North School');
+    expect(offered).not.toContain('Sunday School');
     expect(await map('Sunday School')).toContain('error=');
     expect(await one("SELECT COUNT(*) AS n FROM learning_courses WHERE external_course_id='north-201'")).toEqual({ n: 0 });
     expect(await map('North School')).toContain('saved=course_mapped');
@@ -375,7 +451,7 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     expect(await campusOf('learning_courses', 'id', north.course)).toBe(2);
   });
 
-  it('keeps each campus to its own classes and people, and shows all of them in all-campuses mode', async () => {
+  it('keeps each campus to its own classes and people, also for a super administrator', async () => {
     expect((await page(staff.cookie, participants(north.course))).html).toContain('Nora N.');
     const northOverview = (await page(staff.cookie, '/admin/learning')).html;
     expect(northOverview).toContain('North Bible 201');
@@ -392,24 +468,28 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     }
     // Choosing a campus without a membership is refused before any Learning code runs.
     expect((await page(`${cookies.teacher}; c4c_campus=north`, participants(north.course))).status).toBe(403);
-    const overview = (await asOwner('/admin/learning')).html;
-    for (const name of ['Bible 101', 'North Bible 201']) expect(overview).toContain(name);
-    for (const [course, name] of [[main.course, 'Class Teacher'], [north.course, 'North Class Teacher']] as const) {
-      expect((await asOwner(participants(course))).html).toContain(name);
+    for (const [slug, course, shown, name, hidden] of [
+      ['main', main.course, 'Bible 101', 'Class Teacher', 'North Bible 201'], ['north', north.course, 'North Bible 201', 'North Class Teacher', 'Made By Owner'],
+    ] as const) {
+      const cookie = `${cookies.owner}; c4c_campus=${slug}`;
+      const overview = (await asOwner('/admin/learning', cookie)).html;
+      expect(overview).toContain(shown);
+      expect(overview).not.toContain(hidden);
+      expect((await asOwner(participants(course), cookie)).html).toContain(name);
     }
     // A super administrator who picks one campus is held to it.
     expect((await page(`${cookies.owner}; c4c_campus=main`, participants(north.course))).status).not.toBe(200);
   });
 
-  it('links and synchronizes from all-campuses mode, for people of that campus only', async () => {
+  it('links and synchronizes after a campus was chosen, for people of that campus only', async () => {
     const link = (person: number) => ownerSubmits('/admin/learning/link-participant', {
       action: 'link', course_id: String(north.course), external_user_id: 'g-nora', person_id: String(person),
-    });
-    expect((await asOwner(`${participants(north.course)}&participant=g-nora&q=classmate`)).html).not.toContain('Peter Classmate');
+    }, chosen.cookie);
+    expect((await asOwner(`${participants(north.course)}&participant=g-nora&q=classmate`, chosen.cookie)).html).not.toContain('Peter Classmate');
     expect(await link(people.peter.id)).toBe(`${participants(north.course)}&error=person`);
     expect(await link(22)).toBe(`${participants(north.course)}&saved=linked`);
     expect(await campusOf('learning_identity_links', 'external_user_id', 'g-nora')).toBe(2);
-    expect(await ownerSubmits('/admin/learning/sync', { course_id: String(north.course) })).toBe('/admin/learning?saved=sync_started');
+    expect(await ownerSubmits('/admin/learning/sync', { course_id: String(north.course) }, chosen.cookie)).toBe('/admin/learning?saved=sync_started');
     await vi.waitFor(async () => {
       expect(await one('SELECT status,campus_id FROM learning_sync_runs WHERE course_id=?1', north.course))
         .toEqual({ status: 'succeeded', campus_id: 2 });

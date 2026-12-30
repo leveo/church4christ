@@ -156,13 +156,13 @@ describe('Google Classroom provider adapter', () => {
       const url = new URL(String(input));
       if (url.pathname.endsWith('/courseWorkMaterials')) return json({
         courseWorkMaterial: [{
-          id: 'mat-1', title: 'Creation video', state: 'PUBLISHED',
+          id: 'mat-1', title: 'Creation video', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS',
           alternateLink: 'https://classroom.google.com/c/123/m/mat-1/details',
           creationTime: '2026-08-16T12:00:00.000Z', updateTime: '2026-08-17T10:00:00.000Z',
         }],
       });
       return json({ courseWork: [{
-        id: 'quiz-1', title: 'Genesis quiz', state: 'PUBLISHED', workType: 'MULTIPLE_CHOICE_QUESTION',
+        id: 'quiz-1', title: 'Genesis quiz', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS', workType: 'MULTIPLE_CHOICE_QUESTION',
         alternateLink: 'https://classroom.google.com/c/123/a/quiz-1/details',
         dueDate: { year: 2026, month: 8, day: 18 }, dueTime: { hours: 15, minutes: 30 },
         creationTime: '2026-08-16T13:00:00.000Z', updateTime: '2026-08-17T11:00:00.000Z',
@@ -201,11 +201,11 @@ describe('Google Classroom provider adapter', () => {
       })).nextPageToken;
     }
   }
-  const QUIZ = { courseWork: [{ id: 'quiz-1', title: 'Quiz', state: 'PUBLISHED', workType: 'SHORT_ANSWER_QUESTION' }] };
+  const QUIZ = { courseWork: [{ id: 'quiz-1', title: 'Quiz', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS', workType: 'SHORT_ANSWER_QUESTION' }] };
 
   it('normalizes YouTube, Drive, and ordinary resources to exact launch roles without file bytes', async () => {
     const fetcher = vi.fn(async () => json({ courseWorkMaterial: [{
-      id: 'mat-1', title: 'Resources', state: 'PUBLISHED',
+      id: 'mat-1', title: 'Resources', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS',
       alternateLink: 'https://classroom.google.com/c/123/m/mat-1/details',
       creationTime: '2026-08-16T12:00:00.000Z', updateTime: '2026-08-17T10:00:00.000Z',
       materials: [
@@ -302,7 +302,7 @@ describe('Google Classroom provider adapter', () => {
     expect(JSON.stringify(result)).not.toMatch(/submission-1|grade|answer|comment|attachment/iu);
   });
 
-  it('rejects malformed documented submission-history unions and unknown history fields', async () => {
+  it('skips and counts a submission with a malformed history union or an unknown history field', async () => {
     const malformedHistories = [
       {
         stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z' },
@@ -318,10 +318,12 @@ describe('Google Classroom provider adapter', () => {
       { unexpectedHistory: {} },
     ];
     for (const submissionHistory of malformedHistories) {
-      await expect(invokeLearningProvider(provider(async () => json({ studentSubmissions: [{
+      const adapter = provider(async (input: RequestInfo | URL) => json(String(input).includes('courseWorkMaterials') ? {} : String(input).includes('studentSubmissions') ? { studentSubmissions: [{
         courseId: '123', courseWorkId: 'quiz-1', userId: 'student-1', state: 'TURNED_IN',
         updateTime: '2026-08-17T11:30:00.000Z', submissionHistory: [submissionHistory],
-      }] })), {
+      }] } : QUIZ));
+      await readActivities(adapter, 2);
+      const page = await invokeLearningProvider(adapter, {
         method: 'syncSubmissions', request: {
           subject: {
             connectionId: CONNECTION_ID, provider: 'google_classroom', externalCourseId: '123',
@@ -331,7 +333,14 @@ describe('Google Classroom provider adapter', () => {
           page: { pageSize: 100, pageNumber: 1, pageToken: null },
           operation: operation('123'),
         }, now: () => NOW + 1,
-      })).rejects.toMatchObject({ code: 'malformed_response' });
+      });
+      expect(page.items).toEqual([]);
+      expect(adapter.leftOut?.summary('123')).toEqual({
+        skippedCount: 1, withheldCount: 0,
+        kept: [['submission', 'coursework:quiz-1', learningSyntheticEnrollmentId({
+          provider: 'google_classroom', externalCourseId: '123', externalUserId: 'student-1',
+        })]],
+      });
     }
   });
 

@@ -129,7 +129,7 @@ describe('staff Learning form routes', () => {
     expect(ok.headers.get('location')).toBe('/admin/learning/programs?saved=program');
     expect(await programs()).toEqual([{ display_name: 'Bible Class', status: 'active', campus_id: NORTH }]);
     for (const [body, code] of [
-      ['action=create&display_name=++', 'name'], [`action=create&display_name=${'x'.repeat(300)}`, 'name'],
+      ['action=create&display_name=++', 'name'], [`action=create&display_name=${'x'.repeat(300)}`, 'name_long'],
       ['action=create&display_name=A&extra=1', 'failed'], ['action=create&display_name=A&display_name=B', 'failed'],
       ['action=erase&program_id=62010', 'failed'], ['action=archive&program_id=62020', 'failed'],
       ['action=rename&program_id=62020&display_name=Mine', 'failed'], [`action=create&display_name=${'x'.repeat(9_000)}`, 'failed'],
@@ -165,14 +165,14 @@ describe('staff Learning form routes', () => {
     expect(classroom.calls).toEqual([]);
     await send1(linkBody(NORTH_COURSE, 'north-1', 62_005), NORTH);
     const [{ id }] = (await db.prepare('SELECT id FROM learning_identity_links WHERE connection_id=62020').all<{ id: number }>()).results;
-    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}`, 1)).headers.get('location')).toBe(missing);
+    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, 1)).headers.get('location')).toBe(missing);
     // The link id of another connection does nothing through a course the staff member may use.
-    expect((await send1(`action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}`, 1)).headers.get('location'))
-      .toBe(`/admin/learning/participants?course_id=${HOME_COURSE}&error=failed`);
+    expect((await send1(`action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, 1)).headers.get('location'))
+      .toBe(`/admin/learning/participants?course_id=${HOME_COURSE}&error=changed`);
     expect(await links()).toHaveLength(1);
     // Unlinking must keep working while the provider is down.
     classroom.outage = 503;
-    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}`, NORTH)).headers.get('location'))
+    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, NORTH)).headers.get('location'))
       .toBe(`/admin/learning/participants?course_id=${NORTH_COURSE}&saved=unlinked`);
     expect(await links()).toEqual([]);
   });
@@ -185,7 +185,7 @@ describe('staff Learning form routes', () => {
     try {
       expect((await send(linkPost, 'link-participant', linkBody(HOME_COURSE, 'home-2', 62_004))).headers.get('location'))
         .toBe(`${page}&error=roster`);
-      expect((await send(linkPost, 'link-participant', `action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}`))
+      expect((await send(linkPost, 'link-participant', `action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}&external_user_id=home-1&person_id=62003`))
         .headers.get('location')).toBe(`${page}&saved=unlinked`);
       expect(await links()).toEqual([]);
     } finally { await db.prepare("UPDATE learning_provider_connections SET status='active' WHERE id=62010").run(); }

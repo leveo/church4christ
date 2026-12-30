@@ -207,7 +207,7 @@ describe('Canvas admin connection and course mapping', () => {
     await expect(unmapSelectedCanvasCourse(env.DB as AppDb, {
       ...admin, externalCourseId: '901', actorPersonId: 28301, expectedRevision: 2,
     })).resolves.toEqual({ connectionId: 28302, connectionRevision: 3 });
-    expect(await env.DB.prepare("SELECT count(*) AS count FROM learning_courses WHERE connection_id=28302 AND external_course_id='901'").first('count')).toBe(0);
+    expect(await env.DB.prepare("SELECT count(*) AS count FROM learning_courses WHERE connection_id=28302 AND external_course_id='901' AND deleted_at IS NULL").first('count')).toBe(0);
   });
 
   it('rejects a missing or changed authoritative Canvas root account without mapping the course', async () => {

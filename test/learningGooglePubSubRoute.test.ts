@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { LearningSyncPausedError } from '../src/lib/learningSync';
 import { hasValidMutationProvenance } from '../src/lib/csrf';
 import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/learningGoogleAuth';
 import {
@@ -194,6 +195,22 @@ describe('Google Pub/Sub HTTP push boundary', () => {
     } as never);
     expect((await createGooglePubSubPushHandler(injected)(context(request()))).status).toBe(503);
     expect(injected.reconcileCourse).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes a notification for an archived program quietly', async () => {
+    const injected = deps();
+    injected.reconcileCourse.mockRejectedValueOnce(new LearningSyncPausedError('google_classroom'));
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      let background: Promise<unknown> | undefined;
+      const request = new Request('https://church.test/api/learning/google/pubsub', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer token' }, body: body(),
+      });
+      expect((await createGooglePubSubPushHandler(injected)(context(request, ['learning'], {}, (promise) => { background = promise; }))).status).toBe(204);
+      await background;
+      expect(injected.finishDelivery).toHaveBeenCalledWith({ background: true }, expect.objectContaining({ outcome: 'succeeded' }));
+      expect(warned).not.toHaveBeenCalled();
+    } finally { warned.mockRestore(); }
   });
 
   it('does not acknowledge claimed work when waitUntil registration fails', async () => {

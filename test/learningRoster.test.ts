@@ -56,6 +56,13 @@ describe('Google Classroom participants read for staff', () => {
     await expect(readGoogleClassroomParticipant({ ...request(classroom), externalUserId: 'elsewhere' })).resolves.toBeNull();
   });
 
+  it('refuses an answer about somebody else when one participant is read again', async () => {
+    const other = { userId: 'somebody-else', profile: { name: { fullName: 'Somebody Else' } } };
+    await expect(readGoogleClassroomParticipant({
+      ...request(new FakeClassroom()), externalUserId: 's1', fetcher: async () => json(other),
+    })).resolves.toBeNull();
+  });
+
   it('fails with a bounded code for provider errors and malformed answers', async () => {
     const classroom = new FakeClassroom();
     classroom.addCourse('c1', 'Genesis');
@@ -102,6 +109,19 @@ describe('Canvas participants read for staff', () => {
       await expect(readCanvasRoster({ ...base, fetcher })).rejects.toMatchObject({ code: 'malformed_response' });
       expect(calls).toBe(1);
     }
+  });
+
+  it('leaves out the Test Student that Student View adds, and names the reason of a refusal', async () => {
+    const roster = await readCanvasRoster({ ...base, fetcher: async () => json([
+      { user_id: 7, type: 'StudentEnrollment', user: { name: 'Sam' } },
+      { user_id: 99, type: 'StudentViewEnrollment', user: { name: 'Test Student' } },
+    ]) });
+    expect(roster.participants.map((row) => row.externalUserId)).toEqual(['7']);
+    await expect(readCanvasRoster({ ...base, fetcher: async () => json({}, { status: 401 }) }))
+      .rejects.toMatchObject({ code: 'permission_denied' });
+    await expect(readCanvasRoster({ ...base, fetcher: async () => json({}, {
+      status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="canvas-lms"' },
+    }) })).rejects.toMatchObject({ code: 'authentication_required' });
   });
 
   it('re-reads one participant by id and refuses an answer about somebody else', async () => {

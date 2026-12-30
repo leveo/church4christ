@@ -40,7 +40,7 @@ describe('canonical Genesis Learning demo on the built PostgreSQL worker', () =>
     expect(await denied.text()).not.toContain('Genesis');
   });
 
-  it('keeps two campuses apart for staff and shows both in all-campuses mode', async () => {
+  it('keeps two campuses apart for staff and asks for one in all-campuses mode', async () => {
     const { connectionString } = (env as unknown as { HYPERDRIVE: { connectionString: string } }).HYPERDRIVE;
     const sql = postgres(connectionString, { max: 1, prepare: false, fetch_types: false, onnotice: () => {} });
     const owner = await sessionCookie(1, 'admin@example.com');
@@ -70,10 +70,13 @@ describe('canonical Genesis Learning demo on the built PostgreSQL worker', () =>
         expect(html).not.toContain(hidden);
       }
       const both = (await page(`${owner}; c4c_campus=all`)).html;
-      expect(both).toContain('Genesis 1: Creation');
-      expect(both).toContain('North Class');
+      expect(both).toContain('data-choose-campus');
+      expect(both).toContain('value="learning-north"');
+      expect(both).not.toContain('Genesis 1: Creation');
+      expect(both).not.toContain('North Class');
       expect((await page(northStaff, '/admin/learning/participants?course_id=21000')).status).not.toBe(200);
-      expect((await page(`${owner}; c4c_campus=all`, '/admin/learning/participants?course_id=21903')).status).toBe(200);
+      expect((await page(`${owner}; c4c_campus=all`, '/admin/learning/participants?course_id=21903')).status).toBe(303);
+      expect((await page(`${owner}; c4c_campus=learning-north`, '/admin/learning/participants?course_id=21903')).status).toBe(200);
     } finally {
       // The reset between files keeps campuses, so this one is removed here.
       await sql.unsafe(`DELETE FROM learning_courses WHERE id=21903; DELETE FROM learning_programs WHERE id=21902;
