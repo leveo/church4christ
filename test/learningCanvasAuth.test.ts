@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CANVAS_REQUIRED_SCOPES } from '../src/lib/learningCanvasProvider';
+import { CANVAS_EARLIER_SCOPES, CANVAS_REQUIRED_SCOPES } from '../src/lib/learningCanvasProvider';
 import {
   CANVAS_OAUTH_STATE_TTL_MS,
   createCanvasOAuthAuthorizationRequest,
@@ -151,6 +151,20 @@ describe('Canvas OAuth protocol', () => {
       { access_token: 'a', refresh_token: 'r', expires_in: 3600, token_type: 'Bearer', raw: {} },
       { access_token: 'a', refresh_token: 'r', expires_in: 3600, token_type: 'Bearer', scope: CANVAS_REQUIRED_SCOPES.slice(1).join(' ') },
     ]) expect(() => normalizeCanvasTokenResponse(response, {
+      nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null,
+    })).toThrow('learning_canvas_auth_invalid');
+  });
+
+  it('still reads and refreshes an authorization with the earlier permissions, but grants no new one', () => {
+    const answer = {
+      access_token: 'a', refresh_token: 'r', expires_in: 3600, token_type: 'Bearer', scope: CANVAS_EARLIER_SCOPES.join(' '),
+    };
+    const refreshed = normalizeCanvasTokenResponse(answer, {
+      nowEpochMs: NOW, requireRefreshToken: false, retainedRefreshToken: 'r',
+    });
+    expect(refreshed.grantedScopes).toEqual(CANVAS_EARLIER_SCOPES);
+    expect(decodeCanvasCredential(encodeCanvasCredential(refreshed))).toEqual(refreshed);
+    expect(() => normalizeCanvasTokenResponse(answer, {
       nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null,
     })).toThrow('learning_canvas_auth_invalid');
   });

@@ -15,7 +15,7 @@ than published to npm.
 - **Learning can be set up from its own screens.** Staff with the Learning permission create, rename
   and archive programs, see who in a class is not linked yet, and link or unlink each account to a
   church person. A seven-step checklist on the Learning page shows what is left. A person confirms
-  every link; a verified email may be suggested, a name never is. Works for Google Classroom and
+  every link; a verified email may be suggested, a name never is. Unlinking asks for confirmation first. Works for Google Classroom and
   Canvas, on D1 and Supabase. See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
   Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
   `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger, no data change). One
@@ -48,9 +48,19 @@ than published to npm.
 
 ### Fixed
 
-- **Learning synchronizes a normal class.** A class with two linked members and a few assignments used
-  to stop at a limit. Up to 2,000 records and about 19 Google Classroom assignments, or about 16 Canvas
-  activities, now fit in one run.
+- **Learning synchronizes a class that runs for a whole school year.** A class with two linked members and
+  a few assignments used to stop at a limit. Course work is now read as lists and only for linked
+  participants where the provider allows it, so 60 assignments fit for 10 linked participants in a class of
+  230 or for a class of 40 that is linked completely. See
+  [the measured limits](docs/features/learning.md#limits-of-one-synchronization). Operator impact for
+  Canvas: add the scope `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key
+  before deploying, and authorize each Canvas connection again afterwards; until then its synchronization
+  may stop with a message for staff, and members keep the last result. See
+  [docs/deploy.md](docs/deploy.md#canvas-oauth-and-signed-live-events). Canvas files no longer show their
+  type and size, which took one request per file.
+- **More kinds of Google Classroom attachments synchronize.** An ordinary website link opens its Classroom
+  item, an attachment without a title takes the title of its item, and kinds that Church4Christ does not
+  know are left out.
 - **Google Classroom and Canvas requests work on the deployed Worker.** Course lists and
   synchronization reported the provider as unavailable because of how the request function was called.
 - **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always

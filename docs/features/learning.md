@@ -70,7 +70,8 @@ A link decides who can read a person's course work, so the rules are strict:
   person has one account at most. Remove the old link before making a different one.
 - **The provider is asked again** when you confirm, so an account that is not in that class cannot
   be linked.
-- **Unlink** stops access at once and deletes the progress stored for that link. Nothing changes in
+- **Unlink** asks for one confirmation that names the person and says what is removed. It then stops
+  access at once and deletes the progress stored for that link. Nothing changes in
   the classroom, and the account and the person can be linked again. After a mistake, link the
   account again and sync: everything the provider still has comes back. Records of assignments that
   were deleted at the provider in the meantime do not. The audit log keeps an entry for
@@ -88,13 +89,40 @@ about participants who are not linked.
 ### Limits of one synchronization
 
 One synchronization reads a whole course or changes nothing, so members never see half a course.
-Google Classroom allows about 19 assignments and quizzes in a course (a material counts as half of
-one, and an assignment in a class of more than 100 students counts as one and a half). Canvas allows
-about 16 assignments, quizzes, pages, files and links in total, and fewer when a class has more than
-100 students. For both providers a course may hold up to 2,000 participants, activities, resources, and
-submissions together, counting the classmates who are not linked. When a course is larger, the
-Learning page names it and says that the last sync stopped, and members keep the previous result. Archive finished
-work by starting a new class for the next term.
+A weekly class that runs for a school year fits: assignments, materials, and attachments are read as
+lists, and course work is asked for linked participants only, where the provider allows it.
+
+One run may read 42 pages of up to 100 records, must finish within 25 seconds, and may hold up to 4,000
+participants, activities, resources, and submissions together, counting the classmates who are not
+linked. These classes were measured against made-up providers that answer in 0.3 seconds, on both
+databases, with 40 materials each:
+
+| Class | Assignments | Google Classroom | Canvas |
+|---|---|---|---|
+| 230 participants, 10 linked | 60 | 17 requests, about 4 seconds | 15 requests, about 3 seconds |
+| 40 participants, all linked | 60 | 29 requests, about 10 seconds | 29 requests, about 5 seconds |
+| Largest class of 230 that fits | 100 | 35 linked, 42 requests | 34 linked, 41 requests |
+
+The time depends on how fast the provider answers, because Google Classroom gives a whole class page by
+page: a class of 40 that is linked completely fits while each answer takes less than about 0.8 seconds. A run
+that takes longer stops, changes nothing, and is tried again at the next synchronization. Processing time on
+the Workers Free plan was not measured.
+
+- **Google Classroom** can be asked for one participant at a time or for the whole class. About 35
+  linked participants fit with up to 100 assignments. With more than that, the class is read as a whole,
+  which fits while participants times assignments stay below about 3,600. Records of classmates who are
+  not linked are then dropped as they arrive and never stored.
+- **Canvas** is asked for groups of linked participants. Linked participants times assignments may be up
+  to about 3,400. Long typed answers count too, because Canvas always sends them: one page may be 1 MB
+  and one run 10 MB. The answers are not stored.
+
+When a course is larger, the Learning page names it and says that the last sync stopped, and members keep
+the previous result. Start a new class for the next term, or link fewer people. A member's own pages show
+up to 4,000 activities and 4,000 attachments across all of their courses.
+
+A link attached in Google Classroom opens directly when it leads to Google Forms, and otherwise opens its
+Classroom item, where the original link is. Attachments of kinds that Church4Christ does not know, such as
+NotebookLM notebooks, are left out. Canvas files are listed by name, without their type and size.
 
 ## Administrator experience
 

@@ -751,6 +751,11 @@ on the key having been shared or used somewhere else.
 - **Google Classroom email permission is optional.** Existing connections keep working without it.
   To get suggestions, add the scope to your consent screen and authorize again with the box ticked;
   see the [deployment runbook](deploy.md#google-classroom-oauth-and-optional-pubsub).
+- **Canvas needs one new API permission.** Add
+  `url:GET|/api/v1/courses/:course_id/students/submissions` to the Canvas developer key before you
+  deploy, then authorize each Canvas connection again. Until then its synchronization may stop and ask
+  staff to authorize; members keep the last result. See the
+  [deployment runbook](deploy.md#canvas-oauth-and-signed-live-events).
 - **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
   secrets that you already set.
 - **Setup doctor** expects the new migration to be recorded.

@@ -361,13 +361,21 @@ url:GET|/api/v1/courses/:id
 url:GET|/api/v1/courses/:course_id/enrollments
 url:GET|/api/v1/courses/:course_id/modules
 url:GET|/api/v1/courses/:course_id/modules/:module_id/items
-url:GET|/api/v1/courses/:course_id/modules/:module_id/items/:id
-url:GET|/api/v1/courses/:course_id/pages/:url_or_id
-url:GET|/api/v1/files/:id
 url:GET|/api/v1/courses/:course_id/assignments
 url:GET|/api/v1/courses/:course_id/quizzes
-url:GET|/api/v1/courses/:course_id/assignments/:assignment_id/submissions
+url:GET|/api/v1/courses/:course_id/students/submissions
 ```
+
+Unreleased versions replace four permissions of version 1.9 with `students/submissions`, which reads
+the submissions of several learners at once. When upgrading a connected Canvas:
+
+1. Add `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key first.
+2. Deploy, then authorize each Canvas connection again at **Admin → Learning**.
+3. Remove the four permissions that are no longer used: one module item (`items/:id`), pages, files, and
+   the submissions of one assignment.
+
+Until step 2, a key that enforces scopes refuses the submissions, so synchronization stops and the Learning
+page asks staff to authorize again. The connection stays active and members keep the last complete result.
 
 For Canvas Live Events, configure the HTTPS delivery URL as
 `https://church.example.org/api/learning/canvas/live-events`. Church4Christ accepts only signed compact
@@ -398,10 +406,9 @@ provider requests. It shares the `15,45 * * * *` invocation with the existing bo
 Classroom pass, whose covered worst case is 43 database queries and 18 provider requests; the
 combined ceilings are therefore 49 D1 queries and 21 provider requests. Canvas admin disconnect is
 also bounded (at most 13 application queries and three provider requests), and Canvas Live
-Events reconciliation still caps normalized provider pages at 23. The new omitted-module-items
-phase consumes one Canvas request per normalized page; the existing two-request resource-detail
-case remains the worst case, so 23 pages use at most 46 Canvas requests before the reserved JWKS,
-refresh, and course reads. Enrollment records are collected across bounded remote pages before one
+Events reconciliation caps normalized provider pages at 47. Every page is at most one Canvas request,
+because module items already carry what a resource needs, so 47 pages plus the reserved JWKS, refresh,
+and course reads are 50 requests. Enrollment records are collected across bounded remote pages before one
 coherent tuple per Canvas user is emitted; cached output pages consume the same page/item/byte
 budgets but no additional Canvas subrequests. Keep these constants and their budget tests in sync
 when adding endpoints.
@@ -420,11 +427,11 @@ Workers Free permits 50 external subrequests per invocation as of this release. 
 planner reserves cold middleware, route/receipt, identity, credential-refresh, and finalization
 work. Google reserves 12 D1 queries per attempt and Canvas 14; the two-attempt invocation tests
 remain at or below 50. The 47 Google pages plus three reserved provider/JWKS/refresh requests and
-23 Canvas normalized pages plus reserved Live Events JWK/refresh/course reads are provider-library
-internal hard maxima; a Canvas page may cost two provider requests. Every production sync
+47 Canvas normalized pages plus reserved Live Events JWK/refresh/course reads are provider-library
+internal hard maxima. Every production sync
 trigger—manual, scheduled, Google Pub/Sub, and Canvas Live Events—uses the lower orchestration caps
-of 21 Google pages or 10 Canvas pages per attempt. The two attempts share that budget: the first may
-use all 42 Google or 20 Canvas pages, and a retry starts only with what is left. Do not raise page, item, byte, elapsed-time,
+of 21 Google pages or 21 Canvas pages per attempt. The two attempts share that budget: the first may
+use all 42 Google or 42 Canvas pages, and a retry starts only with what is left. Do not raise page, item, byte, elapsed-time,
 retry, query, or subrequest constants without rerunning boundary tests against current
 [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and
 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).

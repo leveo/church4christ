@@ -27,7 +27,7 @@ import {
   type LearningProvider,
   type LearningProviderPage,
 } from '../src/lib/learningProvider';
-import { LearningSynchronizationError, synchronizeLearningCourse } from '../src/lib/learningSync';
+import { LearningSynchronizationError, submissionReads, synchronizeLearningCourse } from '../src/lib/learningSync';
 
 const NOW_EPOCH = Date.parse('2026-08-17T12:00:00.000Z');
 const POLICY = Object.freeze({
@@ -222,7 +222,8 @@ function fakeProvider(options: {
       return page(resources, request, { kind: 'resources', urlPolicy: POLICY });
     },
     async syncSubmissions(request) {
-      const submissions: LearningProviderSubmission[] = request.subject.externalActivityId === 'quiz-1' ? [{
+      const asked = request.subject.externalActivityId === null && request.externalUserIds?.includes('opaque-user-1');
+      const submissions: LearningProviderSubmission[] = asked && !options.activities ? [{
         connectionId: 901, provider: 'canvas', externalCourseId: 'genesis-1', externalActivityId: 'quiz-1',
         externalUserId: 'opaque-user-1', externalEnrollmentId: ENROLLMENT.externalEnrollmentId,
         status: 'submitted', late: 0, attemptNumber: 1, submittedAt: '2026-08-17T11:58:00.000Z',
@@ -770,5 +771,42 @@ describe('Learning provider orchestration', () => {
     })).rejects.toMatchObject({ code: 'cancelled' });
     expect(await env.DB.prepare(`SELECT status,error_code FROM learning_sync_runs`).first())
       .toEqual({ status: 'cancelled', error_code: null });
+  });
+});
+
+describe('submission reads', () => {
+  const people = (count: number) => Array.from({ length: count }, (_, index) => `user-${index}`);
+  const plan = (providerKind: 'google_classroom' | 'canvas', students: number, linked: number, assignments = 60, pagesLeft = 35) => (
+    submissionReads({ providerKind, pagesLeft, assignments, students, linked: people(linked) })
+  );
+
+  it('asks Classroom for one linked learner at a time while that fits or is no dearer', () => {
+    expect(plan('google_classroom', 230, 10)).toEqual(people(10).map((id) => [id]));
+    expect(plan('google_classroom', 230, 35)).toHaveLength(35);
+    // Too many either way: the smaller of the two is tried, and stops at the page limit.
+    expect(plan('google_classroom', 230, 36)).toHaveLength(36);
+  });
+
+  it('reads a fully linked Classroom class as one list when a read each would not fit', () => {
+    expect(plan('google_classroom', 40, 35)).toHaveLength(35);
+    expect(plan('google_classroom', 40, 36)).toEqual([null]);
+    expect(plan('google_classroom', 40, 40)).toEqual([null]);
+  });
+
+  it('asks Canvas for every linked learner exactly once, in groups of at most fifteen', () => {
+    for (const linked of [1, 3, 15, 16, 40, 61, 100]) {
+      const groups = plan('canvas', 230, linked);
+      expect(groups.flat().sort()).toEqual(people(linked).sort());
+      expect(Math.max(...groups.map((group) => group!.length))).toBeLessThanOrEqual(15);
+    }
+    expect(plan('canvas', 230, 40)).toHaveLength(4);
+    expect(plan('canvas', 230, 5, 1)).toHaveLength(1);
+  });
+
+  it('asks nobody when there is nothing to ask for', () => {
+    for (const provider of ['google_classroom', 'canvas'] as const) {
+      expect(plan(provider, 230, 0)).toEqual([]);
+      expect(plan(provider, 230, 10, 0)).toEqual([]);
+    }
   });
 });

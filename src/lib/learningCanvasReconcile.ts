@@ -31,13 +31,10 @@ import { requireAllowedCanvasOrigin } from './learningCanvasOrigins';
 
 const REFRESH_SKEW_MS = 5 * 60 * 1_000;
 const RECONCILIATION_DEADLINE_MS = 25_000;
-// Each omitted-inline-items module phase consumes one request per normalized
-// page. A Canvas resource page may still require both its module-item request
-// and a page/file metadata request, so that remains the two-request worst case.
-// 23 normalized pages therefore consume at most 46 REST
-// subrequests; one Live Events JWK lookup, one token refresh, and syncCourse
-// keep the whole invocation below Workers Free's 50-subrequest limit.
-export const CANVAS_RECONCILIATION_MAX_PROVIDER_PAGES = 23;
+// Every collected page is at most one Canvas request: module items carry what a
+// resource needs. One Live Events JWK lookup, one token refresh, and syncCourse
+// bring 47 pages to Workers Free's limit of 50 subrequests.
+export const CANVAS_RECONCILIATION_MAX_PROVIDER_PAGES = 47;
 // Receipt account/course preflight + claim/read (3), course/identity/credential
 // reads (3), refresh CAS with one losing-writer reload (4), terminal receipt
 // update (1), one conservative spare query, and cold request middleware

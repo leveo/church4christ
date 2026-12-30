@@ -45,7 +45,7 @@ export class LearningAtomicLimitError extends Error {
  * and submissions together. Every set travels as one JSON parameter, so this bounds
  * payload size and memory rather than the number of statements.
  */
-export const LEARNING_MAX_ATOMIC_ENTITIES = 2_000;
+export const LEARNING_MAX_ATOMIC_ENTITIES = 4_000;
 
 // Cloudflare D1 Free permits at most 50 queries per Worker invocation and D1
 // limits one bound value to 2 MB. Keep these counts beside the statement builders
@@ -75,14 +75,18 @@ type PayloadColumn = readonly [name: string, type: 'TEXT' | 'INTEGER'];
 /** One JSON array parameter read as a typed row set, in the statement's own SQL dialect. */
 function payloadRows(db: AppDb, parameter: string, columns: readonly PayloadColumn[]): string {
   return db.prepare('SELECT 1').dialect === 'postgres'
-    ? `(SELECT ${columns.map(([name, type]) => `CAST(item.value->>'${name}' AS ${type}) AS ${name}`).join(',')}
+    ? `(SELECT ${columns.map(([name, type], index) => `CAST(item.value->>${index} AS ${type}) AS ${name}`).join(',')}
         FROM jsonb_array_elements(CAST(CAST(${parameter} AS TEXT) AS jsonb)) AS item(value))`
-    : `(SELECT ${columns.map(([name, type]) => `CAST(json_extract(item.value,'$.${name}') AS ${type}) AS ${name}`).join(',')}
+    : `(SELECT ${columns.map(([name, type], index) => `CAST(json_extract(item.value,'$[${index}]') AS ${type}) AS ${name}`).join(',')}
         FROM json_each(${parameter}) item)`;
 }
 
-function payload(rows: readonly Record<string, string | number | null>[]): string {
-  const json = JSON.stringify(rows);
+/** Rows travel as plain arrays in column order: repeating the names would add half again to the size. */
+function payload(
+  columns: readonly PayloadColumn[],
+  rows: readonly Record<string, string | number | null>[],
+): string {
+  const json = JSON.stringify(rows.map((row) => columns.map(([name]) => row[name])));
   if (learningValidation.utf8Bytes(json) > LEARNING_D1_PAYLOAD_BYTE_LIMIT) throw new LearningAtomicLimitError();
   return json;
 }
@@ -789,27 +793,27 @@ export async function completeLearningCourseSync(
   const policyFingerprint = await learningUrlPolicyFingerprint(snapshot.urlPolicy);
   guard();
   const finalizationMarker = crypto.randomUUID();
-  const enrollmentJson = payload(snapshot.enrollments.map(({ providerEnrollment: item, personId }) => ({
+  const enrollmentJson = payload(ENROLLMENT_PAYLOAD, snapshot.enrollments.map(({ providerEnrollment: item, personId }) => ({
     external_user_id: item.externalUserId, external_enrollment_id: item.externalEnrollmentId,
     person_id: personId, role: item.role, state: item.state,
   })));
-  const activityJson = payload(snapshot.activities.map((item) => ({
+  const activityJson = payload(ACTIVITY_PAYLOAD, snapshot.activities.map((item) => ({
     external_activity_id: item.externalActivityId, title: item.title, kind: item.kind,
     lifecycle_state: item.lifecycleState, launch_url: item.launchUrl, due_at: item.dueAt,
     published_at: item.publishedAt, provider_updated_at: item.providerUpdatedAt,
   })));
-  const resourceJson = payload(snapshot.resources.map((item) => ({
+  const resourceJson = payload(RESOURCE_PAYLOAD, snapshot.resources.map((item) => ({
     external_activity_id: item.externalActivityId, external_resource_id: item.externalResourceId,
     title: item.title, kind: item.kind, launch_url: item.launchUrl, youtube_video_id: item.youtubeVideoId,
     mime_type: item.mimeType, size_bytes: item.sizeBytes, provider_updated_at: item.providerUpdatedAt,
   })));
-  const submissionJson = payload(snapshot.submissions.map(({ providerSubmission: item, personId }) => ({
+  const submissionJson = payload(SUBMISSION_PAYLOAD, snapshot.submissions.map(({ providerSubmission: item, personId }) => ({
     external_activity_id: item.externalActivityId, external_enrollment_id: item.externalEnrollmentId,
     external_user_id: item.externalUserId, person_id: personId, status: item.status, late: item.late,
     attempt_number: item.attemptNumber, submitted_at: item.submittedAt, returned_at: item.returnedAt,
     provider_updated_at: item.providerUpdatedAt,
   })));
-  const eventJson = payload(events.map((item) => ({
+  const eventJson = payload(EVENT_PAYLOAD, events.map((item) => ({
     source_event_id: item.sourceEventId, event_type: item.eventType,
     external_enrollment_id: item.externalEnrollmentId, external_activity_id: item.externalActivityId,
     activity_kind: item.activityKind, occurred_at: item.occurredAt,
@@ -882,11 +886,11 @@ export async function completeLearningCourseSync(
               AND r.size_bytes IS NOT DISTINCT FROM p.size_bytes
               AND r.provider_updated_at IS NOT DISTINCT FROM p.provider_updated_at))
           +(SELECT COUNT(*) FROM ${rows.submissions('?12')} p WHERE NOT EXISTS (
-            SELECT 1 FROM learning_submission_snapshots s
-            JOIN learning_activities a ON a.id=s.activity_id
-            JOIN learning_enrollments e ON e.id=s.enrollment_id
-            WHERE s.course_id=?4 AND a.external_activity_id=p.external_activity_id
-              AND e.external_enrollment_id=p.external_enrollment_id AND s.status=p.status
+            SELECT 1 FROM learning_activities a CROSS JOIN learning_enrollments e
+            CROSS JOIN learning_submission_snapshots s
+            WHERE a.course_id=?4 AND a.external_activity_id=p.external_activity_id
+              AND e.course_id=?4 AND e.external_enrollment_id=p.external_enrollment_id
+              AND s.course_id=?4 AND s.activity_id=a.id AND s.enrollment_id=e.id AND s.status=p.status
               AND s.late=p.late AND s.attempt_number=p.attempt_number
               AND s.submitted_at IS NOT DISTINCT FROM p.submitted_at
               AND s.returned_at IS NOT DISTINCT FROM p.returned_at

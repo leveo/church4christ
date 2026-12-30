@@ -41,6 +41,22 @@ export const CANVAS_REQUIRED_SCOPES = Object.freeze([
   'url:GET|/api/v1/courses/:course_id/enrollments',
   'url:GET|/api/v1/courses/:course_id/modules',
   'url:GET|/api/v1/courses/:course_id/modules/:module_id/items',
+  'url:GET|/api/v1/courses/:course_id/assignments',
+  'url:GET|/api/v1/courses/:course_id/quizzes',
+  'url:GET|/api/v1/courses/:course_id/students/submissions',
+] as const);
+
+/**
+ * The permissions asked for before submissions were read per course. A stored authorization with
+ * this list stays readable, so it can be refreshed, disconnected and revoked. Canvas answers its
+ * first course-wide read with 401 when the key enforces scopes, which asks staff to authorize again.
+ */
+export const CANVAS_EARLIER_SCOPES = Object.freeze([
+  'url:GET|/api/v1/courses',
+  'url:GET|/api/v1/courses/:id',
+  'url:GET|/api/v1/courses/:course_id/enrollments',
+  'url:GET|/api/v1/courses/:course_id/modules',
+  'url:GET|/api/v1/courses/:course_id/modules/:module_id/items',
   'url:GET|/api/v1/courses/:course_id/modules/:module_id/items/:id',
   'url:GET|/api/v1/courses/:course_id/pages/:url_or_id',
   'url:GET|/api/v1/files/:id',
@@ -448,6 +464,7 @@ function moduleActivities(
   value: unknown,
   connectionId: number,
   courseId: string,
+  resources: Map<string, readonly LearningResource[]>,
 ): readonly LearningActivity[] {
   const module = data(value);
   const moduleId = externalId(module.id);
@@ -458,11 +475,12 @@ function moduleActivities(
     const item = data(rawItem);
     const type = string(item.type, 64);
     if (!['Page', 'File', 'ExternalUrl', 'ExternalTool'].includes(type)) continue;
-    const itemId = externalId(item.id);
+    const activityId = `module:${moduleId}:item:${externalId(item.id)}`;
+    resources.set(activityId, Object.freeze([moduleResource(item, type, connectionId, courseId, activityId)]));
     result.push(activityCommon(
       connectionId,
       courseId,
-      `module:${moduleId}:item:${itemId}`,
+      activityId,
       item.title,
       'material',
       optionalBoolean(item.published, true) ? 'published' : 'draft',
@@ -571,6 +589,33 @@ function stableResourceId(prefix: string, value: string): string {
     hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
   }
   return `${prefix}_${hash.toString(16).padStart(16, '0')}`;
+}
+
+/** Launch details of a module item, read from the module list itself. */
+function moduleResource(
+  item: Record<string, unknown>,
+  type: string,
+  connectionId: number,
+  courseId: string,
+  activityId: string,
+): LearningResource {
+  const title = string(item.title, LEARNING_LIMITS.titleBytes);
+  const launchUrl = string(item.html_url, LEARNING_LIMITS.urlBytes);
+  if (type === 'ExternalUrl') {
+    // Only a YouTube address opens outside Canvas; any other link opens its Canvas item.
+    const target = string(item.external_url, LEARNING_LIMITS.urlBytes);
+    let video = true;
+    try { normalizeYouTube(target); } catch { video = false; }
+    return linkResource(connectionId, courseId, activityId, title, video ? target : launchUrl, null);
+  }
+  if (type === 'Page') return linkResource(connectionId, courseId, activityId, title, launchUrl, null);
+  return Object.freeze({
+    connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
+    externalResourceId: type === 'File'
+      ? `file:${externalId(item.content_id)}` : stableResourceId('tool', launchUrl),
+    title, kind: 'provider_file', launchUrl,
+    youtubeVideoId: null, mimeType: null, sizeBytes: null, providerUpdatedAt: null,
+  });
 }
 
 function linkResource(
@@ -708,6 +753,10 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
     safeDependencies, baseUrl, url, operation,
   );
   let enrollmentAggregation: CanvasEnrollmentAggregationState | null = null;
+  // Filled while the activity lists are read: what each module item opens, and which activity an
+  // assignment id stands for (a quiz has an assignment too).
+  const resources = new Map<string, readonly LearningResource[]>();
+  const activityByAssignment = new Map<string, string>();
 
   const adapter: LearningProvider = {
     provider: 'canvas',
@@ -899,7 +948,7 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
           return {
             items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems).flatMap((item) => moduleActivities({
               id: moduleId, items: [item],
-            }, connectionId, courseId)),
+            }, connectionId, courseId, resources)),
             requestPageToken: input.page.pageToken,
             nextPageToken,
             pageNumber: input.page.pageNumber,
@@ -917,12 +966,15 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
           ? rows.filter((item) => data(item).items === undefined).map((item) => externalId(data(item).id))
           : [];
         const items = phase.phase === 'modules'
-          ? rows.flatMap((item) => moduleActivities(item, connectionId, courseId))
+          ? rows.flatMap((item) => moduleActivities(item, connectionId, courseId, resources))
           : phase.phase === 'assignments'
             ? rows.map((item) => assignmentActivity(item, connectionId, courseId)).filter(
               (item): item is LearningActivity => item !== null,
             )
             : rows.map((item) => quizActivity(item, connectionId, courseId));
+        if (phase.phase !== 'modules') for (const { externalActivityId } of items) {
+          activityByAssignment.set(assignmentIdFromActivity(externalActivityId), externalActivityId);
+        }
         return {
           items,
           requestPageToken: input.page.pageToken,
@@ -936,106 +988,35 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
 
     async syncResources(input: LearningSyncResourcesRequest) {
       if (input.page.pageNumber !== 1 || input.page.pageToken !== null) learningValidation.invalid();
-      const courseId = input.subject.externalCourseId;
-      const activityId = input.subject.externalActivityId;
-      if (!activityId.startsWith('module:')) {
-        return readAndNormalizeLearningPage(new Response('[]', {
-          headers: { 'Content-Type': 'application/json', 'Content-Length': '2' },
-        }), input.operation, () => ({
-          items: [], requestPageToken: null, nextPageToken: null, pageNumber: 1,
-        }), { kind: 'resources', urlPolicy: dependencies.urlPolicy }, dependencies.now);
-      }
-      const ids = moduleItemIds(activityId);
-      const itemResponse = await request(endpoint(
-        baseUrl,
-        `/api/v1/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(ids.moduleId)}/items/${encodeURIComponent(ids.itemId)}`,
-      ), input.operation);
-      const item = data(await readBoundedJson(
-        itemResponse.response, input.operation, dependencies.now, itemResponse.deadlineAt,
-      ));
-      if (externalId(item.id) !== ids.itemId) learningValidation.invalid();
-      const type = string(item.type, 64);
-      const title = string(item.title, LEARNING_LIMITS.titleBytes);
-      let resource: LearningResource;
-      if (type === 'ExternalUrl') {
-        const canvasLaunchUrl = string(item.html_url, LEARNING_LIMITS.urlBytes);
-        const externalLaunchUrl = string(item.external_url, LEARNING_LIMITS.urlBytes);
-        try {
-          const youtube = normalizeYouTube(externalLaunchUrl);
-          resource = Object.freeze({
-            connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-            externalResourceId: `youtube:${youtube.videoId}`, title, kind: 'youtube', launchUrl: youtube.embedUrl,
-            youtubeVideoId: youtube.videoId, mimeType: null, sizeBytes: null, providerUpdatedAt: null,
-          });
-        } catch {
-          resource = Object.freeze({
-            connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-            externalResourceId: stableResourceId('link', canvasLaunchUrl), title, kind: 'link',
-            launchUrl: canvasLaunchUrl, youtubeVideoId: null, mimeType: null, sizeBytes: null,
-            providerUpdatedAt: null,
-          });
-        }
-      } else if (type === 'ExternalTool') {
-        resource = Object.freeze({
-          connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-          externalResourceId: stableResourceId('tool', string(item.html_url, LEARNING_LIMITS.urlBytes)),
-          title, kind: 'provider_file', launchUrl: string(item.html_url, LEARNING_LIMITS.urlBytes),
-          youtubeVideoId: null, mimeType: null, sizeBytes: null, providerUpdatedAt: null,
-        });
-      } else if (type === 'Page') {
-        const pageUrlValue = string(item.page_url, LEARNING_LIMITS.externalIdBytes);
-        const detailResponse = await request(endpoint(
-          baseUrl,
-          `/api/v1/courses/${encodeURIComponent(courseId)}/pages/${encodeURIComponent(pageUrlValue)}`,
-        ), input.operation);
-        const detail = data(await readBoundedJson(
-          detailResponse.response, input.operation, dependencies.now, detailResponse.deadlineAt,
-        ));
-        if (string(detail.url, LEARNING_LIMITS.externalIdBytes) !== pageUrlValue) learningValidation.invalid();
-        resource = linkResource(connectionId, courseId, activityId,
-          string(detail.title, LEARNING_LIMITS.titleBytes),
-          string(detail.html_url, LEARNING_LIMITS.urlBytes), nullableTimestamp(detail.updated_at));
-      } else if (type === 'File') {
-        const fileId = externalId(item.content_id);
-        const detailResponse = await request(endpoint(baseUrl, `/api/v1/files/${encodeURIComponent(fileId)}`), input.operation);
-        const detail = data(await readBoundedJson(
-          detailResponse.response, input.operation, dependencies.now, detailResponse.deadlineAt,
-        ));
-        if (externalId(detail.id) !== fileId) learningValidation.invalid();
-        resource = Object.freeze({
-          connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-          externalResourceId: `file:${fileId}`,
-          title: string(detail.display_name, LEARNING_LIMITS.titleBytes),
-          kind: 'provider_file',
-          launchUrl: string(item.html_url, LEARNING_LIMITS.urlBytes),
-          youtubeVideoId: null,
-          mimeType: detail['content-type'] === null || detail['content-type'] === undefined
-            ? null : string(detail['content-type'], LEARNING_LIMITS.mimeTypeBytes),
-          sizeBytes: detail.size === null || detail.size === undefined
-            ? null : learningValidation.integer(detail.size, 0, Number.MAX_SAFE_INTEGER),
-          providerUpdatedAt: nullableTimestamp(detail.updated_at),
-        });
-      } else return learningValidation.invalid();
-      return readAndNormalizeLearningPage(new Response(JSON.stringify([resource]), {
-        headers: { 'Content-Type': 'application/json' },
-      }), input.operation, (value) => ({
-        items: learningValidation.dataArray(value, 1),
-        requestPageToken: null, nextPageToken: null, pageNumber: 1,
+      // Canvas has no attachments to read for an assignment or quiz.
+      const known = resources.get(input.subject.externalActivityId) ?? [];
+      return readAndNormalizeLearningPage(new Response(JSON.stringify(known)), input.operation, (value) => ({
+        items: value, requestPageToken: null, nextPageToken: null, pageNumber: 1,
       }), { kind: 'resources', urlPolicy: dependencies.urlPolicy }, dependencies.now);
     },
 
     async syncSubmissions(input: LearningSyncSubmissionsRequest) {
-      if (input.subject.externalEnrollmentId !== null) learningValidation.invalid();
+      if (
+        input.subject.externalActivityId !== null || input.subject.externalEnrollmentId !== null
+        || input.externalUserIds === null
+      ) return learningValidation.invalid();
       const courseId = input.subject.externalCourseId;
-      const activityId = input.subject.externalActivityId;
-      const assignmentId = assignmentIdFromActivity(activityId);
-      const path = `/api/v1/courses/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(assignmentId)}/submissions`;
+      const path = `/api/v1/courses/${encodeURIComponent(courseId)}/students/submissions`;
       const url = pageUrl(baseUrl, path, input.page.pageSize, input.page.pageToken);
+      if (input.page.pageToken === null) {
+        for (const learner of input.externalUserIds) url.searchParams.append('student_ids[]', learner);
+      }
       const received = await request(url, input.operation);
       const next = nextLink(received.response, baseUrl, path);
+      const asked = new Set(input.externalUserIds);
       return readAndNormalizeLearningPage(received.response, input.operation, (value) => ({
-        items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems)
-          .map((item) => mapSubmission(item, connectionId, courseId, activityId)),
+        items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems).flatMap((item) => {
+          const row = data(item);
+          if (!asked.has(externalId(row.user_id))) learningValidation.invalid();
+          // Unknown here means the assignment appeared after the activity lists were read.
+          const activityId = activityByAssignment.get(externalId(row.assignment_id));
+          return activityId === undefined ? [] : [mapSubmission(item, connectionId, courseId, activityId)];
+        }),
         requestPageToken: input.page.pageToken,
         nextPageToken: next,
         pageNumber: input.page.pageNumber,

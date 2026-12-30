@@ -161,12 +161,9 @@ describe('Canvas provider adapter', () => {
       'url:GET|/api/v1/courses/:course_id/enrollments',
       'url:GET|/api/v1/courses/:course_id/modules',
       'url:GET|/api/v1/courses/:course_id/modules/:module_id/items',
-      'url:GET|/api/v1/courses/:course_id/modules/:module_id/items/:id',
-      'url:GET|/api/v1/courses/:course_id/pages/:url_or_id',
-      'url:GET|/api/v1/files/:id',
       'url:GET|/api/v1/courses/:course_id/assignments',
       'url:GET|/api/v1/courses/:course_id/quizzes',
-      'url:GET|/api/v1/courses/:course_id/assignments/:assignment_id/submissions',
+      'url:GET|/api/v1/courses/:course_id/students/submissions',
     ]);
   });
 
@@ -476,103 +473,100 @@ describe('Canvas provider adapter', () => {
     expect(JSON.stringify(all)).not.toMatch(/description|quiz_data|question|answer|grade|rubric/iu);
   });
 
-  it('loads page/link/file module resources as launch metadata without content or file bytes', async () => {
-    const resources = [
-      {
-        activityId: 'module:7:item:8',
-        item: { id: 8, title: 'Genesis page', type: 'Page', page_url: 'genesis-1', html_url: `${BASE_URL}/courses/42/pages/genesis-1` },
-        detail: { url: 'genesis-1', title: 'Genesis page', html_url: `${BASE_URL}/courses/42/pages/genesis-1`, updated_at: '2026-08-17T10:00:00.000Z' },
-        kind: 'link',
-      },
-      {
-        activityId: 'module:7:item:9',
-        item: { id: 9, title: 'Worksheet', type: 'File', content_id: 55, html_url: `${BASE_URL}/courses/42/modules/items/9` },
-        detail: { id: 55, display_name: 'Worksheet.pdf', 'content-type': 'application/pdf', size: 1234, updated_at: '2026-08-17T10:00:00.000Z', url: `${BASE_URL}/files/55/download` },
-        kind: 'provider_file',
-      },
-      {
-        activityId: 'module:7:item:10',
-        item: { id: 10, title: 'Reading', type: 'ExternalUrl', external_url: 'https://resources.church.example/genesis', html_url: `${BASE_URL}/courses/42/modules/items/10` },
-        detail: null,
-        kind: 'link',
-        launchUrl: `${BASE_URL}/courses/42/modules/items/10`,
-      },
-      {
-        activityId: 'module:7:item:11',
-        item: { id: 11, title: 'Video', type: 'ExternalUrl', external_url: 'https://youtu.be/dQw4w9WgXcQ', html_url: `${BASE_URL}/courses/42/modules/items/11` },
-        detail: null,
-        kind: 'youtube',
-        launchUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
-      },
-    ] as const;
-    for (const fixture of resources) {
-      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input));
-        if (url.pathname.endsWith(`/items/${fixture.item.id}`)) return json(fixture.item);
-        if (fixture.detail === null) throw new Error('unexpected detail fetch');
-        return json(fixture.detail);
+  /** Reads every activity page, as a synchronization does before it asks for anything else. */
+  async function readActivities(adapter: ReturnType<typeof provider>) {
+    let pageToken: string | null = null;
+    for (let pageNumber = 1; pageNumber === 1 || pageToken !== null; pageNumber += 1) {
+      const page: LearningProviderPage<LearningActivity> = await invokeLearningProvider(adapter, {
+        method: 'syncActivities',
+        request: {
+          subject: { connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42' },
+          page: { pageSize: 100, pageNumber, pageToken }, operation: operation('42'),
+        },
+        urlPolicy: POLICY, now: () => NOW + 1,
       });
-      const result = await invokeLearningProvider(provider(fetcher), {
+      pageToken = page.nextPageToken;
+    }
+  }
+
+  it('takes page/link/file/video resources from the module list without another request', async () => {
+    const web = `${BASE_URL}/courses/42/modules/items`;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => json(String(input).includes('/modules') ? [{
+      id: 7,
+      items: [
+        { id: 8, title: 'Genesis page', type: 'Page', page_url: 'genesis-1', html_url: `${web}/8` },
+        { id: 9, title: 'Worksheet', type: 'File', content_id: 55, html_url: `${web}/9` },
+        { id: 10, title: 'Reading', type: 'ExternalUrl', external_url: 'https://resources.church.example/genesis', html_url: `${web}/10` },
+        { id: 11, title: 'Video', type: 'ExternalUrl', external_url: 'https://youtu.be/dQw4w9WgXcQ', html_url: `${web}/11` },
+        { id: 12, title: 'Tool', type: 'ExternalTool', external_url: 'https://tool.example', html_url: `${web}/12` },
+      ],
+    }] : []));
+    const adapter = provider(fetcher);
+    await readActivities(adapter);
+    const requests = fetcher.mock.calls.length;
+    const expected = [
+      [8, 'link', `${web}/8`], [9, 'provider_file', `${web}/9`], [10, 'link', `${web}/10`],
+      [11, 'youtube', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'], [12, 'provider_file', `${web}/12`],
+    ] as const;
+    for (const [item, kind, launchUrl] of expected) {
+      const activityId = `module:7:item:${item}`;
+      const result = await invokeLearningProvider(adapter, {
         method: 'syncResources',
         request: {
-          subject: {
-            connectionId: CONNECTION_ID,
-            provider: 'canvas',
-            externalCourseId: '42',
-            externalActivityId: fixture.activityId,
-          },
-          page: { pageSize: 100, pageNumber: 1, pageToken: null },
-          operation: operation('42', fixture.activityId),
+          subject: { connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42', externalActivityId: activityId },
+          page: { pageSize: 100, pageNumber: 1, pageToken: null }, operation: operation('42', activityId),
         },
-        urlPolicy: POLICY,
-        now: () => NOW + 1,
+        urlPolicy: POLICY, now: () => NOW + 1,
       });
       expect(result.items).toHaveLength(1);
-      expect(result.items[0]?.kind).toBe(fixture.kind);
-      if ('launchUrl' in fixture) expect(result.items[0]?.launchUrl).toBe(fixture.launchUrl);
+      expect(result.items[0]).toMatchObject({ kind, launchUrl });
       expect(JSON.stringify(result)).not.toMatch(/body|description|lock_info|file_bytes|verifier/iu);
     }
+    expect(fetcher.mock.calls.length).toBe(requests);
   });
 
-  it('normalizes assignment-backed quiz submissions without grades, comments, answers, or attachments', async () => {
+  it('reads the submissions of the named learners for the whole course, without grades or answers', async () => {
+    const row = {
+      user_id: 99, workflow_state: 'graded', late: true, attempt: 2, submitted_at: '2026-08-17T10:00:00.000Z',
+      graded_at: '2026-08-17T11:00:00.000Z', updated_at: '2026-08-17T11:00:00.000Z', score: 9, body: 'answer',
+    };
+    let rows: unknown[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      expect(url.pathname).toBe('/api/v1/courses/42/assignments/12/submissions');
-      expect(url.searchParams.has('include[]')).toBe(false);
-      return json([{
-        user_id: 99,
-        workflow_state: 'graded',
-        late: true,
-        attempt: 2,
-        submitted_at: '2026-08-17T10:00:00.000Z',
-        graded_at: '2026-08-17T11:00:00.000Z',
-        updated_at: '2026-08-17T11:00:00.000Z',
+      if (url.pathname.endsWith('/quizzes')) return json([{
+        id: 11, assignment_id: 12, title: 'Quiz', published: true, html_url: `${BASE_URL}/courses/42/quizzes/11`,
       }]);
+      if (!url.pathname.endsWith('/submissions')) return json([]);
+      expect(url.pathname).toBe('/api/v1/courses/42/students/submissions');
+      expect(url.searchParams.getAll('student_ids[]')).toEqual(['99', '100']);
+      expect(url.searchParams.has('include[]')).toBe(false);
+      return json(rows);
     });
-    const result = await invokeLearningProvider(provider(fetcher), {
+    const adapter = provider(fetcher);
+    await readActivities(adapter);
+    const submissions = (externalUserIds: readonly string[] | null) => invokeLearningProvider(adapter, {
       method: 'syncSubmissions',
       request: {
         subject: {
-          connectionId: CONNECTION_ID,
-          provider: 'canvas',
-          externalCourseId: '42',
-          externalActivityId: 'quiz:11:assignment:12',
-          externalEnrollmentId: null,
+          connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42',
+          externalActivityId: null, externalEnrollmentId: null,
         },
-        page: { pageSize: 100, pageNumber: 1, pageToken: null },
-        operation: operation('42', 'quiz:11:assignment:12'),
+        externalUserIds, page: { pageSize: 100, pageNumber: 1, pageToken: null }, operation: operation('42'),
       },
       now: () => NOW + 1,
     });
+    // The second row belongs to an assignment that did not exist when the lists were read.
+    rows = [{ ...row, assignment_id: 12 }, { ...row, assignment_id: 13 }];
+    const result = await submissions(['99', '100']);
+    expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
-      externalUserId: '99',
-      status: 'returned',
-      late: 1,
-      attemptNumber: 2,
-      submittedAt: '2026-08-17T10:00:00.000Z',
-      returnedAt: '2026-08-17T11:00:00.000Z',
+      externalActivityId: 'quiz:11:assignment:12', externalUserId: '99', status: 'returned', late: 1, attemptNumber: 2,
+      submittedAt: '2026-08-17T10:00:00.000Z', returnedAt: '2026-08-17T11:00:00.000Z',
     });
     expect(JSON.stringify(result)).not.toMatch(/grade|score|comment|answer|attachment/iu);
+    rows = [{ ...row, user_id: 7, assignment_id: 12 }];
+    await expect(submissions(['99', '100'])).rejects.toMatchObject({ code: 'malformed_response' });
+    await expect(submissions(null)).rejects.toMatchObject({ code: 'provider_unavailable' });
   });
 
   it('classifies auth, throttle, retry-after, transient, oversized, timeout, and redirect failures safely', async () => {

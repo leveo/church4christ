@@ -4,6 +4,7 @@ import {
   learningSyntheticEnrollmentId,
   learningValidation,
   normalizeGoogleClassroomRosterRecord,
+  normalizeLearningLaunchUrl,
   type LearningActivity,
   type LearningConnectionUrlPolicy,
   type LearningCourse,
@@ -35,9 +36,9 @@ const GOOGLE_REQUEST_TIMEOUT_MS = 30_000;
 const COURSE_FIELDS = 'courses(id,name,courseState,alternateLink,updateTime),nextPageToken';
 const ROSTER_TEACHER_FIELDS = 'teachers(courseId,userId),nextPageToken';
 const ROSTER_STUDENT_FIELDS = 'students(courseId,userId),nextPageToken';
-const MATERIAL_LIST_FIELDS = 'courseWorkMaterial(id,title,state,alternateLink,creationTime,updateTime),nextPageToken';
-const COURSEWORK_LIST_FIELDS = 'courseWork(id,title,state,workType,alternateLink,dueDate,dueTime,creationTime,updateTime),nextPageToken';
-const RESOURCE_FIELDS = 'id,title,state,alternateLink,creationTime,updateTime,materials(youtubeVideo(id,title,alternateLink),driveFile(driveFile(id,title,alternateLink),shareMode),link(url,title),form(formUrl,responseUrl,title))';
+const ATTACHMENT_FIELDS = 'materials(youtubeVideo(id,title,alternateLink),driveFile(driveFile(id,title,alternateLink),shareMode),link(url,title),form(formUrl,responseUrl,title))';
+const MATERIAL_LIST_FIELDS = `courseWorkMaterial(id,title,state,alternateLink,creationTime,updateTime,${ATTACHMENT_FIELDS}),nextPageToken`;
+const COURSEWORK_LIST_FIELDS = `courseWork(id,title,state,workType,alternateLink,dueDate,dueTime,creationTime,updateTime,${ATTACHMENT_FIELDS}),nextPageToken`;
 const SUBMISSION_FIELDS = 'studentSubmissions(courseId,courseWorkId,userId,state,late,updateTime,submissionHistory(stateHistory(state,stateTimestamp))),nextPageToken';
 const PHASE_PREFIXES = Object.freeze(['teachers', 'students', 'materials', 'coursework'] as const);
 
@@ -320,8 +321,8 @@ function mapActivity(
   source: 'material' | 'coursework',
 ): LearningActivity {
   const allowed = source === 'material'
-    ? ['id', 'title', 'state', 'alternateLink', 'creationTime', 'updateTime']
-    : ['id', 'title', 'state', 'workType', 'alternateLink', 'dueDate', 'dueTime', 'creationTime', 'updateTime'];
+    ? ['id', 'title', 'state', 'alternateLink', 'creationTime', 'updateTime', 'materials']
+    : ['id', 'title', 'state', 'workType', 'alternateLink', 'dueDate', 'dueTime', 'creationTime', 'updateTime', 'materials'];
   const required = source === 'material' ? ['id', 'title', 'state'] : ['id', 'title', 'state', 'workType'];
   const row = exactOptionalRecord(value, allowed, required);
   const rawId = learningValidation.externalId(row.id);
@@ -359,24 +360,34 @@ function stableResourceId(prefix: string, source: string): string {
   return `${prefix}_${hash.toString(16).padStart(16, '0')}`;
 }
 
+/** An address outside the approved list is reached through its Classroom item, not from here. */
+function linkTarget(url: string, activity: LearningActivity, policy: LearningConnectionUrlPolicy): string {
+  try { return normalizeLearningLaunchUrl(url, policy, 'external_link'); } catch { return activity.launchUrl; }
+}
+
 function mapResource(
   value: unknown,
   connectionId: number,
   courseId: string,
-  activityId: string,
-  providerUpdatedAt: string | null,
-): LearningResource {
+  activity: LearningActivity,
+  policy: LearningConnectionUrlPolicy,
+): LearningResource | null {
   const carrier = exactOptionalRecord(value, ['youtubeVideo', 'driveFile', 'link', 'form']);
+  // A kind of attachment this application does not ask for arrives without any field.
+  if (Object.keys(carrier).length === 0) return null;
   if (Object.keys(carrier).length !== 1) learningValidation.invalid();
   const common = { connectionId, provider: 'google_classroom' as const, externalCourseId: courseId,
-    externalActivityId: activityId, providerUpdatedAt };
+    externalActivityId: activity.externalActivityId, providerUpdatedAt: activity.providerUpdatedAt };
+  // Classroom does not promise a title for every attachment.
+  const title = (raw: unknown) => raw === undefined || raw === ''
+    ? activity.title : string(raw, LEARNING_LIMITS.titleBytes);
   if (carrier.youtubeVideo !== undefined) {
-    const row = exactOptionalRecord(carrier.youtubeVideo, ['id', 'title', 'alternateLink'], ['id', 'title']);
+    const row = exactOptionalRecord(carrier.youtubeVideo, ['id', 'title', 'alternateLink'], ['id']);
     const youtubeVideoId = string(row.id, 11);
     return Object.freeze({
       ...common,
       externalResourceId: `youtube:${youtubeVideoId}`,
-      title: string(row.title, LEARNING_LIMITS.titleBytes),
+      title: title(row.title),
       kind: 'youtube',
       launchUrl: row.alternateLink === undefined
         ? `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeVideoId)}`
@@ -389,34 +400,38 @@ function mapResource(
     if (wrapper.shareMode !== undefined) {
       learningValidation.oneOf(wrapper.shareMode, ['UNKNOWN_SHARE_MODE', 'VIEW', 'EDIT', 'STUDENT_COPY'] as const);
     }
-    const row = exactOptionalRecord(wrapper.driveFile, ['id', 'title', 'alternateLink'], ['id', 'title', 'alternateLink']);
+    const row = exactOptionalRecord(wrapper.driveFile, ['id', 'title', 'alternateLink'], ['id', 'alternateLink']);
     const id = learningValidation.externalId(row.id);
+    const url = string(row.alternateLink, LEARNING_LIMITS.urlBytes);
+    // Drive also lists things that live elsewhere, such as Google Sites.
+    let file = true;
+    try { normalizeLearningLaunchUrl(url, policy, 'provider_file'); } catch { file = false; }
     return Object.freeze({
       ...common,
       externalResourceId: `drive:${id}`,
-      title: string(row.title, LEARNING_LIMITS.titleBytes),
-      kind: 'provider_file', launchUrl: string(row.alternateLink, LEARNING_LIMITS.urlBytes),
+      title: title(row.title),
+      kind: file ? 'provider_file' : 'link', launchUrl: file ? url : activity.launchUrl,
       youtubeVideoId: null, mimeType: null, sizeBytes: null,
     });
   }
   if (carrier.link !== undefined) {
-    const row = exactOptionalRecord(carrier.link, ['url', 'title'], ['url', 'title']);
+    const row = exactOptionalRecord(carrier.link, ['url', 'title'], ['url']);
     const url = string(row.url, LEARNING_LIMITS.urlBytes);
     return Object.freeze({
       ...common,
       externalResourceId: stableResourceId('link', url),
-      title: string(row.title, LEARNING_LIMITS.titleBytes),
-      kind: 'link', launchUrl: url, youtubeVideoId: null, mimeType: null, sizeBytes: null,
+      title: title(row.title),
+      kind: 'link', launchUrl: linkTarget(url, activity, policy), youtubeVideoId: null, mimeType: null, sizeBytes: null,
     });
   }
-  const row = exactOptionalRecord(carrier.form, ['formUrl', 'responseUrl', 'title'], ['formUrl', 'title']);
+  const row = exactOptionalRecord(carrier.form, ['formUrl', 'responseUrl', 'title'], ['formUrl']);
   const url = string(row.formUrl, LEARNING_LIMITS.urlBytes);
   if (row.responseUrl !== undefined) string(row.responseUrl, LEARNING_LIMITS.urlBytes);
   return Object.freeze({
     ...common,
     externalResourceId: stableResourceId('form', url),
-    title: string(row.title, LEARNING_LIMITS.titleBytes),
-    kind: 'link', launchUrl: url, youtubeVideoId: null, mimeType: null, sizeBytes: null,
+    title: title(row.title),
+    kind: 'link', launchUrl: linkTarget(url, activity, policy), youtubeVideoId: null, mimeType: null, sizeBytes: null,
   });
 }
 
@@ -424,17 +439,13 @@ function mapSubmission(
   value: unknown,
   connectionId: number,
   courseId: string,
-  activityId: string,
 ): LearningProviderSubmission {
   const row = exactOptionalRecord(value, [
     'id', 'courseId', 'courseWorkId', 'userId', 'state', 'late', 'updateTime', 'submissionHistory',
   ], ['courseId', 'courseWorkId', 'userId', 'state']);
   if (row.id !== undefined) learningValidation.externalId(row.id);
-  const rawActivityId = activityId.slice('coursework:'.length);
-  if (
-    learningValidation.externalId(row.courseId) !== courseId
-    || learningValidation.externalId(row.courseWorkId) !== rawActivityId
-  ) learningValidation.invalid();
+  if (learningValidation.externalId(row.courseId) !== courseId) learningValidation.invalid();
+  const activityId = `coursework:${learningValidation.externalId(row.courseWorkId)}`;
   const externalUserId = learningValidation.externalId(row.userId);
   const state = learningValidation.oneOf(row.state, [
     'NEW', 'CREATED', 'TURNED_IN', 'RETURNED', 'RECLAIMED_BY_STUDENT',
@@ -578,6 +589,10 @@ export function createGoogleClassroomProvider(
     });
   };
 
+  // The activity lists already carry the attachments, so one request answers for a whole page of
+  // activities. Resources are then served from here without asking the provider again.
+  const attachments = new Map<string, readonly LearningResource[]>();
+
   const adapter: LearningProvider = {
     provider: 'google_classroom',
 
@@ -659,9 +674,15 @@ export function createGoogleClassroomProvider(
         const row = exactOptionalRecord(value, [responseKey, 'nextPageToken']);
         const next = optionalPageToken(row.nextPageToken);
         return {
-          items: optionalArray(row[responseKey]).map((item) => mapActivity(
-            item, connectionId, courseId, materials ? 'material' : 'coursework',
-          )),
+          items: optionalArray(row[responseKey]).map((item) => {
+            const activity = mapActivity(item, connectionId, courseId, materials ? 'material' : 'coursework');
+            attachments.set(activity.externalActivityId, Object.freeze(
+              optionalArray(learningValidation.dataRecord(item).materials)
+                .map((resource) => mapResource(resource, connectionId, courseId, activity, policy))
+                .filter((resource) => resource !== null),
+            ));
+            return activity;
+          }),
           requestPageToken: input.page.pageToken,
           nextPageToken: materials
             ? phaseToken(next === null ? 'coursework' : 'materials', next ?? '')
@@ -673,56 +694,34 @@ export function createGoogleClassroomProvider(
 
     async syncResources(input: LearningSyncResourcesRequest) {
       if (input.page.pageToken !== null || input.page.pageNumber !== 1) learningValidation.invalid();
-      const courseId = input.subject.externalCourseId;
-      const activityId = input.subject.externalActivityId;
-      const separator = activityId.indexOf(':');
-      if (separator < 1) learningValidation.invalid();
-      const source = activityId.slice(0, separator);
-      const rawId = learningValidation.externalId(activityId.slice(separator + 1));
-      const collection = source === 'material'
-        ? 'courseWorkMaterials'
-        : source === 'coursework' ? 'courseWork' : learningValidation.invalid();
-      const url = new URL(
-        `/v1/courses/${encodeURIComponent(courseId)}/${collection}/${encodeURIComponent(rawId)}`,
-        GOOGLE_CLASSROOM_API_ORIGIN,
-      );
-      url.searchParams.set('fields', RESOURCE_FIELDS);
-      const response = await request(url, input.operation);
-      return readAndNormalizeLearningPage(response, input.operation, (value) => {
-        const row = exactOptionalRecord(value, [
-          'id', 'title', 'state', 'alternateLink', 'creationTime', 'updateTime', 'materials',
-        ], ['id', 'title', 'state']);
-        if (learningValidation.externalId(row.id) !== rawId) learningValidation.invalid();
-        const updatedAt = nullableTimestamp(row.updateTime);
-        return {
-          items: optionalArray(row.materials).map((item) => mapResource(
-            item, connectionId, courseId, activityId, updatedAt,
-          )),
-          requestPageToken: null,
-          nextPageToken: null,
-          pageNumber: 1,
-        };
-      }, { kind: 'resources', urlPolicy: policy }, dependencies.now);
+      const known = attachments.get(input.subject.externalActivityId) ?? learningValidation.invalid();
+      return readAndNormalizeLearningPage(new Response(JSON.stringify(known)), input.operation, (value) => ({
+        items: value, requestPageToken: null, nextPageToken: null, pageNumber: 1,
+      }), { kind: 'resources', urlPolicy: policy }, dependencies.now);
     },
 
     async syncSubmissions(input: LearningSyncSubmissionsRequest) {
       const courseId = input.subject.externalCourseId;
-      const activityId = input.subject.externalActivityId;
-      if (!activityId.startsWith('coursework:')) learningValidation.invalid();
-      const rawId = learningValidation.externalId(activityId.slice('coursework:'.length));
+      const learners = input.externalUserIds;
+      // Classroom filters by one learner or not at all.
+      if (
+        input.subject.externalActivityId !== null || input.subject.externalEnrollmentId !== null
+        || (learners !== null && learners.length !== 1)
+      ) learningValidation.invalid();
       const url = new URL(
-        `/v1/courses/${encodeURIComponent(courseId)}/courseWork/${encodeURIComponent(rawId)}/studentSubmissions`,
+        `/v1/courses/${encodeURIComponent(courseId)}/courseWork/-/studentSubmissions`,
         GOOGLE_CLASSROOM_API_ORIGIN,
       );
       addPageQuery(url, input.page.pageSize, input.page.pageToken, SUBMISSION_FIELDS);
-      if (input.subject.externalEnrollmentId !== null) learningValidation.invalid();
+      if (learners !== null) url.searchParams.set('userId', learners[0]);
       const response = await request(url, input.operation);
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
         const row = exactOptionalRecord(value, ['studentSubmissions', 'nextPageToken']);
         return {
-          items: optionalArray(row.studentSubmissions).map((item) => mapSubmission(
-            item, connectionId, courseId, activityId,
-          )),
+          items: optionalArray(row.studentSubmissions)
+            .map((item) => mapSubmission(item, connectionId, courseId))
+            // Work that is a draft, deleted, or newer than the activity list just read.
+            .filter((item) => attachments.has(item.externalActivityId)),
           requestPageToken: input.page.pageToken,
           nextPageToken: optionalPageToken(row.nextPageToken),
           pageNumber: input.page.pageNumber,

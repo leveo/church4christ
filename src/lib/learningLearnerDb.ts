@@ -1,5 +1,5 @@
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
-import { learningEligiblePersonSql } from './learningDb';
+import { LEARNING_MAX_ATOMIC_ENTITIES, learningEligiblePersonSql } from './learningDb';
 import { GOOGLE_RESOURCE_ORIGINS } from './learningProviderUrls';
 import {
   LEARNING_LIMITS,
@@ -16,8 +16,10 @@ import {
 } from './learningModel';
 
 const MAX_LEARNER_COURSES = 100;
-const MAX_LEARNER_ACTIVITIES = 1_000;
-const MAX_LEARNER_RESOURCES = 1_000;
+// Across all of a member's courses. Never below what one synchronization may store for one course,
+// or a class that synchronizes would stop its members' pages from opening.
+const MAX_LEARNER_ACTIVITIES = LEARNING_MAX_ATOMIC_ENTITIES;
+const MAX_LEARNER_RESOURCES = LEARNING_MAX_ATOMIC_ENTITIES;
 export const LEARNING_DEFAULT_FRESHNESS_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
 export class LearningLearnerDataError extends Error {

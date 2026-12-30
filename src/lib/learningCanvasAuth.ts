@@ -5,7 +5,7 @@ import {
   type LearningCredentialEnvelope,
   type LearningCredentialKeyRing,
 } from './learningCredentials';
-import { CANVAS_REQUIRED_SCOPES } from './learningCanvasProvider';
+import { CANVAS_EARLIER_SCOPES, CANVAS_REQUIRED_SCOPES } from './learningCanvasProvider';
 import {
   LEARNING_LIMITS,
   learningValidation,
@@ -176,22 +176,25 @@ export async function createCanvasOAuthAuthorizationRequest(rawInput: {
   }
 }
 
+type CanvasScopes = typeof CANVAS_REQUIRED_SCOPES | typeof CANVAS_EARLIER_SCOPES;
+
 export interface CanvasCredential {
   readonly version: 1;
   readonly accessToken: string;
   readonly refreshToken: string;
   readonly accessTokenExpiresAt: string;
-  readonly grantedScopes: typeof CANVAS_REQUIRED_SCOPES;
+  readonly grantedScopes: CanvasScopes;
 }
 
-function canonicalScopes(value: unknown): typeof CANVAS_REQUIRED_SCOPES {
+function canonicalScopes(value: unknown, accepted: readonly CanvasScopes[]): CanvasScopes {
   const raw = bounded(value, 8_192);
   const scopes = raw.split(' ');
   if (scopes.some((scope) => scope.length === 0) || new Set(scopes).size !== scopes.length) invalid();
   const actual = [...scopes].sort();
-  const expected = [...CANVAS_REQUIRED_SCOPES].sort();
-  if (actual.length !== expected.length || actual.some((scope, index) => scope !== expected[index])) invalid();
-  return CANVAS_REQUIRED_SCOPES;
+  return accepted.find((candidate) => {
+    const expected = [...candidate].sort();
+    return actual.length === expected.length && actual.every((scope, index) => scope === expected[index]);
+  }) ?? invalid();
 }
 
 function normalizeCredential(value: unknown): CanvasCredential {
@@ -199,17 +202,16 @@ function normalizeCredential(value: unknown): CanvasCredential {
     'version', 'accessToken', 'refreshToken', 'accessTokenExpiresAt', 'grantedScopes',
   ]);
   if (row.version !== 1) invalid();
-  const scopes = learningValidation.dataArray(row.grantedScopes, CANVAS_REQUIRED_SCOPES.length);
-  if (
-    scopes.length !== CANVAS_REQUIRED_SCOPES.length
-    || scopes.some((scope, index) => scope !== CANVAS_REQUIRED_SCOPES[index])
-  ) invalid();
+  const scopes = learningValidation.dataArray(row.grantedScopes, CANVAS_EARLIER_SCOPES.length);
+  const grantedScopes = [CANVAS_REQUIRED_SCOPES, CANVAS_EARLIER_SCOPES].find((candidate) => (
+    scopes.length === candidate.length && scopes.every((scope, index) => scope === candidate[index])
+  )) ?? invalid();
   return Object.freeze({
     version: 1,
     accessToken: asciiToken(row.accessToken, 8_192),
     refreshToken: asciiToken(row.refreshToken, 8_192),
     accessTokenExpiresAt: learningValidation.timestamp(row.accessTokenExpiresAt),
-    grantedScopes: CANVAS_REQUIRED_SCOPES,
+    grantedScopes,
   });
 }
 
@@ -232,7 +234,10 @@ export function normalizeCanvasTokenResponse(
     if (row.token_type !== 'Bearer' && row.token_type !== 'bearer') invalid();
     if (row.canvas_region !== undefined) bounded(row.canvas_region, 64);
     if (row.user !== undefined) learningValidation.dataRecord(row.user);
-    if (row.scope !== undefined) canonicalScopes(row.scope);
+    // A new authorization must grant the current list; refreshing an earlier one returns its own list.
+    const grantedScopes = row.scope === undefined ? CANVAS_REQUIRED_SCOPES : canonicalScopes(
+      row.scope, options.requireRefreshToken ? [CANVAS_REQUIRED_SCOPES] : [CANVAS_REQUIRED_SCOPES, CANVAS_EARLIER_SCOPES],
+    );
     const returnedRefresh = row.refresh_token === undefined ? null : asciiToken(row.refresh_token, 8_192);
     const retained = options.retainedRefreshToken === null
       ? null : asciiToken(options.retainedRefreshToken, 8_192);
@@ -244,7 +249,7 @@ export function normalizeCanvasTokenResponse(
       accessToken: asciiToken(row.access_token, 8_192),
       refreshToken: safeRefreshToken,
       accessTokenExpiresAt: new Date(now + expiresIn * 1_000).toISOString(),
-      grantedScopes: CANVAS_REQUIRED_SCOPES,
+      grantedScopes,
     });
   } catch (error) {
     if (error instanceof LearningCanvasAuthError) throw error;

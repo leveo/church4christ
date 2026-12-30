@@ -25,6 +25,8 @@ export interface FakeCourse {
   students: FakeAccount[];
   /** Course work id to title. */
   work: Map<string, string>;
+  /** Material id to title; each has one link and one Drive file attached. */
+  materials: Map<string, string>;
   /** `${workId}/${accountId}` to its submission. */
   submissions: Map<string, FakeSubmission>;
 }
@@ -36,13 +38,15 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 export class FakeClassroom {
   readonly courses = new Map<string, FakeCourse>();
   readonly calls: string[] = [];
+  /** The learner named by each submissions request, or null when the whole class was read. */
+  readonly submissionReads: (string | null)[] = [];
   grantedScopes: readonly string[] = GOOGLE_CLASSROOM_SCOPES;
   /** Set to make every Classroom read fail with this HTTP status. */
   outage: number | null = null;
 
   addCourse(id: string, name: string): FakeCourse {
     const course: FakeCourse = {
-      id, name, teachers: [], students: [], work: new Map(), submissions: new Map(),
+      id, name, teachers: [], students: [], work: new Map(), materials: new Map(), submissions: new Map(),
     };
     this.courses.set(id, course);
     return course;
@@ -94,33 +98,46 @@ export class FakeClassroom {
         ...(offset + size < course[collection].length ? { nextPageToken: String(offset + size) } : {}),
       });
     }
-    if (collection === 'courseWorkMaterials') return json({});
-    if (collection !== 'courseWork') throw new Error(`unexpected path ${url.pathname}`);
-    const workRow = (id: string) => ({ id, title: course.work.get(id), state: 'PUBLISHED' });
-    if (itemId === undefined) {
-      return json(course.work.size === 0 ? {} : {
-        courseWork: [...course.work.keys()].map((id) => ({ ...workRow(id), workType: 'ASSIGNMENT' })),
-      });
-    }
-    if (sub === undefined) return json(workRow(itemId));
     const size = Number(url.searchParams.get('pageSize'));
     const offset = Number(url.searchParams.get('pageToken') ?? 0);
-    return json({
-      ...(offset + size < course.students.length ? { nextPageToken: String(offset + size) } : {}),
-      studentSubmissions: course.students.slice(offset, offset + size).map((account) => {
-        const submission = course.submissions.get(`${itemId}/${account.id}`) ?? { state: 'NEW', at: '' };
-        return {
-          courseId, courseWorkId: itemId, userId: account.id, state: submission.state,
-          ...(submission.state === 'NEW' ? {} : {
-            updateTime: submission.at,
-            submissionHistory: [
-              { stateHistory: { state: 'TURNED_IN', stateTimestamp: submission.at } },
-              ...(submission.state === 'RETURNED'
-                ? [{ stateHistory: { state: 'RETURNED', stateTimestamp: submission.at } }] : []),
-            ],
-          }),
-        };
-      }),
+    const page = <T>(key: string, rows: readonly T[], shape: (row: T) => unknown) => json({
+      ...(rows.length === 0 ? {} : { [key]: rows.slice(offset, offset + size).map(shape) }),
+      ...(offset + size < rows.length ? { nextPageToken: String(offset + size) } : {}),
+    });
+    const withMaterials = (url.searchParams.get('fields') ?? '').includes('materials(');
+    if (collection === 'courseWorkMaterials' && itemId === undefined) {
+      return page('courseWorkMaterial', [...course.materials], ([id, title]) => ({
+        id, title, state: 'PUBLISHED',
+        ...(withMaterials ? { materials: [
+          { link: { url: `https://reading.example/${id}`, title: `Reading ${id}` } },
+          { driveFile: { driveFile: { id: `drive-${id}`, title: `Sheet ${id}`, alternateLink: `https://drive.google.com/file/d/${id}/view` }, shareMode: 'VIEW' } },
+        ] } : {}),
+      }));
+    }
+    if (collection === 'courseWork' && itemId === undefined) {
+      return page('courseWork', [...course.work], ([id, title]) => ({ id, title, state: 'PUBLISHED', workType: 'ASSIGNMENT' }));
+    }
+    if (collection !== 'courseWork' || itemId !== '-' || sub !== 'studentSubmissions') {
+      throw new Error(`unexpected path ${url.pathname}`);
+    }
+    const only = url.searchParams.get('userId');
+    this.submissionReads.push(only);
+    if (only !== null && !course.students.some((account) => account.id === only)) return json({}, 404);
+    const rows = course.students.filter((account) => only === null || account.id === only)
+      .flatMap((account) => [...course.work.keys()].map((work) => ({ account, work })));
+    return page('studentSubmissions', rows, ({ account, work }) => {
+      const submission = course.submissions.get(`${work}/${account.id}`) ?? { state: 'NEW', at: '' };
+      return {
+        courseId, courseWorkId: work, userId: account.id, state: submission.state,
+        ...(submission.state === 'NEW' ? {} : {
+          updateTime: submission.at,
+          submissionHistory: [
+            { stateHistory: { state: 'TURNED_IN', stateTimestamp: submission.at } },
+            ...(submission.state === 'RETURNED'
+              ? [{ stateHistory: { state: 'RETURNED', stateTimestamp: submission.at } }] : []),
+          ],
+        }),
+      };
     });
   };
 }

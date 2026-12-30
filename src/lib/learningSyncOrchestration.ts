@@ -31,7 +31,7 @@ export const LEARNING_SYNC_RUN_LIMITS = Object.freeze({
   baseBackoffMs: 250,
   maxBackoffMs: 2_000,
   googleMaxPagesPerAttempt: 21,
-  canvasMaxPagesPerAttempt: 10,
+  canvasMaxPagesPerAttempt: 21,
 });
 
 // An empty course already needs about this many provider pages, so a retry with less cannot succeed.
@@ -307,7 +307,7 @@ export async function runLearningSyncWithRetry(
         }
         const safe = error instanceof LearningSynchronizationError
           ? error : new LearningSynchronizationError('internal_error', provider);
-        if (permanentReconnect(safe) && dependencies.markReconnectRequired) {
+        if (permanentReconnect(safe) && !safe.connectionAccepted && dependencies.markReconnectRequired) {
           try { await dependencies.markReconnectRequired(safe.code as 'authentication_required' | 'permission_denied'); }
           catch { /* keep the authoritative provider failure */ }
         }

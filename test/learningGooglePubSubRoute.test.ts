@@ -280,12 +280,8 @@ describe('Google Pub/Sub HTTP push boundary', () => {
         return env.DB.batch<T>(statements.map((statement) => (statement as TrackedStatement).inner));
       },
     };
-    // More materials than one notification may page through, so synchronization is rejected.
-    const activities = Array.from({ length: 50 }, (_, index) => ({
-      id: `material-${index + 1}`, title: `Material ${index + 1}`, state: 'PUBLISHED',
-      alternateLink: `https://classroom.google.com/c/course-1/m/material-${index + 1}/details`,
-      updateTime: '2026-08-17T11:30:00.000Z',
-    }));
+    // More pages than one notification may read, so synchronization is rejected.
+    let materialPages = 0;
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       if (url.toString() === 'https://oauth2.googleapis.com/token') {
@@ -304,16 +300,13 @@ describe('Google Pub/Sub HTTP push boundary', () => {
       if (url.pathname.endsWith('/teachers')) return new Response('{}');
       if (url.pathname.endsWith('/students')) return new Response('{}');
       if (url.pathname.endsWith('/courseWorkMaterials')) {
-        return new Response(JSON.stringify({ courseWorkMaterial: activities }));
+        materialPages += 1;
+        return new Response(JSON.stringify({
+          courseWorkMaterial: [{ id: `material-${materialPages}`, title: 'Material', state: 'PUBLISHED' }],
+          nextPageToken: `page-${materialPages + 1}`,
+        }));
       }
       if (url.pathname.endsWith('/courseWork')) return new Response('{}');
-      const material = /\/courseWorkMaterials\/(material-\d+)$/u.exec(url.pathname)?.[1];
-      if (material) return new Response(JSON.stringify({
-        id: material, title: material, state: 'PUBLISHED',
-        materials: material === 'material-1'
-          ? [{ link: { url: 'https://forms.google.com/budget', title: 'Budget resource' } }]
-          : [],
-      }));
       throw new Error(`unexpected ${init?.method ?? 'GET'} ${url.pathname}`);
     });
     const productionDeps = {
