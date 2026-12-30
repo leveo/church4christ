@@ -87,6 +87,19 @@ const PRIVATE_TABLES_BY_CAPABILITY = Object.freeze({
   ]),
 });
 const SUPABASE_TABLES_BY_CAPABILITY = Object.freeze({});
+// On main from 27 to 30 December 2026, then held back for the finance update, which brings the file back
+// unchanged. A database that has it keeps its tables and is fine without the file; see docs/upgrade.md.
+export const HELD_SUPABASE_MIGRATIONS = Object.freeze(['0051_giving_expenses.sql']);
+
+/** Compare recorded history with the sorted files. Only a held migration may be recorded without its file. */
+export function compareSupabaseHistory(recorded, files) {
+  const held = HELD_SUPABASE_MIGRATIONS.filter((name) => recorded.includes(name) && !files.includes(name));
+  const rest = recorded.filter((name) => !held.includes(name));
+  return {
+    complete: new Set(recorded).size === recorded.length && rest.length === files.length && files.every((name, index) => rest[index] === name),
+    held,
+  };
+}
 
 function rows(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join('|') !== 'meta|results|success' ||
@@ -284,8 +297,11 @@ export async function checkDatabase(options) {
       const expected = files.filter((file) => file.endsWith('.sql')).sort();
       const migrationRows = await queryAll(query(options.db, 'SELECT name FROM _migrations ORDER BY name'));
       const actual = migrationRows.map((row) => plainRow(row) && Object.keys(row).length === 1 && typeof row.name === 'string' ? row.name : null);
-      if (actual.includes(null) || new Set(actual).size !== actual.length || actual.length !== expected.length || expected.some((name, index) => actual[index] !== name)) {
+      const history = compareSupabaseHistory(actual, expected);
+      if (!history.complete) {
         checks.push(issue('database.migrations', 'Supabase migration history does not exactly match the sorted migration files.', 'Run the Supabase migration command and investigate any unexpected history rows.'));
+      } else if (history.held.length > 0) {
+        checks.push(result('database.held-migration', 'info', `This database has the tables of ${history.held.join(', ')}, for the expenses feature that is held back for a later finance update. This version does not use them; they and their data stay.`, 'No action is required. Do not delete the tables or the _migrations row. See "Expenses are held back" in docs/upgrade.md.'));
       }
     } catch {
       checks.push(issue('database.migrations', 'Supabase migration history could not be verified.', 'Verify _migrations and the migrations-supabase directory.'));
