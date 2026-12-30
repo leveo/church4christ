@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { savePerson, setPersonFlags, softDeletePerson } from '../src/lib/adminDb';
+import { getPerson, listPeople, savePerson, setPersonFlags, softDeletePerson } from '../src/lib/adminDb';
 import { GRANTABLE_AREAS } from '../src/lib/adminAreas';
 
 const db = env.DB;
@@ -99,7 +99,15 @@ describe('last super admin guard', () => {
   });
   it('non-super rows are unaffected by the guard', async () => {
     await setPersonFlags(db, 2, { active: false });
+    expect(await getPerson(db, 2)).toMatchObject({ active: 0, super_admin: 0, role: 'admin' });
+    expect(await superCount()).toBe(1);
+    expect(await getPerson(db, 3)).toMatchObject({ active: 1, super_admin: 0 });
     await softDeletePerson(db, 3);
+    expect(await db.prepare('SELECT deleted_at, super_admin FROM people WHERE id=3').first())
+      .toEqual({ deleted_at: expect.any(String), super_admin: 0 });
+    expect(await getPerson(db, 3)).toBeNull();
+    expect((await listPeople(db)).map(p => p.id)).not.toContain(3);
+    expect(await superCount()).toBe(1);
   });
   it('rejects a combined multi-flag call on the last super admin, throwing once and leaving the row unchanged', async () => {
     await expect(setPersonFlags(db, 1, { role: 'member', active: false })).rejects.toThrow(/last_super_admin/);
