@@ -49,6 +49,21 @@ beforeEach(async () => {
 afterEach(() => { for (const key of Object.keys(CONFIG)) delete vars[key]; });
 
 describe('/admin backup status', () => {
+  it('reports a short download without recording a successful backup', async () => {
+    await job(1,
+      () => Response.json({ result: { signed_url: 'https://storage.invalid/dump' } }),
+      () => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('CREATE TAB'));
+          controller.close();
+        },
+      }), { headers: { 'content-length': '100' } }),
+    );
+    expect(await superAdmin()).toMatchObject({ state: 'failed', text: expect.stringContaining('No backup has succeeded yet') });
+    expect(await env.DB.prepare("SELECT key FROM settings WHERE key LIKE 'backup.%'").raw()).toEqual([['backup.last_failure']]);
+    expect((await env.MEDIA.list({ prefix: 'backups/' })).objects).toHaveLength(0);
+  });
+
   it('shows each state to a super admin', async () => {
     expect(await superAdmin()).toMatchObject({ status: 200, state: 'never', text: expect.stringContaining('none has run yet') });
     await succeed(72);
