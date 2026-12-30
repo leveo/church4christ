@@ -1334,6 +1334,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.colEditor': 'संपादक',
   'admin.dashboard.colWhen': 'कब (UTC)',
   'admin.backup.ok': 'पिछला सफल बैकअप: {date} ({age})।',
+  "admin.backup.unconfirmed": "इस बैकअप की पंक्तियों की संख्या की पुष्टि नहीं हुई है। उपयोग से पहले जाँच लें कि बैकअप पूरा है।",
   'admin.backup.stale': 'दो दिन से अधिक समय से कोई बैकअप सफल नहीं हुआ है। हो सकता है कि रात का कार्य चलना बंद हो गया हो।',
   'admin.backup.failed': '{date} का रात्रि बैकअप विफल रहा।',
   'admin.backup.noSuccess': 'अभी तक कोई बैकअप सफल नहीं हुआ है।',

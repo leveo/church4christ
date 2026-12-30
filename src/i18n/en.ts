@@ -1407,6 +1407,7 @@ export default {
   'admin.dashboard.colEditor': 'Edited by',
   'admin.dashboard.colWhen': 'When (UTC)',
   'admin.backup.ok': 'Last successful backup: {date} ({age}).',
+  "admin.backup.unconfirmed": "No matching row counts were confirmed for this backup. Check completeness before use.",
   'admin.backup.stale': 'No backup has succeeded for more than two days. The nightly job may have stopped running.',
   'admin.backup.failed': 'The nightly backup of {date} failed.',
   'admin.backup.noSuccess': 'No backup has succeeded yet.',

@@ -1332,6 +1332,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colEditor": "編集者",
   "admin.dashboard.colWhen": "日時(UTC)",
   "admin.backup.ok": "最後に成功したバックアップ：{date}（{age}）。",
+  "admin.backup.unconfirmed": "バックアップの行数は未確認です。使用前に内容が揃っているか確認してください。",
   "admin.backup.stale": "2日以上、バックアップが成功していません。夜間ジョブが停止している可能性があります。",
   "admin.backup.failed": "{date}の夜間バックアップは失敗しました。",
   "admin.backup.noSuccess": "成功したバックアップはまだありません。",

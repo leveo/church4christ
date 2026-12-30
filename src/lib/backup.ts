@@ -9,6 +9,8 @@ import type { AppDb } from './appDb';
 import { hasBuiltInBackup } from './backendCapabilities';
 import type { DbBackend } from './dbProvider';
 import { setSetting } from './settings';
+import { nightlyManifest } from './backupManifest.mjs';
+import { version } from '../../package.json';
 import {
   BACKUP_FAILURE_KEY,
   BACKUP_SUCCESS_KEY,
@@ -119,7 +121,7 @@ async function putInParts(bucket: R2Bucket, key: string, body: ReadableStream<Ui
   }
 }
 
-export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fetch = fetch, wait: Wait = sleep): Promise<string> {
+export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fetch = fetch, wait: Wait = sleep, snapshot?: (bookmark?: string) => void): Promise<string> {
   const signal = AbortSignal.timeout(BACKUP_DEADLINE_MS);
   const url = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/d1/database/${env.D1_DATABASE_ID}/export`;
   const headers = {
@@ -135,6 +137,7 @@ export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fet
   });
   if (!kickoff.ok) throw await refusedError('D1 export request failed', kickoff);
   let result = ((await kickoff.json()) as { result?: ExportResult }).result;
+  const bookmark = result?.at_bookmark;
 
   let polls = 0;
   while (!signedUrlOf(result)) {
@@ -153,6 +156,7 @@ export async function runD1Backup(env: BackupEnv, now: Date, fetcher: typeof fet
     result = ((await res.json()) as { result?: ExportResult }).result;
   }
 
+  snapshot?.(result?.at_bookmark ?? bookmark);
   try {
     return await copyDump(env.MEDIA, await fetcher(signedUrlOf(result)!, { signal }), now);
   } catch (err) {
@@ -180,9 +184,9 @@ async function copyDump(bucket: R2Bucket, dump: Response, now: Date): Promise<st
 }
 
 /** Remember a finished backup and forget any earlier failure, atomically. */
-async function recordSuccess(env: MaybeBackupEnv, now: Date, key: string): Promise<void> {
+async function recordSuccess(env: MaybeBackupEnv, now: Date, key: string, manifest?: string): Promise<void> {
   const size = await env.MEDIA.head(key).then((object) => object?.size ?? null, () => null);
-  const value = JSON.stringify({ at: now.toISOString(), key, size });
+  const value = JSON.stringify({ at: now.toISOString(), key, size, manifest });
   await env.DB!.batch([
     env.DB!
       .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
@@ -213,9 +217,28 @@ export async function runBackup(env: MaybeBackupEnv, now: Date = new Date(), fet
   }
   let record: () => Promise<void>;
   try {
-    const key = await runD1Backup(env as BackupEnv, now, fetcher, wait);
+    let bookmark: string | undefined;
+    const key = await runD1Backup(env as BackupEnv, now, fetcher, wait, value => { bookmark = value; });
     console.log(`backup complete: ${key}`);
-    record = () => recordSuccess(env, now, key);
+    let manifest: string | undefined;
+    if (env.DB) {
+      try {
+        const object = await env.MEDIA.head(key);
+        const info = await nightlyManifest({
+          base: `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/d1/database/${env.D1_DATABASE_ID}`,
+          headers: { authorization: `Bearer ${env.D1_EXPORT_TOKEN}`, 'content-type': 'application/json' },
+          fetcher, bookmark, object, version, partBytes: PART_BYTES,
+        });
+        await env.MEDIA.put(key + '.manifest.json', JSON.stringify(info), { httpMetadata: { contentType: 'application/json' } });
+        manifest = info.snapshot;
+      } catch {
+        // A repeat run can replace the SQL for the same UTC day. Do not
+        // knowingly leave the previous counts next to a different file.
+        await env.MEDIA.delete(key + '.manifest.json').catch(() => {});
+        console.warn('Backup stored without a manifest. Completeness cannot be confirmed.');
+      }
+    }
+    record = () => recordSuccess(env, now, key, manifest);
   } catch (err) {
     console.error(`backup failed: ${err instanceof Error ? err.message : String(err)}`);
     record = () => recordFailure(env, now, err);

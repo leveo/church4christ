@@ -1332,6 +1332,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.colEditor': 'Diedit oleh',
   'admin.dashboard.colWhen': 'Bila (UTC)',
   'admin.backup.ok': 'Sandaran terakhir yang berjaya: {date} ({age}).',
+  "admin.backup.unconfirmed": "Bilangan baris sandaran ini belum disahkan. Semak kelengkapannya sebelum digunakan.",
   'admin.backup.stale': 'Tiada sandaran berjaya selama lebih daripada dua hari. Tugas malam mungkin sudah berhenti berjalan.',
   'admin.backup.failed': 'Sandaran malam pada {date} gagal.',
   'admin.backup.noSuccess': 'Belum ada sandaran yang berjaya.',

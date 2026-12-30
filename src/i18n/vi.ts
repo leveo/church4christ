@@ -1331,6 +1331,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colEditor": "Chỉnh sửa bởi",
   "admin.dashboard.colWhen": "Thời gian (UTC)",
   "admin.backup.ok": "Lần sao lưu thành công gần nhất: {date} ({age}).",
+  "admin.backup.unconfirmed": "Chưa xác nhận số hàng trong bản sao lưu. Hãy kiểm tra tính đầy đủ trước khi sử dụng.",
   "admin.backup.stale": "Đã hơn hai ngày không có bản sao lưu nào thành công. Tác vụ hằng đêm có thể đã ngừng chạy.",
   "admin.backup.failed": "Bản sao lưu hằng đêm ngày {date} đã thất bại.",
   "admin.backup.noSuccess": "Chưa có bản sao lưu nào thành công.",

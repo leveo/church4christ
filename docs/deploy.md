@@ -754,8 +754,16 @@ routine.
 
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
 token scoped to the minimum and treat the bucket as private — see [`SECURITY.md`](../SECURITY.md).
-The dashboard confirms storage only. [Practice restoring the SQL file](restore.md)
-before relying on it. Uploaded media and Worker secrets need separate recovery plans.
+The dashboard confirms storage only. Download the matching `.sql.manifest.json`
+beside the SQL if present. The Worker counts every application table on the
+exported database and compares its current [Time Travel bookmark](https://developers.cloudflare.com/api/d1/time-travel/methods/get-bookmark/)
+with the [export bookmark](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/).
+If writes moved the bookmark, those counts are advisory. The Worker uses
+[R2's stored checksum](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#checksums)
+or the [multipart ETag](https://developers.cloudflare.com/r2/objects/upload-objects/)
+without buffering another copy. A missing manifest does not fail the SQL backup.
+The dashboard warns when matching counts are unavailable. [Practice restoring both files](restore.md)
+before relying on them. Uploaded media and Worker secrets need separate recovery plans.
 
 ## 11. (Optional) Put Cloudflare Access in front of `/admin`
 

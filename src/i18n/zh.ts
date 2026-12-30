@@ -1405,6 +1405,7 @@ export default {
   'admin.dashboard.colEditor': '编辑者',
   'admin.dashboard.colWhen': '时间（UTC）',
   'admin.backup.ok': '最近一次成功备份：{date}（{age}）。',
+  "admin.backup.unconfirmed": "本次备份的行数尚未核实。使用前请检查备份是否完整。",
   'admin.backup.stale': '已超过两天没有成功备份，每晚的备份任务可能已停止运行。',
   'admin.backup.failed': '{date}的每晚备份失败。',
   'admin.backup.noSuccess': '尚无成功的备份。',

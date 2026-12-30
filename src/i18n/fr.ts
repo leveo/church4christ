@@ -1333,6 +1333,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colEditor": "Modifié par",
   "admin.dashboard.colWhen": "Quand (UTC)",
   "admin.backup.ok": "Dernière sauvegarde réussie : {date} ({age}).",
+  "admin.backup.unconfirmed": "Le nombre de lignes de cette sauvegarde reste à confirmer. Vérifiez son intégrité avant utilisation.",
   "admin.backup.stale": "Aucune sauvegarde n’a réussi depuis plus de deux jours. La tâche nocturne ne s’exécute peut-être plus.",
   "admin.backup.failed": "La sauvegarde nocturne du {date} a échoué.",
   "admin.backup.noSuccess": "Aucune sauvegarde n’a encore réussi.",

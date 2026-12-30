@@ -1332,6 +1332,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.colEditor': 'Bearbeitet von',
   'admin.dashboard.colWhen': 'Wann (UTC)',
   'admin.backup.ok': 'Letzte erfolgreiche Sicherung: {date} ({age}).',
+  "admin.backup.unconfirmed": "Die Zeilenzahlen dieser Sicherung sind unbestätigt. Prüfen Sie vor der Verwendung die Vollständigkeit.",
   'admin.backup.stale': 'Seit mehr als zwei Tagen ist keine Sicherung gelungen. Der nächtliche Auftrag läuft möglicherweise nicht mehr.',
   'admin.backup.failed': 'Die nächtliche Sicherung vom {date} ist fehlgeschlagen.',
   'admin.backup.noSuccess': 'Bisher ist keine Sicherung gelungen.',

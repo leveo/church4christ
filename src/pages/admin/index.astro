@@ -172,6 +172,7 @@ const visibleRevisions = revisions.filter((r) => {
         : backup.failure && <p>{t(lang, 'admin.backup.noSuccess')}</p>}
     </div>
   )}
+  {backup?.success && backup.success.manifest !== 'matched' && <p class="text-sm text-ink-muted">{t(lang, 'admin.backup.unconfirmed')}</p>}
 
   {stats.length > 0 && <div class="dashboard-summary">
     {stats.map((stat) => <div><span>{stat.label}</span><strong>{stat.value}</strong>{stat.value.includes('/') && <small>{t(lang, 'admin.dashboard.published')} / {t(lang, 'admin.dashboard.drafts')}</small>}</div>)}

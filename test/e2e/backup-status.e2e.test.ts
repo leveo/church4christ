@@ -70,6 +70,9 @@ describe('/admin backup status', () => {
     expect(await superAdmin()).toMatchObject({ state: 'stale', text: expect.stringMatching(/more than two days.*\(3 days ago\)/) });
     await succeed(7);
     expect(await superAdmin()).toMatchObject({ state: 'ok', text: expect.stringMatching(/^Last successful backup: .*\(7 hours ago\)\.$/) });
+    const jwt = await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+    const status = await get('/admin', { cookie: `${SESSION_COOKIE}=${jwt}` });
+    expect(await status.text()).toContain('No matching row counts were confirmed for this backup');
     await fail(1);
     const failed = await superAdmin();
     expect(failed).toMatchObject({ state: 'failed', text: expect.stringMatching(/failed\. Cloudflare refused the export token.*Last successful backup/) });

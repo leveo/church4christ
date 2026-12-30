@@ -1333,6 +1333,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colEditor": "Diubah oleh",
   "admin.dashboard.colWhen": "Kapan (UTC)",
   "admin.backup.ok": "Pencadangan terakhir yang berhasil: {date} ({age}).",
+  "admin.backup.unconfirmed": "Jumlah baris cadangan ini belum terkonfirmasi. Periksa kelengkapannya sebelum digunakan.",
   "admin.backup.stale": "Tidak ada pencadangan yang berhasil selama lebih dari dua hari. Tugas malam mungkin sudah berhenti berjalan.",
   "admin.backup.failed": "Pencadangan malam pada {date} gagal.",
   "admin.backup.noSuccess": "Belum ada pencadangan yang berhasil.",

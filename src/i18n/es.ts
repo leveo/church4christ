@@ -1332,6 +1332,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colEditor": "Editado por",
   "admin.dashboard.colWhen": "Cuándo (UTC)",
   "admin.backup.ok": "Última copia de seguridad correcta: {date} ({age}).",
+  "admin.backup.unconfirmed": "No se confirmó el número de filas de esta copia. Compruebe que esté completa antes de usarla.",
   "admin.backup.stale": "Ninguna copia de seguridad se ha completado en más de dos días. Es posible que la tarea nocturna haya dejado de ejecutarse.",
   "admin.backup.failed": "La copia de seguridad nocturna del {date} falló.",
   "admin.backup.noSuccess": "Todavía no se ha completado ninguna copia de seguridad.",
