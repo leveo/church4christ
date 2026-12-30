@@ -43,7 +43,7 @@ export function restorePostgres(bytes, { host, port, user, target, container }) 
     return result.stdout;
   }
   const psql = (sql, error) => tool('psql', [
-    '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-f', '-',
+    '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-',
     ...host ? ['-h', host] : [], '-p', port, '-U', user, '-d', target,
   ], sql, error);
   const section = name => tool('pg_restore', ['--exit-on-error', '--no-owner', '--file=-', '--section=' + name], bytes, invalid);
@@ -58,7 +58,10 @@ export function restorePostgres(bytes, { host, port, user, target, container }) 
   // change inside the transaction, after the dump header and before any COPY.
   const firstCopy = data.search(/^COPY /m);
   const checks = tables.map(name => `(SELECT count(*) FROM public.${name}) <> ${counts[name]}`).join(' OR ');
+  // --single-transaction commits at clean EOF, even if the writer died
+  // between statements. Only send COMMIT after the verification block.
   psql(`
+    BEGIN;
     DO $$ BEGIN IF NOT (${empty}) THEN RAISE EXCEPTION 'not empty'; END IF; END $$;
     ${pre}
     ${data.slice(0, firstCopy)}
@@ -67,6 +70,7 @@ export function restorePostgres(bytes, { host, port, user, target, container }) 
     ${post}
     SET LOCAL search_path = pg_catalog, public;
     DO $$ BEGIN IF ${checks} OR ${brokenLinks} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
+    COMMIT;
   `, interrupted);
   return counts;
 }
