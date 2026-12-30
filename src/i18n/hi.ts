@@ -1333,7 +1333,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.colContent': 'सामग्री',
   'admin.dashboard.colEditor': 'संपादक',
   'admin.dashboard.colWhen': 'कब (UTC)',
-  "admin.backup.ok": "अंतिम सहेजा गया निर्यात: {date} ({age}).",
+  "admin.backup.ok": "अंतिम सहेजा गया निर्यात: {date} ({age})।",
   "admin.backup.review": "उपयोग से पहले इन पंक्तियों में पंक्ति विराम और संख्याएँ जाँचें ({count})।",
   "admin.backup.unchecked": "इस प्रति के लिए D1 निर्यात के जोखिमों की जाँच नहीं हुई।",
   "admin.backup.unconfirmed": "इस बैकअप की पंक्तियों की संख्या की पुष्टि नहीं हुई है। उपयोग से पहले जाँच लें कि बैकअप पूरा है।",

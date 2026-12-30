@@ -1404,7 +1404,7 @@ export default {
   'admin.dashboard.colContent': '内容',
   'admin.dashboard.colEditor': '编辑者',
   'admin.dashboard.colWhen': '时间（UTC）',
-  "admin.backup.ok": "上次保存的导出文件: {date} ({age}).",
+  "admin.backup.ok": "上次保存的导出文件：{date}（{age}）。",
   "admin.backup.review": "使用前请核对这些行的换行符和数字（共 {count} 行）。",
   "admin.backup.unchecked": "此快照尚未检查 D1 导出风险。",
   "admin.backup.unconfirmed": "本次备份的行数尚未核实。使用前请检查备份是否完整。",

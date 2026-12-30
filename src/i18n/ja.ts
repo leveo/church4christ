@@ -1331,7 +1331,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colContent": "コンテンツ",
   "admin.dashboard.colEditor": "編集者",
   "admin.dashboard.colWhen": "日時(UTC)",
-  "admin.backup.ok": "最後に保存したエクスポート: {date} ({age}).",
+  "admin.backup.ok": "最後に保存したエクスポート：{date}（{age}）。",
   "admin.backup.review": "使用前に該当行の改行と数値を確認してください（{count} 行）。",
   "admin.backup.unchecked": "この時点の D1 エクスポートのリスクは未確認です。",
   "admin.backup.unconfirmed": "バックアップの行数は未確認です。使用前に内容が揃っているか確認してください。",

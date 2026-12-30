@@ -1332,7 +1332,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.colContent": "Contenu",
   "admin.dashboard.colEditor": "Modifié par",
   "admin.dashboard.colWhen": "Quand (UTC)",
-  "admin.backup.ok": "Dernier export enregistré: {date} ({age}).",
+  "admin.backup.ok": "Dernier export enregistré : {date} ({age}).",
   "admin.backup.review": "Vérifiez les sauts de ligne et les nombres de ces lignes avant utilisation ({count}).",
   "admin.backup.unchecked": "Les risques liés à l’export D1 de cette copie n’ont pas été vérifiés.",
   "admin.backup.unconfirmed": "Le nombre de lignes de cette sauvegarde reste à confirmer. Vérifiez son intégrité avant utilisation.",
