@@ -74,6 +74,11 @@ it('shows personal prayer entries on the author’s own tab', async () => {
       .toEqual({ scope: 'private', status: 'approved' });
     expect(await (await get(path, author)).text()).toContain(body);
     for (const viewer of [await session(8, 'ben.wu@example.com'), await session(1, 'admin@example.com')]) {
+      const church = await get('/en/my/prayer?tab=church', viewer);
+      expect(church.status).toBe(200);
+      const feed = await church.text();
+      expect(feed).toContain('Please pray that our church welcomes new neighbors');
+      expect.soft(feed).not.toContain(body);
       const page = await get(path, viewer);
       expect(page.status).toBe(200);
       expect(await page.text()).not.toContain(body);
