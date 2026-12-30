@@ -560,3 +560,8 @@ loss and downtime. Recheck [pricing](https://supabase.com/pricing),
 [backup behavior](https://supabase.com/docs/guides/platform/backups), and
 [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
 because plan terms are subject to change.
+
+Before you rely on an export, read [Backups](upgrade.md#backups): restoring a SQL export can lose tables without
+a clear error. We did not test `supabase db dump`. On its own it saves only the structure, not your data;
+[Supabase's guide](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) also runs
+it with `--role-only` and with `--data-only`. Keep all three files.

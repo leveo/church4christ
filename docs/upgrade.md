@@ -753,13 +753,18 @@ read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-decembe
 ### Children's check-in
 
 - **Upgrade on a day without a children's program,** and before the next one.
-- **Reopen the kiosk page on every tablet after deploying.** A page opened before the upgrade cannot
-  check a child in; it asks the family to reopen the household page.
+- **Reopen the kiosk page on every tablet after deploying.** A family's page opened before the
+  upgrade can still record a pickup but cannot check a child in; it asks to be reopened. An old search page
+  works with one campus. With several it may show "not found", so open the campus's new link.
 - **Each check-in gives one new code** for the children it checks in. Children who are already checked
   in stay as they are, and the kiosk shows no code for them. A child who arrives separately, or returns
   later the same day, gets a new code. Ask families to keep each confirmation.
 - **Pickup at the kiosk** uses the code from that check-in, on the same day. If the pickup is already
   recorded, the kiosk says so and changes nothing.
+- **The day ends at midnight US Central time,** wherever your church is. In Beijing that is 14:00 in winter and
+  13:00 in summer. After that, the kiosk refuses the right code for a child who is still there, **Today** no
+  longer lists the child, and the child can be checked in again with a new code. 1.9.0 counts days the same way.
+  If your program runs across that time, keep a separate list of the children and hand them over in person.
 - **Codes are drawn at random,** so two families can have the same one. Check the child's name too.
 - **Lost a code?** Staff look it up, or check the child out, under **Children → Today**.
 - **If a request fails,** the kiosk asks the family to speak to a staff member. After a lost connection,
@@ -768,8 +773,9 @@ read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-decembe
   campus's link or QR code again from **Children → Kiosk**, because the link now names the campus.
   A super administrator who has **All campuses** selected chooses a campus before opening a kiosk or
   adding a check-in event.
-- **If you go back to 1.9.0,** leave the kiosk closed for the rest of that day, and reopen the page on
-  every tablet before using it again.
+- **If you go back to 1.9.0,** leave the kiosk closed for the rest of that day: put the tablets away and let
+  staff check children out under **Children → Today**. Do not switch the Children module off, because that
+  closes **Today** as well. Reopen the page on every tablet before using it again.
 - Check-ins recorded before the upgrade stay valid, with the codes already given out.
 
 ### Backups
@@ -778,25 +784,45 @@ Keep every backup you have, and do not count on restoring one that you have not 
 exports of a made-up 1.9.0 site into empty local databases:
 
 - **PostgreSQL:** `pg_restore` on the custom dump from [section 2](#2-back-up-before-staging-and-production)
-  reported errors for `service_attendance` and `service_type_checkin_events` and left both empty, although
-  the dump contains their rows. With `--exit-on-error` or `--single-transaction` it stopped instead.
-- **D1:** importing the SQL export with Wrangler stopped with "no such table".
+  reported errors and left three tables empty, although the dump contains their rows: `service_attendance`,
+  `service_type_checkin_events`, and `newcomer_activity`, the newcomer follow-up history. The last one is lost as
+  soon as one newcomer has a note or a follow-up date. With `--exit-on-error` or `--single-transaction` the
+  restore stopped instead.
+- **PostgreSQL, plain SQL export:** restoring it with `psql` lost the same three tables, and `psql` still
+  reported success (exit code 0).
+- **D1:** importing the SQL export with Wrangler stopped with "no such table". The nightly D1 backup is the same
+  kind of export, so it probably cannot be imported directly either, even when the dashboard shows it as
+  successful. We did not test that on a live account.
+- **Not tested:** Supabase's managed backups and D1 Time Travel. Time Travel overwrites the database in place,
+  so do not practice with it on the live site.
 
 This also applies to the staging restore in [section 3](#3-rehearse-the-target-revision-in-staging) and the
 database restore in [section 5](#5-recovery-boundaries). Until a tested restore
 command is part of a release, practice on a new, empty database, never on the live
 one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
-original. Version 1.9.1 has no migration to rehearse, so if a restore into staging fails, you can try this version on
-a staging site with made-up data instead.
+original.
+
+**If a restore into staging fails:** coming from 1.9.0, there is no migration to rehearse, so you can try this
+version on a staging site with made-up data instead. That does not show that your own backup can be restored.
+Coming from an older version, you still have migrations to rehearse on a copy of your data.
 
 ### Planning Center plugin
 
-Updating the site does not update the plugin. If you installed `planning-center-import`, update it to 0.1.4
-with the line for your tool:
+Updating the site does not update the plugin. If you installed `planning-center-import`, update it to 0.1.4,
+then restart any open session.
+
+Claude Code:
 
 ```sh
-claude plugin marketplace update church4christ && claude plugin update planning-center-import@church4christ
-codex plugin marketplace upgrade && codex plugin add planning-center-import@church4christ
+claude plugin marketplace update church4christ
+claude plugin update planning-center-import@church4christ
+```
+
+OpenAI Codex:
+
+```sh
+codex plugin marketplace upgrade
+codex plugin add planning-center-import@church4christ
 ```
 
 See [Planning Center](planning-center-mcp.md#install-the-plugin).
