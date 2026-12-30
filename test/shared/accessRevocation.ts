@@ -7,9 +7,11 @@ import type { AppDb } from '../../src/lib/appDb';
 import { setPersonFlags } from '../../src/lib/adminDb';
 import { upsertCampusMembership, CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { removeMember } from '../../src/lib/groupDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
+import { listHouseholds } from '../../src/lib/householdDb';
 
 // Dev seed: group 2 is private. Member row 5 leads it, row 6 belongs to person 9.
-// People exports require a super admin. Group leadership alone grants neither notes nor exports.
+// People-area staff can export their campus. Group leadership alone grants neither notes nor exports.
 const roster = '/en/groups/2';
 const app = '/en/app/groups/2';
 const manage = roster + '/manage';
@@ -39,16 +41,28 @@ async function refused(res: Response, status: number) {
   }
 }
 
-async function checkOldLinks(db: AppDb, cookie: string) {
+const remove = 'action=remove-member&member_id=6';
+const add = 'action=addNote&body=Followup';
+
+async function checkOldLinks(db: AppDb, cookie: string, personStatus = 403) {
   const rows = async () => ({
     members: (await db.prepare('SELECT * FROM group_members WHERE group_id=2 ORDER BY id').all()).results,
     notes: (await db.prepare('SELECT * FROM person_notes ORDER BY id').all()).results,
   });
   const before = await rows();
   for (const path of [roster, app, manage]) await refused(await get(path, { cookie }), 404);
-  for (const path of [person, csv]) await refused(await get(path, { cookie }), 403);
-  await refused(await post(manage, 'action=remove-member&member_id=6', { cookie }), 404);
-  await refused(await post(person, 'action=addNote&body=Followup', { cookie }), 403);
+  await refused(await get(person, { cookie }), personStatus);
+  if (personStatus === 404) {
+    const exportResponse = await get(csv, { cookie });
+    expect(exportResponse.status).toBe(200);
+    const data = await exportResponse.text();
+    expect(data).toContain('51@example.test');
+    expect(data).not.toContain('esther.lin@example.com');
+  } else {
+    await refused(await get(csv, { cookie }), 403);
+  }
+  await refused(await post(manage, remove, { cookie }), 404);
+  await refused(await post(person, add, { cookie }), personStatus);
   expect(await rows()).toEqual(before);
 }
 
@@ -66,9 +80,20 @@ export function accessCases() {
         }
         const cookie = await session(db, id);
         for (const path of [roster, app, manage]) await visible(cookie, path, name);
-        if (!leader) await visible(cookie, person, note);
-        if (change === 'staff demotion') {
+        expect((await post(manage, remove, { cookie })).status).toBe(303);
+        expect(await db.prepare('SELECT removed_at FROM group_members WHERE id=6').first())
+          .toEqual({ removed_at: expect.any(String) });
+        await db.prepare('UPDATE group_members SET removed_at=NULL WHERE id=6').run();
+        await visible(cookie, manage, name);
+        if (!leader) {
+          await visible(cookie, person, note);
           await visible(cookie, csv, 'esther.lin@example.com');
+          const count = () => db.prepare("SELECT COUNT(*) AS n FROM person_notes WHERE person_id=9 AND body='Followup'").first<number>('n');
+          const before = await count();
+          expect((await post(person, add, { cookie })).status).toBe(303);
+          expect(await count()).toBe(Number(before) + 1);
+        }
+        if (change === 'staff demotion') {
           await setPersonFlags(db, id, { role: 'member', superAdmin: false });
         } else if (leader) {
           expect(await removeMember(db, 5)).toBe(true);
@@ -79,6 +104,17 @@ export function accessCases() {
           const switched = cookie + '; ' + CAMPUS_COOKIE + '=east';
           await visible(switched, '/en/my/household', 'Test Staff');
           await checkOldLinks(db, switched);
+          // Keep the same session and grant staff access in East as well.
+          await upsertCampusMembership(db, { campusId: 77, personId: id, role: 'admin',
+            active: true, finance: false, adminAreas: ['groups', 'people'] });
+          await visible(switched, '/admin/people/' + id, 'Test Staff');
+          await checkOldLinks(db, switched, 404);
+          await db.prepare("INSERT INTO households (id, campus_id, name) VALUES (77,77,'East Household')").run();
+          const main = await listHouseholds(scopeDatabase(db, 1));
+          expect(main.map(h => h.id).sort()).toEqual([1, 2, 3]);
+          expect(await listHouseholds(scopeDatabase(db, 77))).toMatchObject([
+            { id: 77, name: 'East Household', member_count: 0, owner_count: 0 },
+          ]);
           await visible(cookie, manage, name);
           return;
         }
@@ -96,8 +132,13 @@ export function accessCases() {
       const cookie = await session(db, 5);
       await visible(cookie, '/en/app/groups/1', 'Joshua Zhao');
       const path = app + '?person_id=9';
+      await visible(await session(db, 9), path, name);
+      const join = 'action=join&person_id=9';
+      expect((await post('/en/app/groups/3?person_id=9', join, { cookie })).status).toBe(303);
+      expect((await db.prepare('SELECT person_id FROM group_join_requests WHERE group_id=3').all()).results)
+        .toEqual([{ person_id: 5 }]);
       await refused(await get(path, { cookie }), 404);
-      await refused(await post(path, 'action=join&person_id=9', { cookie }), 404);
+      await refused(await post(path, join, { cookie }), 404);
       expect(await db.prepare('SELECT id FROM group_join_requests WHERE group_id=2 AND person_id IN (5,9)').first())
         .toBeNull();
     } finally {
@@ -110,6 +151,7 @@ export function accessCases() {
     try {
       const cookie = await session(db, 7);
       const path = '/en/profile?person_id=9&household_id=2';
+      await visible(await session(db, 9), path, 'Noah Lin');
       const res = await get(path, { cookie });
       expect(res.status).toBe(200);
       const html = await res.text();
@@ -124,6 +166,13 @@ export function accessCases() {
       expect(body).not.toContain('Noah Lin');
       expect(await db.prepare('SELECT display_name FROM household_members WHERE id=8 AND household_id=2').first())
         .toEqual({ display_name: 'Noah Lin' });
+      // The seeded child has check-in history and cannot be deleted even by family.
+      await db.prepare("INSERT INTO household_members (id, household_id, display_name, role) VALUES (88,2,'Test Child','child')").run();
+      const form = '_action=removeDependent&member_id=88';
+      expect((await post(path, form, { cookie })).status).toBe(200);
+      expect(await db.prepare('SELECT id FROM household_members WHERE id=88').first()).toEqual({ id: 88 });
+      expect((await post(path, form, { cookie: await session(db, 9) })).status).toBe(303);
+      expect(await db.prepare('SELECT id FROM household_members WHERE id=88').first()).toBeNull();
     } finally {
       await end();
     }
@@ -140,6 +189,7 @@ export function accessCases() {
       const html = await res.text();
       expect(html).toContain('Ethan Chen');
       expect(html).not.toContain(name);
+      await visible(await session(db, 9), path, name);
       expect(html).not.toContain(note);
       await refused(await get(person, { cookie }), 403);
 
@@ -147,15 +197,21 @@ export function accessCases() {
         people: (await db.prepare('SELECT * FROM people WHERE id=9').all()).results,
         members: (await db.prepare('SELECT * FROM household_members WHERE household_id=2 ORDER BY id').all()).results,
       });
+      await db.prepare('UPDATE household_members SET is_owner=1 WHERE id=4').run();
+      const owner = await session(db, 4);
       const before = await rows();
       expect(before.members).toContainEqual(expect.objectContaining({ id: 5, person_id: 9, is_owner: 0 }));
-      for (const action of ['setOwner', 'updateProfile']) {
-        const edit = await post(household, '_action=' + action +
-          '&household_id=2&member_id=5&first_name=New&last_name=Name&display_name=New+Name', { cookie });
+      const forms = ['updateProfile', 'setOwner'].map(action => '_action=' + action +
+        '&household_id=2&member_id=5&first_name=New&last_name=Name&display_name=New+Name');
+      for (const form of forms) {
+        const edit = await post(household, form, { cookie });
         expect(edit.status).toBe(303);
         expect(edit.headers.get('location')).toBe('/en/my/household?err=generic');
       }
       expect(await rows()).toEqual(before);
+      for (const form of forms) expect((await post(household, form, { cookie: owner })).status).toBe(303);
+      expect((await rows()).people).toMatchObject([{ display_name: 'New Name' }]);
+      expect((await rows()).members).toContainEqual(expect.objectContaining({ id: 5, is_owner: 1 }));
     } finally {
       await end();
     }
