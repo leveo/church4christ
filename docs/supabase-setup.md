@@ -62,7 +62,7 @@ Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or p
 
 As an **August 2026 snapshot**, Supabase Free is suitable for evaluation or a small active
 site that remains within its limits. A project with low activity over about seven days may
-be paused. Free does not include automatic daily backups, so run `supabase db dump`
+be paused. Free does not include automatic daily backups, so make [custom PostgreSQL dumps](upgrade.md#2-back-up-before-staging-and-production)
 regularly, keep encrypted/off-site copies, and perform restore drills. Pro currently
 includes daily backups with seven-day retention. Choose a production plan based on the
 church's continuity and recovery risk, not only expected database size. Terms can change;
@@ -553,8 +553,8 @@ site still runs on Cloudflare, exactly as `deploy.md` describes:
 **Backups.** The nightly **D1 → R2** backup (`deploy.md` step 10) is a D1-only feature — it
 does not run on the Supabase backend, so leave `CF_ACCOUNT_ID`, `D1_DATABASE_ID`, and the
 `D1_EXPORT_TOKEN` secret unset. Supabase Free does not include automatic daily backups:
-schedule regular `supabase db dump` exports, store copies off-site, protect them as member
-data, and test restoration. As of August 2026, Supabase Pro includes daily backups retained
+schedule regular [custom PostgreSQL dumps](upgrade.md#2-back-up-before-staging-and-production), store copies off-site, protect them as member
+data, and [practice restoring them](restore.md). As of August 2026, Supabase Pro includes daily backups retained
 for seven days; evaluate paid plans and optional recovery features against acceptable data
 loss and downtime. Recheck [pricing](https://supabase.com/pricing),
 [backup behavior](https://supabase.com/docs/guides/platform/backups), and

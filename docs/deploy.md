@@ -754,6 +754,8 @@ routine.
 
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
 token scoped to the minimum and treat the bucket as private — see [`SECURITY.md`](../SECURITY.md).
+The dashboard confirms storage only. [Practice restoring the SQL file](restore.md)
+before relying on it. Uploaded media and Worker secrets need separate recovery plans.
 
 ## 11. (Optional) Put Cloudflare Access in front of `/admin`
 

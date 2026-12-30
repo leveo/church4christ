@@ -101,6 +101,8 @@ Back up:
    do not put secret values in Git, a ticket, a changelog, `wrangler.jsonc`, or the backup
    manifest. Store values only in the approved secret manager.
 
+Follow the [practice restore guide](restore.md) for D1 SQL and PostgreSQL custom dumps.
+Direct imports can fail on schema ordering or on older PostgreSQL date functions.
 Verify that the database backup can be read by its restore tool and that the R2 copy contains
 expected recent uploads. A backup that has never been restored in a test environment is not
 a recovery plan.
@@ -296,7 +298,7 @@ Code rollback and data recovery are different operations:
 - **Code rollback:** redeploy the previously recorded immutable revision only when it remains
   compatible with the schema after the forward migrations. Reverting Worker code does not
   undo database or R2 changes.
-- **Database restore:** restore the verified pre-upgrade D1 export, D1 point-in-time state, or
+- **Database restore:** [restore the verified pre-upgrade D1 export](restore.md), D1 point-in-time state, or
   Postgres backup when the old code requires the old schema or when data was corrupted. This
   discards database writes made after the backup/restore point; account for that data loss and
   communicate it before restoring.
