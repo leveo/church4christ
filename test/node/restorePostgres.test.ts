@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { copyCounts, restorePostgres } from '../../scripts/db/restore-postgres.mjs';
-import { tables } from '../../scripts/db/restore-checks.mjs';
+import baseline from '../../scripts/db/restore-v1.9-tables.json';
+import { readdirSync } from 'node:fs';
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }));
 const target = { host: 'localhost', user: 'tester', port: '5432', target: 'practice', container: undefined };
 const archive = Buffer.from('PGDMP');
-const data = tables.map(name => `COPY public.${name} (id) FROM stdin;\n1\n\\.\n`).join('');
+const migrations = readdirSync('migrations-supabase').filter(f => f.endsWith('.sql')).sort().slice(0, 50);
+const data = baseline.postgres.map(name => `COPY ${name} (id) FROM stdin;\n${name === 'public._migrations' ? migrations.join('\n') : '1'}\n\\.\n`).join('');
 
 function tools(...results: (string | Error)[]) {
   const run = vi.mocked(spawnSync).mockReset();
@@ -51,4 +53,21 @@ describe('PostgreSQL restore tool boundaries', () => {
       input: expect.stringMatching(/pre\s+SET LOCAL search_path = pg_catalog, public;\s+COPY[\s\S]*post[\s\S]*count\(\*\) FROM public.people/),
     });
   });
+});
+
+it('checks all PostgreSQL tables and refuses incomplete histories before the target opens', () => {
+  const history: string[] = [];
+  const counts = copyCounts(data, history);
+  expect(counts['church_private.stripe_webhook_events']).toBe(1);
+  const changed = data.replace('COPY public.settings (id) FROM stdin;\n1\n', 'COPY public.settings (id) FROM stdin;\n');
+  expect(copyCounts(changed)['public.settings']).toBe(0);
+  const manifest = { counts, latestMigration: history.at(-1), snapshot: 'matched' };
+  for (const [input, sidecar] of [[changed, manifest], [data.replace(migrations[3] + '\n', ''), null],
+    [data.replace('public.settings', 'public.unrelated'), null]] as const) {
+    const run = tools('pre', input, 'post');
+    expect(() => restorePostgres(archive, target, sidecar)).toThrow(/counts|migration|tables/i);
+    expect(run).toHaveBeenCalledTimes(3);
+  }
+  tools('pre', changed, 'post', 't', 'restore-checked');
+  expect(restorePostgres(archive, target)['public.settings']).toBe(0);
 });

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { brokenLinks, interrupted, notEmpty, tables } from './restore-checks.mjs';
+import { validateInventory } from './manifest.mjs';
+import { brokenLinks, interrupted, notEmpty } from './restore-checks.mjs';
 
 const invalid = 'Expected a complete Church4Christ pg_dump custom archive. Check the file and pg_restore version.';
 const empty = `NOT EXISTS (
@@ -12,23 +13,51 @@ const empty = `NOT EXISTS (
 
 // pg_dump's default COPY format escapes embedded newlines and backslashes.
 // Count records from the archive, independently of the database receiving them.
-export function copyCounts(data) {
+export function copyCounts(data, history = []) {
+  /** @type {Record<string, number>} */
   const counts = {};
   let table;
   for (const line of data.split(/\r?\n/)) {
     if (table) {
       if (line === '\\.') table = undefined;
-      else if (tables.includes(table)) counts[table]++;
+      else {
+        counts[table]++;
+        if (table === 'public._migrations') history.push(line.split('\t')[0]);
+      }
     } else if (line.startsWith('COPY ')) {
-      table = /^COPY public\.(\w+) \(/.exec(line)?.[1] ?? '-';
-      if (tables.includes(table)) counts[table] = 0;
+      table = /^COPY ([a-zA-Z_]\w*\.[a-zA-Z_]\w*) \(/.exec(line)?.[1];
+      if (!table || Object.hasOwn(counts, table)) throw new Error(invalid);
+      counts[table] = 0;
     }
   }
-  if (table || tables.some(name => counts[name] === undefined)) throw new Error(invalid);
+  if (table || !counts["public._migrations"]) throw new Error(invalid);
   return counts;
 }
 
-export function restorePostgres(bytes, { host, port, user, target, container }) {
+// Identity and serial columns own their sequence. Preserve a higher high-water
+// mark and advance any sequence whose next value could collide with a loaded ID.
+export const repairSequences = `
+DO $repair$
+DECLARE col record; top_id bigint; last_id bigint; used boolean;
+BEGIN
+  FOR col IN
+    SELECT n.nspname, t.relname, a.attname, s.oid AS seq, q.seqmax
+      FROM pg_class s JOIN pg_sequence q ON q.seqrelid=s.oid
+      JOIN pg_depend d ON d.objid=s.oid AND d.classid='pg_class'::regclass AND d.deptype IN ('a','i')
+      JOIN pg_class t ON t.oid=d.refobjid JOIN pg_namespace n ON n.oid=t.relnamespace
+      JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=d.refobjsubid
+     WHERE s.relkind='S'
+  LOOP
+    EXECUTE format('SELECT max(%I) FROM %I.%I',col.attname,col.nspname,col.relname) INTO top_id;
+    EXECUTE format('SELECT last_value,is_called FROM %s',col.seq::regclass) INTO last_id,used;
+    IF top_id >= col.seqmax OR (last_id >= col.seqmax AND used) THEN RAISE EXCEPTION 'sequence exhausted'; END IF;
+    IF top_id > last_id OR (top_id = last_id AND NOT used) THEN
+      PERFORM setval(col.seq::regclass, top_id, true);
+    END IF;
+  END LOOP;
+END $repair$;`;
+
+export function restorePostgres(bytes, { host, port, user, target, container }, manifest) {
   if (bytes.subarray(0, 5).toString() !== 'PGDMP') throw new Error(invalid);
   function tool(name, args, input, error) {
     const command = container ? ['docker', 'exec', '-i', container, name] : [name];
@@ -53,17 +82,21 @@ export function restorePostgres(bytes, { host, port, user, target, container }) 
   const pre = section('pre-data');
   const data = section('data');
   const post = section('post-data');
-  const counts = copyCounts(data);
+  const history = [];
+  const counts = copyCounts(data, history);
+  validateInventory('postgres', counts, history.sort(), manifest);
+  console.log(`Checked ${Object.keys(counts).length} tables. Latest migration: ${history.at(-1)}.`);
   if (psql(`SELECT ${empty};`, 'Cannot inspect PostgreSQL. Check the target, login and permissions.').trim() !== 't') throw new Error(notEmpty);
 
   // pg_restore clears search_path. During COPY, the compatibility date functions
   // in older dumps must be able to resolve their helpers in public. Keep the
   // change inside the transaction, after the dump header and before any COPY.
   const firstCopy = data.search(/^COPY /m);
-  const checks = tables.map(name => `(SELECT count(*) FROM public.${name}) <> ${counts[name]}`).join(' OR ');
+  const checks = Object.keys(counts).map(name => `(SELECT count(*) FROM ${name}) <> ${counts[name]}`).join(' OR ');
+  console.log('Loading tables, advancing ID sequences and checking links. Keep this window open…');
   // --single-transaction commits at clean EOF, even if the writer died
   // between statements. Only send COMMIT after the verification block.
-  psql(`
+  const receipt = psql(`
     BEGIN;
     DO $$ BEGIN IF NOT (${empty}) THEN RAISE EXCEPTION 'not empty'; END IF; END $$;
     ${pre}
@@ -72,8 +105,12 @@ export function restorePostgres(bytes, { host, port, user, target, container }) 
     ${data.slice(firstCopy)}
     ${post}
     SET LOCAL search_path = pg_catalog, public;
-    DO $$ BEGIN IF ${checks} OR ${brokenLinks} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
+    ${repairSequences}
+    DO $$ BEGIN IF (SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')
+      AND schemaname NOT LIKE 'pg\\_%') <> ${Object.keys(counts).length} OR ${checks} OR ${brokenLinks} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
+    SELECT 'restore-checked';
     COMMIT;
   `, interrupted);
+  if (!receipt.trim().endsWith('restore-checked')) throw new Error(interrupted);
   return counts;
 }

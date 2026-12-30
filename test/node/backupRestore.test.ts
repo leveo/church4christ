@@ -7,6 +7,8 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { runBackup } from '../../src/lib/backup';
 import { buildSchemaSnapshot } from '../schemaSnapshot';
 import { restore } from '../../scripts/db/restore.mjs';
+import { prepareDump } from '../../scripts/db/restore-d1.mjs';
+import { checksum } from '../../scripts/db/manifest.mjs';
 
 const directory = mkdtempSync(join(tmpdir(), 'restore-test-'));
 const file = join(directory, 'backup.sql');
@@ -25,6 +27,7 @@ beforeAll(async () => {
   const schema = buildSchemaSnapshot(await readD1Migrations('./migrations'));
   await source.batch(schema.map(sql => source.prepare(sql)));
   const records = [
+    "INSERT INTO settings(key,value) VALUES('restore.sample','test')",
     "INSERT INTO people(id,first_name,last_name,display_name,email,role) VALUES(71,'Zoé','林','Zoé 林','zoe@example.test','editor')",
     "INSERT INTO households(id,name) VALUES(72,'林家')",
     "INSERT INTO household_members(id,household_id,person_id,display_name,role) VALUES(73,72,71,'Zoé 林','child')",
@@ -40,17 +43,31 @@ beforeAll(async () => {
   const [statements] = await source.prepare('PRAGMA miniflare_d1_export(?,?,?);').bind(0, 0).raw<string[]>();
   dump = statements.join('\n');
   const media = await storage.getR2Bucket('MEDIA');
-  const replies = [Response.json({ result: { signed_url: 'https://storage.invalid/export' } }), new Response(dump)];
+  const replies = [Response.json({ result: { at_bookmark: 'same', signed_url: 'https://storage.invalid/export' } }), new Response(dump)];
+  const fetcher = async (url: string, init: RequestInit) => {
+    if (replies.length) return replies.shift()!;
+    if (url.endsWith('/bookmark')) return Response.json({ result: { bookmark: 'same' } });
+    const { sql } = JSON.parse(String(init.body));
+    return Response.json({ result: [await source.prepare(sql).all()] });
+  };
   await runBackup({ DB: source, MEDIA: media as unknown as R2Bucket, CF_ACCOUNT_ID: 'local', D1_DATABASE_ID: 'local', D1_EXPORT_TOKEN: 'fake' },
-    new Date('2030-01-01T00:00:00Z'), (async () => replies.shift()!) as typeof fetch);
+    new Date('2030-01-01T00:00:00Z'), fetcher as unknown as typeof fetch);
   const stored = await media.get('backups/2030-01-01.sql');
   const sql = await stored!.text();
   expect(sql).toBe(dump);
   writeFileSync(file, sql);
+  const manifest = await media.get('backups/2030-01-01.sql.manifest.json');
+  const json = await manifest!.text();
+  expect(JSON.parse(json)).toMatchObject({ snapshot: 'matched', latestMigration: '0057_sms.sql', counts: { d1_migrations: 57 } });
+  writeFileSync(file + '.manifest.json', json);
 });
 
 it('recovers linked multilingual records from the scheduled D1 object and refuses a second restore', async () => {
-  await restore(args);
+  const output = vi.spyOn(console, 'log');
+  try {
+    await restore(args);
+    expect(output).toHaveBeenCalledWith(expect.stringContaining('all table counts match'));
+  } finally { output.mockRestore(); }
   await expect(restore(args)).rejects.toThrow(/not empty/);
   expect(readFileSync(file, 'utf8')).toBe(dump);
   const restored = new Miniflare(convertV4MiniflareOptions({
@@ -59,12 +76,80 @@ it('recovers linked multilingual records from the scheduled D1 object and refuse
   try {
     const target = await restored.getD1Database('DB');
     expect(await target.prepare('PRAGMA foreign_key_check').raw()).toEqual([]);
+    const names = await target.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'").all<{ name: string }>();
+    const metadata = await target.batch<{ name: string; type: string; pk: number }>(names.results.map(({ name }) => target.prepare(`PRAGMA table_info("${name}")`)));
+    const generated = names.results.filter((_, i) => {
+      const keys = metadata[i].results.filter(c => c.pk);
+      return keys.length === 1 && keys[0].type.toUpperCase() === 'INTEGER' && keys[0].name === 'id';
+    });
+    expect(generated.length).toBeGreaterThan(100);
+    // Isolate automatic ROWID allocation from unrelated required business fields.
+    const probes = await target.batch(generated.flatMap(({ name }) => [
+      target.prepare('CREATE TABLE id_probe (id INTEGER PRIMARY KEY)'),
+      target.prepare(`INSERT INTO id_probe SELECT id FROM "${name}"`),
+      target.prepare('INSERT INTO id_probe DEFAULT VALUES RETURNING id'),
+      target.prepare('DROP TABLE id_probe'),
+    ]));
+    for (let i = 2; i < probes.length; i += 4) expect(probes[i].results).toHaveLength(1);
     for (const table of ['people','campus_memberships','households','household_members','groups','group_members',
       'checkin_events','checkins','reg_events','registrations']) {
       const query = 'SELECT * FROM ' + table + ' ORDER BY rowid';
       expect(await target.prepare(query).raw(), table).toEqual(await source.prepare(query).raw());
     }
   } finally { await restored.dispose(); }
+});
+
+it('rejects missing migration rows or tables even without a manifest', () => {
+  const all = dump.split('\n');
+  const migrations = all.filter(line => line.startsWith('INSERT INTO "d1_migrations"'));
+  expect(migrations).toHaveLength(57);
+  for (const sql of [dump.replace(migrations[14], ''), all.filter(line => !migrations.includes(line)).join('\n'),
+    dump.replace(/CREATE TABLE [^;]*?member_message_outbox\s*\([^;]*?;/, '')]) {
+    expect(sql !== dump).toBe(true);
+    expect(() => prepareDump(Buffer.from(sql))).toThrow();
+  }
+});
+
+it('checks both checksum and independent counts, and qualifies legacy results', async () => {
+  const changed = dump.split('\n').filter(line => !line.includes('restore.sample')).join('\n');
+  const legacy = join(directory, 'legacy.sql');
+  writeFileSync(legacy, changed);
+  const command = ['d1', legacy, '--target', 'legacy', '--local', directory];
+  const sidecar = legacy + '.manifest.json';
+  const manifest = JSON.parse(readFileSync(file + '.manifest.json', 'utf8'));
+  writeFileSync(sidecar, JSON.stringify(manifest));
+  await expect(restore(command)).rejects.toThrow(/do not match/);
+  manifest.checksum = { algorithm: 'sha256', value: checksum(Buffer.from(changed)) };
+  writeFileSync(sidecar, JSON.stringify(manifest));
+  await expect(restore(command)).rejects.toThrow(/complete Church4Christ/);
+  rmSync(sidecar);
+  const output = vi.spyOn(console, 'log');
+  try {
+    await restore(command);
+    expect(output).toHaveBeenCalledWith(expect.stringContaining('restored, completeness cannot be confirmed'));
+    expect(output).toHaveBeenCalledWith(expect.stringContaining('settings: ' + (manifest.counts.settings - 1)));
+  } finally { output.mockRestore(); }
+});
+
+it('refuses a new unrelated table created after the preflight', async () => {
+  const open = Miniflare.prototype.getD1Database;
+  let calls = 0;
+  const hook = vi.spyOn(Miniflare.prototype, 'getD1Database').mockImplementation(async function (this: Miniflare, name) {
+    const db = await open.call(this, name);
+    if (++calls === 2) await db.prepare('CREATE TABLE concurrent_writer (id INTEGER)').run();
+    return db;
+  });
+  try {
+    await expect(restore(['d1', file, '--target', 'race', '--local', directory])).rejects.toThrow(/incomplete/);
+  } finally { hook.mockRestore(); }
+  const check = new Miniflare(convertV4MiniflareOptions({
+    modules: true, script: '', resourcePersistencePath: join(directory, 'v3'), d1Databases: { DB: 'race' },
+  }));
+  try {
+    const db = await check.getD1Database('DB');
+    expect(await db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'").raw())
+      .toEqual([['concurrent_writer']]);
+  } finally { await check.dispose(); }
 });
 
 it('rejects a truncated file even at a statement boundary and rejects other formats', async () => {
