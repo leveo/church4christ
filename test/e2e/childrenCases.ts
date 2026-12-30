@@ -50,6 +50,12 @@ export function childrenCases() {
           const result = await post('/admin/children', `action=checkout&checkinId=${first.id}`, { cookie: `${SESSION_COOKIE}=${jwt}` });
           expect(result.status).toBe(403);
           expect(await roster()).toEqual(initial);
+          const admin = await mintSession(secret, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+          const override = await post('/admin/children', `action=checkout&checkinId=${first.id}`, {
+            cookie: `${SESSION_COOKIE}=${admin}`,
+          });
+          expect(override.status).toBe(303);
+          expect(await roster()).toEqual([{ ...first, checked_out_at: expect.any(String) }, second]);
         } else {
           const form = (id: number) => `name="checkinId" value="${id}"`;
           const reload = await get(path + '2');
