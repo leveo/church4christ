@@ -2986,6 +2986,7 @@ export default {
   'admin.children.today.out': '签退时间',
   'admin.children.today.checkout': '签退',
   'admin.children.today.empty': '今日暂无签到记录。',
+  'admin.children.today.changed': '此签到记录已变更，请核对名单后再试。',
   'admin.children.kiosk.heading': '签到台链接',
   'admin.children.kiosk.url': '签到台网址',
   'admin.children.kiosk.copy': '复制链接',

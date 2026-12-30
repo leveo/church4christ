@@ -12,6 +12,7 @@ import Kiosk from '../../../../layouts/Kiosk.astro';
 import { getKioskToken, kioskCampusChoice, kioskFailure } from '../../../../lib/kioskToken';
 import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild, pickupComplete, isRosterConflict } from '../../../../lib/checkinDb';
 import { todayInTz } from '../../../../lib/dates';
+import { takePickupTry } from '../../../../lib/pickupLimit';
 import { loadDict, t } from '../../../../lib/i18n';
 import type { Locale } from '../../../../lib/locales';
 import { badForm, readFormData } from '../../../../lib/http';
@@ -24,7 +25,7 @@ if (Astro.locals.campusMode === 'all') {
 }
 const campus = Astro.locals.campus!.slug;
 const db = Astro.locals.db;
-const failure = (error: unknown) => kioskFailure(error, t(lang, 'kiosk.askStaff'));
+const failure = (error: unknown) => kioskFailure(error, lang, Astro.url);
 const token = await getKioskToken(db).catch(failure);
 if (token instanceof Response) return token;
 if (!token || Astro.params.token !== token) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -84,8 +85,10 @@ if (Astro.request.method === 'POST') {
     } else if (memberIds.length > 0) {
       try {
         const pickups = new Map<number, string>();
+        const created = new Map<number, string>();
         const otherPickups = new Map<number, Map<number, string>>();
         for (const child of household.children) {
+          created.set(child.memberId, String(fd.get(`child-${child.memberId}`) ?? ''));
           const seen = new Map<number, string>();
           for (const entry of child.checkins) {
             if (entry.eventId === eventId || !entry.checkedOutAt) continue;
@@ -96,7 +99,7 @@ if (Astro.request.method === 'POST') {
           const pickup = fd.getAll(`pickup-${child.memberId}-${eventId}`);
           if (pickup.length === 1 && typeof pickup[0] === 'string') pickups.set(child.memberId, pickup[0]);
         }
-        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups }, Astro.locals.dbBackend);
+        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups, created }, Astro.locals.dbBackend);
         if (result.code) confirmation = { code: result.code, checkedIn: result.checkedIn };
         skipped = result.skipped;
       } catch (error) {
@@ -112,11 +115,26 @@ if (Astro.request.method === 'POST') {
     } else {
       const visit = { checkinId, householdId, date };
       try {
+        // A finished pickup answers first, so its page never depends on the limit.
         recorded = await pickupComplete(db, visit);
-        if (!recorded && !await checkOutChild(db, { ...visit, code: String(fd.get('code') ?? '') })) {
-          // Another tablet may have completed the pickup during this request.
-          recorded = await pickupComplete(db, visit);
-          if (!recorded) checkoutErrorId = checkinId;
+        const open = household.children.some(child =>
+          child.checkins.some(entry => entry.checkinId === checkinId && !entry.checkedOutAt));
+        if (!recorded && !open) {
+          askStaff = true;
+        } else if (!recorded) {
+          const giveBack = await takePickupTry(db, {
+            secret: token, householdId, address: Astro.request.headers.get('cf-connecting-ip'),
+          });
+          if (!giveBack) {
+            askStaff = true;
+          } else if (await checkOutChild(db, { ...visit, code: String(fd.get('code') ?? '') })) {
+            await giveBack();
+          } else {
+            // Another tablet may have completed the pickup during this request.
+            recorded = await pickupComplete(db, visit);
+            if (recorded) await giveBack();
+            else checkoutErrorId = checkinId;
+          }
         }
       } catch (error) {
         return failure(error);
@@ -206,6 +224,7 @@ const copy = gatheringsCopy(lang);
           <form method="post" data-kiosk-submit class="kiosk-section flex w-full flex-col gap-6">
             <input type="hidden" name="action" value="checkin" />
             <input type="hidden" name="serviceDay" value={date} />
+            {notCheckedIn.map(child => <input type="hidden" name={`child-${child.memberId}`} value={child.createdAt} />)}
             {notCheckedIn.map(child => child.checkins.map(entry => entry.checkedOutAt && (
               <input type="hidden" name={`pickup-${child.memberId}-${entry.eventId}`} value={entry.checkedOutAt} />
             )))}

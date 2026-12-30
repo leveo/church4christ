@@ -827,6 +827,22 @@ codex plugin add planning-center-import@church4christ
 
 See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
+## Unreleased changes after 1.9.1
+
+No database migration, binding, secret, or setting on either backend.
+
+### Children's check-in follow-up
+
+- **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open
+  **Children → Today** and household pages. A page opened before the upgrade cannot check a child in, check a child
+  out from **Today**, or change a family member; it asks for another look or shows a general error.
+- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes. The
+  kiosk then asks them to see a staff member, who can check the child out under **Children → Today**.
+- **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
+  its pickups there. Its kiosk link stays closed. Reload pages that were open before the campus was switched off
+  before you save anything in them.
+- **If you go back to 1.9.1,** reopen the same pages again.
+
 ## Expenses are held back (main from 27 to 30 December 2026)
 
 The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`

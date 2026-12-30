@@ -347,3 +347,14 @@ describe('updateMemberProfile', () => {
     expect(person?.phone).not.toBe('555-6666');
   });
 });
+
+it('refuses changes sent for the previous holder of a member id', async () => {
+  const id = await createHousehold(env.DB, HH, 1);
+  await linkPersonToHousehold(env.DB, id, 2, 'adult');
+  const memberId = await memberIdFor(id, 2);
+  const actor = { memberId, actorPersonId: 999, isAdmin: true, createdAt: '2001-01-01 00:00:00' };
+  await expect(setOwner(env.DB, { ...actor, householdId: id, isOwner: true })).rejects.toThrow('member_changed');
+  await expect(updateMemberProfile(env.DB, { ...actor, patch: { phone: '555-9000' } })).rejects.toThrow('member_changed');
+  expect(await isHouseholdOwner(env.DB, 2)).toBe(false);
+  expect(await env.DB.prepare('SELECT phone FROM people WHERE id = 2').first('phone')).toBe('555-1002');
+});

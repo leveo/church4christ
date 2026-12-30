@@ -2844,6 +2844,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.children.today.out": "Salida",
   "admin.children.today.checkout": "Registrar salida",
   "admin.children.today.empty": "Hoy no hay registros.",
+  "admin.children.today.changed": "Este registro ha cambiado. Revisa la lista antes de intentarlo de nuevo.",
   "admin.children.kiosk.heading": "Enlace del quiosco",
   "admin.children.kiosk.url": "URL del quiosco",
   "admin.children.kiosk.copy": "Copiar enlace",

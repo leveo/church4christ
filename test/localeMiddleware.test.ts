@@ -138,7 +138,9 @@ describe('language routing middleware', () => {
       const ctx = context('/kiosk/token/?lang=' + lang);
       const res = (await onRequest(ctx as never, async () => { throw new Error('unavailable'); })) as Response;
       expect(res.status).toBe(500);
-      expect(await res.text()).toBe(text);
+      const html = await res.text();
+      expect(html).toContain(text);
+      expect(html).toContain(`href="/kiosk/token?lang=${lang === 'fr' ? 'fr' : 'en'}"`);
       expect(Object.fromEntries(res.headers)).toMatchObject(SECURITY_HEADERS);
     }
   });

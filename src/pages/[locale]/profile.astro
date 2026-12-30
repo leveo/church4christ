@@ -148,7 +148,7 @@ if (Astro.request.method === 'POST') {
         return done();
       } else if (action === 'removeDependent') {
         const memberId = idOf(fd.get('member_id'));
-        if (memberId !== null) await removeDependent(db, memberId, user.id, false);
+        if (memberId !== null) await removeDependent(db, memberId, user.id, false, String(fd.get('member_created') ?? ''));
         return done();
       } else {
         // update / addDependent both need the caller's current household.
@@ -425,6 +425,7 @@ if (hasGroups) {
                         >
                           <input type="hidden" name="_action" value="removeDependent" />
                           <input type="hidden" name="member_id" value={m.id} />
+                          <input type="hidden" name="member_created" value={m.created_at} />
                           <button type="submit" class="text-xs font-semibold text-danger hover:underline">
                             {t(locale, 'profile.household.remove')}
                           </button>

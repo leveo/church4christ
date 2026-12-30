@@ -35,6 +35,17 @@ than published to npm.
 - **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
   offer only programs of the connection's campus.
 - **The Learning setup pages are available in all twelve languages.**
+- **Children's check-in follow-up.** After several wrong pickup codes, the kiosk asks the family to
+  see a staff member for a few minutes; other families and staff checkout are unaffected. **Today**
+  checks out only the visit it shows. Under **All campuses**, **Today** and the **Dashboard** also
+  include a campus that was switched off. The kiosk's error page links back to the start. Operator
+  impact: no database migration and no new setting; reload open kiosk, **Today** and household pages
+  after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
+- **A campus that was switched off no longer blocks its last visitors.** When the campus a browser
+  remembered is switched off, the next page opens as if no campus had been chosen.
+- **Household changes follow the person shown.** A page opened before the family list changed asks
+  for another look instead of saving. On Supabase, changing the primary contact and checking the
+  same family in at the same time no longer get in each other's way.
 
 ### Fixed
 

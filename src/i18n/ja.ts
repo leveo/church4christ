@@ -2844,6 +2844,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.children.today.out": "チェックアウト",
   "admin.children.today.checkout": "チェックアウトする",
   "admin.children.today.empty": "本日のチェックインはありません。",
+  "admin.children.today.changed": "このチェックインは変更されています。一覧を確認してからもう一度お試しください。",
   "admin.children.kiosk.heading": "受付端末のリンク",
   "admin.children.kiosk.url": "受付端末のURL",
   "admin.children.kiosk.copy": "リンクをコピー",

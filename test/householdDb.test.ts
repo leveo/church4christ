@@ -249,6 +249,36 @@ describe('setMemberRole + setPrimary', () => {
   });
 });
 
+describe('a member id that is used again', () => {
+  it('follows the person shown, not the id', async () => {
+    const id = await createHousehold(env.DB, HH, 1);
+    const old = await addDependent(env.DB, id, 'Hazel', 'child', 1, false);
+    const shown = '2001-01-01 00:00:00';
+    await env.DB.prepare('UPDATE household_members SET created_at = ? WHERE id = ?').bind(shown, old).run();
+    expect(await removeDependent(env.DB, old, 1, false, shown)).toBe(true);
+    // SQLite gives the next member the highest id again once it is free.
+    expect(await addDependent(env.DB, id, 'Rowan', 'child', 1, false)).toBe(old);
+    const row = () => env.DB.prepare('SELECT * FROM household_members WHERE id = ?').bind(old).first<{ created_at: string }>();
+    const before = (await row())!;
+    await expect(removeDependent(env.DB, old, 1, false, shown)).rejects.toThrow('member_changed');
+    expect(await setMemberRole(env.DB, old, 'adult', shown)).toBe(false);
+    expect(await setPrimary(env.DB, id, old, shown)).toBe(false);
+    expect(await row()).toEqual(before);
+    expect((await getHousehold(env.DB, id))!.members.filter((m) => m.is_primary === 1).map((m) => m.person_id)).toEqual([1]);
+    expect(await setPrimary(env.DB, id, old, before.created_at)).toBe(true);
+  });
+
+  it('keeps a member who has check-in history', async () => {
+    const id = await createHousehold(env.DB, HH, 1);
+    const child = await addDependent(env.DB, id, 'Hazel', 'child', 1, false);
+    const event = await env.DB.prepare("INSERT INTO checkin_events (name) VALUES ('Garden') RETURNING id").first<{ id: number }>();
+    await env.DB.prepare(`INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
+      VALUES (?, ?, ?, 'Hazel', 'AB23', '2027-04-11')`).bind(event!.id, id, child).run();
+    await expect(removeDependent(env.DB, child, 1, false)).rejects.toThrow();
+    await env.DB.prepare('DELETE FROM checkins WHERE household_member_id = ?').bind(child).run();
+  });
+});
+
 describe('listHouseholds', () => {
   it('lists live households with member counts, filtered by name', async () => {
     const chen = await createHousehold(env.DB, { name: 'Chen Family', address: null, phone: null }, 1);

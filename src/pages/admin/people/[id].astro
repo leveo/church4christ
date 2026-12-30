@@ -196,6 +196,7 @@ if (Astro.request.method === 'POST') {
   // to this page; on error they set an error key and fall through to re-render.
   if (hasPeople && canManagePeople && id !== null) {
     const back = () => Astro.redirect(`/admin/people/${id}?saved=1`, 303);
+    const createdAt = String(fd.get('member_created') ?? '');
 
     if (action === 'createHousehold') {
       const name = String(fd.get('name') ?? '').trim();
@@ -224,13 +225,13 @@ if (Astro.request.method === 'POST') {
     } else if (action === 'setMemberRole') {
       const memberId = idOf(fd.get('member_id'));
       const role = HOUSEHOLD_ROLES.find((r) => r === String(fd.get('role') ?? ''));
-      if (memberId !== null && role) await setMemberRole(db, memberId, role);
-      return back();
+      if (memberId === null || !role || await setMemberRole(db, memberId, role, createdAt)) return back();
+      householdErrorKey = 'admin.person.household.errGeneric';
     } else if (action === 'setPrimary') {
       const memberId = idOf(fd.get('member_id'));
       const householdId = idOf(fd.get('household_id'));
-      if (memberId !== null && householdId !== null) await setPrimary(db, householdId, memberId);
-      return back();
+      if (memberId === null || householdId === null || await setPrimary(db, householdId, memberId, createdAt)) return back();
+      householdErrorKey = 'admin.person.household.errGeneric';
     } else if (action === 'setOwner' || action === 'unsetOwner') {
       if (!canSensitivePeopleAction) return new Response(null, { status: 403 });
       const memberId = idOf(fd.get('member_id'));
@@ -243,6 +244,7 @@ if (Astro.request.method === 'POST') {
             isOwner: action === 'setOwner',
             actorPersonId: user.id,
             isAdmin: true,
+            createdAt,
           });
           return back();
         } catch (e) {
@@ -723,6 +725,7 @@ const copy = careCopy(lang);
                           <form method="post" class="flex items-center gap-1">
                             <input type="hidden" name="action" value="setMemberRole" />
                             <input type="hidden" name="member_id" value={m.id} />
+                            <input type="hidden" name="member_created" value={m.created_at} />
                             <select name="role" class={`${tin} py-1 text-xs`}>
                               <option value="adult" selected={m.role === 'adult'}>{t(lang, 'admin.person.household.roleAdult')}</option>
                               <option value="child" selected={m.role === 'child'}>{t(lang, 'admin.person.household.roleChild')}</option>
@@ -733,6 +736,7 @@ const copy = careCopy(lang);
                             <form method="post">
                               <input type="hidden" name="action" value="setPrimary" />
                               <input type="hidden" name="member_id" value={m.id} />
+                              <input type="hidden" name="member_created" value={m.created_at} />
                               <input type="hidden" name="household_id" value={household.id} />
                               <button type="submit" class="text-xs text-primary hover:underline">{t(lang, 'admin.person.household.makePrimary')}</button>
                             </form>
@@ -742,6 +746,7 @@ const copy = careCopy(lang);
                               <form method="post">
                                 <input type="hidden" name="action" value="unsetOwner" />
                                 <input type="hidden" name="member_id" value={m.id} />
+                                <input type="hidden" name="member_created" value={m.created_at} />
                                 <input type="hidden" name="household_id" value={household.id} />
                                 <button type="submit" class="text-xs text-primary hover:underline">{t(lang, 'portal.owner.unset')}</button>
                               </form>
@@ -749,6 +754,7 @@ const copy = careCopy(lang);
                               <form method="post">
                                 <input type="hidden" name="action" value="setOwner" />
                                 <input type="hidden" name="member_id" value={m.id} />
+                                <input type="hidden" name="member_created" value={m.created_at} />
                                 <input type="hidden" name="household_id" value={household.id} />
                                 <button type="submit" class="text-xs text-primary hover:underline">{t(lang, 'portal.owner.set')}</button>
                               </form>

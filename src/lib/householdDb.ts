@@ -262,6 +262,15 @@ export async function addDependent(
 }
 
 /**
+ * SQLite can give a removed member's id to the next one, so a form sends the
+ * created_at it was rendered with next to the id. Throws 'member_changed' when the
+ * row under that id is another person by now. Callers without a form omit it.
+ */
+export function sameMember(row: { created_at: string }, createdAt: string | undefined): void {
+  if (createdAt !== undefined && row.created_at !== createdAt) throw new Error('member_changed');
+}
+
+/**
  * Remove a dependent (name-only, person_id NULL) member. Actor must be an adult
  * member of that household or an admin. Throws 'not_a_dependent' if the target
  * carries a person_id (real members leave via leaveHousehold / unlinkPerson).
@@ -272,15 +281,18 @@ export async function removeDependent(
   memberId: number,
   actorPersonId: number,
   isAdmin: boolean,
+  createdAt?: string,
 ): Promise<boolean> {
   const member = await db
-    .prepare(`SELECT household_id, person_id FROM household_members WHERE id = ?`)
+    .prepare(`SELECT household_id, person_id, created_at FROM household_members WHERE id = ?`)
     .bind(memberId)
-    .first<{ household_id: number; person_id: number | null }>();
+    .first<{ household_id: number; person_id: number | null; created_at: string }>();
   if (!member) return false;
   if (member.person_id !== null) throw new Error('not_a_dependent');
   await assertCanEdit(db, member.household_id, actorPersonId, isAdmin);
-  const r = await db.prepare(`DELETE FROM household_members WHERE id = ?`).bind(memberId).run();
+  sameMember(member, createdAt);
+  const r = await db.prepare(`DELETE FROM household_members WHERE id = ? AND created_at = ?`)
+    .bind(memberId, member.created_at).run();
   return r.meta.changes > 0;
 }
 
@@ -386,10 +398,12 @@ export async function unlinkPerson(db: AppDb, personId: number): Promise<boolean
 }
 
 /** Set a member's role (adult/child). Returns true when a row changed. */
-export async function setMemberRole(db: AppDb, memberId: number, role: HouseholdRole): Promise<boolean> {
+export async function setMemberRole(
+  db: AppDb, memberId: number, role: HouseholdRole, createdAt?: string,
+): Promise<boolean> {
   const r = await db
-    .prepare(`UPDATE household_members SET role = ? WHERE id = ?`)
-    .bind(role, memberId)
+    .prepare(`UPDATE household_members SET role = ? WHERE id = ? AND created_at = COALESCE(?, created_at)`)
+    .bind(role, memberId, createdAt ?? null)
     .run();
   return r.meta.changes > 0;
 }
@@ -399,17 +413,22 @@ export async function setMemberRole(db: AppDb, memberId: number, role: Household
  * the same household (primary is exclusive). Returns true when the target member
  * exists in the household.
  */
-export async function setPrimary(db: AppDb, householdId: number, memberId: number): Promise<boolean> {
-  const target = await db
-    .prepare(`SELECT 1 FROM household_members WHERE id = ? AND household_id = ?`)
-    .bind(memberId, householdId)
-    .first();
-  if (!target) return false;
-  await db.batch([
-    db.prepare(`UPDATE household_members SET is_primary = 0 WHERE household_id = ?`).bind(householdId),
-    db.prepare(`UPDATE household_members SET is_primary = 1 WHERE id = ?`).bind(memberId),
-  ]);
-  return true;
+export async function setPrimary(
+  db: AppDb, householdId: number, memberId: number, createdAt?: string,
+): Promise<boolean> {
+  // Lock the household's members in id order first, as a check-in does. An UPDATE
+  // alone locks them in table order, which can deadlock with it on Postgres.
+  const locks = db.supportsRowLocks ? [db.prepare(
+    `SELECT id FROM household_members WHERE household_id = ? ORDER BY id FOR UPDATE`,
+  ).bind(householdId)] : [];
+  const results = await db.batch([...locks, db.prepare(
+    `UPDATE household_members SET is_primary = CASE WHEN id = ? THEN 1 ELSE 0 END
+     WHERE household_id = ? AND EXISTS (
+       SELECT 1 FROM household_members target
+       WHERE target.id = ? AND target.household_id = ? AND target.created_at = COALESCE(?, target.created_at)
+     )`,
+  ).bind(memberId, householdId, memberId, householdId, createdAt ?? null)]);
+  return results[locks.length].meta.changes > 0;
 }
 
 /**

@@ -153,6 +153,8 @@ export async function searchHouseholds(db: AppDb, q: string): Promise<KioskHouse
 
 export interface KioskChildStatus {
   memberId: number;
+  /** When the row was created. With the id it names one person; see sameMember. */
+  createdAt: string;
   name: string;
   checkins: { checkinId: number; eventId: number; eventName: string; checkedOutAt: string | null }[];
 }
@@ -211,13 +213,16 @@ function weekStartOf(dateStr: string): string {
 }
 
 /** One receipt per submission. A pickup timestamp identifies the visit the
- * picker offered for readmission. A missing timestamp means first admission. */
+ * picker offered for readmission. A missing timestamp means first admission.
+ * `created` holds the createdAt the picker showed for each child: SQLite can give
+ * a removed member's id to the next one, who must not be admitted from an old page. */
 export async function checkInChildren(
   db: AppDb,
   input: {
     eventId: number; householdId: number; memberIds: number[]; date: string;
     pickups?: ReadonlyMap<number, string>;
     otherPickups?: ReadonlyMap<number, ReadonlyMap<number, string>>;
+    created?: ReadonlyMap<number, string>;
   },
   backend: DbBackend,
 ) {
@@ -260,6 +265,7 @@ export async function checkInChildren(
        SELECT ?, m.household_id, m.id, m.display_name, ?, ?
        FROM household_members m
        WHERE m.id = ? AND m.household_id = ? AND m.role = 'child'
+         AND m.created_at = COALESCE(?, m.created_at)
          AND NOT EXISTS (
          SELECT 1 FROM checkins prior
          WHERE prior.household_member_id = m.id AND prior.household_id = m.household_id
@@ -277,7 +283,8 @@ export async function checkInChildren(
               AND UPPER(checkins.security_code) <> excluded.security_code)
        RETURNING household_member_id, child_name`,
     ).bind(eventId, candidate, date,
-      child.id, householdId, date, eventId, candidate, seen, input.pickups?.get(child.id) ?? null);
+      child.id, householdId, input.created ? input.created.get(child.id) ?? '' : null,
+      date, eventId, candidate, seen, input.pickups?.get(child.id) ?? null);
   });
   const results = (await db.batch<{ household_member_id: number; child_name: string }>([...locks, ...writes])).slice(locks.length);
   const checkedIn: string[] = [];
@@ -307,9 +314,9 @@ export async function getHouseholdForKiosk(
   if (!household) return null;
 
   const { results: children } = await db
-    .prepare(`SELECT id, display_name FROM household_members WHERE household_id = ? AND role = 'child' ORDER BY id`)
+    .prepare(`SELECT id, display_name, created_at FROM household_members WHERE household_id = ? AND role = 'child' ORDER BY id`)
     .bind(householdId)
-    .all<{ id: number; display_name: string }>();
+    .all<{ id: number; display_name: string; created_at: string }>();
 
   const { results: checkins } = await db
     .prepare(
@@ -326,6 +333,7 @@ export async function getHouseholdForKiosk(
     name: household.name,
     children: children.map((c) => ({
       memberId: c.id,
+      createdAt: c.created_at,
       name: c.display_name,
       checkins: checkins
         .filter((ci) => ci.memberId === c.id)
@@ -365,12 +373,21 @@ export async function pickupComplete(db: AppDb, input: {
     .bind(input.checkinId, input.householdId, input.date).first();
 }
 
-/** Staff-facing checkout override: no security code required. */
-export async function staffCheckOut(db: AppDb, checkinId: number): Promise<void> {
-  await db
-    .prepare(`UPDATE checkins SET checked_out_at = ? WHERE id = ? AND checked_out_at IS NULL`)
-    .bind(pickupTime(), checkinId)
+/**
+ * Staff-facing checkout override: nobody has to know the security code. A return
+ * to the same event reuses the row, so the code and time from the roster say which
+ * visit is meant. Returns false when that visit is no longer open.
+ */
+export async function staffCheckOut(
+  db: AppDb,
+  visit: Pick<RosterRow, 'checkinId' | 'securityCode' | 'checkedInAt'>,
+): Promise<boolean> {
+  const { meta } = await db
+    .prepare(`UPDATE checkins SET checked_out_at = ?
+              WHERE id = ? AND security_code = ? AND checked_in_at = ? AND checked_out_at IS NULL`)
+    .bind(pickupTime(), visit.checkinId, visit.securityCode, visit.checkedInAt)
     .run();
+  return meta.changes > 0;
 }
 
 /** All check-ins for `date`, joined with child/household/event names, oldest first — the staff roster screen. */
