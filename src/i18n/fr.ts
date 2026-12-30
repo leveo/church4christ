@@ -888,7 +888,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.page.syncUnavailable": "La synchronisation n'a pas pu démarrer. Réessayez plus tard.",
   "admin.learning.page.syncInvalid": "La synchronisation de ce cours n'a pas pu démarrer. Actualisez la page et réessayez.",
   "admin.learning.status.pending": "Autorisation en attente",
-  "admin.learning.status.active": "Active",
+  "admin.learning.status.active": "Opérationnelle",
   "admin.learning.status.error": "À vérifier",
   "admin.learning.status.disabled": "Déconnectée",
   "admin.learning.error.connection_conflict": "Quelqu'un d'autre a modifié cette connexion. Actualisez la page et réessayez.",

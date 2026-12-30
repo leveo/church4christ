@@ -904,7 +904,8 @@ with the normal migrate command, even if they already ran a later number.
   start at 0. No stored record changes.
 - **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
   whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
-  is no longer shown. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
+  is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
+  class at a time, so press **Sync now** for each class after you deploy. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
 - **Members see courses only through a link that staff confirmed.** Links that already exist keep
   working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
   beside each course to link everyone else.

@@ -5,7 +5,8 @@
 Learning gives Sunday school, discipleship, membership classes, and similar ministries an
 authenticated place to continue between in-person meetings. Learners can find prepared
 privacy-enhanced YouTube videos, provider-hosted files, ordinary links, assignments, quizzes,
-due dates, and their current submission state in any of the site's interface languages. Course and
+due dates, and their current submission state in any of the site's interface languages. Files, videos,
+and links come from Google Classroom; from Canvas, only assignments and graded quizzes are shown. Course and
 activity titles appear as they are written in the provider.
 
 Church4Christ is the provider-neutral learner hub and synchronization control plane; Google
@@ -150,7 +151,7 @@ the Workers Free plan was not measured.
   which fits while participants times assignments stay below about 3,600. Records of classmates who are
   not linked are then dropped as they arrive and never stored.
 - **Canvas** is asked for groups of linked participants. Linked participants times assignments may be up
-  to about 3,400. Long typed answers count too, because Canvas always sends them: one page may be 1 MB
+  to about 3,500. Long typed answers count too, because Canvas always sends them: one page may be 1 MB
   and one run 10 MB. The answers are not stored.
 
 When a course is larger, the Learning page names it and says that the last sync stopped, and members keep

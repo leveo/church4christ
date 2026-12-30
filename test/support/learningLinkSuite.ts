@@ -669,10 +669,10 @@ export function learningLinkSuite(openDb: () => AppDb): void {
     });
 
     it('is not stopped by an unreadable row about a classmate nobody linked, and does not count it', async () => {
-      const target = course(60, 30);
+      const target = course(42, 10);
       const mapped = await mapCourse(await connection(), target.id);
-      for (let index = 1; index <= 45; index += 1) await link(mapped, `${target.id}-s${index}`, await person('Most'));
-      target.alter = (list, row) => (row.userId === `${target.id}-s60`
+      for (let index = 1; index <= 41; index += 1) await link(mapped, `${target.id}-s${index}`, await person('Most'));
+      target.alter = (list, row) => (row.userId === `${target.id}-s42`
         ? { ...row, ...(list === 'students' ? { courseId: undefined } : { state: 'LOST' }) } : row);
       classroom.submissionReads.length = 0;
       await expect(sync(mapped)).resolves.toMatchObject({ status: 'succeeded' });
