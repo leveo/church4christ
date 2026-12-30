@@ -9,20 +9,20 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
-**Children’s check-in.** Upgrade or roll back on a day without a children’s
-program. The two versions handle confirmations differently and should not run
-side by side during check-in. After a rollback, do not use the kiosk again that
-day. Churches with several campuses should copy each campus’s kiosk link again
-from **Children → Kiosk**. Reopen the correct page on every tablet before the
-next program. Existing pickup confirmations need no changes.
+**Children’s check-in, when you upgrade to 1.9.1 or go back from it.** Choose a day
+without a children’s program, and do not change versions while children are checked
+in. After going back, leave the kiosk closed for the rest of that day. Reopen the
+kiosk page on every tablet before the next program. Churches with several campuses
+first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
+confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191).
 
 ## 1. Identify what will change
 
 The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current
 LTS line). Install it first (`nvm install` reads `.nvmrc`), then run `npm ci` and a fresh
 `npm run build` before deployment. It adds no database migration, reseeding, bindings,
-secrets, or deployment procedure changes. Separately, every Supabase installation needs one
-new migration; see [Upgrading 1.8.0 to 1.9.0](#upgrading-180-to-190).
+secrets, or deployment procedure changes. Separately, a Supabase installation older than 1.9.0
+also needs migration `0050_rls_all_tables.sql`; see [Upgrading 1.8.0 to 1.9.0](#upgrading-180-to-190).
 
 Two packages stay one major version behind:
 
@@ -110,7 +110,7 @@ Back up:
 
 Verify that the database backup can be read by its restore tool and that the R2 copy contains
 expected recent uploads. A backup that has never been restored in a test environment is not
-a recovery plan.
+a recovery plan. Restoring the exports above has known problems; read [Backups](#backups) first.
 
 ## 3. Rehearse the target revision in staging
 
@@ -185,7 +185,8 @@ needs it. Resolve every error and warning before scheduling production. Also tes
 from the pre-upgrade backup with the code revision that would be used for recovery.
 
 The repository rehearsal uses only baseline `b85ad362b9f879408797270929c52dab7ad39d1d`,
-a `git archive` temporary checkout, and disposable targets. It fails closed when full Git
+a `git archive` temporary checkout, and disposable targets. It needs the `git`, `tar` and `sqlite3`
+commands; on Windows, run it from PowerShell, not Git Bash. It fails closed when full Git
 history is absent. PostgreSQL rehearsal requires a local test-marked URL carrying
 `c4c_rehearsal=1`; it uses a random schema and drops only that schema in `finally`.
 
@@ -306,7 +307,7 @@ Code rollback and data recovery are different operations:
 - **Database restore:** restore the verified pre-upgrade D1 export, D1 point-in-time state, or
   Postgres backup when the old code requires the old schema or when data was corrupted. This
   discards database writes made after the backup/restore point; account for that data loss and
-  communicate it before restoring.
+  communicate it before restoring. Restores have known problems; read [Backups](#backups) first.
 - **R2 restore:** recover media independently when objects were changed or deleted. Restoring
   the database alone cannot recover an R2 object.
 - **Configuration and secrets:** restore bindings, routes, schedules, configuration, and
@@ -742,6 +743,90 @@ on the key having been shared or used somewhere else.
 - **Setup doctor** expects the new migration to be recorded. Run it before running doctor.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
 
+## Upgrading 1.9.0 to 1.9.1
+
+Version 1.9.1 adds no database migration, binding, secret, cron trigger, or reseeding step on either
+backend. Back up as usual, run `npm ci`, rebuild, and deploy with your normal process. Node.js
+26.14.0 remains the minimum. If you installed or updated from `main` between 27 and 30 December 2026,
+read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-december-2026) first.
+
+### Children's check-in
+
+- **Upgrade on a day without a children's program,** and before the next one.
+- **Reopen the kiosk page on every tablet after deploying.** A family's page opened before the
+  upgrade can still record a pickup but cannot check a child in; it asks to be reopened. An old search page
+  works with one campus. With several it may show "not found", so open the campus's new link.
+- **Each check-in gives one new code** for the children it checks in. Children who are already checked
+  in stay as they are, and the kiosk shows no code for them. A child who arrives separately, or returns
+  later the same day, gets a new code. Ask families to keep each confirmation.
+- **Pickup at the kiosk** uses the code from that check-in, on the same day. If the pickup is already
+  recorded, the kiosk says so and changes nothing.
+- **The day ends at midnight US Central time,** wherever your church is. In Beijing that is 14:00 in winter and
+  13:00 in summer. After that, the kiosk refuses the right code for a child who is still there, **Today** no
+  longer lists the child, and the child can be checked in again with a new code. 1.9.0 counts days the same way.
+  If your program runs across that time, keep a separate list of the children and hand them over in person.
+- **Codes are drawn at random,** so two families can have the same one. Check the child's name too.
+- **Lost a code?** Staff look it up, or check the child out, under **Children → Today**.
+- **If a request fails,** the kiosk asks the family to speak to a staff member. After a lost connection,
+  the button works again within a few seconds.
+- **One campus or several:** with one active campus the kiosk opens directly. With several, copy each
+  campus's link or QR code again from **Children → Kiosk**, because the link now names the campus.
+  A super administrator who has **All campuses** selected chooses a campus before opening a kiosk or
+  adding a check-in event.
+- **If you go back to 1.9.0,** leave the kiosk closed for the rest of that day: put the tablets away and let
+  staff check children out under **Children → Today**. Do not switch the Children module off, because that
+  closes **Today** as well. Reopen the page on every tablet before using it again.
+- Check-ins recorded before the upgrade stay valid, with the codes already given out.
+
+### Backups
+
+Keep every backup you have, and do not count on restoring one that you have not tested. We restored
+exports of a made-up 1.9.0 site into empty local databases:
+
+- **PostgreSQL:** `pg_restore` on the custom dump from [section 2](#2-back-up-before-staging-and-production)
+  reported errors and left three tables empty, although the dump contains their rows: `service_attendance`,
+  `service_type_checkin_events`, and `newcomer_activity`, the newcomer follow-up history. The last one is lost as
+  soon as one newcomer has a note or a follow-up date. With `--exit-on-error` or `--single-transaction` the
+  restore stopped instead.
+- **PostgreSQL, plain SQL export:** restoring it with `psql` lost the same three tables, and `psql` still
+  reported success (exit code 0).
+- **D1:** importing the SQL export with Wrangler stopped with "no such table". The nightly D1 backup is the same
+  kind of export, so it probably cannot be imported directly either, even when the dashboard shows it as
+  successful. We did not test that on a live account.
+- **Not tested:** Supabase's managed backups and D1 Time Travel. Time Travel overwrites the database in place,
+  so do not practice with it on the live site.
+
+This also applies to the staging restore in [section 3](#3-rehearse-the-target-revision-in-staging) and the
+database restore in [section 5](#5-recovery-boundaries). Until a tested restore
+command is part of a release, practice on a new, empty database, never on the live
+one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
+original.
+
+**If a restore into staging fails:** coming from 1.9.0, there is no migration to rehearse, so you can try this
+version on a staging site with made-up data instead. That does not show that your own backup can be restored.
+Coming from an older version, you still have migrations to rehearse on a copy of your data.
+
+### Planning Center plugin
+
+Updating the site does not update the plugin. If you installed `planning-center-import`, update it to 0.1.4,
+then restart any open session.
+
+Claude Code:
+
+```sh
+claude plugin marketplace update church4christ
+claude plugin update planning-center-import@church4christ
+```
+
+OpenAI Codex:
+
+```sh
+codex plugin marketplace upgrade
+codex plugin add planning-center-import@church4christ
+```
+
+See [Planning Center](planning-center-mcp.md#install-the-plugin).
+
 ## Expenses are held back (main from 27 to 30 December 2026)
 
 The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`
@@ -772,13 +857,17 @@ If it returns a row, you installed or updated from `main` in those days:
     in the meantime, or they are booked twice. Keep the `QUICKBOOKS_*` secrets.
   - *If you choose **Disconnect** on the QuickBooks page*, the sign-in, the account chosen for each budget code, and
     waiting payments that were never tried are deleted. You can enter those by hand. A payment that was tried
-    before stays in the queue, so look in QuickBooks whether it arrived. After connecting again later, you choose the
-    accounts again, and the list of unsent payments includes those you entered by hand; do not send them.
+    before stays in the queue, so look in QuickBooks whether it arrived. If it is not there, do not enter it by hand:
+    connect again when the finance update is here, and send it from the list of unsent payments. After connecting again,
+    you choose the accounts again, and that list also includes the payments you entered by hand; do not send those.
   - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
   - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
+- **Merge people only after the old version has stopped**, because it can still take in expenses while the new one
+  is starting.
 - **Some merges of two people records are refused.** This happens when the record to be merged away has expense
-  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The merge page shows only
-  its general message that the operation was not created. To see whether expenses are the reason, run this query, which
+  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The page shows only a
+  general message: that the operation was not created or, for a merge that was started or approved before the update,
+  that nothing changed. To see whether expenses are the reason, run this query, which
   changes nothing, with the ids of the two records:
 
   ```sql
@@ -789,9 +878,19 @@ If it returns a row, you installed or updated from `main` in those days:
   FROM people p WHERE p.id IN (101, 102);
   ```
 
-  If only one record has expenses, keep that one and merge the other into it. If both have, wait for the finance
-  update. If the query says that a table does not exist, some expense tables are missing, and every merge is
-  refused until they are restored from a backup.
+  If only one record has expenses, keep that one and merge the other into it. If both have,
+  waiting for the finance update does not make the merge possible: the same checks come back, and requests cannot be
+  moved to another person. Finance has to deal with the expenses first, and two people who both have submitted
+  requests cannot be merged for now.
+
+  If the query says that a table does not exist, see which ones you have:
+
+  ```sql
+  SELECT to_regclass('expense_requests'), to_regclass('expense_approvers'), to_regclass('expense_approvals');
+  ```
+
+  If all three are empty, expenses are not the reason, and no merge is refused because of them. If only some are, every
+  merge is refused until the missing tables are restored from a backup.
 
 When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
 with the normal migrate command, even if they already ran a later number.
