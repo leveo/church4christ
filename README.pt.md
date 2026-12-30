@@ -1,17 +1,31 @@
-# Church4Christ: software de código aberto para gestão de igrejas e site da igreja
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Logo do Church4Christ: uma igreja com uma cruz abrigando uma pessoa cujo braço erguido forma um 4" width="280"></p>
+# Church4Christ: software de código aberto para gestão de igrejas e site da igreja
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <b>Português (Brasil)</b> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-*Esta é uma tradução do [README.md](README.md), que é a versão oficial em inglês. Feita com auxílio de IA; correções de falantes nativos são bem-vindas.*
+<p align="center">
+  <a href="https://church4christ.org/pt/"><b>Site</b></a> ·
+  <a href="https://demo.church4christ.org">Demonstração ao vivo</a> ·
+  <a href="docs/setup.md">Guia de instalação</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*Esta é uma tradução do [README.md](README.md), que é a versão oficial em inglês. Feita com auxílio de IA; correções de falantes nativos são bem-vindas.*
 
 **Um sistema de gestão de igrejas (ChMS) e CMS para igrejas de código aberto, concebido
 para a era da IA, com um site multilíngue em 12 idiomas de interface, incluindo inglês e chinês. Uma alternativa modular e auto-hospedada ao Planning Center
@@ -22,8 +36,6 @@ Pessoas e famílias, grupos, escalas de voluntários, check-in infantil, presen�
 acompanhamento de visitantes, cuidado em oração, mensagens, boletins, eventos e, opcionalmente, um portal
 do membro, um registro de contribuições e inscrição em eventos, tudo em uma única base de código que você pode ler, alterar
 e hospedar por conta própria.
-
-**Site: [church4christ.org](https://church4christ.org) · Demonstração ao vivo: [demo.church4christ.org](https://demo.church4christ.org).**
 
 [![Assista ao vídeo promocional Built Around Your Ministry](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
@@ -638,23 +650,6 @@ Cloudflare R2 para a mídia. As páginas públicas não carregam nenhum framewor
 
 ---
 
-## Licença
-
-O Church4Christ é software livre e de código aberto sob a **[Licença Pública Geral GNU
-v3](LICENSE)** (GPL-3.0). Você pode usá-lo e estudá-lo, modificá-lo em particular, compartilhar cópias e
-cobrar por cópias, desenvolvimento sob medida, hospedagem, suporte ou outros serviços comerciais.
-
-Se você distribuir uma versão modificada coberta pela licença, aplicam-se as condições da GPL: os destinatários devem
-receber as liberdades da GPL aplicáveis, e o código-fonte correspondente deve ser disponibilizado sob
-a GPL, como a licença exige. Modificações privadas não precisam ser publicadas. O simples fato de
-executar uma versão modificada como serviço de rede, sem distribuir uma cópia, não aciona
-por si só uma obrigação de compartilhar o código-fonte no estilo da AGPL sob a GPLv3.
-
-O arquivo [`LICENSE`](LICENSE) é o que tem validade. Este resumo é oferecido para orientação e
-não constitui aconselhamento jurídico.
-
----
-
 ## Contribuindo e roteiro
 
 Contribuições externas são bem-vindas: relatos de bugs, pedidos de recursos e melhorias,
@@ -672,7 +667,6 @@ e as cinco regras do projeto, e siga o [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md
   modelo [Revisão e atualização de tradução](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md).
   Não é preciso programar. Para editar os arquivos de idioma, siga [`docs/i18n.md`](docs/i18n.md)
   e [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- Relate um problema de segurança em particular, como descrito em [`SECURITY.md`](SECURITY.md).
 - O trabalho de engenharia conhecido e ainda não feito — confiabilidade, desempenho, valores
   fixos no código e tempo de build — está em
   [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
@@ -680,6 +674,37 @@ e as cinco regras do projeto, e siga o [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md
 **No horizonte (ainda não construído):** um "mercado de trocas" entre igrejas para compartilhar
 temas e conteúdo é uma ideia que estamos considerando, não uma promessa. Se isso for importante para a sua
 igreja, abra uma issue e vamos conversar.
+
+---
+
+## Segurança
+
+Relate um problema de segurança em particular, pelo [formulário privado do GitHub](https://github.com/EquipWorks/church4christ/security/advisories/new), e não em uma issue pública. O [`SECURITY.md`](SECURITY.md) explica o modelo de segurança e o que verificar na implantação.
+
+---
+
+## Licença
+
+O Church4Christ é software livre e de código aberto sob a **[Licença Pública Geral GNU
+v3](LICENSE)** (GPL-3.0). Você pode usá-lo e estudá-lo, modificá-lo em particular, compartilhar cópias e
+cobrar por cópias, desenvolvimento sob medida, hospedagem, suporte ou outros serviços comerciais.
+
+Se você distribuir uma versão modificada coberta pela licença, aplicam-se as condições da GPL: os destinatários devem
+receber as liberdades da GPL aplicáveis, e o código-fonte correspondente deve ser disponibilizado sob
+a GPL, como a licença exige. Modificações privadas não precisam ser publicadas. O simples fato de
+executar uma versão modificada como serviço de rede, sem distribuir uma cópia, não aciona
+por si só uma obrigação de compartilhar o código-fonte no estilo da AGPL sob a GPLv3.
+
+O arquivo [`LICENSE`](LICENSE) é o que tem validade. Este resumo é oferecido para orientação e
+não constitui aconselhamento jurídico.
+
+---
+
+## Sobre o EquipWorks
+
+Church4Christ é um projeto do [EquipWorks](https://equipworks.org), um ministério cristão de tecnologia nativo em IA que equipa igrejas, ministérios cristãos e pessoas com tecnologia gratuita e de código aberto para servir ao Reino de Deus. O EquipWorks está em fase de formação como organização.
+
+[Todos os projetos](https://equipworks.org/portfolio) · [Como trabalhamos](https://equipworks.org/how-we-work) · [Participar](https://equipworks.org/get-involved)
 
 ---
 

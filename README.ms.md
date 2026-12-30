@@ -1,17 +1,31 @@
-# Church4Christ: perisian pengurusan gereja sumber terbuka dan laman web gereja
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Logo Church4Christ: sebuah gereja dengan salib yang menaungi seseorang yang lengan terangkatnya membentuk angka 4" width="280"></p>
+# Church4Christ: perisian pengurusan gereja sumber terbuka dan laman web gereja
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>Bahasa Melayu</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-*Ini ialah terjemahan [README.md](README.md), iaitu versi bahasa Inggeris yang menjadi rujukan sah. Dibantu AI; pembetulan daripada penutur asli amat dialu-alukan.*
+<p align="center">
+  <a href="https://church4christ.org/ms/"><b>Laman web</b></a> ·
+  <a href="https://demo.church4christ.org">Demo langsung</a> ·
+  <a href="docs/setup.md">Panduan pemasangan</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*Ini ialah terjemahan [README.md](README.md), iaitu versi bahasa Inggeris yang menjadi rujukan sah. Dibantu AI; pembetulan daripada penutur asli amat dialu-alukan.*
 
 **Sistem pengurusan gereja (ChMS) dan CMS gereja sumber terbuka yang berteraskan AI, dengan
 laman web gereja berbilang bahasa dalam 12 bahasa antara muka, termasuk bahasa Inggeris dan Cina. Alternatif Planning Center yang dihoskan sendiri dan
@@ -22,8 +36,6 @@ Individu dan isi rumah, kumpulan, jadual sukarelawan, daftar masuk kanak-kanak, 
 susulan pengunjung baharu, penjagaan doa, khutbah, buletin, acara, serta portal ahli, lejar pemberian dan
 pendaftaran acara yang pilihan, dalam satu pangkalan kod yang boleh anda baca, ubah,
 dan hoskan sendiri.
-
-**Laman web: [church4christ.org](https://church4christ.org) · Demo langsung: [demo.church4christ.org](https://demo.church4christ.org).**
 
 [![Tonton video promosi Built Around Your Ministry](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
@@ -638,23 +650,6 @@ Cloudflare R2 untuk media. Halaman awam tidak menghantar rangka kerja sisi klien
 
 ---
 
-## Lesen
-
-Church4Christ ialah perisian bebas dan sumber terbuka di bawah **[GNU General Public License
-v3](LICENSE)** (GPL-3.0). Anda boleh menggunakan dan mempelajarinya, mengubahnya secara peribadi, berkongsi salinan, dan
-mengenakan bayaran untuk salinan, pembangunan tersuai, pengehosan, sokongan, atau perkhidmatan komersial lain.
-
-Jika anda mengedarkan versi terubah suai yang dilindungi, syarat GPL terpakai: penerima mesti
-mendapat kebebasan GPL yang berkenaan, dan sumber sepadan mesti disediakan di bawah
-GPL seperti yang dikehendaki lesen. Pengubahsuaian peribadi tidak perlu diterbitkan. Sekadar
-menjalankan versi terubah suai sebagai perkhidmatan rangkaian, tanpa mengedarkan salinan, tidak dengan
-sendirinya mencetuskan obligasi perkongsian sumber ala AGPL di bawah GPLv3.
-
-[`LICENSE`](LICENSE) ialah rujukan sah. Ringkasan ini disediakan sebagai panduan awal dan bukan
-nasihat undang-undang.
-
----
-
 ## Menyumbang & pelan hala tuju
 
 Sumbangan luar dialu-alukan: laporan pepijat, permintaan ciri dan penambahbaikan,
@@ -672,7 +667,6 @@ dan lima peraturan projek, serta ikut [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
   templat [Semakan dan kemas kini terjemahan](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md).
   Tidak perlu menulis kod. Untuk menyunting fail bahasa sendiri, ikut [`docs/i18n.md`](docs/i18n.md)
   dan [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- Laporkan isu keselamatan secara peribadi, seperti yang diterangkan dalam [`SECURITY.md`](SECURITY.md).
 - Kerja kejuruteraan yang diketahui dan belum selesai — kebolehpercayaan, prestasi, nilai
   yang dikodkan keras, dan masa binaan — disenaraikan dalam
   [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
@@ -680,6 +674,37 @@ dan lima peraturan projek, serta ikut [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 **Di ufuk (belum dibina):** "pasar pertukaran" antara gereja untuk berkongsi
 tema dan kandungan ialah idea yang sedang kami pertimbangkan, bukan janji. Jika ia penting bagi
 gereja anda, bukalah isu dan mari kita berbincang.
+
+---
+
+## Keselamatan
+
+Sila laporkan isu keselamatan secara peribadi melalui [borang laporan peribadi GitHub](https://github.com/EquipWorks/church4christ/security/advisories/new), bukan dalam isu awam. [`SECURITY.md`](SECURITY.md) menerangkan model keselamatan dan perkara yang perlu disemak semasa pelaksanaan.
+
+---
+
+## Lesen
+
+Church4Christ ialah perisian bebas dan sumber terbuka di bawah **[GNU General Public License
+v3](LICENSE)** (GPL-3.0). Anda boleh menggunakan dan mempelajarinya, mengubahnya secara peribadi, berkongsi salinan, dan
+mengenakan bayaran untuk salinan, pembangunan tersuai, pengehosan, sokongan, atau perkhidmatan komersial lain.
+
+Jika anda mengedarkan versi terubah suai yang dilindungi, syarat GPL terpakai: penerima mesti
+mendapat kebebasan GPL yang berkenaan, dan sumber sepadan mesti disediakan di bawah
+GPL seperti yang dikehendaki lesen. Pengubahsuaian peribadi tidak perlu diterbitkan. Sekadar
+menjalankan versi terubah suai sebagai perkhidmatan rangkaian, tanpa mengedarkan salinan, tidak dengan
+sendirinya mencetuskan obligasi perkongsian sumber ala AGPL di bawah GPLv3.
+
+[`LICENSE`](LICENSE) ialah rujukan sah. Ringkasan ini disediakan sebagai panduan awal dan bukan
+nasihat undang-undang.
+
+---
+
+## Tentang EquipWorks
+
+Church4Christ ialah projek [EquipWorks](https://equipworks.org), sebuah pelayanan teknologi Kristian berasaskan AI yang melengkapkan gereja, pelayanan Kristian dan individu dengan teknologi percuma dan sumber terbuka untuk melayani Kerajaan Allah. EquipWorks masih dalam peringkat penubuhan organisasi.
+
+[Semua projek](https://equipworks.org/portfolio) · [Cara kami bekerja](https://equipworks.org/how-we-work) · [Sertai kami](https://equipworks.org/get-involved)
 
 ---
 

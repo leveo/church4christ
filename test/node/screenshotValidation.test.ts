@@ -76,12 +76,10 @@ describe('README capture inventory', () => {
     const outputs = [
       ...(screenshots.README_CAPTURE_ROWS ?? []).map((row) => row.out),
       ...(screenshots.README_DIAGRAMS ?? []),
-      ...(screenshots.README_BRAND_IMAGES ?? []),
     ];
     expect(outputs.sort()).toEqual(images);
     expect(screenshots.README_CAPTURE_ROWS).toHaveLength(29);
     expect(screenshots.README_DIAGRAMS).toHaveLength(4);
-    expect(screenshots.README_BRAND_IMAGES).toEqual(['docs/images/brand/church4christ-logo.png']);
   });
 
   test('requires page markers and dedicated seeded identities for every authenticated README image', () => {

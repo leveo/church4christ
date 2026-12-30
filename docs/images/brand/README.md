@@ -14,6 +14,10 @@ during `npm run onboard`.
 | `../../../seed/media/church4christ-mark.webp` | Icon only, 512×512; the demo church's logo |
 | `../social/social-preview.png` | 1280×640 GitHub social preview |
 
+The banner at the top of the READMEs comes from
+[EquipWorks/.github](https://github.com/EquipWorks/.github/tree/main/banners), which every
+EquipWorks project shares.
+
 Colors: teal `#026F6C` and orange `#FA8502`, sampled from the artwork.
 
 The SVG files are traced from the artwork rather than redrawn, so they match the PNGs.

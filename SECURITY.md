@@ -10,8 +10,9 @@ the security model is, and the controls you must get right when you deploy.
 to everyone, including anyone who might exploit the flaw before it is fixed.
 
 Instead, report it privately through **GitHub's [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)**:
-on the repository, go to the **Security** tab → **Report a vulnerability**. This opens a
-private Security Advisory visible only to the maintainers. We will acknowledge it, work on a
+open the **[report form](https://github.com/EquipWorks/church4christ/security/advisories/new)**,
+or go to the **Security** tab → **Report a vulnerability**. This opens a private Security
+Advisory visible only to the maintainers. The same form covers the single-feature editions. We will acknowledge it, work on a
 fix, and coordinate disclosure with you.
 
 ## Security model
