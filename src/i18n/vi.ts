@@ -839,6 +839,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.warning": "Người bạn xác nhận sẽ thấy các khóa học và tình trạng bài tập của tài khoản này. Nếu không chắc, hãy hỏi giáo viên trước.",
   "admin.learning.participants.confirm": "Xác nhận và liên kết",
   "admin.learning.participants.truncated": "Lớp này rất đông nên chỉ hiển thị một phần.",
+  "admin.learning.participants.skipped": "Số mục không đọc được và không hiển thị ở đây: {count}. Danh sách này có thể thiếu người. Các liên kết hiện có vẫn giữ nguyên.",
   "admin.learning.participants.unavailable": "Không đọc được danh sách lớp. Hãy kiểm tra kết nối ở trang Học tập rồi thử lại. Bạn vẫn có thể gỡ liên kết.",
   "admin.learning.participants.unlinked": "Chưa liên kết",
   "admin.learning.participants.noUnlinked": "Mọi người trong lớp này đều đã được liên kết.",

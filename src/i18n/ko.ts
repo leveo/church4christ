@@ -840,6 +840,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.learning.participants.warning': '확인한 사람은 이 계정의 과정과 과제 상태를 보게 돼요. 확실하지 않으면 먼저 교사에게 물어보세요.',
   'admin.learning.participants.confirm': '확인하고 연결하기',
   'admin.learning.participants.truncated': '수업 인원이 매우 많아 일부만 표시돼요.',
+  'admin.learning.participants.skipped': '읽지 못해 여기에 표시하지 않은 항목: {count}. 이 명단에 빠진 사람이 있을 수 있어요. 기존 연결은 그대로 유지돼요.',
   'admin.learning.participants.unavailable': '수업 명단을 읽지 못했어요. 학습 페이지에서 연결을 확인한 뒤 다시 시도해 주세요. 연결 해제는 계속할 수 있어요.',
   'admin.learning.participants.unlinked': '아직 연결되지 않음',
   'admin.learning.participants.noUnlinked': '이 수업의 모든 사람이 연결됐어요.',

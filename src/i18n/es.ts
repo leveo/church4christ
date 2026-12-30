@@ -840,6 +840,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.warning": "La persona que confirmes verá los cursos y el estado de las tareas de esta cuenta. Si tienes dudas, pregunta antes a quien enseña.",
   "admin.learning.participants.confirm": "Confirmar y vincular",
   "admin.learning.participants.truncated": "Esta clase es muy grande, por lo que solo se muestra una parte.",
+  "admin.learning.participants.skipped": "Entradas que no se pudieron leer y no aparecen aquí: {count}. Puede faltar alguien en esta lista. Los vínculos existentes no cambian.",
   "admin.learning.participants.unavailable": "No se pudo leer la lista de la clase. Revisa la conexión en la página de Aprendizaje e inténtalo de nuevo. Aún puedes quitar vínculos.",
   "admin.learning.participants.unlinked": "Sin vincular",
   "admin.learning.participants.noUnlinked": "Todas las personas de esta clase están vinculadas.",

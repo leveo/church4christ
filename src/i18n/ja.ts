@@ -840,6 +840,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.warning": "確定した人には、このアカウントのコースと課題の状況が表示されます。確信がないときは、先に担当の教師に確認してください。",
   "admin.learning.participants.confirm": "確認して紐付ける",
   "admin.learning.participants.truncated": "このクラスは人数が多いため、一部だけを表示しています。",
+  "admin.learning.participants.skipped": "読み取れず、ここに表示していない登録：{count}。この名簿に載っていない人がいる可能性があります。既存の紐付けはそのままです。",
   "admin.learning.participants.unavailable": "クラスの名簿を読み取れませんでした。「学び」のページで接続を確認してから、もう一度お試しください。紐付けの解除は引き続き行えます。",
   "admin.learning.participants.unlinked": "まだ紐付けていない人",
   "admin.learning.participants.noUnlinked": "このクラスの全員が紐付け済みです。",

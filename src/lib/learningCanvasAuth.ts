@@ -224,9 +224,9 @@ export function normalizeCanvasTokenResponse(
   },
 ): CanvasCredential {
   try {
-    const row = exact(value, ['access_token', 'expires_in', 'token_type'], [
-      'refresh_token', 'scope', 'canvas_region', 'user',
-    ]);
+    // Fields this application does not know are ignored (RFC 6749, section 5.1) and never kept.
+    const row = learningValidation.dataRecord(value);
+    if (['access_token', 'expires_in', 'token_type'].some((key) => !Object.hasOwn(row, key))) invalid();
     const options = exact(rawOptions, ['nowEpochMs', 'requireRefreshToken', 'retainedRefreshToken']);
     const now = epoch(options.nowEpochMs);
     if (options.requireRefreshToken !== true && options.requireRefreshToken !== false) invalid();

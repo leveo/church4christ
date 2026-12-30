@@ -27,6 +27,8 @@ export interface LearningRoster {
   readonly participants: readonly LearningRosterParticipant[];
   /** True when the class is larger than one staff page may read. */
   readonly truncated: boolean;
+  /** Rows of the list that could not be read. They are left out, so somebody may be missing. */
+  readonly skippedCount: number;
 }
 
 type RosterFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -125,6 +127,14 @@ function rows(provider: LearningProviderKind, value: unknown): readonly unknown[
   return value;
 }
 
+/** One row of a list, or null when it cannot be read. One such row must not hide everybody else. */
+function readableRow(read: () => LearningRosterParticipant): LearningRosterParticipant | null {
+  try { return read(); } catch (error) {
+    if (error instanceof LearningProviderError && error.code === 'malformed_response') return null;
+    throw error;
+  }
+}
+
 /** One person can appear more than once (sections, or teacher and student): keep one row. */
 function merge(into: Map<string, LearningRosterParticipant>, participant: LearningRosterParticipant): void {
   const existing = into.get(participant.externalUserId);
@@ -153,6 +163,7 @@ export async function readGoogleClassroomRoster(
 ): Promise<LearningRoster> {
   const participants = new Map<string, LearningRosterParticipant>();
   let truncated = false;
+  let skippedCount = 0;
   for (const [collection, role] of [['teachers', 'teacher'], ['students', 'student']] as const) {
     let pageToken: string | null = null;
     for (let page = 1; ; page += 1) {
@@ -164,7 +175,9 @@ export async function readGoogleClassroomRoster(
       url.searchParams.set('fields', `${collection}(${googleFields(input.emailAccess)}),nextPageToken`);
       const body = record('google_classroom', (await readJson('google_classroom', { ...input, url })).body);
       for (const value of rows('google_classroom', body[collection])) {
-        merge(participants, googleParticipant(value, role, input.emailAccess));
+        const participant = readableRow(() => googleParticipant(value, role, input.emailAccess));
+        if (participant === null) skippedCount += 1;
+        else merge(participants, participant);
       }
       const next = body.nextPageToken;
       if (next === undefined || next === '') break;
@@ -175,7 +188,7 @@ export async function readGoogleClassroomRoster(
       pageToken = next;
     }
   }
-  return Object.freeze({ participants: Object.freeze([...participants.values()]), truncated });
+  return Object.freeze({ participants: Object.freeze([...participants.values()]), truncated, skippedCount });
 }
 
 /** Re-read one participant before a link is stored, so a form can never name an account outside the course. */
@@ -220,6 +233,7 @@ async function readCanvasEnrollments(
   externalUserId: string | null,
 ): Promise<LearningRoster> {
   const participants = new Map<string, LearningRosterParticipant>();
+  let skippedCount = 0;
   let url: URL | null = new URL(
     `/api/v1/courses/${encodeURIComponent(input.externalCourseId)}/enrollments`, input.baseUrl,
   );
@@ -227,24 +241,30 @@ async function readCanvasEnrollments(
   for (const state of CANVAS_ENROLLMENT_STATES) url.searchParams.append('state[]', state);
   if (externalUserId !== null) url.searchParams.set('user_id', externalUserId);
   for (let page = 1; url !== null; page += 1) {
-    if (page > MAX_PAGES) return Object.freeze({ participants: Object.freeze([...participants.values()]), truncated: true });
+    if (page > MAX_PAGES) {
+      return Object.freeze({ participants: Object.freeze([...participants.values()]), truncated: true, skippedCount });
+    }
     const { body, headers } = await readJson('canvas', { ...input, url });
     if (!Array.isArray(body)) throw failure('canvas', 'malformed_response');
     for (const value of rows('canvas', body)) {
-      const row = record('canvas', value);
       // The Test Student that Canvas adds when a teacher opens Student View is not a person.
-      if (row.type === 'StudentViewEnrollment') continue;
+      if (optionalRecord(value).type === 'StudentViewEnrollment') continue;
       // Canvas returns more about each user; only the id and the display name are read.
-      merge(participants, Object.freeze({
-        externalUserId: externalId('canvas', row.user_id),
-        displayName: label(optionalRecord(row.user).name),
-        email: null,
-        role: canvasRole(row.type),
-      }));
+      const participant = readableRow(() => {
+        const row = record('canvas', value);
+        return Object.freeze({
+          externalUserId: externalId('canvas', row.user_id),
+          displayName: label(optionalRecord(row.user).name),
+          email: null,
+          role: canvasRole(row.type),
+        });
+      });
+      if (participant === null) skippedCount += 1;
+      else merge(participants, participant);
     }
     url = canvasNextPage(headers, url);
   }
-  return Object.freeze({ participants: Object.freeze([...participants.values()]), truncated: false });
+  return Object.freeze({ participants: Object.freeze([...participants.values()]), truncated: false, skippedCount });
 }
 
 export function readCanvasRoster(input: RosterRequest & { readonly baseUrl: string }): Promise<LearningRoster> {
@@ -254,6 +274,8 @@ export function readCanvasRoster(input: RosterRequest & { readonly baseUrl: stri
 export async function readCanvasParticipant(
   input: RosterRequest & { readonly baseUrl: string; readonly externalUserId: string },
 ): Promise<LearningRosterParticipant | null> {
-  const { participants } = await readCanvasEnrollments(input, input.externalUserId);
+  const { participants, skippedCount } = await readCanvasEnrollments(input, input.externalUserId);
+  // Only the list may leave a row out. An answer about one person has to be readable.
+  if (skippedCount > 0) throw failure('canvas', 'malformed_response');
   return participants.find((participant) => participant.externalUserId === input.externalUserId) ?? null;
 }

@@ -842,6 +842,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.learning.participants.warning': 'जिस व्यक्ति की आप पुष्टि करेंगे, उसे इस खाते के पाठ्यक्रम और असाइनमेंट की स्थिति दिखेगी। संदेह हो तो पहले शिक्षक से पूछें।',
   'admin.learning.participants.confirm': 'पुष्टि करें और जोड़ें',
   'admin.learning.participants.truncated': 'यह कक्षा बहुत बड़ी है, इसलिए इसका केवल एक हिस्सा दिखाया गया है।',
+  'admin.learning.participants.skipped': 'जो प्रविष्टियाँ पढ़ी नहीं जा सकीं और यहाँ नहीं दिखाई गई हैं: {count}। हो सकता है कि इस सूची में कोई छूट गया हो। मौजूदा जोड़ वैसे ही रहेंगे।',
   'admin.learning.participants.unavailable': 'कक्षा की सूची पढ़ी नहीं जा सकी। शिक्षण पेज पर कनेक्शन जाँचें, फिर कोशिश करें। आप जोड़ अब भी हटा सकते हैं।',
   'admin.learning.participants.unlinked': 'अभी जुड़े नहीं',
   'admin.learning.participants.noUnlinked': 'इस कक्षा में सभी जुड़े हुए हैं।',

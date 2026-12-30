@@ -885,6 +885,7 @@ export default {
   'admin.learning.participants.warning': "The person you confirm will see this account's courses and assignment status. If you are not sure, ask the teacher first.",
   'admin.learning.participants.confirm': 'Confirm and link',
   'admin.learning.participants.truncated': 'This class is very large, so only part of it is listed.',
+  'admin.learning.participants.skipped': 'Entries that could not be read and are not shown here: {count}. Someone may be missing from this list. Existing links stay as they are.',
   'admin.learning.participants.unavailable': 'The class list could not be read. Check the connection on the Learning page, then try again. You can still remove links.',
   'admin.learning.participants.unlinked': 'Not linked yet',
   'admin.learning.participants.noUnlinked': 'Everyone in this class is linked.',

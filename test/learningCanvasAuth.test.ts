@@ -125,7 +125,7 @@ describe('Canvas OAuth protocol', () => {
     ]) await expect(createCanvasOAuthAuthorizationRequest(input)).rejects.toThrow('learning_canvas_auth_invalid');
   });
 
-  it('normalizes and serializes only exact token fields and canonical requested scopes', () => {
+  it('normalizes and serializes only known token fields and canonical requested scopes', () => {
     const credential = normalizeCanvasTokenResponse({
       access_token: 'canvas-access',
       refresh_token: 'canvas-refresh',
@@ -142,13 +142,24 @@ describe('Canvas OAuth protocol', () => {
       accessTokenExpiresAt: '2026-08-17T13:00:00.000Z',
       grantedScopes: CANVAS_REQUIRED_SCOPES,
     });
+    const withMore = normalizeCanvasTokenResponse({
+      access_token: 'canvas-access', refresh_token: 'canvas-refresh', expires_in: 3600, token_type: 'Bearer',
+      real_user: { id: 1 }, raw: {}, grade: 100, accessToken: 'other',
+    }, { nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null });
+    expect(withMore).toEqual(credential);
     const bytes = encodeCanvasCredential(credential);
+    expect(encodeCanvasCredential(withMore)).toEqual(bytes);
     expect(decodeCanvasCredential(bytes)).toEqual(credential);
     expect(new TextDecoder().decode(bytes)).not.toMatch(/"(?:name|email|grade|answer|comment|file_bytes)"/iu);
     for (const response of [
       { access_token: 'a', refresh_token: 'r', expires_in: 3600, token_type: 'mac' },
       { access_token: 'a', refresh_token: 'r', expires_in: 0, token_type: 'Bearer' },
-      { access_token: 'a', refresh_token: 'r', expires_in: 3600, token_type: 'Bearer', raw: {} },
+      { access_token: 'a', refresh_token: 'r', expires_in: '3600', token_type: 'Bearer' },
+      { access_token: 7, refresh_token: 'r', expires_in: 3600, token_type: 'Bearer' },
+      { refresh_token: 'r', expires_in: 3600, token_type: 'Bearer' },
+      { access_token: 'a', expires_in: 3600, token_type: 'Bearer' },
+      { access_token: 'a', refresh_token: 'r', token_type: 'Bearer' },
+      { access_token: 'a', refresh_token: 'r', expires_in: 3600 },
       { access_token: 'a', refresh_token: 'r', expires_in: 3600, token_type: 'Bearer', scope: CANVAS_REQUIRED_SCOPES.slice(1).join(' ') },
     ]) expect(() => normalizeCanvasTokenResponse(response, {
       nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null,

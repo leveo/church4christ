@@ -46,18 +46,13 @@ function record(value: unknown): Record<string, unknown> {
   try { return learningValidation.dataRecord(value); } catch { return invalid(); }
 }
 
-function exactOptional(
-  value: unknown,
-  allowed: readonly string[],
-  required: readonly string[],
-): Record<string, unknown> {
+/** For what Google sends: the required fields must be there, and fields nobody here knows are dropped. */
+function known(value: unknown, required: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   const row = record(value);
-  const keys = Object.keys(row);
-  if (
-    keys.some((key) => !allowed.includes(key))
-    || required.some((key) => !Object.hasOwn(row, key))
-  ) invalid();
-  return row;
+  if (required.some((key) => !Object.hasOwn(row, key))) invalid();
+  const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of [...required, ...optional]) if (Object.hasOwn(row, key)) result[key] = row[key];
+  return result;
 }
 
 function bounded(value: unknown, minimum: number, maximum: number): string {
@@ -289,17 +284,18 @@ function strictBase64Json(value: unknown): unknown {
 function normalizeResourceId(
   rawCollection: unknown,
   value: unknown,
+  read: (value: unknown, keys: readonly string[]) => Record<string, unknown> = exact,
 ): { readonly collection: GoogleClassroomCollection; readonly externalCourseId: string;
   readonly resourceId: Readonly<Record<string, string>> } {
   let collection: GoogleClassroomCollection;
   try { collection = learningValidation.oneOf(rawCollection, COLLECTIONS); } catch { return invalid(); }
   let row: Record<string, unknown>;
   if (collection === 'courses.students' || collection === 'courses.teachers') {
-    row = exact(value, ['courseId', 'userId']);
+    row = read(value, ['courseId', 'userId']);
   } else if (collection === 'courses.courseWork') {
-    row = exact(value, ['courseId', 'id']);
+    row = read(value, ['courseId', 'id']);
   } else {
-    row = exact(value, ['courseId', 'courseWorkId', 'id']);
+    row = read(value, ['courseId', 'courseWorkId', 'id']);
   }
   const result: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const key of Object.keys(row)) result[key] = externalId(row[key]);
@@ -325,19 +321,19 @@ export function parseGooglePubSubPushBody(rawInput: {
   try {
     parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.rawBody as Uint8Array)) as unknown;
   } catch { return invalid(); }
-  const envelope = exactOptional(parsed, ['deliveryAttempt', 'message', 'subscription'], ['message', 'subscription']);
+  const envelope = known(parsed, ['message', 'subscription'], ['deliveryAttempt']);
   if (Object.hasOwn(envelope, 'deliveryAttempt')) {
     try { learningValidation.integer(envelope.deliveryAttempt, 1); } catch { return invalid(); }
   }
   const actualSubscription = subscriptionName(envelope.subscription);
   if (actualSubscription !== expectedSubscription) invalid();
-  const message = exactOptional(envelope.message, [
-    'attributes', 'data', 'messageId', 'message_id', 'orderingKey', 'publishTime', 'publish_time',
-  ], ['attributes', 'data']);
+  const message = known(envelope.message, ['attributes', 'data'], [
+    'messageId', 'message_id', 'orderingKey', 'publishTime', 'publish_time',
+  ]);
   if (Object.hasOwn(message, 'orderingKey')) {
     try { learningValidation.boundedString(message.orderingKey, 0, 1_024, false); } catch { return invalid(); }
   }
-  const attributes = exact(message.attributes, ['registrationId']);
+  const attributes = known(message.attributes, ['registrationId']);
   const registrationId = externalId(attributes.registrationId);
   const hasCamelId = Object.hasOwn(message, 'messageId');
   const hasSnakeId = Object.hasOwn(message, 'message_id');
@@ -349,10 +345,10 @@ export function parseGooglePubSubPushBody(rawInput: {
   if (!hasCamelTime && !hasSnakeTime) invalid();
   if (hasCamelTime && hasSnakeTime && message.publishTime !== message.publish_time) invalid();
   const publishedAt = timestamp(hasCamelTime ? message.publishTime : message.publish_time);
-  const classroom = exact(strictBase64Json(message.data), ['collection', 'eventType', 'resourceId']);
+  const classroom = known(strictBase64Json(message.data), ['collection', 'eventType', 'resourceId']);
   const eventType = bounded(classroom.eventType, 1, 64);
   if (!/^[A-Z][A-Z0-9_]{0,63}$/u.test(eventType)) invalid();
-  const normalized = normalizeResourceId(classroom.collection, classroom.resourceId);
+  const normalized = normalizeResourceId(classroom.collection, classroom.resourceId, known);
   return Object.freeze({
     subscriptionName: actualSubscription,
     messageId,

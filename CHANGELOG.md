@@ -31,7 +31,8 @@ than published to npm.
   Canvas pages, files, links and tools are not shown; assignments and graded quizzes are. See
   [what is left out](docs/features/learning.md#what-members-see-and-what-is-left-out).
 - **An item that cannot be read no longer stops a class.** It is skipped, what was stored for it stays, and
-  the Learning page shows how many items were skipped or left out in each class.
+  the Learning page shows how many items were skipped or left out in each class. The list of participants
+  works the same way: an entry that cannot be read is left out, and the page says how many are missing.
 - **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
   offer only programs of the connection's campus.
 - **The Learning setup pages are available in all twelve languages.**
@@ -51,6 +52,9 @@ than published to npm.
 
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
+- **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
+  Google notification used to stop it. Such fields are neither used nor stored; required fields, the
+  signature, and the issuer and audience are checked as before.
 - **Ordinary classes synchronize.** Work returned without an online hand-in, the Canvas Test Student,
   practice quizzes, surveys and long titles no longer stop a class.
 - **An archived program stays as it is.** A provider notification no longer changes its courses, and Google

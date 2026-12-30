@@ -841,6 +841,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.warning": "La personne que vous confirmez verra les cours et l'état des devoirs de ce compte. En cas de doute, demandez d'abord à l'enseignant.",
   "admin.learning.participants.confirm": "Confirmer et associer",
   "admin.learning.participants.truncated": "Ce cours compte beaucoup de participants ; seule une partie est affichée.",
+  "admin.learning.participants.skipped": "Entrées illisibles et non affichées ici : {count}. Il manque peut-être quelqu'un dans cette liste. Les associations existantes ne changent pas.",
   "admin.learning.participants.unavailable": "La liste du cours n'a pas pu être lue. Vérifiez la connexion sur la page Formation, puis réessayez. Vous pouvez toujours supprimer des associations.",
   "admin.learning.participants.unlinked": "Pas encore associés",
   "admin.learning.participants.noUnlinked": "Toutes les personnes de ce cours sont associées.",

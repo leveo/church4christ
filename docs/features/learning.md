@@ -74,15 +74,19 @@ title, date, or attachment can already say something about one student:
 - **Work for some students only is not shown to anyone here**, not even to those students. If the
   provider does not say who an item is for, it is treated the same way. An item that is changed from the
   whole class to some students disappears at the next synchronization.
-- **Canvas modules are not read.** The module list does not say whether a module is open to some students
-  only, so the pages, files, links, and tools in it are not shown here. Assignments and graded quizzes are.
-  Members open everything else in Canvas.
+- **Canvas pages, files, links, and tools are not shown.** Canvas lists them in modules, and that list does
+  not say whether a module is open to some students only, so modules are not read. Assignments and graded
+  quizzes are shown. Members open everything else in Canvas.
 - **Canvas practice quizzes and ungraded surveys** have no status to show and are left out.
 
 An item that cannot be read does not stop the class. It is skipped, and whatever was stored for it earlier
 stays as it was. For each class, the Learning page shows how many items the last synchronization could not
 read, and how many it left out on purpose. It does not show which ones. If the first number stays above
 zero, look for unusual items in the provider or report it to the project.
+
+**Participants** is read live and works the same way: an entry that cannot be read is left out, everyone else
+is listed, and the page says how many entries are missing. An account can be linked only when its own entry
+can be read.
 
 If the provider refuses one class, for example because the connected teacher was removed from it, the page
 names that class and the other classes of the connection continue.

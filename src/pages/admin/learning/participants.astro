@@ -70,6 +70,8 @@ const linkedHere = participants.flatMap((participant) => {
   const link = linkFor.get(participant.externalUserId);
   return link === undefined ? [] : [{ link, participant }];
 });
+// "Everyone is linked" and "not in this class" are only true when the whole list could be read.
+const complete = roster !== null && !roster.truncated && roster.skippedCount === 0;
 const onRoster = new Set(participants.map((participant) => participant.externalUserId));
 const linkedElsewhere: { link: LearningStaffLink; participant: LearningRosterParticipant | null }[] = links
   .filter((link) => !onRoster.has(link.externalUserId)).map((link) => ({ link, participant: null }));
@@ -144,10 +146,11 @@ const errorText = picking && !rosterFailed && picked === null
   {!picking && (
     <Fragment>
       {roster?.truncated && <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{t(lang, 'admin.learning.participants.truncated')}</p>}
+      {roster !== null && roster.skippedCount > 0 && <p class={`mt-6 max-w-3xl ${card} text-ink-muted`} data-skipped={roster.skippedCount}>{t(lang, 'admin.learning.participants.skipped', { count: roster.skippedCount })}</p>}
       {roster !== null && (
         <section class="mt-8 max-w-3xl" data-section="unlinked">
           <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.learning.participants.unlinked')} ({unlinked.length})</h2>
-          {unlinked.length === 0 && <p class="mt-3 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.noUnlinked')}</p>}
+          {unlinked.length === 0 && complete && <p class="mt-3 text-sm text-ink-muted">{t(lang, 'admin.learning.participants.noUnlinked')}</p>}
           <ul class="mt-4 grid gap-3">
             {unlinked.map((participant) => (
               <li class={`${card} flex flex-wrap items-center justify-between gap-3`}>
@@ -179,7 +182,7 @@ const errorText = picking && !rosterFailed && picked === null
                   <p class="text-sm text-ink-muted">{participant?.displayName ?? `${t(lang, 'admin.learning.participants.accountId')}: ${link.externalUserId}`}{participant ? ` · ${roleLabel(participant.role)}` : ''}</p>
                   {!link.usable
                     ? <p class="mt-1 text-sm text-danger">{t(lang, 'admin.learning.participants.unusable')}</p>
-                    : <span class={`${badge} mt-1`}>{t(lang, link.synced ? 'admin.learning.participants.synced'
+                    : (link.synced || participant !== null || complete) && <span class={`${badge} mt-1`}>{t(lang, link.synced ? 'admin.learning.participants.synced'
                       : participant === null ? 'admin.learning.participants.otherCourse' : 'admin.learning.participants.notSynced')}</span>}
                 </div>
                 <form method="post" action="/admin/learning/link-participant" data-confirm={unlinkMessage(link.personName ?? `#${link.personId}`)}>

@@ -217,10 +217,11 @@ function normalizedScopes(value: unknown): readonly string[] {
   )) ?? invalid();
 }
 
-function exactTokenResponse(value: unknown): Record<string, unknown> {
-  return exactOptionalRecord(value, [
-    'access_token', 'expires_in', 'refresh_token', 'refresh_token_expires_in', 'scope', 'token_type',
-  ], ['access_token', 'expires_in', 'scope', 'token_type']);
+/** Fields this application does not know are ignored (RFC 6749, section 5.1) and never kept. */
+function tokenResponse(value: unknown): Record<string, unknown> {
+  const row = plainRecord(value);
+  if (['access_token', 'expires_in', 'scope', 'token_type'].some((key) => !Object.hasOwn(row, key))) invalid();
+  return row;
 }
 
 export function normalizeGoogleTokenResponse(
@@ -240,7 +241,7 @@ export function normalizeGoogleTokenResponse(
   const retained = options.retainedRefreshToken === null
     ? null
     : asciiToken(options.retainedRefreshToken, MAX_REFRESH_TOKEN_BYTES);
-  const row = exactTokenResponse(value);
+  const row = tokenResponse(value);
   if (row.token_type !== 'Bearer') invalid();
   if (!Number.isInteger(row.expires_in) || (row.expires_in as number) < 1 || (row.expires_in as number) > 86_400) invalid();
   const returnedRefresh = Object.hasOwn(row, 'refresh_token')

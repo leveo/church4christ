@@ -883,6 +883,7 @@ export default {
   'admin.learning.participants.warning': '您确认的人将看到此账号的课程和作业状态。如果不确定，请先询问老师。',
   'admin.learning.participants.confirm': '确认并关联',
   'admin.learning.participants.truncated': '此课程人数很多，仅显示部分学员。',
+  'admin.learning.participants.skipped': '无法读取、未在此显示的条目：{count}。此名单可能缺少某些人。已有的关联保持不变。',
   'admin.learning.participants.unavailable': '无法读取班级名单。请在学习页面检查连接后重试。您仍可取消关联。',
   'admin.learning.participants.unlinked': '尚未关联',
   'admin.learning.participants.noUnlinked': '此课程的所有人都已关联。',

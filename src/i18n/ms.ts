@@ -840,6 +840,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.learning.participants.warning': 'Orang yang anda sahkan akan melihat kursus dan status tugasan akaun ini. Jika tidak pasti, tanya guru dahulu.',
   'admin.learning.participants.confirm': 'Sahkan dan pautkan',
   'admin.learning.participants.truncated': 'Kelas ini sangat besar, jadi hanya sebahagian disenaraikan.',
+  'admin.learning.participants.skipped': 'Entri yang tidak dapat dibaca dan tidak dipaparkan di sini: {count}. Mungkin ada orang yang tiada dalam senarai ini. Pautan sedia ada tidak berubah.',
   'admin.learning.participants.unavailable': 'Senarai kelas tidak dapat dibaca. Semak sambungan di halaman Pembelajaran, kemudian cuba lagi. Anda masih boleh membuang pautan.',
   'admin.learning.participants.unlinked': 'Belum dipautkan',
   'admin.learning.participants.noUnlinked': 'Semua orang dalam kelas ini sudah dipautkan.',

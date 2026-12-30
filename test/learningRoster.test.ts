@@ -71,10 +71,25 @@ describe('Google Classroom participants read for staff', () => {
       await expect(readGoogleClassroomRoster(request(classroom))).rejects.toMatchObject({ code });
       await expect(readGoogleClassroomParticipant({ ...request(classroom), externalUserId: 's1' })).rejects.toMatchObject({ code });
     }
-    for (const body of ['not json', '[]', '{"teachers":{}}', '{"teachers":[{"userId":""}]}']) {
+    for (const body of ['not json', '[]', '{"teachers":{}}', '{"teachers":[],"nextPageToken":7}']) {
       await expect(readGoogleClassroomRoster({ ...request(classroom), fetcher: async () => new Response(body) }))
         .rejects.toMatchObject({ code: 'malformed_response' });
     }
+  });
+
+  it('skips and counts a row it cannot read, and still lists everybody else', async () => {
+    const classroom = new FakeClassroom();
+    const course = classroom.addCourse('c1', 'Genesis');
+    course.teachers.push({ id: 't1', name: 'Tess', email: 't@example.test' });
+    for (const id of ['s1', 's2', 's3', 's4']) course.students.push({ id, name: id, email: `${id}@example.test` });
+    course.alter = (_list, row) => (row.userId === 's2' ? { ...row, userId: '' } : row.userId === 's3' ? null : row);
+    const roster = await readGoogleClassroomRoster(request(classroom));
+    expect(roster.participants.map((row) => row.externalUserId)).toEqual(['t1', 's1', 's4']);
+    expect(roster).toMatchObject({ skippedCount: 2, truncated: false });
+    // Before a link is stored, the one account has to be readable.
+    await expect(readGoogleClassroomParticipant({
+      ...request(classroom), externalUserId: 's1', fetcher: async () => json({ userId: '' }),
+    })).rejects.toMatchObject({ code: 'malformed_response' });
   });
 });
 
@@ -96,7 +111,7 @@ describe('Canvas participants read for staff', () => {
     };
     const roster = await readCanvasRoster({ ...base, fetcher });
     expect(seen).toEqual(['1', '2']);
-    expect(roster).toEqual({ truncated: false, participants: [
+    expect(roster).toEqual({ truncated: false, skippedCount: 0, participants: [
       { externalUserId: '7', displayName: 'Sam', email: null, role: 'student' },
       { externalUserId: '8', displayName: 'Teacher', email: null, role: 'teacher' },
     ] });
@@ -130,5 +145,17 @@ describe('Canvas participants read for staff', () => {
       return json([{ user_id: 8, type: 'StudentEnrollment', user: { name: 'Other' } }]);
     };
     await expect(readCanvasParticipant({ ...base, fetcher, externalUserId: '7' })).resolves.toBeNull();
+  });
+
+  it('skips and counts a row it cannot read in the list, but not when one participant is read again', async () => {
+    const sam = { user_id: 7, type: 'StudentEnrollment', user: { name: 'Sam' } };
+    const fetcher = async () => json([null, sam, { type: 'StudentEnrollment', user: { name: 'No id' } }, { ...sam, user_id: 1.5 }]);
+    const roster = await readCanvasRoster({ ...base, fetcher });
+    expect(roster.participants.map((row) => row.externalUserId)).toEqual(['7']);
+    expect(roster.skippedCount).toBe(3);
+    await expect(readCanvasParticipant({ ...base, fetcher, externalUserId: '7' }))
+      .rejects.toMatchObject({ code: 'malformed_response' });
+    await expect(readCanvasRoster({ ...base, fetcher: async () => json({ enrollments: [] }) }))
+      .rejects.toMatchObject({ code: 'malformed_response' });
   });
 });

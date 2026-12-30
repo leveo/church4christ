@@ -166,6 +166,25 @@ describe('Learning from an empty installation to the member’s page', () => {
       .toEqual({ links: 0, programs: 1 });
   });
 
+  it('lists everybody else when one row cannot be read, and says how many are missing', async () => {
+    const course = classroom.courses.get('bible-101')!;
+    const clean = (await read('teacher', participants())).html;
+    expect(clean).not.toContain('data-skipped');
+    try {
+      course.alter = (_list, row) => (row.userId === 'g-visitor' ? { ...row, userId: '' } : row);
+      const { html } = await read('teacher', participants());
+      expect(html).toContain('data-skipped="1"');
+      expect(html).toContain('not shown here: 1.');
+      for (const name of ['Class Teacher', 'G. Learner']) expect(html).toContain(name);
+      expect(html).not.toContain('Not A Member');
+      // With nobody readable, the page must not say that everyone is linked.
+      course.alter = (list, row) => (list === 'students' || list === 'teachers' ? { ...row, userId: '' } : row);
+      const none = (await read('teacher', participants())).html;
+      expect(none).toContain('data-skipped="4"');
+      expect(none).not.toContain('Everyone in this class is linked.');
+    } finally { course.alter = (_list, row) => row; }
+  });
+
   it('suggests the verified owner of the email, never the person with the same name', async () => {
     const pick = await read('teacher', `${participants()}&participant=g-grace`);
     expect(pick.html).toMatch(/value="4"[\s\S]*data-suggested/u);
@@ -501,5 +520,44 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     expect((await read('peter', detail)).status).toBe(404);
     expect((await page(learner.cookie, `/en/learn/${main.course}`)).status).toBe(404);
     expect((await page(staff.cookie, participants(north.course))).html).toContain('Nora North');
+
+    // A linked account whose row cannot be read is not reported as having left the class.
+    const course = classroom.courses.get('north-201')!;
+    try {
+      course.alter = (_list, row) => ({ ...row, userId: '' });
+      const { html } = await page(staff.cookie, participants(north.course));
+      expect(html).toContain('Nora North');
+      expect(html).toContain('data-skipped=');
+      expect(html).not.toContain('Not in this class');
+    } finally { course.alter = (_list, row) => row; }
+  });
+
+  it('forgets a switched-off campus when a page opens, then asks for a campus or uses the only one', async () => {
+    await env.DB.prepare("INSERT INTO campuses (id,slug,name,active) VALUES (3,'closed','Closed',0)").run();
+    const open = (path: string, slug: string) => get(path, { cookie: `${cookies.owner}; c4c_campus=${slug}` });
+    try {
+      const asked = await open('/admin/learning', 'closed');
+      expect(asked.status).toBe(200);
+      expect(asked.headers.get('set-cookie')).toMatch(/c4c_campus=(?:deleted)?;/u);
+      const html = await asked.text();
+      expect(html).toContain('data-choose-campus');
+      expect(html).not.toContain('value="closed"');
+      const inner = await open('/admin/learning/programs', 'closed');
+      await inner.arrayBuffer();
+      expect({ status: inner.status, location: inner.headers.get('location') }).toEqual({ status: 303, location: '/admin/learning' });
+      expect(inner.headers.get('set-cookie')).toMatch(/c4c_campus=(?:deleted)?;/u);
+      // A change sent with the old choice is refused, not moved to another campus.
+      const programs = await one('SELECT COUNT(*) AS n FROM learning_programs');
+      const change = await post('/admin/learning/save-program', 'action=create&display_name=Old', { cookie: `${cookies.owner}; c4c_campus=closed` });
+      await change.arrayBuffer();
+      expect(change.status).toBe(403);
+      expect(await one('SELECT COUNT(*) AS n FROM learning_programs')).toEqual(programs);
+
+      await env.DB.prepare('UPDATE campuses SET active=0 WHERE id=2').run();
+      const only = await (await open('/admin/learning', 'north')).text();
+      expect(only).not.toContain('data-choose-campus');
+      expect(only).toContain('Bible 101');
+      expect(only).not.toContain('North Bible 201');
+    } finally { await env.DB.prepare('UPDATE campuses SET active=1 WHERE id=2').run(); }
   });
 });
