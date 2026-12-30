@@ -164,6 +164,21 @@ export async function staffRemoveAdults(raw: AppDb, backend: DbBackend) {
   await expect(unlinkPerson(ash.db, 8762)).rejects.toThrow('has_checkins');
   expect((await ash.left()).map(row => row.id)).toEqual([8761, 8762]);
 
+  // Staff remove an adult right after that adult was allowed to add a child: no child is added.
+  const fir = await leaving(raw, backend, 8770, [{ id: 8771, person: true, role: 'adult', primary: true }]);
+  const removedMeanwhile = new Proxy(fir.db, {
+    get(target, key) {
+      if (key === 'batch') return async (statements: Parameters<AppDb['batch']>[0]) => {
+        expect(await unlinkPerson(target, 8771)).toBe(true);
+        return target.batch(statements);
+      };
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  await expect(addDependent(removedMeanwhile, 8770, 'Late', 'child', 8771, false)).rejects.toThrow('member_changed');
+  expect(await fir.left()).toEqual([]);
+
   // An adult without an account keeps the household, and so does a child who is removed.
   const oak = await leaving(raw, backend, 8720, [
     { id: 8721, person: true, role: 'adult' }, { id: 8722, role: 'adult' }, { id: 8723, person: true }, { id: 8724 },
