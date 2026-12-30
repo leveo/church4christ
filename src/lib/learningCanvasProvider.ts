@@ -635,7 +635,8 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
     const kind = `${source}:`;
     const row = readable(() => data(value));
     // Canvas lists the assignment behind a quiz as well; the quiz itself is read from its own list.
-    if (source === 'assignment' && row?.is_quiz_assignment === true) return [];
+    // Only `quiz_id` also marks the assignment of a graded survey.
+    if (source === 'assignment' && (row?.is_quiz_assignment === true || (row?.quiz_id ?? null) !== null)) return [];
     const id = readable(() => externalId(row?.id));
     const assignmentId = source === 'assignment' ? id : readable(() => externalId(row?.assignment_id));
     const externalActivityId = id === null || assignmentId === null

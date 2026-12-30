@@ -407,8 +407,7 @@ Classroom pass, whose covered worst case is 43 database queries and 18 provider 
 combined ceilings are therefore 49 D1 queries and 21 provider requests. Canvas admin disconnect is
 also bounded (at most 13 application queries and three provider requests), and Canvas Live
 Events reconciliation caps normalized provider pages at 47. Every page is at most one Canvas request,
-because module items already carry what a resource needs, so 47 pages plus the reserved JWKS, refresh,
-and course reads are 50 requests. Enrollment records are collected across bounded remote pages before one
+so 47 pages plus the reserved JWKS, refresh, and course reads are 50 requests. Enrollment records are collected across bounded remote pages before one
 coherent tuple per Canvas user is emitted; cached output pages consume the same page/item/byte
 budgets but no additional Canvas subrequests. Keep these constants and their budget tests in sync
 when adding endpoints.

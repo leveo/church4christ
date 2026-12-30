@@ -14,7 +14,9 @@ export interface FakeCanvasCourse {
   /** Assignments the teacher gave to these students only. */
   individually: Map<number, readonly string[]>;
   /** Quizzes as Canvas lists them: a graded one has an assignment, a practice one or a survey has none. */
-  quizzes: { readonly id: number; readonly assignmentId: number | null; readonly forEveryone: boolean }[];
+  quizzes: {
+    readonly id: number; readonly assignmentId: number | null; readonly forEveryone: boolean; readonly gradedSurvey?: boolean;
+  }[];
   /** Whether a teacher has opened Student View, which leaves a Test Student in the class. */
   studentView: boolean;
   /** Changes one row just before it is sent, for answers that are unusual or broken. */
@@ -92,14 +94,15 @@ export class FakeCanvas {
       description: 'Made-up text', points_possible: 100, visible_to_everyone: !course.individually.has(id), only_visible_to_overrides: course.individually.has(id),
       })),
       // Canvas lists the assignment of every graded quiz here too.
-      ...course.quizzes.flatMap(({ id, assignmentId, forEveryone }) => assignmentId === null ? [] : [{
+      // Its `is_quiz_assignment` is true for a quiz of type "assignment" only, not for a graded survey.
+      ...course.quizzes.flatMap(({ id, assignmentId, forEveryone, gradedSurvey = false }) => assignmentId === null ? [] : [{
         id: assignmentId, name: `Quiz ${id}`, published: true, due_at: null, created_at: AT, updated_at: AT,
-        html_url: `${web}/assignments/${assignmentId}`, is_quiz_assignment: true, quiz_id: id, visible_to_everyone: forEveryone,
+        html_url: `${web}/assignments/${assignmentId}`, is_quiz_assignment: !gradedSurvey, quiz_id: id, visible_to_everyone: forEveryone,
       }]),
     ]);
-    if (kind === 'quizzes') return page(course.quizzes.map(({ id, assignmentId, forEveryone }) => course.alter('quizzes', {
+    if (kind === 'quizzes') return page(course.quizzes.map(({ id, assignmentId, forEveryone, gradedSurvey = false }) => course.alter('quizzes', {
       id, title: `Quiz ${id}`, assignment_id: assignmentId, published: true, due_at: null, html_url: `${web}/quizzes/${id}`,
-      quiz_type: assignmentId === null ? 'practice_quiz' : 'assignment', visible_to_everyone: forEveryone,
+      quiz_type: assignmentId === null ? 'practice_quiz' : gradedSurvey ? 'graded_survey' : 'assignment', visible_to_everyone: forEveryone,
     })));
     if (kind === 'students/submissions') {
       this.submissionQueries.push(url.searchParams);

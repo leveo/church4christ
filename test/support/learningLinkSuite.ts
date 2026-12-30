@@ -748,6 +748,14 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await leftOut(real.courseId)).toEqual({ skipped: 0, withheld: 1 });
     });
 
+    it('lists a graded survey once, like any other quiz', async () => {
+      const real = await canvasClass('canvas-survey', ['73']);
+      real.target.quizzes.push({ id: 7, assignmentId: 70, forEveryone: true, gradedSurvey: true });
+      await expect(real.run()).resolves.toMatchObject({ status: 'succeeded' });
+      expect(await sees(real.learners[0])).toEqual([`course:${real.courseId}`, 'Quiz 7:not_submitted']);
+      expect(await leftOut(real.courseId)).toEqual({ skipped: 0, withheld: 0 });
+    });
+
     it('never stores work given to some students only, and removes it and earlier module items', async () => {
       const real = await canvasClass('canvas-individual', ['81', '82']);
       real.target.assignments = 2;
