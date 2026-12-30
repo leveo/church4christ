@@ -21,7 +21,9 @@ export async function staffFetch(target: string, init: RequestInit): Promise<Res
   return response;
 }
 
-const removeNotice = (): void => document.querySelector('[data-page-campus-notice]')?.remove();
+function removeNotice(): void {
+  document.querySelector('[data-page-campus-notice]')?.remove();
+}
 
 /**
  * The page and everything typed in it stay as they are. The notice follows the bottom of the
