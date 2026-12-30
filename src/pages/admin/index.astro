@@ -174,7 +174,9 @@ const visibleRevisions = revisions.filter((r) => {
   )}
   {backup?.success && (!backup.success.review || backup.success.manifest !== 'matched') && <p class="text-sm text-ink-muted">{t(lang, 'admin.backup.unchecked')}</p>}
   {backup?.success?.review && backup.success.review.affected > 0 && <p class={noticeErr}>
-    {t(lang, 'admin.backup.review', { count: backup.success.review.affected })} {backup.success.review.examples.join(', ')}
+    {backup.success.review.examples.length > 0
+      ? `${t(lang, 'admin.backup.review', { count: backup.success.review.affected })} ${backup.success.review.examples.join(', ')}`
+      : t(lang, 'admin.backup.reviewMany', { count: backup.success.review.affected })}
   </p>}
   {backup?.success && backup.success.manifest !== 'matched' && <p class="text-sm text-ink-muted">{t(lang, 'admin.backup.unconfirmed')}</p>}
   {backup?.success && <p class="text-sm text-ink-muted">{t(lang, 'admin.backup.restore')}</p>}

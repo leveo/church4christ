@@ -87,7 +87,14 @@ describe('/admin backup status', () => {
         review: { affected: 1, examples: ['people:7:display_name'] } })).run();
     const jwt = await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
     const page = await get('/admin', { cookie: SESSION_COOKIE + '=' + jwt });
-    expect(await page.text()).toMatch(/Check line breaks and numbers.*people:7:display_name/);
+    expect(await page.text()).toMatch(/Check line breaks, NUL characters and large numbers in these rows.*people:7:display_name/);
+
+    await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('backup.last_success',?)")
+      .bind(JSON.stringify({ at: new Date().toISOString(), key: 'backups/2030-01-01.sql', manifest: 'matched',
+        review: { affected: 32, examples: [] } })).run();
+    const many = await (await get('/admin', { cookie: SESSION_COOKIE + '=' + jwt })).text();
+    expect(many).toContain('Check line breaks, NUL characters and large numbers before use. 32 rows are affected, too many to list here.');
+    expect(many).not.toContain('in these rows');
   });
 
   it('shows the site-wide record in every campus, never that campus’s own settings', async () => {
