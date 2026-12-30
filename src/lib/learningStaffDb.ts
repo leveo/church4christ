@@ -45,6 +45,12 @@ export function learningProgramName(value: string | null): string | null {
   return learningValidation.utf8Bytes(name) <= 200 ? name : null;
 }
 
+/** Only the length is wrong, so staff can be told exactly that. */
+export function learningProgramNameTooLong(value: string): boolean {
+  const name = value.normalize('NFC').trim();
+  return !/[\u0000-\u001f\u007f]/u.test(name) && learningValidation.utf8Bytes(name) > 200;
+}
+
 /**
  * The stored slug is unique across the whole installation and appears nowhere in the
  * interface, so it is generated: two campuses can both have a "Sunday School".
@@ -122,7 +128,7 @@ export interface LearningStaffLink {
   readonly personName: string | null;
   /** False when the person was deleted, merged, deactivated, or left the campus, or the link is not active. */
   readonly usable: boolean;
-  /** True once a synchronization stored this participant in the course being viewed. */
+  /** True while the last synchronization found this participant in the course being viewed. */
   readonly synced: boolean;
 }
 
@@ -135,7 +141,8 @@ export async function listLearningStaffLinks(
       CASE WHEN link.status='active' AND person.id IS NOT NULL
         AND ${learningEligiblePersonSql('person', 'connection.campus_id')} THEN 1 ELSE 0 END AS usable,
       CASE WHEN EXISTS (SELECT 1 FROM learning_enrollments enrollment
-        WHERE enrollment.identity_link_id=link.id AND enrollment.course_id=?2) THEN 1 ELSE 0 END AS synced
+        WHERE enrollment.identity_link_id=link.id AND enrollment.course_id=?2
+          AND enrollment.state<>'inactive') THEN 1 ELSE 0 END AS synced
     FROM learning_identity_links link
     JOIN learning_provider_connections connection ON connection.id=link.connection_id
     LEFT JOIN people person ON person.id=link.person_id
@@ -186,7 +193,8 @@ export async function searchLearningPeople(
 /**
  * People whose own verified email equals a provider email. This is a hint for staff, never a
  * link. An address copied from an old record ('legacy_unique') was not proved by its owner, so
- * it is not enough, and neither is a matching name.
+ * it is not enough, and neither is a matching name. An address that another person's record or a
+ * household also uses says nothing about who holds the account, so nobody is suggested for it.
  */
 export async function suggestLearningPeople(
   db: AppDb,
@@ -199,6 +207,10 @@ export async function suggestLearningPeople(
       JOIN verified_contact_owners owner ON owner.contact_point_id=contact.id
       JOIN people person ON person.id=owner.person_id
       WHERE ${LINKABLE_PERSON} AND contact.kind='email' AND owner.verification_method<>'legacy_unique'
+        AND NOT EXISTS (SELECT 1 FROM person_contact_links shared
+          WHERE shared.contact_point_id=contact.id AND shared.ended_at IS NULL AND shared.person_id<>person.id)
+        AND NOT EXISTS (SELECT 1 FROM household_contact_links household
+          WHERE household.contact_point_id=contact.id AND household.ended_at IS NULL)
         AND contact.normalized_value IN (${placeholders})`)
       .bind(connectionId, ...chunk).all<Record<string, unknown>>()
   ));
@@ -214,21 +226,30 @@ export interface UnlinkedLearningIdentity {
  * Undo one link completely, so a mistake leaves nothing behind: the person loses the courses at
  * once, records stored under the link are deleted, and both the account and the person can be
  * linked again. The audit entry stays.
+ *
+ * A link id can be used again after an unlink, so every statement also names the account and the
+ * person that staff saw. Null means that this exact link is not there (any more).
  */
 export async function unlinkLearningIdentity(
   db: AppDb,
-  input: { readonly connectionId: number; readonly identityLinkId: number; readonly actorPersonId: number },
+  input: {
+    readonly connectionId: number; readonly identityLinkId: number;
+    readonly externalUserId: string; readonly personId: number; readonly actorPersonId: number;
+  },
 ): Promise<UnlinkedLearningIdentity | null> {
   const connectionId = positive(input.connectionId);
   const identityLinkId = positive(input.identityLinkId);
+  const externalUserId = learningValidation.externalId(input.externalUserId);
+  const personId = positive(input.personId);
   const actor = positive(input.actorPersonId);
-  const link = await db.prepare(`SELECT link.external_user_id,link.person_id,connection.provider
+  const link = await db.prepare(`SELECT connection.provider
     FROM learning_identity_links link JOIN learning_provider_connections connection ON connection.id=link.connection_id
-    WHERE link.id=?1 AND link.connection_id=?2 AND connection.deleted_at IS NULL`)
-    .bind(identityLinkId, connectionId).first<Record<string, unknown>>();
+    WHERE link.id=?1 AND link.connection_id=?2 AND link.external_user_id=?3 AND link.person_id=?4
+      AND connection.deleted_at IS NULL`)
+    .bind(identityLinkId, connectionId, externalUserId, personId).first<Record<string, unknown>>();
   if (link === null) return null;
   const metadata = JSON.stringify({
-    connectionId, identityLinkId, provider: link.provider, externalUserId: link.external_user_id,
+    connectionId, identityLinkId, provider: link.provider, externalUserId,
   });
   try {
     const results = await db.batch<Record<string, unknown>>([
@@ -239,18 +260,23 @@ export async function unlinkLearningIdentity(
         SELECT connection.campus_id,'learning_identity_unlinked',?1,link.person_id,?2
         FROM learning_identity_links link
         JOIN learning_provider_connections connection ON connection.id=link.connection_id
-        WHERE link.id=?3 AND link.connection_id=?4`).bind(actor, metadata, identityLinkId, connectionId),
-      // Leaving 'active' is what allows the append-only events of this link to be deleted.
+        WHERE link.id=?3 AND link.connection_id=?4 AND link.external_user_id=?5 AND link.person_id=?6`)
+        .bind(actor, metadata, identityLinkId, connectionId, externalUserId, personId),
+      // Only 'disabled' is what allows the append-only events of this link to be deleted.
       db.prepare(`UPDATE learning_identity_links SET status='disabled',updated_at=datetime('now')
-        WHERE id=?1 AND connection_id=?2`).bind(identityLinkId, connectionId),
-      db.prepare('DELETE FROM learning_activity_events WHERE identity_link_id=?1 AND connection_id=?2')
-        .bind(identityLinkId, connectionId),
-      db.prepare('DELETE FROM learning_identity_links WHERE id=?1 AND connection_id=?2 RETURNING id')
-        .bind(identityLinkId, connectionId),
+        WHERE id=?1 AND connection_id=?2 AND external_user_id=?3 AND person_id=?4`)
+        .bind(identityLinkId, connectionId, externalUserId, personId),
+      db.prepare(`DELETE FROM learning_activity_events WHERE identity_link_id=?1 AND connection_id=?2
+        AND EXISTS (SELECT 1 FROM learning_identity_links link
+          WHERE link.id=?1 AND link.connection_id=?2 AND link.external_user_id=?3 AND link.person_id=?4)`)
+        .bind(identityLinkId, connectionId, externalUserId, personId),
+      db.prepare(`DELETE FROM learning_identity_links
+        WHERE id=?1 AND connection_id=?2 AND external_user_id=?3 AND person_id=?4 RETURNING id`)
+        .bind(identityLinkId, connectionId, externalUserId, personId),
     ]);
     if (results[4]?.results.length !== 1) return null;
   } catch { throw new LearningPersistenceError(); }
-  return Object.freeze({ externalUserId: String(link.external_user_id), personId: positive(link.person_id) });
+  return Object.freeze({ externalUserId, personId });
 }
 
 export interface LearningSetupState {

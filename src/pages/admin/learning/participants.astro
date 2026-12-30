@@ -84,6 +84,7 @@ const error = query.get('error');
 const errorKeys: Record<string, string> = {
   conflict: 'admin.learning.participants.errorConflict', person: 'admin.learning.participants.errorPerson',
   participant: 'admin.learning.participants.errorParticipant', roster: 'admin.learning.participants.unavailable',
+  changed: 'admin.learning.participants.errorChanged',
 };
 const errorText = picking && !rosterFailed && picked === null
   ? t(lang, errorKeys.participant)
@@ -185,6 +186,8 @@ const errorText = picking && !rosterFailed && picked === null
                   <input type="hidden" name="action" value="unlink" />
                   <input type="hidden" name="course_id" value={courseId} />
                   <input type="hidden" name="identity_link_id" value={link.identityLinkId} />
+                  <input type="hidden" name="external_user_id" value={link.externalUserId} />
+                  <input type="hidden" name="person_id" value={link.personId} />
                   <button class={btnSecondary} type="submit" aria-label={`${t(lang, 'admin.learning.participants.unlink')}: ${link.personName ?? `#${link.personId}`}`}>{t(lang, 'admin.learning.participants.unlink')}</button>
                 </form>
               </li>

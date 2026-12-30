@@ -36,14 +36,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const course = await getLearningStaffCourse(locals.db, courseId);
   if (course === null) return redirect(null, 'error', 'failed');
 
-  if (form.get('action') === 'unlink' && hasExactFields(form, ['action', 'course_id', 'identity_link_id'])) {
+  if (form.get('action') === 'unlink' && hasExactFields(form, [
+    'action', 'course_id', 'identity_link_id', 'external_user_id', 'person_id',
+  ])) {
     const identityLinkId = learningFormId(form.get('identity_link_id'));
-    if (identityLinkId === null) return redirect(courseId, 'error', 'failed');
+    const account = learningFormExternalId(form.get('external_user_id'));
+    const linkedPersonId = learningFormId(form.get('person_id'));
+    if (identityLinkId === null || account === null || linkedPersonId === null) {
+      return redirect(courseId, 'error', 'failed');
+    }
     try {
       const removed = await unlinkLearningIdentity(locals.db, {
-        connectionId: course.connectionId, identityLinkId, actorPersonId: user!.id,
+        connectionId: course.connectionId, identityLinkId, externalUserId: account, personId: linkedPersonId, actorPersonId: user!.id,
       });
-      return removed === null ? redirect(courseId, 'error', 'failed') : redirect(courseId, 'saved', 'unlinked');
+      // The page was opened before somebody else unlinked or linked again.
+      return removed === null ? redirect(courseId, 'error', 'changed') : redirect(courseId, 'saved', 'unlinked');
     } catch { return redirect(courseId, 'error', 'failed'); }
   }
 
