@@ -17,7 +17,8 @@ If you use the children's check-in kiosk, upgrade before your next children's pr
 without one. Reopen the kiosk page on every tablet afterwards. If you go back to 1.9.0, leave the
 kiosk closed for the rest of that day. The release also fixes two staff pages on Supabase and limits
 the Planning Center plugin to the two tools it needs. There is no database migration on either
-backend and no new setting. More parts of the site are now tested on both databases, among them sign-ups, waitlists, permissions, community pages and publishing.
+backend and no new setting. More parts of the site are now tested on both databases, among them
+sign-ups, waitlists, permissions, community pages and publishing.
 
 ### Added
 
@@ -37,12 +38,16 @@ backend and no new setting. More parts of the site are now tested on both databa
 
 ### Changed
 
-- **Children’s check-in.** Keep each kiosk confirmation for the children listed on it.
-  A returning child gets a new code. Only a return to the same event replaces the
-  earlier pickup time on the daily roster. Staff can look up codes on **Today**. The kiosk opens directly
-  with one active campus. With several, administrators can choose a campus and return
-  to its kiosk. No database migration is required.
-
+- **Children's check-in.** Each check-in at the kiosk gives one new pickup code for the children it
+  checks in; children who are already checked in stay as they are. Keep each confirmation for the
+  children listed on it. A child who returns the same day gets a new code. Only a return to the same
+  event replaces the earlier pickup time on the daily roster. If a pickup is already recorded, the
+  kiosk says so and changes nothing. If a request fails, it asks the family to speak to a staff
+  member, and the button works again after a short wait. Staff can look up codes on **Today**. The
+  kiosk and the children's admin pages use the only active campus automatically. With several, a super
+  administrator chooses a campus before opening a kiosk or adding an event, and each kiosk link names
+  its campus. Operator impact: no database migration; read the
+  [upgrade notes](docs/upgrade.md#childrens-check-in) before switching versions.
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
   responses, after a test with a real Planning Center account. Plugin version 0.1.4; update an installed copy to

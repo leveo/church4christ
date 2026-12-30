@@ -59,6 +59,9 @@ if (Astro.request.method === 'POST') {
   if (action === 'save-event') {
     const idRaw = fd.get('id');
     const hasId = typeof idRaw === 'string' && idRaw.trim() !== '';
+    if (!hasId && !Astro.locals.campus) {
+      return new Response(t(lang, 'admin.campuses.switch'), { status: 409 });
+    }
     const id = hasId ? idOf(idRaw) : null;
     const name = String(fd.get('name') ?? '').trim();
     const weekdayRaw = String(fd.get('weekday') ?? '');
@@ -91,7 +94,10 @@ if (Astro.request.method === 'POST') {
     return to('today');
   }
 
-  if (action === 'regen-token' && Astro.locals.campus) {
+  if (action === 'regen-token') {
+    if (!Astro.locals.campus || idOf(fd.get('campusId')) !== Astro.locals.campus.id) {
+      return new Response(t(lang, 'admin.campuses.switch'), { status: 409 });
+    }
     await regenerateKioskToken(db);
     return to('kiosk');
   }
@@ -277,23 +283,25 @@ const copy = gatheringsCopy(lang);
     {
       tab === 'events' && (
         <>
-          <form method="post" class={`${card} flex flex-wrap items-end gap-3`}>
-            <input type="hidden" name="action" value="save-event" />
-            <label class="block">
-              <span class={lab}>{t(lang, 'admin.children.events.name')}</span>
-              <input type="text" name="name" maxlength="120" required class={tin} />
-            </label>
-            <label class="block">
-              <span class={lab}>{t(lang, 'admin.children.events.weekday')}</span>
-              <select name="weekday" class={tin}>
-                <option value="">{t(lang, 'admin.children.events.anyDay')}</option>
-                {WEEKDAYS.map((d) => (
-                  <option value={String(d)}>{t(lang, `admin.children.weekday.${d}`)}</option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" class={btn}>{t(lang, 'admin.children.events.add')}</button>
-          </form>
+          {!Astro.locals.campus ? <a href="#workspace-campus">{t(lang, 'admin.campuses.switch')}</a> : (
+            <form method="post" class={`${card} flex flex-wrap items-end gap-3`}>
+              <input type="hidden" name="action" value="save-event" />
+              <label class="block">
+                <span class={lab}>{t(lang, 'admin.children.events.name')}</span>
+                <input type="text" name="name" maxlength="120" required class={tin} />
+              </label>
+              <label class="block">
+                <span class={lab}>{t(lang, 'admin.children.events.weekday')}</span>
+                <select name="weekday" class={tin}>
+                  <option value="">{t(lang, 'admin.children.events.anyDay')}</option>
+                  {WEEKDAYS.map((d) => (
+                    <option value={String(d)}>{t(lang, `admin.children.weekday.${d}`)}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" class={btn}>{t(lang, 'admin.children.events.add')}</button>
+            </form>
+          )}
 
           <div class="gathering-table-wrap mt-4">
             <table class="gathering-table">
@@ -396,6 +404,7 @@ const copy = gatheringsCopy(lang);
             <p class="mt-2 text-sm text-ink-muted">{t(lang, 'admin.children.kiosk.regenerateConfirm')}</p>
             <form method="post" class="mt-2">
               <input type="hidden" name="action" value="regen-token" />
+              <input type="hidden" name="campusId" value={Astro.locals.campus!.id} />
               <button type="submit" class={btnDanger}>{t(lang, 'admin.children.kiosk.regenerate')}</button>
             </form>
           </details>

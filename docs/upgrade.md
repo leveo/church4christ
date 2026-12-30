@@ -11,7 +11,8 @@ recovery.
 
 **Children’s check-in.** Upgrade or roll back on a day without a children’s
 program. Use the same version on every tablet during check-in. After a rollback,
-leave the kiosk closed for the rest of that day. Churches with several campuses should copy each campus’s kiosk link again
+leave the kiosk closed for the rest of that day. Churches with several campuses
+should copy each campus’s kiosk link again
 from **Children → Kiosk**. Reopen the correct page on every tablet before the
 next program. Existing pickup confirmations need no changes.
 
@@ -753,11 +754,19 @@ read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-decembe
 - **Upgrade on a day without a children's program,** and before the next one.
 - **Reopen the kiosk page on every tablet after deploying.** A page opened before the upgrade cannot
   check a child in; it asks the family to reopen the household page.
-- **Codes belong to one visit.** Siblings checked in together share a code. A child who arrives
-  separately, or returns later the same day, gets a new one. Ask families to keep each confirmation.
+- **Each check-in gives one new code** for the children it checks in. Children who are already checked
+  in stay as they are, and the kiosk shows no code for them. A child who arrives separately, or returns
+  later the same day, gets a new code. Ask families to keep each confirmation.
+- **Pickup at the kiosk** uses the code from that check-in, on the same day. If the pickup is already
+  recorded, the kiosk says so and changes nothing.
+- **Codes are drawn at random,** so two families can have the same one. Check the child's name too.
 - **Lost a code?** Staff look it up, or check the child out, under **Children → Today**.
+- **If a request fails,** the kiosk asks the family to speak to a staff member. After a lost connection,
+  the button works again within a few seconds.
 - **One campus or several:** with one active campus the kiosk opens directly. With several, copy each
   campus's link or QR code again from **Children → Kiosk**, because the link now names the campus.
+  A super administrator who has **All campuses** selected chooses a campus before opening a kiosk or
+  adding a check-in event.
 - **If you go back to 1.9.0,** leave the kiosk closed for the rest of that day, and reopen the page on
   every tablet before using it again.
 - Check-ins recorded before the upgrade stay valid, with the codes already given out.
