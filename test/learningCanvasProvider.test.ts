@@ -261,6 +261,25 @@ describe('Canvas provider adapter', () => {
     expect(JSON.stringify(result)).not.toMatch(/name|email|grades|scores|avatar/iu);
   });
 
+  it('leaves the Test Student of Student View out without counting it, and counts an unknown kind', async () => {
+    const adapter = provider(async () => json([
+      { id: 501, user_id: 1, course_id: 42, type: 'StudentEnrollment', enrollment_state: 'active' },
+      { id: 502, user_id: 2, course_id: 42, type: 'StudentViewEnrollment', enrollment_state: 'active' },
+      { id: 503, user_id: 3, course_id: 42, type: 'GuestEnrollment', enrollment_state: 'active' },
+    ]));
+    const result = await invokeLearningProvider(adapter, {
+      method: 'syncEnrollments',
+      request: {
+        subject: { connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42' },
+        page: { pageSize: 100, pageNumber: 1, pageToken: null },
+        operation: operation('42'),
+      },
+      now: () => NOW + 1,
+    });
+    expect(result.items.map((row) => row.externalUserId)).toEqual(['1']);
+    expect(adapter.leftOut?.skippedCount).toBe(1);
+  });
+
   it('aggregates coherent Canvas enrollment tuples across distant provider pages before emitting a user', async () => {
     const next = `${BASE_URL}/api/v1/courses/42/enrollments?per_page=100&page=2`;
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {

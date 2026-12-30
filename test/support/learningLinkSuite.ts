@@ -660,6 +660,12 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await sees(learners[1])).toEqual([`course:${mapped.courseId}`, 'Assignment 1:not_submitted', 'Reading:none']);
       expect(await count(`SELECT COUNT(*) AS n FROM learning_submission_snapshots s JOIN learning_activities a ON a.id=s.activity_id
         WHERE a.course_id=?1 AND a.external_activity_id='coursework:w2'`, mapped.courseId)).toBe(0);
+      // When the item that is not for everyone cannot be named, any stored one could be it, so none stays.
+      target.individually.clear();
+      target.alter = (list, row) => (list !== 'courseWork' ? row
+        : row.id === 'w1' ? { ...row, id: undefined } : { ...row, id: undefined, assigneeMode: undefined });
+      await sync(mapped);
+      expect(await sees(learners[1])).toEqual([`course:${mapped.courseId}`, 'Reading:none']);
     });
 
     it('is not stopped by an unreadable row about a classmate nobody linked, and does not count it', async () => {
@@ -811,8 +817,27 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect((await connectionRow(connectionId)).status).toBe('active');
       // A class the account can no longer see stays on the list, so that it can still be unmapped.
       canvas.courses.delete(target.id);
-      expect((await listCanvasCourseOptions(db, await environment())).lostCourses)
-        .toEqual([{ externalCourseId: target.id, displayName: 'Unmap' }]);
+      const other = await createLearningStaffProgram(scopeDatabase(db, NORTH), { displayName: 'Canvas North', actorPersonId: STAFF });
+      const { lostCourses, programs } = await listCanvasCourseOptions(db, await environment());
+      expect(lostCourses).toEqual([{ externalCourseId: target.id, displayName: 'Unmap' }]);
+      // Only programs of the connection's campus are offered.
+      expect(programs.map((row) => row.programId)).toContain(program.programId);
+      expect(programs.map((row) => row.programId)).not.toContain(other.programId);
+    });
+
+    it('leaves a class of an archived program alone, whatever notification arrives', async () => {
+      const real = await canvasClass('canvas-archived', ['96']);
+      real.target.assignments = 1;
+      await real.run();
+      const before = [await everythingStored(real.courseId), await connectionRow(real.connectionId)];
+      await setLearningProgramStatus(db, { programId: await programOf(real.courseId), status: 'archived', actorPersonId: STAFF });
+      real.target.assignments = 0;
+      real.canvas.calls.length = 0;
+      await expect(orchestrate(
+        { connectionId: real.connectionId, externalCourseId: real.target.id }, 'canvas', real.canvas.fetch, real.canvas.origin,
+      )).rejects.toBeInstanceOf(LearningSyncPausedError);
+      expect(real.canvas.calls).toEqual([]);
+      expect([await everythingStored(real.courseId), await connectionRow(real.connectionId)]).toEqual(before);
     });
 
     it('keeps the connection when Canvas refuses one class, and not when it refuses the sign-in', async () => {

@@ -807,7 +807,7 @@ function missingIdentitySql(db: AppDb, enrollments: string, connectionId: string
         AND ${learningEligiblePersonSql('person', 'owner.campus_id')}))`;
 }
 
-/** Tell a rejected finalization apart: did an identity link change, or did storage fail? */
+/** True while the course is mapped and its program is not archived. */
 function activeCourseSql(courseId: string, connectionId: string): string {
   return `(SELECT 1 FROM learning_courses active_course
     JOIN learning_programs active_program ON active_program.id=active_course.program_id
@@ -816,6 +816,7 @@ function activeCourseSql(courseId: string, connectionId: string): string {
       AND active_program.status='active' AND active_program.deleted_at IS NULL)`;
 }
 
+/** Tell a rejected finalization apart: did the course or a link change, or did storage fail? */
 async function refusedBecause(
   db: AppDb, own: LearningSyncLease, enrollments: string,
 ): Promise<'course' | 'identity' | null> {
