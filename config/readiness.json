@@ -101,7 +101,7 @@
       "selectors": { "capabilities": [], "services": ["backup"] }, "surfaces": ["cli", "admin"],
       "title": { "en": "Backups", "zh": "备份" },
       "description": { "en": "Configured credentials do not prove a usable backup exists.", "zh": "已配置凭据不能证明存在可用备份。" },
-      "remediation": { "en": "Run a backup and verify its protected destination.", "zh": "执行备份并验证受保护的存放位置。" },
+      "remediation": { "en": "Run a backup, verify its protected destination and keep its .manifest.json file with it. See docs/restore.md.", "zh": "执行备份，验证受保护的存放位置，并一同保留配套的 .manifest.json 文件。参见 docs/restore.md。" },
       "adminPath": null, "manualVersion": 1,
       "legacyCodes": ["services.backup-absent", "services.backup-ok", "database.backup-failed", "database.backup-stale", "database.backup-recent"]
     },
@@ -110,7 +110,7 @@
       "selectors": { "capabilities": [], "services": ["backup"] }, "surfaces": ["admin"],
       "title": { "en": "Restore drill", "zh": "恢复演练" },
       "description": { "en": "A restore drill must be repeated every 90 days.", "zh": "恢复演练必须每 90 天重复一次。" },
-      "remediation": { "en": "Restore a backup in isolation, verify it, then acknowledge this check.", "zh": "在隔离环境恢复并验证备份，然后确认此检查。" },
+      "remediation": { "en": "Restore a backup with npm run restore into an empty, isolated database (see docs/restore.md), verify it, then acknowledge this check.", "zh": "使用 npm run restore 在隔离的空数据库中恢复并验证备份（参见 docs/restore.md），然后确认此检查。" },
       "adminPath": null, "manualVersion": 1, "legacyCodes": []
     }
   ]

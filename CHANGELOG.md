@@ -22,6 +22,25 @@ than published to npm.
   `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger and two counters, no
   stored record changes). One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
   against a real Google Classroom or Canvas account.
+- **Backup and restore commands.** `npm run backup` saves a D1 or PostgreSQL database with a manifest of its row
+  counts. `npm run restore` loads a D1 SQL export or a PostgreSQL custom dump into a new, empty database and checks
+  the file, the migration history, every table's row count and the main links. On PostgreSQL it also checks the number of
+  constraints, triggers, access policies and tables with row security. It stops instead of reporting success when
+  something is missing. Long pages, layouts and page history are restored on D1 too, although Cloudflare limits the
+  length of a statement. It also brings back `service_attendance`, `service_type_checkin_events` and `newcomer_activity`,
+  which a plain `pg_restore` leaves empty. PostgreSQL client tools may be newer than the server. Tested with
+  made-up data on local databases only, not on a live Cloudflare or Supabase account. A new Supabase project is
+  refused as a target, and a backup from a live Supabase database will probably not restore yet: on Supabase, keep
+  making [Supabase's own exports](docs/supabase-setup.md#10-what-stays-on-cloudflare). Operator impact: no migration
+  and no new setting; keep the backups you have and read
+  [Backup and restore commands](docs/upgrade.md#backup-and-restore-commands). Uploaded media and Worker secrets need
+  their own copies. Steps: [Practice restoring a church database](docs/restore.md).
+- **Warnings about incomplete backups.** Without a manifest, the restore says that completeness cannot be confirmed
+  and names those three PostgreSQL tables if they are empty. For D1, a manifest names up to ten rows
+  whose line breaks, NUL characters or very large numbers an export can change, or gives the total if there are more.
+  The backup command also names rows that are too large for Cloudflare.
+- **Nightly D1 backups record their row counts** in a `.manifest.json` file beside the SQL file. If that fails, the SQL
+  file is still kept.
 
 ### Changed
 
@@ -36,6 +55,9 @@ than published to npm.
 - **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
   offer only programs of the connection's campus.
 - **The Learning setup pages are available in all twelve languages.**
+- **The dashboard, the setup checklist and the setup doctor point to the restore guide.** The dashboard also shows when the
+  row counts of the last nightly backup were not confirmed and which rows to check. In all 12 languages; the ten
+  other than English and Chinese were translated with AI help.
 - **Children's check-in follow-up.** After several wrong pickup codes, the kiosk asks the family to
   see a staff member for a few minutes; other families and staff checkout are unaffected. **Today**
   checks out only the visit it shows. Under **All campuses**, **Today** and the **Dashboard** also
