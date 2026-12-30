@@ -57,6 +57,15 @@ BEGIN
   END LOOP;
 END $repair$;`;
 
+// pg_restore 17 and later always writes this setting. Older servers do not have it
+// and would stop. Touch only the header: a later line can be part of a church record.
+export function supportOlderServer(script) {
+  const end = script.search(/^SET client_encoding\b/m);
+  if (end < 0) return script;
+  return script.slice(0, end).replace(/^SET transaction_timeout = 0;/m,
+    "SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name = 'transaction_timeout';") + script.slice(end);
+}
+
 export function restorePostgres(bytes, { host, port, user, target, container }, manifest) {
   if (bytes.subarray(0, 5).toString() !== 'PGDMP') throw new Error(invalid);
   function tool(name, args, input, error) {
@@ -78,7 +87,7 @@ export function restorePostgres(bytes, { host, port, user, target, container }, 
     '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-',
     ...host ? ['-h', host] : [], '-p', port, '-U', user, '-d', target,
   ], sql, error);
-  const section = name => tool('pg_restore', ['--exit-on-error', '--no-owner', '--file=-', '--section=' + name], bytes, invalid);
+  const section = name => supportOlderServer(tool('pg_restore', ['--exit-on-error', '--no-owner', '--file=-', '--section=' + name], bytes, invalid));
   const pre = section('pre-data');
   const data = section('data');
   const post = section('post-data');

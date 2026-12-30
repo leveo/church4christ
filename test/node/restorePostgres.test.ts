@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyCounts, restorePostgres } from '../../scripts/db/restore-postgres.mjs';
+import { copyCounts, restorePostgres, supportOlderServer } from '../../scripts/db/restore-postgres.mjs';
 import { checkHistory, heldTables } from '../../scripts/db/manifest.mjs';
 import { HELD_SUPABASE_MIGRATIONS } from '../../scripts/setup/checks/database.mjs';
 import baseline from '../../scripts/db/restore-v1.9-tables.json';
@@ -59,6 +59,19 @@ describe('PostgreSQL restore tool boundaries', () => {
       input: expect.stringMatching(/pre\s+SET LOCAL search_path = pg_catalog, public;\s+COPY[\s\S]*post[\s\S]*count\(\*\) FROM public.people/),
     });
   });
+});
+
+it('restores with newer tools into an older server without changing any record', () => {
+  const setting = 'SET transaction_timeout = 0;\n';
+  const rest = "SET client_encoding = 'UTF8';\nCOPY public.settings (id) FROM stdin;\n" + setting + '\\.\n';
+  const result = supportOlderServer('SET lock_timeout = 0;\n' + setting + rest);
+  expect(result.endsWith(rest)).toBe(true);
+  expect(result.slice(0, -rest.length)).not.toContain(setting);
+  expect(result).toContain("FROM pg_catalog.pg_settings WHERE name = 'transaction_timeout'");
+  expect(supportOlderServer(rest)).toBe(rest);
+  const run = tools('pre', setting + "SET client_encoding = 'UTF8';\n" + data, 'post', 't', 'restore-checked');
+  restorePostgres(archive, target);
+  expect(run.mock.calls[4][2]?.input).not.toContain(setting);
 });
 
 it('checks all PostgreSQL tables and refuses incomplete histories before the target opens', () => {
