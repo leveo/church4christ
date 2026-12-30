@@ -734,3 +734,35 @@ on the key having been shared or used somewhere else.
   Supabase plan.
 - **Setup doctor** expects the new migration to be recorded. Run it before running doctor.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
+
+## Expenses are held back (main from 27 to 30 December 2026)
+
+The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`
+from 27 to 30 December 2026. It was never in a release. It is taken out again and returns with a later finance
+update.
+
+**Nothing to do** if you installed a release, if your site runs on Cloudflare D1, or if your Supabase
+database never ran `migrations-supabase/0051_giving_expenses.sql`. This query shows whether it did:
+
+```sql
+SELECT name FROM _migrations WHERE name = '0051_giving_expenses.sql';
+```
+
+If it returns a row, you installed or updated from `main` in those days:
+
+- **Your data stays.** Updating drops nothing: the expense tables, their rows, the settings and the receipts
+  in the media bucket all remain. Do not delete the tables or the `_migrations` row, because the finance update
+  uses them as they are.
+- **Update as usual.** `npm run db:migrate:supabase` has nothing to undo, and doctor reports
+  `database.held-migration` as information, not as a problem.
+- **The expense pages disappear until then**, for members, approvers and finance. Export the list under
+  **Giving → Expenses** before you update, and finish open requests outside the site. If you already depend
+  on expenses, you can stay on the revision you have, but you then miss the fixes made since.
+- **Nothing more is sent to QuickBooks**, including payments that were waiting. The stored sign-in stays,
+  encrypted. If you connected a company, choose **Disconnect** on the QuickBooks page before you update, or
+  remove the app in QuickBooks. If you installed the `quickbooks-expenses` plugin, you can uninstall it.
+- **Do not merge two people records if either is an approver or has expense requests.** This version does not check
+  expenses before a merge, so requests would stay with the record that is merged away.
+
+When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
+with the normal migrate command, even if they already ran a later number.

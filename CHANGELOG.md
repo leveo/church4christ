@@ -40,6 +40,16 @@ than published to npm.
   `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin version
   0.1.4 (`planning-center-import`) carries the new links.
 
+### Removed
+
+- **Expenses and the QuickBooks connection are held back for a later finance update.** They were on `main`
+  from 27 to 30 December 2026 and never in a release, so nothing changes for sites on a release or on Cloudflare
+  D1. Operator impact: a Supabase site installed or updated from `main` in those days keeps its expense tables and data,
+  but the pages are gone until the finance update; read
+  [Expenses are held back](docs/upgrade.md#expenses-are-held-back-main-from-27-to-30-december-2026) before
+  updating. Doctor and setup accept such a database. There is no new migration; Supabase number `0051` stays
+  reserved for `0051_giving_expenses.sql`.
+
 ## [1.9.0] - 2026-12-14
 
 Upgrading from 1.8.0: see [Upgrading 1.8.0 to 1.9.0](docs/upgrade.md#upgrading-180-to-190).

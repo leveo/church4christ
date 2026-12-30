@@ -54,6 +54,21 @@ Version 1.8.0 adds D1 forward files `0055` through `0057` (`0055_pledges.sql`,
 Version 1.9.0 adds Supabase forward file `0050_rls_all_tables.sql` and no D1 file; `0057_sms.sql`
 remains the latest D1 forward file.
 
+### The one exception: Supabase 0051
+
+`migrations-supabase/0051_giving_expenses.sql` was merged to `main` on 27 December 2026 (#117) and taken out on
+30 December, although merged migrations are otherwise never removed. This was possible because it was never in
+a tagged release, and it is safe because the file returns unchanged, under the same name and number, with
+the finance update. Databases that already ran it then skip it. It is not a precedent.
+
+- `0051` stays reserved. The next Supabase migration is `0052`. `test/node/heldMigration.test.ts` fails if another
+  file takes the number or if this one returns with different content.
+- Migrations merged in the meantime run before 0051 on existing databases and after it on new ones, so they
+  must not depend on it, touch its tables, or change `giving_audit_events_action_check`.
+- The branch `feature/finance-update` keeps the last `main` that contains the feature. Merging that branch
+  brings nothing back, because Git already counts its commits as merged. Start from the current `main` and
+  revert the commit that removed the feature.
+
 ## Prepare the release pull request
 
 1. Confirm that the release target is exactly `v1.9.0` and that the 1.8.0 → 1.9.0 upgrade
