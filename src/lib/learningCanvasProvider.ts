@@ -5,8 +5,10 @@ import {
   learningSyntheticEnrollmentId,
   learningValidation,
   normalizeCanvasBaseUrl,
+  normalizeLearningActivity,
   normalizeLearningCourse,
-  normalizeYouTube,
+  normalizeLearningLaunchUrl,
+  normalizeLearningProviderSubmission,
   type LearningActivity,
   type CanvasEnrollmentRecord,
   type LearningConnectionUrlPolicy,
@@ -15,8 +17,8 @@ import {
   type LearningErrorCode,
   type LearningProviderEnrollment,
   type LearningProviderSubmission,
-  type LearningResource,
 } from './learningModel';
+import { LearningLeftOut, learningLabel, readable } from './learningLeftOut';
 import {
   readAndNormalizeLearningPage,
   normalizeLearningSyncCourseRequest,
@@ -39,8 +41,6 @@ export const CANVAS_REQUIRED_SCOPES = Object.freeze([
   'url:GET|/api/v1/courses',
   'url:GET|/api/v1/courses/:id',
   'url:GET|/api/v1/courses/:course_id/enrollments',
-  'url:GET|/api/v1/courses/:course_id/modules',
-  'url:GET|/api/v1/courses/:course_id/modules/:module_id/items',
   'url:GET|/api/v1/courses/:course_id/assignments',
   'url:GET|/api/v1/courses/:course_id/quizzes',
   'url:GET|/api/v1/courses/:course_id/students/submissions',
@@ -72,6 +72,11 @@ export interface CanvasProviderDependencies {
   readonly urlPolicy: LearningConnectionUrlPolicy;
   readonly fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   readonly now: () => number;
+  /**
+   * The accounts linked to a person here. Rows about anyone else are dropped before they are
+   * checked, so a classmate nobody linked can neither stop a class nor be counted.
+   */
+  readonly linkedUserIds?: ReadonlySet<string>;
 }
 
 export interface CanvasAuthoritativeCourse {
@@ -109,16 +114,6 @@ function nullableTimestamp(value: unknown): string | null {
   return value === null || value === undefined ? null : learningValidation.timestamp(value);
 }
 
-function optionalBoolean(value: unknown, fallback: boolean): boolean {
-  if (value === undefined) return fallback;
-  if (value !== true && value !== false) learningValidation.invalid();
-  return value as boolean;
-}
-
-function array(value: unknown): readonly unknown[] {
-  return value === undefined ? Object.freeze([]) : learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems);
-}
-
 function retryAfter(response: Response): number | null {
   const raw = response.headers.get('Retry-After');
   if (raw === null) return null;
@@ -134,13 +129,21 @@ function cancelBody(response: Response): void {
   try { void response.body.cancel().catch(() => undefined); } catch { /* best effort */ }
 }
 
+/**
+ * Canvas answers 401 for two different things and marks only a refused access token with a
+ * WWW-Authenticate header. Without it the sign-in is good and a permission is missing.
+ */
+export function canvasRefusal(response: Response): 'authentication_required' | 'permission_denied' {
+  return response.headers.has('WWW-Authenticate') ? 'authentication_required' : 'permission_denied';
+}
+
 function successful(response: unknown): Response {
   if (!(response instanceof Response)) throw failure('provider_unavailable');
   if (response.status >= 200 && response.status < 300) return response;
   const status = response.status;
   cancelBody(response);
   if (status === 400) throw failure('invalid_request', status);
-  if (status === 401) throw failure('authentication_required', status);
+  if (status === 401) throw failure(canvasRefusal(response), status);
   if (status === 403) throw failure('permission_denied', status);
   if (status === 404) throw failure('not_found', status);
   if (status === 409) throw failure('conflict', status);
@@ -369,7 +372,7 @@ function mapCourse(value: unknown, connectionId: number, baseUrl: string): Learn
     connectionId,
     provider: 'canvas',
     externalCourseId: id,
-    displayName: string(row.name, LEARNING_LIMITS.courseDisplayNameBytes),
+    displayName: learningLabel(row.name, LEARNING_LIMITS.courseDisplayNameBytes),
     launchUrl: `${baseUrl}/courses/${encodeURIComponent(id)}`,
     lifecycleState: lifecycle(row.workflow_state),
     providerUpdatedAt: nullableTimestamp(row.updated_at ?? row.start_at),
@@ -377,32 +380,26 @@ function mapCourse(value: unknown, connectionId: number, baseUrl: string): Learn
   });
 }
 
-function canvasEnrollmentRecords(
-  value: unknown,
+function canvasEnrollmentRecord(
+  enrollment: Record<string, unknown>,
   connectionId: number,
   courseId: string,
-): readonly CanvasEnrollmentRecord[] {
-  const rows = learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems);
-  return Object.freeze(rows.map((value) => {
-    const enrollment = data(value);
-    externalId(enrollment.id);
-    if (externalId(enrollment.course_id) !== courseId) learningValidation.invalid();
-    const userId = externalId(enrollment.user_id);
-    return Object.freeze({
-      connectionId,
-      provider: 'canvas' as const,
-      externalCourseId: courseId,
-      externalUserId: userId,
-      type: learningValidation.oneOf(enrollment.type, [
-        'StudentEnrollment', 'TeacherEnrollment', 'TaEnrollment',
-        'DesignerEnrollment', 'ObserverEnrollment',
-      ] as const),
-      state: learningValidation.oneOf(enrollment.enrollment_state, [
-        'active', 'invited', 'creation_pending', 'completed',
-        'inactive', 'deleted', 'rejected',
-      ] as const),
-    });
-  }));
+): CanvasEnrollmentRecord {
+  if (externalId(enrollment.course_id) !== courseId) learningValidation.invalid();
+  return Object.freeze({
+    connectionId,
+    provider: 'canvas' as const,
+    externalCourseId: courseId,
+    externalUserId: externalId(enrollment.user_id),
+    type: learningValidation.oneOf(enrollment.type, [
+      'StudentEnrollment', 'TeacherEnrollment', 'TaEnrollment',
+      'DesignerEnrollment', 'ObserverEnrollment',
+    ] as const),
+    state: learningValidation.oneOf(enrollment.enrollment_state, [
+      'active', 'invited', 'creation_pending', 'completed',
+      'inactive', 'deleted', 'rejected',
+    ] as const),
+  });
 }
 
 function aggregateEnrollments(records: readonly CanvasEnrollmentRecord[]): readonly LearningProviderEnrollment[] {
@@ -422,6 +419,30 @@ function enrollmentOutputToken(offset: number): string {
   )}`;
 }
 
+/**
+ * One person can have several enrollments. When one of a linked person cannot be read, the others
+ * would give an incomplete role or state, so the whole person is left as stored.
+ */
+function readableEnrollmentRecords(
+  value: unknown,
+  connectionId: number,
+  courseId: string,
+  leftOut: LearningLeftOut,
+  unreadablePeople: Set<string>,
+): readonly CanvasEnrollmentRecord[] {
+  return learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems).flatMap((item) => {
+    const row = readable(() => data(item));
+    // The Test Student that Canvas adds when a teacher opens Student View is not a person.
+    if (row?.type === 'StudentViewEnrollment') return [];
+    const record = row === null ? null : readable(() => canvasEnrollmentRecord(row, connectionId, courseId));
+    if (record !== null) return [record];
+    const userId = readable(() => externalId(row?.user_id));
+    leftOut.skippedPerson(userId);
+    if (userId !== null) unreadablePeople.add(userId);
+    return [];
+  });
+}
+
 interface CanvasEnrollmentAggregationState {
   readonly courseId: string;
   readonly expectedPageNumber: number;
@@ -432,214 +453,58 @@ interface CanvasEnrollmentAggregationState {
   readonly rawBytes: number;
 }
 
-function activityCommon(
+type CanvasActivitySource = 'assignment' | 'quiz';
+
+function mapActivity(
+  row: Record<string, unknown>,
+  source: CanvasActivitySource,
+  externalActivityId: string,
   connectionId: number,
   courseId: string,
-  externalActivityId: string,
-  title: unknown,
-  kind: LearningActivity['kind'],
-  state: LearningActivity['lifecycleState'],
-  launchUrl: unknown,
-  dueAt: unknown,
-  publishedAt: unknown,
-  providerUpdatedAt: unknown,
+  baseUrl: string,
+  policy: LearningConnectionUrlPolicy,
 ): LearningActivity {
-  return Object.freeze({
+  return normalizeLearningActivity({
     connectionId,
     provider: 'canvas',
     externalCourseId: courseId,
     externalActivityId,
-    title: string(title, LEARNING_LIMITS.titleBytes),
-    kind,
-    lifecycleState: state,
-    launchUrl: string(launchUrl, LEARNING_LIMITS.urlBytes),
-    dueAt: nullableTimestamp(dueAt),
-    publishedAt: nullableTimestamp(publishedAt),
-    providerUpdatedAt: nullableTimestamp(providerUpdatedAt),
+    title: learningLabel(source === 'quiz' ? row.title : row.name, LEARNING_LIMITS.titleBytes),
+    kind: source,
+    lifecycleState: row.published === true ? 'published' : 'draft',
+    // An account can answer under a second address of its own; the item is the same on the known one.
+    launchUrl: readable(() => normalizeLearningLaunchUrl(
+      string(row.html_url, LEARNING_LIMITS.urlBytes), policy, 'provider_launch',
+    )) ?? activityLaunch(baseUrl, courseId, externalActivityId),
+    dueAt: nullableTimestamp(row.due_at),
+    publishedAt: nullableTimestamp(row.unlock_at ?? row.created_at),
+    providerUpdatedAt: nullableTimestamp(row.updated_at),
     lastSyncedAt: null,
-  });
+  }, policy);
 }
 
-function moduleActivities(
-  value: unknown,
-  connectionId: number,
-  courseId: string,
-  resources: Map<string, readonly LearningResource[]>,
-): readonly LearningActivity[] {
-  const module = data(value);
-  const moduleId = externalId(module.id);
-  if (module.items === undefined) return Object.freeze([]);
-  const items = array(module.items);
-  const result: LearningActivity[] = [];
-  for (const rawItem of items) {
-    const item = data(rawItem);
-    const type = string(item.type, 64);
-    if (!['Page', 'File', 'ExternalUrl', 'ExternalTool'].includes(type)) continue;
-    const activityId = `module:${moduleId}:item:${externalId(item.id)}`;
-    resources.set(activityId, Object.freeze([moduleResource(item, type, connectionId, courseId, activityId)]));
-    result.push(activityCommon(
-      connectionId,
-      courseId,
-      activityId,
-      item.title,
-      'material',
-      optionalBoolean(item.published, true) ? 'published' : 'draft',
-      item.html_url,
-      null,
-      null,
-      null,
-    ));
-  }
-  return Object.freeze(result);
-}
+type ActivityPhase = 'assignments' | 'quizzes';
 
-function assignmentActivity(value: unknown, connectionId: number, courseId: string): LearningActivity | null {
-  const row = data(value);
-  if (row.is_quiz_assignment === true) return null;
-  const id = externalId(row.id);
-  return activityCommon(
-    connectionId, courseId, `assignment:${id}`, row.name, 'assignment',
-    optionalBoolean(row.published, false) ? 'published' : 'draft',
-    row.html_url, row.due_at, row.unlock_at ?? row.created_at, row.updated_at,
-  );
-}
-
-function quizActivity(value: unknown, connectionId: number, courseId: string): LearningActivity {
-  const row = data(value);
-  const quizId = externalId(row.id);
-  const assignmentId = externalId(row.assignment_id);
-  return activityCommon(
-    connectionId, courseId, `quiz:${quizId}:assignment:${assignmentId}`, row.title, 'quiz',
-    optionalBoolean(row.published, false) ? 'published' : 'draft',
-    row.html_url, row.due_at, row.unlock_at ?? row.created_at, row.updated_at,
-  );
-}
-
-type RegularActivityPhase = 'modules' | 'assignments' | 'quizzes';
-type ActivityPhase =
-  | { readonly phase: RegularActivityPhase; readonly token: string | null }
-  | {
-    readonly phase: 'module_items';
-    readonly moduleIds: readonly string[];
-    readonly itemToken: string | null;
-    readonly modulesToken: string | null;
-  };
-
-function phaseToken(phase: RegularActivityPhase, token: string): string {
+function phaseToken(phase: ActivityPhase, token: string): string {
   const result = `${phase}|${encodeURIComponent(token)}`;
   if (utf8.encode(result).byteLength > LEARNING_LIMITS.paginationTokenBytes) throw failure('pagination_limit');
   return result;
 }
 
-function moduleItemsPhaseToken(input: {
-  readonly moduleIds: readonly string[];
-  readonly itemToken: string | null;
-  readonly modulesToken: string | null;
-}): string {
-  if (input.moduleIds.length < 1 || input.moduleIds.length > LEARNING_LIMITS.maxPageItems) {
-    throw failure('pagination_limit');
-  }
-  const payload = JSON.stringify({
-    moduleIds: input.moduleIds.map(externalId),
-    itemToken: input.itemToken,
-    modulesToken: input.modulesToken,
-  });
-  return phaseToken('modules', `items:${payload}`);
-}
-
-function parsePhaseToken(value: string | null): ActivityPhase {
-  if (value === null) return Object.freeze({ phase: 'modules', token: null });
+function parsePhaseToken(value: string | null): { readonly phase: ActivityPhase; readonly token: string | null } {
+  if (value === null) return Object.freeze({ phase: 'assignments', token: null });
   const separator = value.indexOf('|');
   if (separator < 1) throw failure('malformed_response');
   const phase = value.slice(0, separator);
-  if (phase !== 'modules' && phase !== 'assignments' && phase !== 'quizzes') throw failure('malformed_response');
+  if (phase !== 'assignments' && phase !== 'quizzes') throw failure('malformed_response');
   let token: string;
   try { token = decodeURIComponent(value.slice(separator + 1)); } catch { throw failure('malformed_response'); }
-  if (phase === 'modules' && token.startsWith('items:')) {
-    let parsed: unknown;
-    try { parsed = JSON.parse(token.slice('items:'.length)) as unknown; } catch { throw failure('malformed_response'); }
-    const row = learningValidation.exactRecord(parsed, ['moduleIds', 'itemToken', 'modulesToken']);
-    const moduleIds = learningValidation.dataArray(row.moduleIds, LEARNING_LIMITS.maxPageItems).map(externalId);
-    if (moduleIds.length < 1 || new Set(moduleIds).size !== moduleIds.length) throw failure('malformed_response');
-    const itemToken = row.itemToken === null ? null : string(row.itemToken, LEARNING_LIMITS.paginationTokenBytes);
-    const modulesToken = row.modulesToken === null ? null : string(row.modulesToken, LEARNING_LIMITS.paginationTokenBytes);
-    return Object.freeze({ phase: 'module_items', moduleIds: Object.freeze(moduleIds), itemToken, modulesToken });
-  }
   return Object.freeze({ phase, token: token === '' ? null : token });
 }
 
-function nextActivityToken(phase: RegularActivityPhase, next: string | null): string | null {
+function nextActivityToken(phase: ActivityPhase, next: string | null): string | null {
   if (next !== null) return phaseToken(phase, next);
-  if (phase === 'modules') return phaseToken('assignments', '');
-  if (phase === 'assignments') return phaseToken('quizzes', '');
-  return null;
-}
-
-function moduleItemIds(value: string): { readonly moduleId: string; readonly itemId: string } {
-  const match = /^module:([^:]+):item:([^:]+)$/u.exec(value);
-  if (!match) throw failure('invalid_request');
-  return Object.freeze({ moduleId: externalId(match[1]), itemId: externalId(match[2]) });
-}
-
-function stableResourceId(prefix: string, value: string): string {
-  let hash = 0xcbf29ce484222325n;
-  const bytes = utf8.encode(value);
-  for (let index = 0; index < bytes.length; index += 1) {
-    hash ^= BigInt(bytes[index]);
-    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
-  }
-  return `${prefix}_${hash.toString(16).padStart(16, '0')}`;
-}
-
-/** Launch details of a module item, read from the module list itself. */
-function moduleResource(
-  item: Record<string, unknown>,
-  type: string,
-  connectionId: number,
-  courseId: string,
-  activityId: string,
-): LearningResource {
-  const title = string(item.title, LEARNING_LIMITS.titleBytes);
-  const launchUrl = string(item.html_url, LEARNING_LIMITS.urlBytes);
-  if (type === 'ExternalUrl') {
-    // Only a YouTube address opens outside Canvas; any other link opens its Canvas item.
-    const target = string(item.external_url, LEARNING_LIMITS.urlBytes);
-    let video = true;
-    try { normalizeYouTube(target); } catch { video = false; }
-    return linkResource(connectionId, courseId, activityId, title, video ? target : launchUrl, null);
-  }
-  if (type === 'Page') return linkResource(connectionId, courseId, activityId, title, launchUrl, null);
-  return Object.freeze({
-    connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-    externalResourceId: type === 'File'
-      ? `file:${externalId(item.content_id)}` : stableResourceId('tool', launchUrl),
-    title, kind: 'provider_file', launchUrl,
-    youtubeVideoId: null, mimeType: null, sizeBytes: null, providerUpdatedAt: null,
-  });
-}
-
-function linkResource(
-  connectionId: number,
-  courseId: string,
-  activityId: string,
-  title: string,
-  launchUrl: string,
-  providerUpdatedAt: string | null,
-): LearningResource {
-  try {
-    const youtube = normalizeYouTube(launchUrl);
-    return Object.freeze({
-      connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-      externalResourceId: `youtube:${youtube.videoId}`, title, kind: 'youtube', launchUrl: youtube.embedUrl,
-      youtubeVideoId: youtube.videoId, mimeType: null, sizeBytes: null, providerUpdatedAt,
-    });
-  } catch {
-    return Object.freeze({
-      connectionId, provider: 'canvas', externalCourseId: courseId, externalActivityId: activityId,
-      externalResourceId: stableResourceId('link', launchUrl), title, kind: 'link', launchUrl,
-      youtubeVideoId: null, mimeType: null, sizeBytes: null, providerUpdatedAt,
-    });
-  }
+  return phase === 'assignments' ? phaseToken('quizzes', '') : null;
 }
 
 function assignmentIdFromActivity(value: string): string {
@@ -666,8 +531,10 @@ function mapSubmission(
   else return learningValidation.invalid();
   const submittedAt = status === 'not_submitted' || status === 'excused'
     ? null : nullableTimestamp(row.submitted_at);
-  const returnedAt = status === 'returned' ? nullableTimestamp(row.graded_at ?? row.updated_at) : null;
-  return Object.freeze({
+  // Canvas grades work that was never handed in online too; then there is no hand-in time.
+  const returnedAt = status === 'returned'
+    ? nullableTimestamp(row.graded_at ?? row.posted_at ?? row.updated_at ?? row.submitted_at) : null;
+  return normalizeLearningProviderSubmission({
     connectionId,
     provider: 'canvas',
     externalCourseId: courseId,
@@ -677,7 +544,8 @@ function mapSubmission(
       provider: 'canvas', externalCourseId: courseId, externalUserId,
     }),
     status,
-    late: row.late === true ? 1 : row.late === false || row.late === undefined ? 0 : learningValidation.invalid(),
+    late: row.late === true ? 1 : row.late === false || row.late === undefined || row.late === null
+      ? 0 : learningValidation.invalid(),
     attemptNumber: row.attempt === null || row.attempt === undefined
       ? 0 : learningValidation.integer(row.attempt, 0, LEARNING_LIMITS.maxSubmissionAttempts),
     submittedAt,
@@ -693,9 +561,8 @@ function activityLaunch(baseUrl: string, courseId: string, activityId: string | 
     return `${course}/assignments/${encodeURIComponent(assignmentIdFromActivity(activityId))}`;
   }
   const quiz = /^quiz:([^:]+):assignment:[^:]+$/u.exec(activityId);
-  if (quiz) return `${course}/quizzes/${encodeURIComponent(externalId(quiz[1]))}`;
-  const module = moduleItemIds(activityId);
-  return `${course}/modules/items/${encodeURIComponent(module.itemId)}`;
+  if (!quiz) throw failure('invalid_request');
+  return `${course}/quizzes/${encodeURIComponent(externalId(quiz[1]))}`;
 }
 
 function providerDependencies(dependencies: CanvasProviderDependencies): Readonly<CanvasProviderDependencies> {
@@ -753,13 +620,51 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
     safeDependencies, baseUrl, url, operation,
   );
   let enrollmentAggregation: CanvasEnrollmentAggregationState | null = null;
-  // Filled while the activity lists are read: what each module item opens, and which activity an
-  // assignment id stands for (a quiz has an assignment too).
-  const resources = new Map<string, readonly LearningResource[]>();
+  const unreadablePeople = new Set<string>();
+  // Filled while the activity lists are read: which activity an assignment id stands for (a quiz
+  // has an assignment too).
   const activityByAssignment = new Map<string, string>();
+  const leftOut = new LearningLeftOut('canvas', dependencies.linkedUserIds ?? null);
+
+  /**
+   * Stores an item only when Canvas says that everyone in the class can see it. That answer already
+   * takes the modules of the item into account. Module items are not read at all: the module list
+   * does not say whether a module is open to some students only.
+   */
+  const readActivity = (value: unknown, courseId: string, source: CanvasActivitySource): readonly LearningActivity[] => {
+    const kind = `${source}:`;
+    const row = readable(() => data(value));
+    // Canvas lists the assignment behind a quiz as well; the quiz itself is read from its own list.
+    if (source === 'assignment' && row?.is_quiz_assignment === true) return [];
+    const id = readable(() => externalId(row?.id));
+    const assignmentId = source === 'assignment' ? id : readable(() => externalId(row?.assignment_id));
+    const externalActivityId = id === null || assignmentId === null
+      ? null : source === 'assignment' ? `assignment:${id}` : `quiz:${id}:assignment:${assignmentId}`;
+    // A practice quiz or an ungraded survey has no assignment, so there is no progress to show.
+    const practice = source === 'quiz' && row !== null && (row.assignment_id === null || row.assignment_id === undefined);
+    if (practice) {
+      leftOut.withheld();
+      return [];
+    }
+    if (row?.visible_to_everyone !== true) {
+      leftOut.withheldActivity(kind, externalActivityId);
+      return [];
+    }
+    const activity = externalActivityId === null ? null : readable(() => mapActivity(
+      row, source, externalActivityId, connectionId, courseId, baseUrl, dependencies.urlPolicy,
+    ));
+    if (activity === null) {
+      if (externalActivityId === null && id !== null) leftOut.skippedActivitiesOf(`${kind}${id}:`);
+      else leftOut.skippedActivity(kind, externalActivityId);
+      return [];
+    }
+    activityByAssignment.set(assignmentIdFromActivity(activity.externalActivityId), activity.externalActivityId);
+    return [activity];
+  };
 
   const adapter: LearningProvider = {
     provider: 'canvas',
+    leftOut,
 
     async healthCheck(input: LearningHealthRequest): Promise<LearningProviderHealth> {
       const url = endpoint(baseUrl, '/api/v1/courses');
@@ -779,7 +684,14 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
       const next = nextLink(received.response, baseUrl, path);
       return readAndNormalizeLearningPage(received.response, input.operation, (value) => ({
         items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems)
-          .map((item) => mapCourse(item, connectionId, baseUrl)),
+          .flatMap((item) => {
+            // A course outside its dates arrives as little more than an id.
+            const course = readable(() => normalizeLearningCourse(
+              mapCourse(item, connectionId, baseUrl), dependencies.urlPolicy,
+            ));
+            if (course === null) leftOut.skipped();
+            return course === null ? [] : [course];
+          }),
         requestPageToken: input.page.pageToken,
         nextPageToken: next,
         pageNumber: input.page.pageNumber,
@@ -855,7 +767,7 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
         let combined: readonly CanvasEnrollmentRecord[] = state.records;
         let limitExceeded = false;
         const page = await readAndNormalizeLearningPage(received.response, input.operation, (value) => {
-          parsed = canvasEnrollmentRecords(value, connectionId, courseId);
+          parsed = readableEnrollmentRecords(value, connectionId, courseId, leftOut, unreadablePeople);
           combined = Object.freeze([...state.records, ...parsed]);
           if (combined.length > input.operation.maxItems) limitExceeded = true;
           if (remoteNext !== null) {
@@ -866,7 +778,11 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
             };
           }
           if (!limitExceeded) {
-            try { aggregated = aggregateEnrollments(combined); }
+            try {
+              aggregated = aggregateEnrollments(
+                combined.filter((record) => !unreadablePeople.has(record.externalUserId)),
+              );
+            }
             catch { limitExceeded = true; }
           }
           if (limitExceeded || aggregated === null) {
@@ -926,71 +842,23 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
     async syncActivities(input: LearningSyncActivitiesRequest) {
       const courseId = input.subject.externalCourseId;
       const phase = parsePhaseToken(input.page.pageToken);
-      if (phase.phase === 'module_items') {
-        const moduleId = phase.moduleIds[0];
-        const path = `/api/v1/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}/items`;
-        const url = pageUrl(baseUrl, path, input.page.pageSize, phase.itemToken);
-        const received = await request(url, input.operation);
-        const next = nextLink(received.response, baseUrl, path);
-        return readAndNormalizeLearningPage(received.response, input.operation, (value) => {
-          let nextPageToken: string | null;
-          if (next !== null) {
-            nextPageToken = moduleItemsPhaseToken({ ...phase, itemToken: next });
-          } else if (phase.moduleIds.length > 1) {
-            nextPageToken = moduleItemsPhaseToken({
-              moduleIds: phase.moduleIds.slice(1), itemToken: null, modulesToken: phase.modulesToken,
-            });
-          } else {
-            nextPageToken = phase.modulesToken === null
-              ? phaseToken('assignments', '')
-              : phaseToken('modules', phase.modulesToken);
-          }
-          return {
-            items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems).flatMap((item) => moduleActivities({
-              id: moduleId, items: [item],
-            }, connectionId, courseId, resources)),
-            requestPageToken: input.page.pageToken,
-            nextPageToken,
-            pageNumber: input.page.pageNumber,
-          };
-        }, { kind: 'activities', urlPolicy: dependencies.urlPolicy }, dependencies.now, received.deadlineAt);
-      }
       const path = `/api/v1/courses/${encodeURIComponent(courseId)}/${phase.phase}`;
       const url = pageUrl(baseUrl, path, input.page.pageSize, phase.token);
-      if (phase.token === null && phase.phase === 'modules') url.searchParams.append('include[]', 'items');
       const received = await request(url, input.operation);
       const next = nextLink(received.response, baseUrl, path);
-      return readAndNormalizeLearningPage(received.response, input.operation, (value) => {
-        const rows = learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems);
-        const missingModuleIds = phase.phase === 'modules'
-          ? rows.filter((item) => data(item).items === undefined).map((item) => externalId(data(item).id))
-          : [];
-        const items = phase.phase === 'modules'
-          ? rows.flatMap((item) => moduleActivities(item, connectionId, courseId, resources))
-          : phase.phase === 'assignments'
-            ? rows.map((item) => assignmentActivity(item, connectionId, courseId)).filter(
-              (item): item is LearningActivity => item !== null,
-            )
-            : rows.map((item) => quizActivity(item, connectionId, courseId));
-        if (phase.phase !== 'modules') for (const { externalActivityId } of items) {
-          activityByAssignment.set(assignmentIdFromActivity(externalActivityId), externalActivityId);
-        }
-        return {
-          items,
-          requestPageToken: input.page.pageToken,
-          nextPageToken: missingModuleIds.length > 0
-            ? moduleItemsPhaseToken({ moduleIds: missingModuleIds, itemToken: null, modulesToken: next })
-            : nextActivityToken(phase.phase, next),
-          pageNumber: input.page.pageNumber,
-        };
-      }, { kind: 'activities', urlPolicy: dependencies.urlPolicy }, dependencies.now, received.deadlineAt);
+      return readAndNormalizeLearningPage(received.response, input.operation, (value) => ({
+        items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems)
+          .flatMap((item) => readActivity(item, courseId, phase.phase === 'quizzes' ? 'quiz' : 'assignment')),
+        requestPageToken: input.page.pageToken,
+        nextPageToken: nextActivityToken(phase.phase, next),
+        pageNumber: input.page.pageNumber,
+      }), { kind: 'activities', urlPolicy: dependencies.urlPolicy }, dependencies.now, received.deadlineAt);
     },
 
     async syncResources(input: LearningSyncResourcesRequest) {
       if (input.page.pageNumber !== 1 || input.page.pageToken !== null) learningValidation.invalid();
       // Canvas has no attachments to read for an assignment or quiz.
-      const known = resources.get(input.subject.externalActivityId) ?? [];
-      return readAndNormalizeLearningPage(new Response(JSON.stringify(known)), input.operation, (value) => ({
+      return readAndNormalizeLearningPage(new Response('[]'), input.operation, (value) => ({
         items: value, requestPageToken: null, nextPageToken: null, pageNumber: 1,
       }), { kind: 'resources', urlPolicy: dependencies.urlPolicy }, dependencies.now);
     },
@@ -1011,11 +879,19 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
       const asked = new Set(input.externalUserIds);
       return readAndNormalizeLearningPage(received.response, input.operation, (value) => ({
         items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems).flatMap((item) => {
-          const row = data(item);
-          if (!asked.has(externalId(row.user_id))) learningValidation.invalid();
-          // Unknown here means the assignment appeared after the activity lists were read.
-          const activityId = activityByAssignment.get(externalId(row.assignment_id));
-          return activityId === undefined ? [] : [mapSubmission(item, connectionId, courseId, activityId)];
+          const row = readable(() => data(item));
+          const userId = readable(() => externalId(row?.user_id));
+          // An answer about someone who was not asked for is refused as a whole.
+          if (userId !== null && !asked.has(userId)) learningValidation.invalid();
+          const assignmentId = readable(() => externalId(row?.assignment_id));
+          const activityId = assignmentId === null ? null : activityByAssignment.get(assignmentId);
+          // Unknown here means the item was left out, or appeared after the activity lists were read.
+          if (activityId === undefined) return [];
+          const submission = activityId === null
+            ? null : readable(() => mapSubmission(item, connectionId, courseId, activityId));
+          if (submission !== null) return [submission];
+          leftOut.skippedSubmission(activityId, userId);
+          return [];
         }),
         requestPageToken: input.page.pageToken,
         nextPageToken: next,

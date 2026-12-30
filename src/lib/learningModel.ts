@@ -1028,9 +1028,10 @@ export function normalizeLearningProviderSubmission(value: unknown): LearningPro
   const submittedAt = nullableTimestamp(row.submittedAt);
   const returnedAt = nullableTimestamp(row.returnedAt);
   if (status === 'not_submitted' && (submittedAt !== null || returnedAt !== null)) invalid();
-  if ((status === 'submitted' || status === 'returned') && submittedAt === null) invalid();
+  // Work can be returned or graded without ever being handed in online.
+  if (status === 'submitted' && submittedAt === null) invalid();
   if (status === 'returned' && returnedAt === null) invalid();
-  if (returnedAt !== null && submittedAt === null) invalid();
+  if (returnedAt !== null && status !== 'returned' && submittedAt === null) invalid();
   return frozen({
     connectionId: integer(row.connectionId, 1),
     provider,
@@ -1058,9 +1059,10 @@ export function normalizeLearningSubmissionSnapshot(value: unknown): LearningSub
   const submittedAt = nullableTimestamp(row.submittedAt);
   const returnedAt = nullableTimestamp(row.returnedAt);
   if (status === 'not_submitted' && (submittedAt !== null || returnedAt !== null)) invalid();
-  if ((status === 'submitted' || status === 'returned') && submittedAt === null) invalid();
+  // Work can be returned or graded without ever being handed in online.
+  if (status === 'submitted' && submittedAt === null) invalid();
   if (status === 'returned' && returnedAt === null) invalid();
-  if (returnedAt !== null && submittedAt === null) invalid();
+  if (returnedAt !== null && status !== 'returned' && submittedAt === null) invalid();
   const late = integer(row.late, 0, 1) as LearningIntegerBoolean;
   return frozen({
     connectionId: integer(row.connectionId, 1),

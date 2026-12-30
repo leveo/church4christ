@@ -10,7 +10,7 @@ import {
   cleanupGoogleClassroomRegistrationTask,
   type GoogleCleanupClock,
 } from './learningGoogleCleanup';
-import type { LearningMappedCourseRecord } from './learningDb';
+import { endUnmappedLearningEnrollments, type LearningMappedCourseRecord } from './learningDb';
 import {
   LEARNING_LIMITS,
   learningValidation,
@@ -287,6 +287,9 @@ export async function commitGoogleClassroomCourseMapping(
         course.externalCourseId, expectedRegistrationIds.length,
         expectedRegistrationIds[0] ?? null, expectedRegistrationIds[1] ?? null,
       ),
+    endUnmappedLearningEnrollments(db, {
+      connectionId, externalCourseId: course.externalCourseId, revision: claimedRevision, marker,
+    }),
     db.prepare(`INSERT INTO learning_courses
       (campus_id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
        provider_updated_at,last_synced_at,created_at,updated_at,deleted_at)
@@ -344,7 +347,7 @@ export async function commitGoogleClassroomCourseMapping(
     const results = await db.batch(statements);
     if (!Array.isArray(results) || results.length !== statements.length) invalid();
     if (affected(results[0]) !== 1) throw new LearningGoogleRegistrationLifecycleConflictError();
-    const courseRows = resultRows(results[1], 1);
+    const courseRows = resultRows(results[2], 1);
     const finalRows = resultRows(results.at(-1), 1);
     if (courseRows.length !== 1 || finalRows.length !== 1) throw new LearningGoogleRegistrationLifecycleConflictError();
     if (integer(finalRows[0].connection_id) !== connectionId || integer(finalRows[0].revision) !== claimedRevision) invalid();
@@ -426,6 +429,9 @@ export async function commitGoogleClassroomCourseUnmap(
         AND EXISTS (SELECT 1 FROM learning_provider_connections c
           WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)`)
         .bind(connectionId, courseId, claimedRevision, marker),
+      endUnmappedLearningEnrollments(db, {
+        connectionId, externalCourseId: courseId, revision: claimedRevision, marker,
+      }),
       db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,operation_expires_at=NULL,
         updated_by_person_id=?1,updated_at=datetime('now')
         WHERE id=?2 AND revision=?3 AND operation_marker=?4
@@ -437,9 +443,9 @@ export async function commitGoogleClassroomCourseUnmap(
         RETURNING id AS connection_id,revision`)
         .bind(actor, connectionId, claimedRevision, marker, courseId),
     ]);
-    if (!Array.isArray(results) || results.length !== 5) invalid();
+    if (!Array.isArray(results) || results.length !== 6) invalid();
     if (affected(results[0]) !== 1) throw new LearningGoogleRegistrationLifecycleConflictError();
-    const rows = resultRows(results[4], 1);
+    const rows = resultRows(results[5], 1);
     if (rows.length !== 1 || integer(rows[0].revision) !== claimedRevision) {
       throw new LearningGoogleRegistrationLifecycleConflictError();
     }

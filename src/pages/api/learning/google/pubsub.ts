@@ -7,6 +7,7 @@ import {
   reconcileLearningProviderCourse,
   type LearningSynchronizationEnv,
 } from '../../../../lib/learningSyncOrchestration';
+import { LearningSyncPausedError } from '../../../../lib/learningSync';
 import {
   acceptGooglePubSubDelivery,
   finishGooglePubSubDelivery,
@@ -195,8 +196,10 @@ export function createGooglePubSubPushHandler(
             signal: new AbortController().signal,
           });
           outcome = 'succeeded';
-        } catch {
-          console.warn(JSON.stringify({
+        } catch (error) {
+          // An archived program is paused on purpose, so its notification is finished, not failed.
+          if (error instanceof LearningSyncPausedError) outcome = 'succeeded';
+          else console.warn(JSON.stringify({
             event: 'learning_notification_reconcile_failed', provider: 'google_classroom',
             trigger: 'notification', status: 'failed',
           }));

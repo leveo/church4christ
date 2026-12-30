@@ -1,6 +1,7 @@
 import type { AppDb } from './appDb';
 import {
   LearningAtomicLimitError,
+  LearningCourseInactiveError,
   LearningIdentityConflictError,
   LEARNING_MAX_ATOMIC_ENTITIES,
   LEARNING_MAX_RESERVED_D1_QUERIES,
@@ -15,6 +16,7 @@ import {
   type ResolvedLearningEnrollment,
   type ResolvedLearningSubmission,
 } from './learningDb';
+import { NOTHING_LEFT_OUT } from './learningLeftOut';
 import {
   LEARNING_LIMITS,
   LearningProviderError,
@@ -69,6 +71,14 @@ export class LearningSynchronizationError extends Error {
     this.connectionAccepted = metadata.connectionAccepted ?? false;
     Object.freeze(this);
   }
+}
+
+/**
+ * The course was unmapped or its program archived, so there is nothing to synchronize. This is not
+ * a failure: nothing was changed and the connection keeps its state.
+ */
+export class LearningSyncPausedError extends LearningSynchronizationError {
+  constructor(provider: LearningProviderKind) { super('cancelled', provider); }
 }
 
 /**
@@ -395,6 +405,7 @@ function classify(error: unknown, providerKind: LearningProviderKind): LearningS
   if (error instanceof LearningAtomicLimitError) {
     return new LearningSynchronizationError('pagination_limit', providerKind);
   }
+  if (error instanceof LearningCourseInactiveError) return new LearningSyncPausedError(providerKind);
   if (error instanceof LearningIdentityConflictError) return new LearningSynchronizationError('malformed_response', providerKind);
   if (error instanceof LearningPersistenceError) return new LearningSynchronizationError('provider_unavailable', providerKind);
   if (error instanceof LearningSyncConflictError) return new LearningSynchronizationError('invalid_request', providerKind);
@@ -545,6 +556,7 @@ export async function synchronizeLearningCourse(
       course: courseValue as LearningCourse, urlPolicy, syncedAt,
       enrollments: resolvedEnrollments, activities, resources,
       submissions: resolvedSubmissionValues,
+      leftOut: providerAdapter.leftOut?.summary(externalCourseId) ?? NOTHING_LEFT_OUT,
     }, () => checkActive(operation, now), reservedInvocationQueries);
   } catch (error) {
     const safe = classify(error, providerKind);

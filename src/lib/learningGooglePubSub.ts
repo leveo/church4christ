@@ -791,6 +791,9 @@ export async function listGoogleClassroomRegistrationsDue(
       JOIN learning_provider_connections c ON c.id=r.connection_id
       WHERE (r.expiry_time<=?2 OR r.topic_name<>?3)
         AND c.provider='google_classroom' AND c.status='active' AND c.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM learning_courses lc JOIN learning_programs p ON p.id=lc.program_id
+          WHERE lc.connection_id=r.connection_id AND lc.external_course_id=r.external_course_id
+            AND lc.deleted_at IS NULL AND p.status='active' AND p.deleted_at IS NULL)
       ORDER BY CASE WHEN r.topic_name<>?3 THEN 0 WHEN r.expiry_time<=?1 THEN 1 ELSE 2 END,
         r.expiry_time,r.connection_id,r.external_course_id,r.feed_type LIMIT ?4`)
       .bind(now, horizon, currentTopicName, limit).all<Record<string, unknown>>();

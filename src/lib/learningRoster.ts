@@ -2,6 +2,7 @@
 // Nothing returned here is stored: synchronization keeps only opaque provider ids,
 // and only for participants a staff member has linked.
 import { normalizeEmail } from './identityNormalize';
+import { canvasRefusal } from './learningCanvasProvider';
 import {
   LEARNING_LIMITS,
   LearningProviderError,
@@ -70,7 +71,8 @@ async function readJson(
   } catch { throw failure(provider, signal.aborted ? 'timeout' : 'provider_unavailable'); }
   if (!response.ok) {
     try { await response.body?.cancel(); } catch { /* the status already decided the outcome */ }
-    throw failure(provider, statusCode(response.status), response.status);
+    throw failure(provider, provider === 'canvas' && response.status === 401
+      ? canvasRefusal(response) : statusCode(response.status), response.status);
   }
   if (response.body === null) throw failure(provider, 'malformed_response');
   const reader = response.body.getReader();
@@ -230,6 +232,8 @@ async function readCanvasEnrollments(
     if (!Array.isArray(body)) throw failure('canvas', 'malformed_response');
     for (const value of rows('canvas', body)) {
       const row = record('canvas', value);
+      // The Test Student that Canvas adds when a teacher opens Student View is not a person.
+      if (row.type === 'StudentViewEnrollment') continue;
       // Canvas returns more about each user; only the id and the display name are read.
       merge(participants, Object.freeze({
         externalUserId: externalId('canvas', row.user_id),

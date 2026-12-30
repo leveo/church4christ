@@ -21,8 +21,10 @@ import {
   recoverGoogleClassroomCleanup,
 } from './learningGoogleCleanup';
 import {
+  lostLearningCourses,
   type LearningMappedCourseRecord,
   type LearningProgramRecord,
+  type LostLearningCourse,
 } from './learningDb';
 import { createGoogleClassroomProvider } from './learningGoogleProvider';
 import { GOOGLE_RESOURCE_ORIGINS as GOOGLE_POLICY } from './learningProviderUrls';
@@ -236,10 +238,13 @@ export async function getGoogleClassroomRosterAccess(
   });
 }
 
-async function activePrograms(db: AppDb): Promise<readonly LearningProgramRecord[]> {
-  const result = await db.prepare(`SELECT id AS program_id,slug,display_name,status
-    FROM learning_programs WHERE status='active' AND deleted_at IS NULL
-    ORDER BY display_name,id LIMIT 100`).all<Record<string, unknown>>();
+/** Only programs of the connection's own campus: a course cannot be mapped to any other. */
+async function activePrograms(db: AppDb, connectionId: number): Promise<readonly LearningProgramRecord[]> {
+  const result = await db.prepare(`SELECT program.id AS program_id,program.slug,program.display_name,program.status
+    FROM learning_programs program
+    JOIN learning_provider_connections connection ON connection.id=?1 AND connection.campus_id=program.campus_id
+    WHERE program.status='active' AND program.deleted_at IS NULL
+    ORDER BY program.display_name,program.id LIMIT 100`).bind(connectionId).all<Record<string, unknown>>();
   if (!result || !Array.isArray(result.results) || result.results.length > 100) invalid();
   return Object.freeze(result.results.map((row) => {
     if (row.status !== 'active') invalid();
@@ -273,6 +278,9 @@ export interface GoogleClassroomCourseOption {
 export interface GoogleClassroomCourseOptions {
   readonly programs: readonly LearningProgramRecord[];
   readonly courses: readonly GoogleClassroomCourseOption[];
+  /** How many classes the provider listed in a way that cannot be read. */
+  readonly unreadableCourses: number;
+  readonly lostCourses: readonly LostLearningCourse[];
   readonly connectionRevision: number;
   readonly reconnectDeadline: string | null;
 }
@@ -381,7 +389,7 @@ export async function listGoogleClassroomCourseOptions(
 ): Promise<GoogleClassroomCourseOptions> {
   try {
     const context = await providerContext(db, rawInput);
-    const programs = await activePrograms(db);
+    const programs = await activePrograms(db, context.input.connectionId);
     const mapped = await mappedPrograms(db, context.input.connectionId);
     const courses: LearningCourse[] = [];
     let pageToken: string | null = null;
@@ -402,8 +410,13 @@ export async function listGoogleClassroomCourseOptions(
       if (pageToken === null) break;
       if (pageNumber === 20) invalid();
     }
+    // A mapped class that the provider no longer lists can still be unmapped here.
+    const listed = new Set(courses.map((course) => course.externalCourseId));
+    const lost = await lostLearningCourses(db, context.input.connectionId, listed);
     return Object.freeze({
       programs,
+      unreadableCourses: context.provider.leftOut?.skippedCount ?? 0,
+      lostCourses: lost,
       connectionRevision: context.access.revision,
       reconnectDeadline: context.access.refreshTokenExpiresAt,
       courses: Object.freeze(courses.map((course) => Object.freeze({

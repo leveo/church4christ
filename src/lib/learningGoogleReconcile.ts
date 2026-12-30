@@ -26,6 +26,7 @@ import type { LearningOperationContext } from './learningProvider';
 import {
   synchronizeLearningCourse,
   LearningSynchronizationError,
+  LearningSyncPausedError,
   type PreResolvedLearningPerson,
 } from './learningSync';
 
@@ -132,8 +133,10 @@ async function authoritativeCourse(
   connectionId: number,
   externalCourseId: string,
 ): Promise<number> {
-  const result = await db.prepare(`SELECT course.id AS course_id
+  const result = await db.prepare(`SELECT course.id AS course_id,
+      CASE WHEN program.status='active' AND program.deleted_at IS NULL THEN 1 ELSE 0 END AS program_active
     FROM learning_courses course
+    JOIN learning_programs program ON program.id=course.program_id
     JOIN learning_provider_connections connection ON connection.id=course.connection_id
     WHERE course.connection_id=?1 AND course.external_course_id=?2
       AND course.provider='google_classroom' AND course.lifecycle_state='active'
@@ -141,6 +144,8 @@ async function authoritativeCourse(
       AND connection.status='active' AND connection.deleted_at IS NULL
     ORDER BY course.id LIMIT 2`).bind(connectionId, externalCourseId).all<Record<string, unknown>>();
   if (!result || !Array.isArray(result.results) || result.results.length !== 1) failed();
+  // An archived program is paused: a provider notification must not change it or its connection.
+  if (Number(result.results[0]?.program_active) !== 1) throw new LearningSyncPausedError('google_classroom');
   return integer(result.results[0]?.course_id);
 }
 
@@ -234,6 +239,7 @@ export async function reconcileGoogleClassroomCourse(
     });
     const provider = createGoogleClassroomProvider({
       connectionId, accessToken: token, urlPolicy: policy, fetcher, now: () => safeNow(now),
+      linkedUserIds: new Set(preResolvedPeople.map((person) => person.externalUserId)),
     });
     const operation: LearningOperationContext = Object.freeze({
       scope: Object.freeze({

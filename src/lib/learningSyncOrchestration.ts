@@ -21,7 +21,7 @@ import {
   type LearningSyncTrigger,
 } from './learningModel';
 import { getEnabledModules } from './modules';
-import { LearningSynchronizationError } from './learningSync';
+import { LearningSynchronizationError, LearningSyncPausedError } from './learningSync';
 
 export const LEARNING_SYNC_RUN_LIMITS = Object.freeze({
   maxTargets: 1,
@@ -47,6 +47,10 @@ export interface LearningSyncTarget {
 export interface LearningAdminSyncCourse extends LearningSyncTarget {
   readonly displayName: string;
   readonly lastSyncedAt: string | null;
+  /** Rows that could not be read in the last complete synchronization. */
+  readonly skippedCount: number;
+  /** Items of that synchronization that are not for the whole class, or not known to be. */
+  readonly withheldCount: number;
 }
 
 export interface LearningSyncLogEntry {
@@ -122,8 +126,12 @@ function defaultLog(entry: LearningSyncLogEntry): void {
   console.info(JSON.stringify(entry));
 }
 
+/**
+ * Only a refused sign-in concerns the whole connection. A missing permission can concern a single
+ * class, for example one the teacher was removed from, and must not hide the others.
+ */
 function permanentReconnect(error: LearningSynchronizationError): boolean {
-  return error.code === 'authentication_required' || error.code === 'permission_denied';
+  return error.code === 'authentication_required';
 }
 
 function transient(error: LearningSynchronizationError): boolean {
@@ -210,11 +218,14 @@ export async function listLearningAdminSyncCourses(
   const result = await db.prepare(`SELECT course.id AS course_id,
       course.connection_id AS connection_id, course.provider AS provider,
       course.external_course_id AS external_course_id,
-      course.display_name AS display_name, course.last_synced_at AS last_synced_at
+      course.display_name AS display_name, course.last_synced_at AS last_synced_at,
+      COALESCE(run.skipped_count,0) AS skipped_count, COALESCE(run.withheld_count,0) AS withheld_count
     FROM learning_courses course
     JOIN learning_programs program ON program.id=course.program_id
     JOIN learning_provider_connections connection ON connection.id=course.connection_id
       AND connection.provider=course.provider
+    LEFT JOIN learning_sync_runs run ON run.id=(SELECT MAX(latest.id) FROM learning_sync_runs latest
+      WHERE latest.course_id=course.id AND latest.status='succeeded')
     WHERE course.lifecycle_state='active' AND course.deleted_at IS NULL
       AND program.status='active' AND program.deleted_at IS NULL
       AND connection.status='active' AND connection.deleted_at IS NULL
@@ -229,6 +240,8 @@ export async function listLearningAdminSyncCourses(
     externalCourseId: learningValidation.externalId(row.external_course_id),
     displayName: learningValidation.boundedString(row.display_name, 1, LEARNING_LIMITS.courseDisplayNameBytes),
     lastSyncedAt: row.last_synced_at === null ? null : learningValidation.timestamp(row.last_synced_at),
+    skippedCount: learningValidation.integer(Number(row.skipped_count), 0, LEARNING_LIMITS.maxSyncItems),
+    withheldCount: learningValidation.integer(Number(row.withheld_count), 0, LEARNING_LIMITS.maxSyncItems),
   })));
 }
 
@@ -301,6 +314,7 @@ export async function runLearningSyncWithRetry(
         log({ event: 'learning_sync_complete', provider, trigger, attempts: attempt, status: 'succeeded', elapsedMs });
         return Object.freeze({ status: 'succeeded', attempts: attempt });
       } catch (error) {
+        if (error instanceof LearningSyncPausedError) throw error;
         if (input.signal.aborted) throw new LearningSynchronizationError('cancelled', provider);
         if (linked.deadline.signal.aborted || safeEpoch(dependencies.now, provider) - started >= LEARNING_SYNC_RUN_LIMITS.maxElapsedMs) {
           throw new LearningSynchronizationError('timeout', provider);

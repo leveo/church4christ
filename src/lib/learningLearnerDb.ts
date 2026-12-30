@@ -236,9 +236,10 @@ function submissionFrom(row: DataRow): LearningLearnerSubmissionView | null {
   const submittedAt = timestamp(row.submission_submitted_at);
   const returnedAt = timestamp(row.submission_returned_at);
   if (status === 'not_submitted' && (submittedAt !== null || returnedAt !== null)) invalid();
-  if ((status === 'submitted' || status === 'returned') && submittedAt === null) invalid();
+  // Work can be returned or graded without ever being handed in online.
+  if (status === 'submitted' && submittedAt === null) invalid();
   if (status === 'returned' && returnedAt === null) invalid();
-  if (returnedAt !== null && submittedAt === null) invalid();
+  if (returnedAt !== null && status !== 'returned' && submittedAt === null) invalid();
   return Object.freeze({
     status,
     late: integer(row.submission_late, 0, 1) as LearningIntegerBoolean,

@@ -1,3 +1,4 @@
+import type { LearningLeftOut } from './learningLeftOut';
 import {
   LEARNING_ERROR_CODES,
   LEARNING_LIMITS,
@@ -249,6 +250,8 @@ export interface LearningProviderNotification extends LearningProviderSubject {
  */
 export interface LearningProvider {
   readonly provider: LearningProviderKind;
+  /** What the reads of this adapter left out so far. One adapter serves one synchronization. */
+  readonly leftOut?: LearningLeftOut;
   healthCheck(request: LearningHealthRequest): Promise<LearningProviderHealth>;
   listCourses(request: LearningListCoursesRequest): Promise<LearningProviderPage<LearningCourse>>;
   syncCourse(request: LearningSyncCourseRequest): Promise<LearningCourse>;

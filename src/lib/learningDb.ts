@@ -1,3 +1,4 @@
+import { NOTHING_LEFT_OUT, type LearningLeftOutSummary } from './learningLeftOut';
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
 import {
   LEARNING_ERROR_CODES,
@@ -28,6 +29,12 @@ export class LearningPersistenceError extends Error {
 export class LearningIdentityConflictError extends Error {
   readonly code = 'learning_identity_conflict' as const;
   constructor() { super('learning_identity_conflict'); this.name = 'LearningIdentityConflictError'; }
+}
+
+/** The course was unmapped or its program archived while it was being read. */
+export class LearningCourseInactiveError extends Error {
+  readonly code = 'learning_course_inactive' as const;
+  constructor() { super('learning_course_inactive'); this.name = 'LearningCourseInactiveError'; }
 }
 
 export class LearningSyncConflictError extends Error {
@@ -428,8 +435,10 @@ export async function startLearningSync(
               WHERE stale.connection_id=?2 AND stale.lease_marker=operation_marker
                 AND stale.status='running' AND stale.lease_expires_at<=?7)
           )) AND EXISTS (
-            SELECT 1 FROM learning_courses c WHERE c.id=?4 AND c.connection_id=?2
+            SELECT 1 FROM learning_courses c JOIN learning_programs p ON p.id=c.program_id
+            WHERE c.id=?4 AND c.connection_id=?2
               AND c.provider=?3 AND c.external_course_id=?5 AND c.deleted_at IS NULL
+              AND p.status='active' AND p.deleted_at IS NULL
           )`).bind(
           marker, connectionId, kind, courseId, courseExternalId,
           leaseExpiresAt, startedAt, policy.baseUrl,
@@ -535,6 +544,7 @@ interface NormalizedSnapshot {
   readonly activities: readonly LearningActivity[];
   readonly resources: readonly LearningResource[];
   readonly submissions: readonly ResolvedLearningSubmission[];
+  readonly leftOut: LearningLeftOutSummary;
 }
 
 function sameCourse(value: { connectionId: number; provider: LearningProviderKind; externalCourseId: string }, own: LearningSyncLease): boolean {
@@ -542,9 +552,25 @@ function sameCourse(value: { connectionId: number; provider: LearningProviderKin
     && value.externalCourseId === own.externalCourseId;
 }
 
+function normalizedLeftOut(rawValue: unknown): LearningLeftOutSummary {
+  const value = exact(rawValue, ['skippedCount', 'withheldCount', 'kept']);
+  return Object.freeze({
+    skippedCount: integer(value.skippedCount, 0, LEARNING_LIMITS.maxSyncItems),
+    withheldCount: integer(value.withheldCount, 0, LEARNING_LIMITS.maxSyncItems),
+    kept: Object.freeze(array(value.kept, LEARNING_LIMITS.maxSyncItems).map((candidate) => {
+      const [scope, first, second] = array(candidate, 3);
+      if (!['activity', 'activities', 'withheld', 'person', 'resource', 'submission'].includes(scope as string)
+        || ![first, second].every((item) => item === null || typeof item === 'string')) invalid();
+      return candidate as LearningLeftOutSummary['kept'][number];
+    })),
+  });
+}
+
 function normalizedSnapshot(rawValue: unknown, own: LearningSyncLease): NormalizedSnapshot {
+  const hasLeftOut = rawValue !== null && typeof rawValue === 'object' && Object.hasOwn(rawValue, 'leftOut');
   const value = exact(rawValue, [
     'course', 'urlPolicy', 'syncedAt', 'enrollments', 'activities', 'resources', 'submissions',
+    ...(hasLeftOut ? ['leftOut'] : []),
   ]);
   let urlPolicy: LearningConnectionUrlPolicy;
   let courseValue;
@@ -623,6 +649,7 @@ function normalizedSnapshot(rawValue: unknown, own: LearningSyncLease): Normaliz
     course: courseValue, urlPolicy, syncedAt,
     enrollments: Object.freeze(enrollments), activities: Object.freeze(activities),
     resources: Object.freeze(resources), submissions: Object.freeze(submissions),
+    leftOut: hasLeftOut ? normalizedLeftOut(value.leftOut) : NOTHING_LEFT_OUT,
   });
 }
 
@@ -738,6 +765,33 @@ const EVENT_PAYLOAD: readonly PayloadColumn[] = [
   ['external_activity_id', 'TEXT'], ['activity_kind', 'TEXT'], ['occurred_at', 'TEXT'],
 ];
 
+const KEPT_PAYLOAD: readonly PayloadColumn[] = [['scope', 'TEXT'], ['first_id', 'TEXT'], ['second_id', 'TEXT']];
+
+/**
+ * What has to stay stored although this answer does not contain it, because its row could not be
+ * read (see learningLeftOut.ts). `kept` is the row set, the other names are SQL expressions.
+ */
+function keptSql(kept: string) {
+  const some = (condition: string): string => `EXISTS (SELECT 1 FROM ${kept} k WHERE ${condition})`;
+  const shared = (id: string): string => `NOT ${some(`k.scope='withheld' AND k.first_id=${id}`)}`;
+  const named = (id: string): string => some(`(k.scope='activity' AND k.first_id=${id})
+      OR (k.scope='activities' AND substr(${id},1,length(k.first_id))=k.first_id)`);
+  const person = (enrollmentId: string): string => some(
+    `k.scope='person' AND (k.first_id IS NULL OR k.first_id=${enrollmentId})`,
+  );
+  return {
+    person,
+    activity: (activityId: string): string => `(${shared(activityId)} AND ${named(activityId)})`,
+    resource: (activityId: string, resourceId: string): string => `(${shared(activityId)} AND (${named(activityId)}
+      OR ${some(`k.scope='resource' AND (k.first_id IS NULL OR k.first_id=${activityId})
+        AND (k.second_id IS NULL OR k.second_id=${resourceId})`)}))`,
+    submission: (activityId: string, enrollmentId: string): string => `(${shared(activityId)} AND (${named(activityId)}
+      OR ${person(enrollmentId)}
+      OR ${some(`k.scope='submission' AND (k.first_id IS NULL OR k.first_id=${activityId})
+        AND (k.second_id IS NULL OR k.second_id=${enrollmentId})`)}))`,
+  };
+}
+
 /**
  * True when a resolved enrollment has no active link between exactly that provider
  * account and that eligible person. Synchronization never creates or repairs a link:
@@ -754,10 +808,21 @@ function missingIdentitySql(db: AppDb, enrollments: string, connectionId: string
 }
 
 /** Tell a rejected finalization apart: did an identity link change, or did storage fail? */
-async function identityConflict(db: AppDb, own: LearningSyncLease, enrollments: string): Promise<boolean> {
-  const row = await db.prepare(`SELECT CASE WHEN ${missingIdentitySql(db, '?2', '?1')} THEN 1 ELSE 0 END AS conflict`)
-    .bind(own.connectionId, enrollments).first<Record<string, unknown>>();
-  return row !== null && Number(row.conflict) === 1;
+function activeCourseSql(courseId: string, connectionId: string): string {
+  return `(SELECT 1 FROM learning_courses active_course
+    JOIN learning_programs active_program ON active_program.id=active_course.program_id
+    WHERE active_course.id=${courseId} AND active_course.connection_id=${connectionId}
+      AND active_course.deleted_at IS NULL
+      AND active_program.status='active' AND active_program.deleted_at IS NULL)`;
+}
+
+async function refusedBecause(
+  db: AppDb, own: LearningSyncLease, enrollments: string,
+): Promise<'course' | 'identity' | null> {
+  const row = await db.prepare(`SELECT CASE WHEN NOT EXISTS ${activeCourseSql('?3', '?1')} THEN 'course'
+      WHEN ${missingIdentitySql(db, '?2', '?1')} THEN 'identity' ELSE '' END AS reason`)
+    .bind(own.connectionId, enrollments, own.courseId).first<Record<string, unknown>>();
+  return row?.reason === 'course' || row?.reason === 'identity' ? row.reason : null;
 }
 
 export interface LearningSyncCompletion {
@@ -818,6 +883,10 @@ export async function completeLearningCourseSync(
     external_enrollment_id: item.externalEnrollmentId, external_activity_id: item.externalActivityId,
     activity_kind: item.activityKind, occurred_at: item.occurredAt,
   })));
+  const keptJson = payload(KEPT_PAYLOAD, snapshot.leftOut.kept.map(([scope, first, second]) => ({
+    scope, first_id: first, second_id: second,
+  })));
+  const kept = (parameter: string) => keptSql(payloadRows(db, parameter, KEPT_PAYLOAD));
   const rows = {
     enrollments: (parameter: string) => payloadRows(db, parameter, ENROLLMENT_PAYLOAD),
     activities: (parameter: string) => payloadRows(db, parameter, ACTIVITY_PAYLOAD),
@@ -839,8 +908,8 @@ export async function completeLearningCourseSync(
   // CROSS JOIN keeps the payload as the outer loop on SQLite, so it is parsed once per statement.
   const statements: AppStatement[] = [
     // Touching the connection row serializes finalization with staff linking and unlinking on
-    // PostgreSQL. A lost lease, a changed link, or a changed activity kind violates the revision
-    // CHECK, which rolls the whole batch back on both backends.
+    // PostgreSQL. A lost lease, an archived program, a changed link, or a changed activity kind
+    // violates the revision CHECK, which rolls the whole batch back on both backends.
     db.prepare(`UPDATE learning_provider_connections SET revision=CASE WHEN
         provider<>?2 OR status<>'active' OR deleted_at IS NOT NULL
         OR operation_marker IS NULL OR operation_marker<>?3
@@ -849,6 +918,7 @@ export async function completeLearningCourseSync(
           WHERE r.id=?5 AND r.connection_id=?1 AND r.course_id=?6
             AND r.status='running' AND r.lease_marker=?3
             AND r.finalization_marker IS NULL AND r.lease_expires_at>?4)
+        OR NOT EXISTS ${activeCourseSql('?6', '?1')}
         OR ${missingIdentitySql(db, '?7', '?1')}
         OR EXISTS (SELECT 1 FROM ${rows.enrollments('?7')} p
           CROSS JOIN learning_identity_links i CROSS JOIN learning_enrollments e
@@ -898,18 +968,22 @@ export async function completeLearningCourseSync(
         removed_count=
           (SELECT COUNT(*) FROM learning_enrollments e WHERE e.course_id=?4 AND e.state<>'inactive'
             AND e.external_enrollment_id NOT IN (
-              SELECT p.external_enrollment_id FROM ${rows.enrollments('?9')} p))
+              SELECT p.external_enrollment_id FROM ${rows.enrollments('?9')} p)
+            AND NOT ${kept('?14').person('e.external_enrollment_id')})
           +(SELECT COUNT(*) FROM learning_activities a WHERE a.course_id=?4 AND a.lifecycle_state<>'deleted'
             AND a.external_activity_id NOT IN (
-              SELECT p.external_activity_id FROM ${rows.activities('?10')} p))
+              SELECT p.external_activity_id FROM ${rows.activities('?10')} p)
+            AND NOT ${kept('?14').activity('a.external_activity_id')})
           +(SELECT COUNT(*) FROM learning_resources r JOIN learning_activities a ON a.id=r.activity_id
             WHERE a.course_id=?4 AND (a.external_activity_id,r.external_resource_id) NOT IN (
-              SELECT p.external_activity_id,p.external_resource_id FROM ${rows.resources('?11')} p))
+              SELECT p.external_activity_id,p.external_resource_id FROM ${rows.resources('?11')} p)
+            AND NOT ${kept('?14').resource('a.external_activity_id', 'r.external_resource_id')})
           +(SELECT COUNT(*) FROM learning_submission_snapshots s
             JOIN learning_activities a ON a.id=s.activity_id
             JOIN learning_enrollments e ON e.id=s.enrollment_id
             WHERE s.course_id=?4 AND (a.external_activity_id,e.external_enrollment_id) NOT IN (
-              SELECT p.external_activity_id,p.external_enrollment_id FROM ${rows.submissions('?12')} p)),
+              SELECT p.external_activity_id,p.external_enrollment_id FROM ${rows.submissions('?12')} p)
+            AND NOT ${kept('?14').submission('a.external_activity_id', 'e.external_enrollment_id')}),
         event_count=(SELECT COUNT(*) FROM ${rows.events('?13')} p WHERE NOT EXISTS (
           SELECT 1 FROM learning_activity_events ev
           WHERE ev.connection_id=?3 AND ev.source_event_id=p.source_event_id))
@@ -922,6 +996,7 @@ export async function completeLearningCourseSync(
       RETURNING id AS run_id`).bind(
         finalizationMarker, own.runId, own.connectionId, own.courseId, own.marker, snapshot.syncedAt,
         own.provider, policyFingerprint, enrollmentJson, activityJson, resourceJson, submissionJson, eventJson,
+        keptJson,
       ),
     db.prepare(`INSERT INTO learning_enrollments
       (campus_id,connection_id,course_id,identity_link_id,external_enrollment_id,role,state,
@@ -986,7 +1061,9 @@ export async function completeLearningCourseSync(
       ) AND (activity_id,external_resource_id) NOT IN (
         SELECT a.id,p.external_resource_id FROM ${rows.resources('?2')} p CROSS JOIN learning_activities a
         WHERE a.course_id=?1 AND a.external_activity_id=p.external_activity_id
-      ) AND ${claimed('?3', '?4')}`).bind(own.courseId, resourceJson, own.runId, finalizationMarker),
+      ) AND NOT EXISTS (SELECT 1 FROM learning_activities a WHERE a.id=learning_resources.activity_id
+        AND ${kept('?5').resource('a.external_activity_id', 'learning_resources.external_resource_id')})
+      AND ${claimed('?3', '?4')}`).bind(own.courseId, resourceJson, own.runId, finalizationMarker, keptJson),
     db.prepare(`INSERT INTO learning_submission_snapshots
       (campus_id,course_id,activity_id,activity_kind,enrollment_id,status,late,attempt_number,
        submitted_at,returned_at,provider_updated_at,synced_at)
@@ -1014,17 +1091,22 @@ export async function completeLearningCourseSync(
         CROSS JOIN learning_activities a CROSS JOIN learning_enrollments e
         WHERE a.course_id=?1 AND a.external_activity_id=p.external_activity_id
           AND e.course_id=?1 AND e.external_enrollment_id=p.external_enrollment_id
-      ) AND ${claimed('?3', '?4')}`).bind(own.courseId, submissionJson, own.runId, finalizationMarker),
+      ) AND NOT EXISTS (SELECT 1 FROM learning_activities a CROSS JOIN learning_enrollments e
+        WHERE a.id=learning_submission_snapshots.activity_id AND e.id=learning_submission_snapshots.enrollment_id
+          AND ${kept('?5').submission('a.external_activity_id', 'e.external_enrollment_id')})
+      AND ${claimed('?3', '?4')}`).bind(own.courseId, submissionJson, own.runId, finalizationMarker, keptJson),
     db.prepare(`UPDATE learning_enrollments SET state='inactive',last_synced_at=?1,updated_at=?1
       WHERE course_id=?2 AND (last_synced_at IS NULL OR last_synced_at<>?1)
+        AND NOT ${kept('?5').person('external_enrollment_id')}
         AND EXISTS (SELECT 1 FROM learning_sync_runs r
           WHERE r.id=?3 AND r.status='running' AND r.finalization_marker=?4)`)
-      .bind(snapshot.syncedAt, own.courseId, own.runId, finalizationMarker),
+      .bind(snapshot.syncedAt, own.courseId, own.runId, finalizationMarker, keptJson),
     db.prepare(`UPDATE learning_activities SET lifecycle_state='deleted',last_synced_at=?1,updated_at=?1
       WHERE course_id=?2 AND (last_synced_at IS NULL OR last_synced_at<>?1)
+        AND NOT ${kept('?5').activity('external_activity_id')}
         AND EXISTS (SELECT 1 FROM learning_sync_runs r
           WHERE r.id=?3 AND r.status='running' AND r.finalization_marker=?4)`)
-      .bind(snapshot.syncedAt, own.courseId, own.runId, finalizationMarker),
+      .bind(snapshot.syncedAt, own.courseId, own.runId, finalizationMarker, keptJson),
     db.prepare(`UPDATE learning_courses SET display_name=?1,launch_url=?2,lifecycle_state=?3,
       provider_updated_at=?4,last_synced_at=?5,updated_at=?5
       WHERE id=?6 AND connection_id=?7 AND provider=?8 AND external_course_id=?9
@@ -1036,12 +1118,12 @@ export async function completeLearningCourseSync(
         own.connectionId, own.provider, own.externalCourseId, own.runId, finalizationMarker,
       ),
     db.prepare(`UPDATE learning_sync_runs SET status='succeeded',finished_at=?1,
-      scanned_count=?2,error_code=NULL
+      scanned_count=?2,skipped_count=?8,withheld_count=?9,error_code=NULL
       WHERE id=?4 AND connection_id=?3 AND course_id=?5 AND status='running'
         AND finalization_marker=?6 AND lease_marker=?7 AND lease_expires_at>?1
       RETURNING id AS run_id,changed_count,removed_count,event_count`).bind(
         snapshot.syncedAt, scannedCount, own.connectionId, own.runId, own.courseId,
-        finalizationMarker, own.marker,
+        finalizationMarker, own.marker, snapshot.leftOut.skippedCount, snapshot.leftOut.withheldCount,
       ),
     db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,status='active',
       operation_expires_at=NULL,last_successful_sync_at=?1,last_error_code=NULL,updated_at=?1
@@ -1074,9 +1156,10 @@ export async function completeLearningCourseSync(
     // Only the wording of the failure depends on this read, so skip it when the budget is spent.
     if (LEARNING_SYNC_MAXIMUM_QUERY_COUNT + LEARNING_IDENTITY_RECHECK_QUERY_COUNT
       + reservedInvocationQueries <= LEARNING_D1_FREE_QUERY_LIMIT) {
-      let conflicted = false;
-      try { conflicted = await identityConflict(db, own, enrollmentJson); } catch { /* keep the storage failure */ }
-      if (conflicted) throw new LearningIdentityConflictError();
+      let reason: Awaited<ReturnType<typeof refusedBecause>> = null;
+      try { reason = await refusedBecause(db, own, enrollmentJson); } catch { /* keep the storage failure */ }
+      if (reason === 'course') throw new LearningCourseInactiveError();
+      if (reason === 'identity') throw new LearningIdentityConflictError();
     }
     throw new LearningPersistenceError();
   }
@@ -1118,7 +1201,7 @@ export async function failLearningSync(
         ),
       db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,operation_expires_at=NULL,
         status=CASE WHEN ?1='authentication_required' THEN 'error' ELSE status END,
-        last_error_code=?1,updated_at=?2
+        last_error_code=CASE WHEN ?1='cancelled' THEN last_error_code ELSE ?1 END,updated_at=?2
         WHERE id=?3 AND provider=?4 AND operation_marker=?5
           AND EXISTS (SELECT 1 FROM learning_sync_runs r
             WHERE r.id=?6 AND r.finalization_marker=?7 AND r.status IN ('failed','cancelled'))`)
@@ -1176,7 +1259,7 @@ export async function recoverExpiredLearningSync(
       db.prepare(`UPDATE learning_provider_connections
         SET operation_marker=NULL,operation_expires_at=NULL,
           status=CASE WHEN ?1='authentication_required' THEN 'error' ELSE status END,
-          last_error_code=?1,updated_at=?2
+          last_error_code=CASE WHEN ?1='cancelled' THEN last_error_code ELSE ?1 END,updated_at=?2
         WHERE id=?3 AND provider=?4 AND operation_marker=?5
           AND operation_expires_at IS NOT NULL AND operation_expires_at<=?2
           AND EXISTS (SELECT 1 FROM learning_sync_runs r
@@ -1308,4 +1391,43 @@ export async function listLearningEnrollmentsForPerson(
     if (error instanceof LearningPersistenceError) throw error;
     throw new LearningPersistenceError();
   }
+}
+
+/**
+ * Nobody keeps access to a course that is not mapped. Used while a course is unmapped, after it was
+ * marked, and while one is mapped again, before the mark is taken away: the next synchronization
+ * then decides who belongs to it.
+ */
+export function endUnmappedLearningEnrollments(
+  db: AppDb,
+  input: {
+    readonly connectionId: number; readonly externalCourseId: string;
+    readonly revision: number; readonly marker: string;
+  },
+): AppStatement {
+  return db.prepare(`UPDATE learning_enrollments SET state='inactive',updated_at=datetime('now')
+    WHERE state<>'inactive' AND course_id IN (SELECT course.id FROM learning_courses course
+      WHERE course.connection_id=?1 AND course.external_course_id=?2 AND course.deleted_at IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM learning_provider_connections connection
+        WHERE connection.id=?1 AND connection.revision=?3 AND connection.operation_marker=?4)`)
+    .bind(input.connectionId, input.externalCourseId, input.revision, input.marker);
+}
+
+export interface LostLearningCourse {
+  readonly externalCourseId: string;
+  readonly displayName: string;
+}
+
+/** Mapped courses that the provider did not list: deleted there, or closed to the connected account. */
+export async function lostLearningCourses(
+  db: AppDb,
+  connectionId: number,
+  listed: ReadonlySet<string>,
+): Promise<readonly LostLearningCourse[]> {
+  const { results } = await db.prepare(`SELECT external_course_id,display_name FROM learning_courses
+    WHERE connection_id=?1 AND deleted_at IS NULL ORDER BY display_name,id LIMIT 1000`)
+    .bind(connectionId).all<Record<string, unknown>>();
+  return Object.freeze(results.filter((row) => !listed.has(String(row.external_course_id))).map((row) => Object.freeze({
+    externalCourseId: String(row.external_course_id), displayName: String(row.display_name),
+  })));
 }

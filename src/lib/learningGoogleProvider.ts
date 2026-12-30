@@ -4,7 +4,11 @@ import {
   learningSyntheticEnrollmentId,
   learningValidation,
   normalizeGoogleClassroomRosterRecord,
+  normalizeLearningActivity,
+  normalizeLearningCourse,
   normalizeLearningLaunchUrl,
+  normalizeLearningProviderSubmission,
+  normalizeLearningResource,
   type LearningActivity,
   type LearningConnectionUrlPolicy,
   type LearningCourse,
@@ -14,6 +18,7 @@ import {
   type LearningProviderSubmission,
   type LearningResource,
 } from './learningModel';
+import { LearningLeftOut, learningLabel, readable } from './learningLeftOut';
 import {
   readAndNormalizeLearningPage,
   type LearningBuildLaunchRequest,
@@ -37,8 +42,8 @@ const COURSE_FIELDS = 'courses(id,name,courseState,alternateLink,updateTime),nex
 const ROSTER_TEACHER_FIELDS = 'teachers(courseId,userId),nextPageToken';
 const ROSTER_STUDENT_FIELDS = 'students(courseId,userId),nextPageToken';
 const ATTACHMENT_FIELDS = 'materials(youtubeVideo(id,title,alternateLink),driveFile(driveFile(id,title,alternateLink),shareMode),link(url,title),form(formUrl,responseUrl,title))';
-const MATERIAL_LIST_FIELDS = `courseWorkMaterial(id,title,state,alternateLink,creationTime,updateTime,${ATTACHMENT_FIELDS}),nextPageToken`;
-const COURSEWORK_LIST_FIELDS = `courseWork(id,title,state,workType,alternateLink,dueDate,dueTime,creationTime,updateTime,${ATTACHMENT_FIELDS}),nextPageToken`;
+const MATERIAL_LIST_FIELDS = `courseWorkMaterial(id,title,state,assigneeMode,alternateLink,creationTime,updateTime,${ATTACHMENT_FIELDS}),nextPageToken`;
+const COURSEWORK_LIST_FIELDS = `courseWork(id,title,state,assigneeMode,workType,alternateLink,dueDate,dueTime,creationTime,updateTime,${ATTACHMENT_FIELDS}),nextPageToken`;
 const SUBMISSION_FIELDS = 'studentSubmissions(courseId,courseWorkId,userId,state,late,updateTime,submissionHistory(stateHistory(state,stateTimestamp))),nextPageToken';
 const PHASE_PREFIXES = Object.freeze(['teachers', 'students', 'materials', 'coursework'] as const);
 
@@ -48,6 +53,11 @@ export interface GoogleClassroomProviderDependencies {
   readonly urlPolicy: LearningConnectionUrlPolicy;
   readonly fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   readonly now: () => number;
+  /**
+   * The accounts linked to a person here. Rows about anyone else are dropped before they are
+   * checked, so a classmate nobody linked can neither stop a class nor be counted.
+   */
+  readonly linkedUserIds?: ReadonlySet<string>;
 }
 
 function googleFailure(
@@ -190,8 +200,16 @@ function optionalArray(value: unknown, maximum: number = LEARNING_LIMITS.maxPage
   return value === undefined ? Object.freeze([]) : learningValidation.dataArray(value, maximum);
 }
 
+/** The fields this application reads. Google may add others, and they are ignored. */
+function fieldsOf(value: unknown, required: readonly string[] = []): Record<string, unknown> {
+  const row = learningValidation.dataRecord(value);
+  if (required.some((key) => !Object.prototype.hasOwnProperty.call(row, key))) learningValidation.invalid();
+  return row;
+}
+
 function optionalPageToken(value: unknown): string | null {
-  return value === undefined
+  // "If empty, no further results are available."
+  return value === undefined || value === ''
     ? null
     : learningValidation.boundedString(value, 1, LEARNING_LIMITS.paginationTokenBytes);
 }
@@ -243,11 +261,7 @@ function classUrl(courseId: string, activityId: string | null = null): string {
 }
 
 function mapCourse(value: unknown, connectionId: number): LearningCourse {
-  const row = exactOptionalRecord(
-    value,
-    ['id', 'name', 'courseState', 'alternateLink', 'updateTime'],
-    ['id', 'name', 'courseState'],
-  );
+  const row = fieldsOf(value, ['id', 'name', 'courseState']);
   const externalCourseId = learningValidation.externalId(row.id);
   const state = learningValidation.oneOf(row.courseState, [
     'ACTIVE', 'ARCHIVED', 'PROVISIONED', 'DECLINED', 'SUSPENDED',
@@ -256,7 +270,7 @@ function mapCourse(value: unknown, connectionId: number): LearningCourse {
     connectionId,
     provider: 'google_classroom',
     externalCourseId,
-    displayName: string(row.name, LEARNING_LIMITS.courseDisplayNameBytes),
+    displayName: learningLabel(row.name, LEARNING_LIMITS.courseDisplayNameBytes),
     launchUrl: row.alternateLink === undefined
       ? classUrl(externalCourseId)
       : string(row.alternateLink, LEARNING_LIMITS.urlBytes),
@@ -272,7 +286,7 @@ function mapRoster(
   courseId: string,
   role: 'TEACHER' | 'STUDENT',
 ): LearningProviderEnrollment {
-  const row = exactOptionalRecord(value, ['courseId', 'userId'], ['courseId', 'userId']);
+  const row = fieldsOf(value, ['courseId', 'userId']);
   if (learningValidation.externalId(row.courseId) !== courseId) learningValidation.invalid();
   return normalizeGoogleClassroomRosterRecord({
     connectionId,
@@ -294,60 +308,60 @@ function dueAt(dateValue: unknown, timeValue: unknown): string | null {
     if (timeValue !== undefined) learningValidation.invalid();
     return null;
   }
-  const date = exactOptionalRecord(dateValue, ['year', 'month', 'day'], ['year', 'month', 'day']);
-  const time = timeValue === undefined
-    ? Object.freeze({ hours: 0, minutes: 0, seconds: 0, nanos: 0 })
-    : exactOptionalRecord(timeValue, ['hours', 'minutes', 'seconds', 'nanos']);
+  const date = fieldsOf(dateValue, ['year', 'month', 'day']);
+  // Classroom sets 23:59 when a due date is given without a time. An empty time is midnight.
+  const time: Record<string, unknown> = timeValue === undefined ? { hours: 23, minutes: 59 } : fieldsOf(timeValue);
   const year = learningValidation.integer(date.year, 1, 9999);
   const month = learningValidation.integer(date.month, 1, 12);
   const day = learningValidation.integer(date.day, 1, 31);
-  const hours = time.hours === undefined ? 0 : learningValidation.integer(time.hours, 0, 23);
+  const hours = time.hours === undefined ? 0 : learningValidation.integer(time.hours, 0, 24);
   const minutes = time.minutes === undefined ? 0 : learningValidation.integer(time.minutes, 0, 59);
-  const seconds = time.seconds === undefined ? 0 : learningValidation.integer(time.seconds, 0, 59);
+  const seconds = time.seconds === undefined ? 0 : learningValidation.integer(time.seconds, 0, 60);
   const nanos = time.nanos === undefined ? 0 : learningValidation.integer(time.nanos, 0, 999_999_999);
-  const epoch = Date.UTC(year, month - 1, day, hours, minutes, seconds, Math.floor(nanos / 1_000_000));
-  const value = new Date(epoch);
+  const midnight = new Date(Date.UTC(year, month - 1, day));
   if (
-    value.getUTCFullYear() !== year || value.getUTCMonth() !== month - 1 || value.getUTCDate() !== day
-    || value.getUTCHours() !== hours || value.getUTCMinutes() !== minutes || value.getUTCSeconds() !== seconds
+    midnight.getUTCFullYear() !== year || midnight.getUTCMonth() !== month - 1 || midnight.getUTCDate() !== day
+    || (hours === 24 && (minutes !== 0 || seconds !== 0 || nanos !== 0))
   ) learningValidation.invalid();
-  return value.toISOString();
+  // Google documents 24:00 for the end of a day and second 60 for a leap second.
+  return new Date(Date.UTC(
+    year, month - 1, day, hours, minutes, seconds, Math.floor(nanos / 1_000_000),
+  )).toISOString();
 }
+
+type ActivitySource = 'material' | 'coursework';
 
 function mapActivity(
   value: unknown,
   connectionId: number,
   courseId: string,
-  source: 'material' | 'coursework',
+  source: ActivitySource,
+  policy: LearningConnectionUrlPolicy,
 ): LearningActivity {
-  const allowed = source === 'material'
-    ? ['id', 'title', 'state', 'alternateLink', 'creationTime', 'updateTime', 'materials']
-    : ['id', 'title', 'state', 'workType', 'alternateLink', 'dueDate', 'dueTime', 'creationTime', 'updateTime', 'materials'];
-  const required = source === 'material' ? ['id', 'title', 'state'] : ['id', 'title', 'state', 'workType'];
-  const row = exactOptionalRecord(value, allowed, required);
-  const rawId = learningValidation.externalId(row.id);
-  const externalActivityId = `${source}:${rawId}`;
+  const row = fieldsOf(value, source === 'material' ? ['id', 'title', 'state'] : ['id', 'title', 'state', 'workType']);
+  const externalActivityId = `${source}:${learningValidation.externalId(row.id)}`;
   const kind = source === 'material'
     ? 'material'
     : learningValidation.oneOf(row.workType, [
       'ASSIGNMENT', 'SHORT_ANSWER_QUESTION', 'MULTIPLE_CHOICE_QUESTION',
     ] as const) === 'ASSIGNMENT' ? 'assignment' : 'quiz';
-  return Object.freeze({
+  const itemUrl = classUrl(courseId, externalActivityId);
+  return normalizeLearningActivity({
     connectionId,
     provider: 'google_classroom',
     externalCourseId: courseId,
     externalActivityId,
-    title: string(row.title, LEARNING_LIMITS.titleBytes),
+    title: learningLabel(row.title, LEARNING_LIMITS.titleBytes),
     kind,
     lifecycleState: lifecycle(row.state),
-    launchUrl: row.alternateLink === undefined
-      ? classUrl(courseId, externalActivityId)
-      : string(row.alternateLink, LEARNING_LIMITS.urlBytes),
+    launchUrl: readable(() => normalizeLearningLaunchUrl(
+      string(row.alternateLink, LEARNING_LIMITS.urlBytes), policy, 'provider_launch',
+    )) ?? itemUrl,
     dueAt: source === 'material' ? null : dueAt(row.dueDate, row.dueTime),
     publishedAt: nullableTimestamp(row.creationTime),
     providerUpdatedAt: nullableTimestamp(row.updateTime),
     lastSyncedAt: null,
-  });
+  }, policy);
 }
 
 function stableResourceId(prefix: string, source: string): string {
@@ -372,17 +386,17 @@ function mapResource(
   activity: LearningActivity,
   policy: LearningConnectionUrlPolicy,
 ): LearningResource | null {
-  const carrier = exactOptionalRecord(value, ['youtubeVideo', 'driveFile', 'link', 'form']);
-  // A kind of attachment this application does not ask for arrives without any field.
-  if (Object.keys(carrier).length === 0) return null;
-  if (Object.keys(carrier).length !== 1) learningValidation.invalid();
+  const carrier = fieldsOf(value);
+  // A kind of attachment this application does not ask for arrives without any known field.
+  const kinds = ['youtubeVideo', 'driveFile', 'link', 'form'].filter((kind) => carrier[kind] !== undefined);
+  if (kinds.length === 0) return null;
+  if (kinds.length !== 1) learningValidation.invalid();
   const common = { connectionId, provider: 'google_classroom' as const, externalCourseId: courseId,
     externalActivityId: activity.externalActivityId, providerUpdatedAt: activity.providerUpdatedAt };
   // Classroom does not promise a title for every attachment.
-  const title = (raw: unknown) => raw === undefined || raw === ''
-    ? activity.title : string(raw, LEARNING_LIMITS.titleBytes);
+  const title = (raw: unknown) => readable(() => learningLabel(raw, LEARNING_LIMITS.titleBytes)) ?? activity.title;
   if (carrier.youtubeVideo !== undefined) {
-    const row = exactOptionalRecord(carrier.youtubeVideo, ['id', 'title', 'alternateLink'], ['id']);
+    const row = fieldsOf(carrier.youtubeVideo, ['id']);
     const youtubeVideoId = string(row.id, 11);
     return Object.freeze({
       ...common,
@@ -396,26 +410,23 @@ function mapResource(
     });
   }
   if (carrier.driveFile !== undefined) {
-    const wrapper = exactOptionalRecord(carrier.driveFile, ['driveFile', 'shareMode'], ['driveFile']);
-    if (wrapper.shareMode !== undefined) {
-      learningValidation.oneOf(wrapper.shareMode, ['UNKNOWN_SHARE_MODE', 'VIEW', 'EDIT', 'STUDENT_COPY'] as const);
-    }
-    const row = exactOptionalRecord(wrapper.driveFile, ['id', 'title', 'alternateLink'], ['id', 'alternateLink']);
+    const row = fieldsOf(fieldsOf(carrier.driveFile, ['driveFile']).driveFile, ['id']);
     const id = learningValidation.externalId(row.id);
-    const url = string(row.alternateLink, LEARNING_LIMITS.urlBytes);
-    // Drive also lists things that live elsewhere, such as Google Sites.
-    let file = true;
-    try { normalizeLearningLaunchUrl(url, policy, 'provider_file'); } catch { file = false; }
+    // Drive also lists things that live elsewhere, such as Google Sites, and may send no address at
+    // all. Those are opened from their Classroom item.
+    const url = readable(() => normalizeLearningLaunchUrl(
+      string(row.alternateLink, LEARNING_LIMITS.urlBytes), policy, 'provider_file',
+    ));
     return Object.freeze({
       ...common,
       externalResourceId: `drive:${id}`,
       title: title(row.title),
-      kind: file ? 'provider_file' : 'link', launchUrl: file ? url : activity.launchUrl,
+      kind: url === null ? 'link' : 'provider_file', launchUrl: url ?? activity.launchUrl,
       youtubeVideoId: null, mimeType: null, sizeBytes: null,
     });
   }
   if (carrier.link !== undefined) {
-    const row = exactOptionalRecord(carrier.link, ['url', 'title'], ['url']);
+    const row = fieldsOf(carrier.link, ['url']);
     const url = string(row.url, LEARNING_LIMITS.urlBytes);
     return Object.freeze({
       ...common,
@@ -424,9 +435,8 @@ function mapResource(
       kind: 'link', launchUrl: linkTarget(url, activity, policy), youtubeVideoId: null, mimeType: null, sizeBytes: null,
     });
   }
-  const row = exactOptionalRecord(carrier.form, ['formUrl', 'responseUrl', 'title'], ['formUrl']);
+  const row = fieldsOf(carrier.form, ['formUrl']);
   const url = string(row.formUrl, LEARNING_LIMITS.urlBytes);
-  if (row.responseUrl !== undefined) string(row.responseUrl, LEARNING_LIMITS.urlBytes);
   return Object.freeze({
     ...common,
     externalResourceId: stableResourceId('form', url),
@@ -435,15 +445,38 @@ function mapResource(
   });
 }
 
+/** The attachments of one item. Something attached twice is one attachment. */
+function mapResources(
+  value: unknown,
+  connectionId: number,
+  courseId: string,
+  activity: LearningActivity,
+  policy: LearningConnectionUrlPolicy,
+  leftOut: LearningLeftOut,
+): readonly LearningResource[] {
+  const resources = new Map<string, LearningResource>();
+  const list = value === undefined ? [] : readable(() => optionalArray(value));
+  if (list === null) leftOut.skippedResource(activity.externalActivityId, null);
+  for (const item of list ?? []) {
+    const resource = readable(() => {
+      const mapped = mapResource(item, connectionId, courseId, activity, policy);
+      return { mapped: mapped === null ? null : normalizeLearningResource(mapped, policy) };
+    });
+    if (resource === null) leftOut.skippedResource(activity.externalActivityId, null);
+    else if (resource.mapped === null) leftOut.skipped();
+    else if (!resources.has(resource.mapped.externalResourceId)) {
+      resources.set(resource.mapped.externalResourceId, resource.mapped);
+    }
+  }
+  return Object.freeze([...resources.values()]);
+}
+
 function mapSubmission(
   value: unknown,
   connectionId: number,
   courseId: string,
 ): LearningProviderSubmission {
-  const row = exactOptionalRecord(value, [
-    'id', 'courseId', 'courseWorkId', 'userId', 'state', 'late', 'updateTime', 'submissionHistory',
-  ], ['courseId', 'courseWorkId', 'userId', 'state']);
-  if (row.id !== undefined) learningValidation.externalId(row.id);
+  const row = fieldsOf(value, ['courseId', 'courseWorkId', 'userId', 'state']);
   if (learningValidation.externalId(row.courseId) !== courseId) learningValidation.invalid();
   const activityId = `coursework:${learningValidation.externalId(row.courseWorkId)}`;
   const externalUserId = learningValidation.externalId(row.userId);
@@ -476,8 +509,8 @@ function mapSubmission(
   const status = state === 'TURNED_IN' ? 'submitted' : state === 'RETURNED' ? 'returned' : 'not_submitted';
   if (status === 'submitted' && submittedAt === null) submittedAt = nullableTimestamp(row.updateTime);
   if (status === 'returned' && returnedAt === null) returnedAt = nullableTimestamp(row.updateTime);
-  if (status === 'returned' && submittedAt === null) learningValidation.invalid();
-  return Object.freeze({
+  // A teacher can return work that was never handed in online: then there is no hand-in time.
+  return normalizeLearningProviderSubmission({
     connectionId,
     provider: 'google_classroom',
     externalCourseId: courseId,
@@ -592,9 +625,32 @@ export function createGoogleClassroomProvider(
   // The activity lists already carry the attachments, so one request answers for a whole page of
   // activities. Resources are then served from here without asking the provider again.
   const attachments = new Map<string, readonly LearningResource[]>();
+  const leftOut = new LearningLeftOut('google_classroom', dependencies.linkedUserIds ?? null);
+
+  /** Stores an item only when Google says that it is for the whole class. */
+  const readActivity = (value: unknown, courseId: string, source: ActivitySource): readonly LearningActivity[] => {
+    const kind = `${source}:`;
+    const row = readable(() => learningValidation.dataRecord(value));
+    const rawId = readable(() => learningValidation.externalId(row?.id));
+    const externalActivityId = rawId === null ? null : `${kind}${rawId}`;
+    if (row?.assigneeMode !== 'ALL_STUDENTS') {
+      leftOut.withheldActivity(kind, externalActivityId);
+      return [];
+    }
+    const activity = readable(() => mapActivity(value, connectionId, courseId, source, policy));
+    if (activity === null) {
+      leftOut.skippedActivity(kind, externalActivityId);
+      return [];
+    }
+    attachments.set(activity.externalActivityId, mapResources(
+      row.materials, connectionId, courseId, activity, policy, leftOut,
+    ));
+    return [activity];
+  };
 
   const adapter: LearningProvider = {
     provider: 'google_classroom',
+    leftOut,
 
     async healthCheck(input: LearningHealthRequest): Promise<LearningProviderHealth> {
       const url = new URL('/v1/courses', GOOGLE_CLASSROOM_API_ORIGIN);
@@ -614,9 +670,13 @@ export function createGoogleClassroomProvider(
       addPageQuery(url, input.page.pageSize, input.page.pageToken, COURSE_FIELDS);
       const response = await request(url, input.operation);
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
-        const row = exactOptionalRecord(value, ['courses', 'nextPageToken']);
+        const row = fieldsOf(value);
         return {
-          items: optionalArray(row.courses).map((item) => mapCourse(item, connectionId)),
+          items: optionalArray(row.courses).flatMap((item) => {
+            const course = readable(() => normalizeLearningCourse(mapCourse(item, connectionId), policy));
+            if (course === null) leftOut.skipped();
+            return course === null ? [] : [course];
+          }),
           requestPageToken: input.page.pageToken,
           nextPageToken: optionalPageToken(row.nextPageToken),
           pageNumber: input.page.pageNumber,
@@ -643,12 +703,15 @@ export function createGoogleClassroomProvider(
       addPageQuery(url, input.page.pageSize, phase.token, teachers ? ROSTER_TEACHER_FIELDS : ROSTER_STUDENT_FIELDS);
       const response = await request(url, input.operation);
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
-        const row = exactOptionalRecord(value, [collection, 'nextPageToken']);
+        const row = fieldsOf(value);
         const next = optionalPageToken(row.nextPageToken);
         return {
-          items: optionalArray(row[collection]).map((item) => mapRoster(
-            item, connectionId, courseId, teachers ? 'TEACHER' : 'STUDENT',
-          )),
+          items: optionalArray(row[collection]).flatMap((item) => {
+            const enrollment = readable(() => mapRoster(item, connectionId, courseId, teachers ? 'TEACHER' : 'STUDENT'));
+            if (enrollment !== null) return [enrollment];
+            leftOut.skippedPerson(readable(() => learningValidation.externalId(fieldsOf(item).userId)));
+            return [];
+          }),
           requestPageToken: input.page.pageToken,
           nextPageToken: teachers
             ? phaseToken(next === null ? 'students' : 'teachers', next ?? '')
@@ -671,18 +734,11 @@ export function createGoogleClassroomProvider(
       const response = await request(url, input.operation);
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
         const responseKey = materials ? 'courseWorkMaterial' : 'courseWork';
-        const row = exactOptionalRecord(value, [responseKey, 'nextPageToken']);
+        const row = fieldsOf(value);
         const next = optionalPageToken(row.nextPageToken);
         return {
-          items: optionalArray(row[responseKey]).map((item) => {
-            const activity = mapActivity(item, connectionId, courseId, materials ? 'material' : 'coursework');
-            attachments.set(activity.externalActivityId, Object.freeze(
-              optionalArray(learningValidation.dataRecord(item).materials)
-                .map((resource) => mapResource(resource, connectionId, courseId, activity, policy))
-                .filter((resource) => resource !== null),
-            ));
-            return activity;
-          }),
+          items: optionalArray(row[responseKey])
+            .flatMap((item) => readActivity(item, courseId, materials ? 'material' : 'coursework')),
           requestPageToken: input.page.pageToken,
           nextPageToken: materials
             ? phaseToken(next === null ? 'coursework' : 'materials', next ?? '')
@@ -716,12 +772,22 @@ export function createGoogleClassroomProvider(
       if (learners !== null) url.searchParams.set('userId', learners[0]);
       const response = await request(url, input.operation);
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
-        const row = exactOptionalRecord(value, ['studentSubmissions', 'nextPageToken']);
+        const row = fieldsOf(value);
         return {
-          items: optionalArray(row.studentSubmissions)
-            .map((item) => mapSubmission(item, connectionId, courseId))
-            // Work that is a draft, deleted, or newer than the activity list just read.
-            .filter((item) => attachments.has(item.externalActivityId)),
+          items: optionalArray(row.studentSubmissions).flatMap((item) => {
+            const raw = readable(() => learningValidation.dataRecord(item));
+            const rawWork = readable(() => learningValidation.externalId(raw?.courseWorkId));
+            const activityId = rawWork === null ? null : `coursework:${rawWork}`;
+            // Work that is a draft, deleted, left out, or newer than the activity list just read.
+            if (activityId !== null && !attachments.has(activityId)) return [];
+            const userId = readable(() => learningValidation.externalId(raw?.userId))
+              ?? (learners === null ? null : learners[0]);
+            if (!leftOut.needs(userId)) return [];
+            const submission = readable(() => mapSubmission(item, connectionId, courseId));
+            if (submission !== null) return [submission];
+            leftOut.skippedSubmission(activityId, userId);
+            return [];
+          }),
           requestPageToken: input.page.pageToken,
           nextPageToken: optionalPageToken(row.nextPageToken),
           pageNumber: input.page.pageNumber,
