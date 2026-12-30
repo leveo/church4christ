@@ -178,12 +178,17 @@ export function parsePeopleImportCounts(
     : { people, households, dependents };
 }
 
-export function parsePeopleImportResultCode(value: unknown): PeopleImportHttpResultCode | null {
+/** Not an answer of the import: the page is for another campus, so nothing was read or saved (pageCampus.ts). */
+export type PageCampusCode = 'campus_changed';
+
+export function parsePeopleImportResultCode(value: unknown): PeopleImportHttpResultCode | PageCampusCode | null {
   if (!isObject(value) || typeof value.code !== 'string') return null;
+  if (value.code === 'campus_changed') return value.code;
   return PEOPLE_IMPORT_HTTP_RESULT_CODES.find((code) => code === value.code) ?? null;
 }
 
 export type PeopleImportFailureMessageKey =
+  | 'admin.pageCampus.title'
   | 'admin.peopleImport.repreviewRequired'
   | 'admin.peopleImport.genericError'
   | 'admin.peopleImport.networkError'
@@ -198,9 +203,12 @@ export interface PeopleImportFailureDecision {
 
 export function decidePeopleImportFailure(
   kind: PeopleImportUiPending,
-  code: PeopleImportHttpResultCode | null,
+  code: PeopleImportHttpResultCode | PageCampusCode | null,
   requestWasUncertain: boolean,
 ): PeopleImportFailureDecision {
+  if (code === 'campus_changed') {
+    return { failure: 'generic', messageKey: 'admin.pageCampus.title', requiresFreshPreview: true };
+  }
   const failure: PeopleImportUiFailure = code === 'import_conflict'
     ? 'import_conflict'
     : requestWasUncertain ? 'network' : 'generic';

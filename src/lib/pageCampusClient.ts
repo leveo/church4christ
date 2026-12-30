@@ -9,6 +9,7 @@ export async function staffFetch(target: string, init: RequestInit): Promise<Res
   const url = new URL(target, window.location.href);
   const campus = document.querySelector<HTMLMetaElement>(`meta[name="${PAGE_CAMPUS}"]`)?.content;
   if (campus) url.searchParams.set(PAGE_CAMPUS, campus);
+  removeNotice();
   // Ask for an answer a script can read: not every browser says that a script is waiting.
   const headers = new Headers(init.headers);
   if (!headers.has('accept')) headers.set('accept', 'application/json');
@@ -20,13 +21,18 @@ export async function staffFetch(target: string, init: RequestInit): Promise<Res
   return response;
 }
 
-/** The page and everything typed in it stay as they are. */
+const removeNotice = (): void => document.querySelector('[data-page-campus-notice]')?.remove();
+
+/**
+ * The page and everything typed in it stay as they are. The notice follows the bottom of the
+ * window, away from the campus switch, and has its own place at the end of the page.
+ */
 function showNotice(message: string): void {
-  document.querySelector('[data-page-campus-notice]')?.remove();
+  removeNotice();
   const notice = document.createElement('div');
   notice.dataset.pageCampusNotice = '';
   notice.setAttribute('role', 'alert');
-  notice.className = 'fixed inset-x-4 top-4 z-50 mx-auto max-w-2xl rounded-lg border border-danger bg-danger-soft px-4 py-3 text-danger shadow-lg';
+  notice.className = 'sticky bottom-4 z-50 mx-4 mb-4 max-w-2xl sm:mx-auto rounded-lg border border-danger bg-danger-soft px-4 py-3 text-danger shadow-lg';
   notice.textContent = message;
-  document.body.appendChild(notice);
+  (document.querySelector('main') ?? document.body).appendChild(notice);
 }

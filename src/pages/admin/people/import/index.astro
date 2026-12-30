@@ -19,7 +19,7 @@ const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
 const title = t(lang, 'admin.peopleImport.title');
 const importCopyKeys = Object.keys(en)
-  .filter((key) => key.startsWith('admin.peopleImport.'))
+  .filter((key) => key.startsWith('admin.peopleImport.') || key === 'admin.pageCampus.title')
   .sort();
 const disabledButton = 'disabled:cursor-not-allowed disabled:opacity-50';
 const copy = careCopy(lang);

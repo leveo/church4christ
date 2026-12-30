@@ -110,7 +110,7 @@ export async function pageCampusChanged(
     else if (CREDENTIAL.test(name)) again = true;
     else {
       const rows = Math.min(12, Math.max(1, value.split('\n').length, Math.ceil(value.length / 70)));
-      entered.push(`<p><label>${escapeHtml(name)}<br><textarea readonly rows="${rows}" style="width:100%;font:inherit">\n${escapeHtml(value)}</textarea></label></p>`);
+      entered.push(`<p><label>${escapeHtml(name)}<br><textarea readonly rows="${rows}" style="box-sizing:border-box;width:100%;font:inherit">\n${escapeHtml(value)}</textarea></label></p>`);
     }
   }
 

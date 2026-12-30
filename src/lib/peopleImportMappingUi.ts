@@ -5,6 +5,7 @@ import {
 import {
   parsePeopleImportCounts,
   parsePeopleImportPreview,
+  type PageCampusCode,
   type PeopleImportUiPreviewPayload,
   type PeopleImportUiSuccessCounts,
 } from './peopleImportUi';
@@ -404,7 +405,8 @@ function parseExactPeopleImportMappingCommit(
 function parsePeopleImportMappingCommitErrorCode(
   status: number,
   value: unknown,
-): PeopleImportMappingHttpResultCode | null {
+): PeopleImportMappingHttpResultCode | PageCampusCode | null {
+  if (isObject(value) && value.code === 'campus_changed') return parsePeopleImportMappingResultCode(status, value);
   if (!isObject(value) || !exactKeys(value, ['ok', 'code']) || value.ok !== false) return null;
   return parsePeopleImportMappingResultCode(status, value);
 }
@@ -412,11 +414,12 @@ function parsePeopleImportMappingCommitErrorCode(
 export function parsePeopleImportMappingResultCode(
   status: number,
   value: unknown,
-): PeopleImportMappingHttpResultCode | null {
+): PeopleImportMappingHttpResultCode | PageCampusCode | null {
   if (
     !isObject(value) || value.ok !== false || typeof value.code !== 'string'
     || Object.hasOwn(value, 'counts') || Object.hasOwn(value, 'profile')
   ) return null;
+  if (value.code === 'campus_changed') return status === 409 ? value.code : null;
   const code = PEOPLE_IMPORT_MAPPING_HTTP_RESULT_CODES.find((candidate) => candidate === value.code) ?? null;
   return code !== null && PEOPLE_IMPORT_MAPPING_ERROR_STATUS[code] === status ? code : null;
 }
@@ -826,9 +829,12 @@ export interface PeopleImportMappingFailureDecision {
 
 export function decidePeopleImportMappingFailure(
   kind: PeopleImportMappingPending,
-  code: PeopleImportMappingHttpResultCode | null,
+  code: PeopleImportMappingHttpResultCode | PageCampusCode | null,
   uncertain: boolean,
 ): PeopleImportMappingFailureDecision {
+  if (code === 'campus_changed') {
+    return { messageKey: 'admin.pageCampus.title', clearPreview: true, clearProfile: false, checkPeople: false };
+  }
   if (kind === 'create' && uncertain) {
     return {
       messageKey: 'admin.peopleImportMapping.failure.uncertainCreate',
