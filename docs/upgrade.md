@@ -870,7 +870,8 @@ deploy. The dashboard shows when the row counts could not be confirmed.
 - We tested them with made-up data on local databases: D1 in the local emulator, and PostgreSQL 16 and 18. We
   did not test a live Cloudflare or Supabase account, Supabase's managed backups, `supabase db dump`, or D1 Time
   Travel. `npm run restore` refuses a target that is not empty. That includes a new Supabase project, because
-  Supabase puts its own tables in it.
+  Supabase puts its own tables in it. Expect a backup taken from a live Supabase database to stop during a practice
+  restore too; see [the limits](restore.md#postgresql).
 
 #### Backups you already have
 
@@ -878,7 +879,7 @@ Keep them all. You do not have to upgrade the live site to test one: use a separ
 1.9.1 on a private computer.
 
 - **D1 SQL exports and nightly files** from 1.8.0 or later, and **PostgreSQL custom dumps** (`pg_dump
-  --format=custom`) from 1.9.0 or later: try them with `npm run restore`. They have no manifest, so the command
+  --format=custom`) from 1.9.0 or later, unless they come from a live Supabase database: try them with `npm run restore`. They have no manifest, so the command
   reports that completeness cannot be confirmed. Compare its row counts with your own records. On PostgreSQL it
   warns if `service_attendance`, `service_type_checkin_events` or `newcomer_activity` is empty; that is normal only
   if your church never used those features.

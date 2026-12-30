@@ -17,7 +17,8 @@ than published to npm.
   the file, the migration history, every table's row count and the main links. It stops instead of reporting success when
   rows are missing. It also brings back `service_attendance`, `service_type_checkin_events` and `newcomer_activity`,
   which a plain `pg_restore` leaves empty. PostgreSQL client tools may be newer than the server. Tested with
-  made-up data on local databases only, not on a live Cloudflare or Supabase account. Operator impact: no migration
+  made-up data on local databases only, not on a live Cloudflare or Supabase account. A new Supabase project is
+  refused as a target, and a backup from a live Supabase database will probably not restore yet. Operator impact: no migration
   and no new setting; keep the backups you have and read
   [Backup and restore commands](docs/upgrade.md#backup-and-restore-commands). Uploaded media and Worker secrets need
   their own copies. Steps: [Practice restoring a church database](docs/restore.md).

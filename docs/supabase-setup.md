@@ -63,7 +63,7 @@ Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or p
 As an **August 2026 snapshot**, Supabase Free is suitable for evaluation or a small active
 site that remains within its limits. A project with low activity over about seven days may
 be paused. Free does not include automatic daily backups, so make a custom PostgreSQL dump
-regularly with `npm run backup` ([how](restore.md#postgresql)). `supabase db dump` on its own saves no data; read
+regularly with `npm run backup` ([how, and its limits on Supabase](restore.md#postgresql)). `supabase db dump` on its own saves no data; read
 the note at the end of
 [What stays on Cloudflare](#10-what-stays-on-cloudflare) on this page. Keep encrypted/off-site
 copies, and perform restore drills. Pro currently
@@ -557,7 +557,7 @@ site still runs on Cloudflare, exactly as `deploy.md` describes:
 does not run on the Supabase backend, so leave `CF_ACCOUNT_ID`, `D1_DATABASE_ID`, and the
 `D1_EXPORT_TOKEN` secret unset. Supabase Free does not include automatic daily backups:
 make regular custom dumps with `npm run backup`, store
-copies off-site, protect them as member data, and [practice restoring them](restore.md#postgresql). As of August 2026, Supabase Pro includes daily backups retained
+copies off-site, protect them as member data, and read [the limits of restoring them](restore.md#postgresql). As of August 2026, Supabase Pro includes daily backups retained
 for seven days; evaluate paid plans and optional recovery features against acceptable data
 loss and downtime. Recheck [pricing](https://supabase.com/pricing),
 [backup behavior](https://supabase.com/docs/guides/platform/backups), and
@@ -566,7 +566,10 @@ because plan terms are subject to change.
 
 Before you rely on a backup, read [what the commands prove](upgrade.md#what-the-commands-prove). We tested them
 on local PostgreSQL, not on a live Supabase project, and `npm run restore` refuses a new Supabase project because
-it already contains Supabase's own tables. Practice in an empty local PostgreSQL database instead.
+it already contains Supabase's own tables. A backup made from a live Supabase database will probably not restore into an
+ordinary local PostgreSQL database either, because Supabase's own roles and extensions are missing there. Until that has
+been tested, do not count on `npm run backup` as your only copy: keep Supabase's own backups too, and read
+[the limits](restore.md#postgresql).
 
 Restoring by hand can leave `service_attendance`, `service_type_checkin_events` and `newcomer_activity` empty, with a
 plain SQL file even without a clear error; read [Backups](upgrade.md#backups).

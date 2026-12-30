@@ -31,7 +31,8 @@ npm run backup -- d1 ../church.sql --source DB --remote
 npm run backup -- d1 ../church.sql --source practice --local .wrangler/state
 ```
 
-**Practice locally.** Run this in the practice project. The command creates
+**Practice locally.** Run this in the practice project. Check the printed target, then
+repeat the command with `--confirm practice` added. It creates
 the local database and puts tables and unique indexes before rows automatically.
 
 ```sh
@@ -121,7 +122,18 @@ The restore loads schema, rows and constraints in one transaction, repairs
 generated IDs and sets function lookup only for that transaction. The restoring
 login owns the objects. The expanded SQL of each section must be below 512 MiB.
 A managed database with existing tables or functions will be refused. That
-includes a new Supabase project. We did not test a live Supabase database.
+includes a new Supabase project.
+
+**From a live Supabase database.** We did not test this, and you should expect the
+practice restore to stop. Such a backup also holds Supabase's own tables, extensions
+and access rules for roles that an ordinary PostgreSQL server does not have. In a
+local imitation with one such missing role, the restore stopped and kept nothing.
+Keep the backup, but do not count on it as your only copy: use Supabase's own
+backups as well, and ask your database administrator about recovery.
+
+Two more kinds of archive are refused before the target is contacted: one that does
+not store text as UTF-8 (our backup command always does), and one with PostgreSQL
+large objects, which this application never creates.
 
 If your database ran migration 0051 while it was on main from 27 to 30 December
 2026, keep those tables. Even when this checkout lacks the migration, the command
