@@ -48,8 +48,9 @@ than published to npm.
 
 - **Children’s check-in.** Keep each kiosk confirmation for the children listed on it.
   A returning child gets a new code and the new visit replaces the earlier pickup time
-  on the daily roster. Staff can look up codes on **Today**. Select a campus before
-  using the kiosk. No database migration is required.
+  on the daily roster. Staff can look up codes on **Today**. The kiosk opens directly
+  with one active campus. With several, administrators can choose a campus and return
+  to its kiosk. No database migration is required.
 
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large

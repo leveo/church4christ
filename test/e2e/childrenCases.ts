@@ -11,6 +11,90 @@ type Entry = { id: number; security_code: string; checked_out_at: string | null 
 type Overlap = <T>(start: () => Promise<T>) => Promise<T>;
 
 export function childrenCases(overlap: Overlap = start => start()) {
+  it('opens the admin kiosk link for the only active campus', async () => {
+    const opened = openDb(env as unknown as DbEnv);
+    const { db } = opened;
+    try {
+      await db.prepare("INSERT INTO campuses (id, slug, name, active) VALUES (81, 'closed', 'Closed', 0), (82, 'removed', 'Removed', 1)").run();
+      await db.prepare('DELETE FROM campuses WHERE id = 82').run();
+      const jwt = await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
+        { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+      const cookie = `${SESSION_COOKIE}=${jwt}`;
+      const tab = await get('/admin/children?tab=kiosk', { cookie });
+      expect(tab.status).toBe(200);
+      const url = new URL((await tab.text()).match(/id="kiosk-url"[^>]+value="([^"]+)"/)![1]);
+      expect(url.pathname).toBe(path.split('/household/')[0]);
+      for (const headers of [{ cookie }, { cookie: cookie + '; c4c_campus=all' }, { cookie: '' }]) {
+        expect((await get(url.pathname, headers)).status).toBe(200);
+        const home = await get(url.pathname + url.search, headers);
+        expect(home.status).toBe(200);
+        expect(home.headers.get('cache-control')).toContain('no-store');
+        expect((await get(path + '2', headers)).status).toBe(200);
+      }
+      const event = await db.prepare("INSERT INTO checkin_events (name, active) VALUES ('Play', 1) RETURNING id").first<{ id: number }>();
+      const child = await db.prepare("INSERT INTO household_members (household_id, display_name, role) VALUES (2, 'May', 'child') RETURNING id")
+        .first<{ id: number }>();
+      const body = `action=checkin&serviceDay=${todayInTz()}&member=${child!.id}&event=${event!.id}`;
+      const checkin = await post(path + '2', body, { cookie: cookie + '; c4c_campus=all' });
+      expect(checkin.status).toBe(200);
+      const row = await db.prepare('SELECT id, campus_id, security_code FROM checkins WHERE event_id = ?')
+        .bind(event!.id).first<Entry & { campus_id: number }>();
+      expect(row?.campus_id).toBe(1);
+      expect(await checkin.text()).toContain('>' + row!.security_code + '<');
+      const checkout = await post(path + '2', `action=checkout&checkinId=${row!.id}&code=${row!.security_code}`, { cookie });
+      expect(checkout.status).toBe(200);
+      expect(await db.prepare('SELECT checked_out_at FROM checkins WHERE id = ?').bind(row!.id)
+        .first('checked_out_at')).toBeTruthy();
+    } finally {
+      await opened.end();
+    }
+  });
+
+  it('uses the remaining campus and closes an inactive kiosk', async () => {
+    const opened = openDb(env as unknown as DbEnv);
+    const { db } = opened;
+    try {
+      await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (83, 'south', 'South')").run();
+      await db.prepare('UPDATE campuses SET active = 0 WHERE id = 1').run();
+      const jwt = await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
+        { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+      const cookie = `${SESSION_COOKIE}=${jwt}`;
+      const tab = await get('/admin/children?tab=kiosk', { cookie });
+      const url = new URL((await tab.text()).match(/id="kiosk-url"[^>]+value="([^"]+)"/)![1]);
+      const saved = await db.prepare("SELECT value FROM campus_settings WHERE campus_id = 83 AND key = 'children.kiosk_token'").first('value');
+      expect(saved).toBeTruthy();
+      expect(url.pathname).toBe('/kiosk/' + saved);
+      expect((await get(url.pathname, { cookie })).status).toBe(200);
+      expect((await get(url.pathname)).status).toBe(200);
+      await db.prepare("INSERT INTO households (id, name, campus_id) VALUES (803, 'Birch', 83)").run();
+      await db.prepare("INSERT INTO household_members (id, household_id, display_name, role, campus_id) VALUES (803, 803, 'Leaf', 'child', 83)").run();
+      await db.prepare("INSERT INTO checkin_events (id, name, campus_id) VALUES (803, 'Play', 83)").run();
+      const household = url.pathname + '/household/803';
+      expect((await get(household, { cookie })).status).toBe(200);
+      const body = `action=checkin&serviceDay=${todayInTz()}&member=803&event=803`;
+      const admitted = await post(household, body);
+      expect(admitted.status).toBe(200);
+      const row = await db.prepare('SELECT id, security_code, campus_id FROM checkins WHERE event_id = 803')
+        .first<Entry & { campus_id: number }>();
+      expect(row?.campus_id).toBe(83);
+      const pickup = `action=checkout&checkinId=${row!.id}&code=${row!.security_code}`;
+      await db.prepare('UPDATE campuses SET active = 0 WHERE id = 83').run();
+      expect((await post(household, pickup, { cookie })).status).toBe(403);
+      expect((await post(household, body, { cookie })).status).toBe(403);
+      expect((await post(household, body)).status).toBe(404);
+      await db.prepare('UPDATE campuses SET active = 1 WHERE id = 1').run();
+      expect((await post(household + url.search, body, { cookie })).status).toBe(403);
+      expect((await post(household + url.search, body)).status).toBe(404);
+      expect((await post(household + url.search, pickup)).status).toBe(404);
+      expect(await db.prepare('SELECT id, checked_out_at FROM checkins WHERE event_id = 803').first())
+        .toEqual({ id: row!.id, checked_out_at: null });
+    } finally {
+      await db.prepare('UPDATE campuses SET active = 1 WHERE id = 1').run();
+      await db.prepare('UPDATE campuses SET active = 0 WHERE id = 83').run();
+      await opened.end();
+    }
+  });
+
   for (const scenario of ['household', 'service day', 'pickup', 'staff'] as const) {
     it(`keeps the kiosk and roster consistent for ${scenario}`, async () => {
       const opened = openDb(env as unknown as DbEnv);
@@ -150,6 +234,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(before).toHaveLength(1);
           const jwt = await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
             { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+          await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (85, 'east', 'East')").run();
           const headers = { cookie: `${SESSION_COOKIE}=${jwt}; c4c_campus=all` };
           for (const response of [await get(path.split('/household/')[0], headers),
             await post(url, firstForm + '&member=' + b, headers),
@@ -157,6 +242,31 @@ export function childrenCases(overlap: Overlap = start => start()) {
             expect(response.status).toBe(409);
             expect(await response.text()).toContain('Select a campus');
           }
+          const settings = () => db.prepare("SELECT value FROM settings WHERE key = 'children.kiosk_token'").first('value');
+          const original = await settings();
+          await post('/admin/children?tab=kiosk', 'action=regen-token', headers);
+          expect(await settings()).toBe(original);
+          const choose = '/admin/children?tab=kiosk&open=1';
+          const prompt = await get(path.split('/household/')[0], headers);
+          expect(await prompt.text()).toContain('href="/admin/children?tab=kiosk&amp;open=1#workspace-campus"');
+          const options = await get(choose, headers);
+          expect(options.status).toBe(200);
+          const panel = await options.text();
+          expect(panel).toContain('name="next" value="/admin/children?tab=kiosk&amp;open=1"');
+          expect(panel).toContain('value="east"');
+          expect(panel).not.toContain('value="closed"');
+          expect(panel).not.toContain('id="kiosk-url"');
+          const switched = await post('/campus/switch', new URLSearchParams({ campus: 'east', next: choose }).toString(), headers);
+          expect(switched.status).toBe(303);
+          expect(switched.headers.get('location')).toBe(choose);
+          const selected = { cookie: `${SESSION_COOKIE}=${jwt}; ${switched.headers.get('set-cookie')!.split(';')[0]}` };
+          const resume = await get(choose, selected);
+          expect(resume.status).toBe(303);
+          const target = new URL(resume.headers.get('location')!, 'https://church.example');
+          const saved = await db.prepare("SELECT value FROM campus_settings WHERE campus_id = 85 AND key = 'children.kiosk_token'").first('value');
+          expect(target.pathname).toBe('/kiosk/' + saved);
+          expect((await get(target.pathname + target.search, selected)).status).toBe(200);
+          expect((await get(target.pathname + target.search)).status).toBe(200);
           expect(await roster()).toEqual(before);
           return;
         }

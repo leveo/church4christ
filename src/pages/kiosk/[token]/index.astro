@@ -10,7 +10,7 @@ import AvatarInitials from '../../../components/AvatarInitials.astro';
 // site's locale-prefixed routing) drives i18n here since this tree lives
 // outside `[locale]`.
 import Kiosk from '../../../layouts/Kiosk.astro';
-import { getKioskToken } from '../../../lib/kioskToken';
+import { getKioskToken, kioskCampusChoice } from '../../../lib/kioskToken';
 import { listActiveEvents, searchHouseholds } from '../../../lib/checkinDb';
 import { todayInTz } from '../../../lib/dates';
 import { t } from '../../../lib/i18n';
@@ -19,10 +19,9 @@ import type { Locale } from '../../../lib/locales';
 Astro.response.headers.set('Cache-Control', 'no-store');
 const lang: Locale = userLocale(Astro.url.searchParams.get('lang'), Astro.locals.locales);
 if (Astro.locals.campusMode === 'all') {
-  return new Response(t(lang, 'kiosk.chooseCampus'), {
-    status: 409, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
-  });
+  return kioskCampusChoice(t(lang, 'kiosk.chooseCampus'));
 }
+const campus = Astro.locals.campus!.slug;
 const db = Astro.locals.db;
 const token = await getKioskToken(db);
 if (!token || Astro.params.token !== token) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -44,7 +43,7 @@ function maskPhone(phone: string): string {
   return `(…)-${digits.slice(-4)}`;
 }
 
-const toggleHref = `?lang=${otherLang}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+const toggleHref = `?lang=${otherLang}&campus=${campus}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 
 // Kiosk-scale notice: same danger tokens as admin's noticeErr, sized up for a
 // tablet read from arm's length.
@@ -72,6 +71,7 @@ const copy = gatheringsCopy(lang);
       <>
         <form method="get" class="kiosk-search-panel mt-6 flex w-full flex-col gap-4">
           <input type="hidden" name="lang" value={lang} />
+          <input type="hidden" name="campus" value={campus} />
           <label for="kiosk-household-search">{copy.findHousehold}</label>
           <input
             id="kiosk-household-search"
@@ -99,7 +99,7 @@ const copy = gatheringsCopy(lang);
             ) : (
               results.map((h) => (
                 <a
-                  href={`/kiosk/${token}/household/${h.id}?lang=${lang}&q=${encodeURIComponent(q)}`}
+                  href={`/kiosk/${token}/household/${h.id}?lang=${lang}&campus=${campus}&q=${encodeURIComponent(q)}`}
                   class="kiosk-result"
                 >
                   <AvatarInitials name={h.name} sizeClass="h-12 w-12 text-base" /><div class="min-w-0 flex-1"><p class="text-2xl font-bold">{h.name}</p>

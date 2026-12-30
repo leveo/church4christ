@@ -38,7 +38,7 @@ present, use the first confirmation or ask staff to look up the code on **Today*
 **Coming back the same day.** Open the household page again and select the returning
 child. The kiosk gives you a new code. The new visit replaces the earlier pickup time
 on the daily roster. If the kiosk asks you to reopen the page, check the list again
-before submitting. Administrators using **All campuses** must select one campus first.
+before submitting.
 
 ![The kiosk: a parent finds their household by name or phone](../images/public/kiosk-search.png)
 
@@ -64,8 +64,10 @@ and optionally which weekday it runs — leave the weekday blank for something o
 every day). Deactivating an event takes it off the kiosk without touching its history;
 past check-ins stay exactly as they were.
 
-**Setting up the kiosk device.** The **Kiosk** tab shows the tablet's URL and a copy
-button. If a tablet is lost or a device is retired, **regenerating** the link
+**Setting up the kiosk device.** With one active campus, the kiosk opens directly,
+even if you are signed in as a super admin. With several active campuses, follow
+the campus link from **All campuses**, choose a campus and press **Switch campus**
+to return to its kiosk. The **Kiosk** tab shows that campus’s URL and a copy button. If a tablet is lost or a device is retired, **regenerating** the link
 immediately shuts out the old one — the new URL is the only way in from then on. The tab
 also shows a QR code for the same link, so a tablet can open it by scanning instead of typing.
 
