@@ -373,6 +373,9 @@ export function childrenPickupCases() {
       expect(fresh).toBeTruthy();
       const html = section(await page(TODAY, { cookie }), YESTERDAY);
       expect(html).toContain('Kit Gum 1');
+      // The heading of the day stands right above its own list, not above yesterday's.
+      const whole = await page(TODAY, { cookie });
+      expect(whole.indexOf('id="children-today-heading"')).toBeGreaterThan(whole.indexOf(YESTERDAY));
       const form = [...html.matchAll(/<form\b[\s\S]*?<\/form>/g)].map(match => match[0])
         .find(text => text.includes(`name="checkinId" value="${visit.id}"`))!;
       const data = new URLSearchParams([...form.matchAll(/name="([^"]*)" value="([^"]*)"/g)].map(match => [match[1], match[2]]));

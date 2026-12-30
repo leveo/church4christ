@@ -238,24 +238,27 @@ const copy = gatheringsCopy(lang);
 
     {
       tab === 'today' && (
-        <section aria-labelledby="children-today-heading"><div class="gathering-section-heading"><h2 id="children-today-heading">{copy.todayRoster}</h2><p class="text-xs text-ink-muted">{formatDate(today, lang)}</p></div>
+        <>
         {url.searchParams.get('changed') === '1' && <p role="alert" class={`mb-4 ${noticeErr}`}>{t(lang, 'admin.children.today.changed')}</p>}
         {url.searchParams.get('off') === '1' && <p role="status" class={`mb-4 ${noticeErr}`}>{t(lang, 'kiosk.pickupOff')}</p>}
         {codes.length > 0 && (
           <section class="mb-6" aria-labelledby="children-codes-heading">
-            <h3 id="children-codes-heading" class="font-semibold">{t(lang, 'admin.children.today.codes')}</h3>
+            <h2 id="children-codes-heading" class="font-semibold">{t(lang, 'admin.children.today.codes')}</h2>
             <p class="mb-3 mt-1 text-sm text-ink-muted">{t(lang, 'admin.children.today.codesHint')}</p>
             <ChildRoster rows={codes} lang={lang} campus={showCampus} show="codes" />
           </section>
         )}
         {yesterday.length > 0 && (
           <section class="mb-6" aria-labelledby="children-yesterday-heading">
-            <div class="gathering-section-heading"><h3 id="children-yesterday-heading" class="font-semibold">{t(lang, 'admin.children.today.yesterday')}</h3><p class="text-xs text-ink-muted">{formatDate(present12h.previous, lang)}</p></div>
+            <div class="gathering-section-heading"><h2 id="children-yesterday-heading" class="font-semibold">{t(lang, 'admin.children.today.yesterday')}</h2><p class="text-xs text-ink-muted">{formatDate(present12h.previous, lang)}</p></div>
             <ChildRoster rows={yesterday} lang={lang} campus={showCampus} show="pickup" />
           </section>
         )}
-        <ChildRoster rows={roster} lang={lang} campus={showCampus} show={pickup.recorded ? 'pickup' : 'checkin'} />
+        <section aria-labelledby="children-today-heading">
+          <div class="gathering-section-heading"><h2 id="children-today-heading">{copy.todayRoster}</h2><p class="text-xs text-ink-muted">{formatDate(today, lang)}</p></div>
+          <ChildRoster rows={roster} lang={lang} campus={showCampus} show={pickup.recorded ? 'pickup' : 'checkin'} />
         </section>
+        </>
       )
     }
 
