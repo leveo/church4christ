@@ -301,7 +301,7 @@ export async function checkDatabase(options) {
       if (!history.complete) {
         checks.push(issue('database.migrations', 'Supabase migration history does not exactly match the sorted migration files.', 'Run the Supabase migration command and investigate any unexpected history rows.'));
       } else if (history.held.length > 0) {
-        checks.push(result('database.held-migration', 'info', `This database has the tables of ${history.held.join(', ')}, for the expenses feature that is held back for a later finance update. This version does not use them; they and their data stay.`, 'No action is required. Do not delete the tables or the _migrations row. See "Expenses are held back" in docs/upgrade.md.'));
+        checks.push(result('database.held-migration', 'info', `The migration history shows that ${history.held.join(', ')} has run. It belongs to the expenses feature, which is held back for a later finance update. This version neither uses nor checks its tables.`, 'Keep the tables and the _migrations row; the finance update needs them. Read "Expenses are held back" in docs/upgrade.md for what this means for your site.'));
       }
     } catch {
       checks.push(issue('database.migrations', 'Supabase migration history could not be verified.', 'Verify _migrations and the migrations-supabase directory.'));

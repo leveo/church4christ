@@ -426,20 +426,22 @@ describe('doctor database check', () => {
   it('accepts a held migration that is recorded without its file, and nothing else', async () => {
     const supabase = { ...baseManifest, preset: 'full-church', modules: [...catalog.presets['full-church'].modules], database: 'supabase', resources: { d1DatabaseName: null, d1DatabaseId: null, r2BucketName: 'grace-church-media', hyperdriveId: 'local' } } as const;
     const files = SUPABASE_MIGRATIONS.filter((name) => name !== '0051_giving_expenses.sql');
+    // Sorted like the query and the directory, so that later migrations can join the list.
     const run = async (recorded: string[], readDir = files) => (await checkDatabase({
-      db: fakeDb(supabase, { migrations: recorded.map((name) => ({ name })) }), catalog, manifest: supabase, readDir: async () => readDir,
+      db: fakeDb(supabase, { migrations: [...recorded].sort().map((name) => ({ name })) }), catalog, manifest: supabase, readDir: async () => [...readDir].sort(),
     })).map((entry: { code: string; severity: string }) => [entry.code, entry.severity]);
     const held = [...files, '0051_giving_expenses.sql'];
     const note = [['database.held-migration', 'info'], ['database.ok', 'info']];
     const drift = [['database.migrations', 'error']];
     expect(await run(held)).toEqual(note);
     // A later migration can be applied before or after the held one returns.
-    expect(await run([...held, '0052_later.sql'], [...files, '0052_later.sql'])).toEqual(note);
+    expect(await run([...held, '0099_later.sql'], [...files, '0099_later.sql'])).toEqual(note);
     expect(await run(held, held)).toEqual([['database.ok', 'info']]);
     // With the file back, a database without it has to migrate.
     expect(await run(files, held)).toEqual(drift);
     expect(await run([...files, '0051_other.sql'])).toEqual(drift);
     expect(await run(held.slice(1))).toEqual(drift);
+    expect(await run([...held, '0051_giving_expenses.sql'])).toEqual(drift);
   });
 
   it('probes every operational table owned by every capability plus always-required core tables', async () => {
