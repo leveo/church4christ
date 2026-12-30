@@ -39,12 +39,14 @@ const serving = servingRaw === 'yes' ? true : servingRaw === 'no' ? false : unde
 const householdRaw = params.get('household') ?? '';
 const household = householdRaw === 'yes' ? true : householdRaw === 'no' ? false : undefined;
 
-const people = await listPeople(db, {
-  q: q || undefined,
-  ...(hasPeople ? { status, serving, household } : {}),
-});
-// Children's names, so only for staff who manage people.
-const withoutAdult = hasPeople && canManagePeople ? await listHouseholdsWithoutAdult(db) : [];
+const [people, withoutAdult] = await Promise.all([
+  listPeople(db, {
+    q: q || undefined,
+    ...(hasPeople ? { status, serving, household } : {}),
+  }),
+  // Children's names, so only for staff who manage people.
+  hasPeople && canManagePeople ? listHouseholdsWithoutAdult(db) : [],
+]);
 const colspan = hasPeople ? 7 : 5;
 const copy = careCopy(lang);
 ---

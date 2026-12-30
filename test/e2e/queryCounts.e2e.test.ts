@@ -71,8 +71,8 @@ describe('queries per page', () => {
   it('admin page for a super admin', async () => {
     const r = await measure('/admin/people', { cookie: admin });
     expect(r.status).toBe(200);
-    // person; teams; people list; logo; campuses for the switcher
-    expectWithin(r, 5);
+    // person; teams; people list; households without an adult; logo; campuses for the switcher
+    expectWithin(r, 6);
     expect(teamReads(r)).toHaveLength(1);
   });
 
