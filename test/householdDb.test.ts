@@ -20,7 +20,7 @@ import {
 } from '../src/lib/householdDb';
 import { setOwner } from '../src/lib/portalDb';
 import {
-  adultWithVisitsLeaves, closedHouseholdStaysClosed, failedLeaveChangesNothing, lastAdultLeaves, othersStay, staffRemoveAdults,
+  adultWithVisitsLeaves, closedHouseholdStaysClosed, deletedAdultKeepsHousehold, failedLeaveChangesNothing, lastAdultLeaves, othersStay, staffRemoveAdults,
 } from './shared/householdLeave';
 
 async function reset(): Promise<void> {
@@ -149,7 +149,8 @@ describe('leaveHousehold', () => {
   it('closes the household of an adult who has visits', () => adultWithVisitsLeaves(env.DB, 'd1'));
   it('keeps the household while an adult and a member with an account remain', () => othersStay(env.DB, 'd1'));
   it('changes nothing when it cannot finish', () => failedLeaveChangesNothing(env.DB, 'd1'));
-  it('closes the household when staff remove the last adult', () => staffRemoveAdults(env.DB, 'd1'));
+  it('keeps the last adult when staff would leave only children', () => staffRemoveAdults(env.DB, 'd1'));
+  it('keeps the household when the profile of its last adult is deleted', () => deletedAdultKeepsHousehold(env.DB, 'd1'));
   it('accepts no member and no change after the household closed', () => closedHouseholdStaysClosed(env.DB, 'd1'));
 
   it('returns false when the person is in no household', async () => {

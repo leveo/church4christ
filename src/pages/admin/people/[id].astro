@@ -43,6 +43,7 @@ import {
   createHousehold,
   linkPersonToHousehold,
   unlinkPerson,
+  removeDependent,
   setMemberRole,
   setPrimary,
   listHouseholds,
@@ -136,6 +137,8 @@ const HH_ERR: Record<string, string> = {
   owner_limit: 'portal.owner.errLimit',
   not_eligible: 'portal.owner.errNotEligible',
   member_changed: 'profile.household.errChanged',
+  last_adult: 'admin.person.household.errLastAdult',
+  has_checkins: 'admin.person.household.errHasCheckins',
   not_found: 'profile.household.errChanged',
 };
 const mapHh = (e: unknown): string => HH_ERR[e instanceof Error ? e.message : ''] ?? 'admin.person.household.errGeneric';
@@ -231,8 +234,20 @@ if (Astro.request.method === 'POST') {
     } else if (action === 'setMemberRole') {
       const memberId = idOf(fd.get('member_id'));
       const role = HOUSEHOLD_ROLES.find((r) => r === String(fd.get('role') ?? ''));
-      if (memberId !== null && role && await setMemberRole(db, memberId, role, createdAt)) return back();
-      householdErrorKey = 'profile.household.errChanged';
+      try {
+        if (memberId !== null && role && await setMemberRole(db, memberId, role, createdAt)) return back();
+        householdErrorKey = 'profile.household.errChanged';
+      } catch (e) {
+        householdErrorKey = mapHh(e);
+      }
+    } else if (action === 'removeDependent') {
+      const memberId = idOf(fd.get('member_id'));
+      try {
+        if (memberId !== null && await removeDependent(db, memberId, user.id, true, createdAt)) return back();
+        householdErrorKey = 'profile.household.errChanged';
+      } catch (e) {
+        householdErrorKey = mapHh(e);
+      }
     } else if (action === 'setPrimary') {
       const memberId = idOf(fd.get('member_id'));
       const householdId = idOf(fd.get('household_id'));
@@ -383,9 +398,7 @@ if (hasPeople && canManagePeople && person) {
     listHouseholds(db),
   ]);
 }
-/** Without this person only children would remain, so removing them closes the household. */
-const unlinkCloses = household !== null && household.members.length > 1
-  && household.members.every((m) => (m.role === 'adult') === (m.person_id === id));
+const householdHasNoAdult = household !== null && household.members.every((m) => m.role !== 'adult');
 const householdHasNoOwner = household !== null && household.members.every((m) => m.is_owner !== 1);
 
 // Group activity panel data (independent of the people module; gated on its
@@ -714,6 +727,9 @@ const copy = careCopy(lang);
                     {householdHasNoOwner && (
                       <span class={`${badge} bg-danger-soft text-danger`}>{t(lang, 'portal.owner.none')}</span>
                     )}
+                    {householdHasNoAdult && (
+                      <span class={`${badge} bg-danger-soft text-danger`}>{t(lang, 'admin.person.household.noAdult')}</span>
+                    )}
                   </p>
                   <ul class="flex flex-col gap-2">
                     {household.members.map((m) => (
@@ -769,11 +785,19 @@ const copy = careCopy(lang);
                               </form>
                             )
                           )}
+                          {m.person_id === null && (
+                            <form method="post" data-confirm={t(lang, 'admin.person.household.unlinkConfirm')}>
+                              <input type="hidden" name="action" value="removeDependent" />
+                              <input type="hidden" name="member_id" value={m.id} />
+                              <input type="hidden" name="member_created" value={m.created_at} />
+                              <button type="submit" class="text-xs text-danger hover:underline">{t(lang, 'profile.household.remove')}</button>
+                            </form>
+                          )}
                         </span>
                       </li>
                     ))}
                   </ul>
-                  <form method="post" data-confirm={t(lang, unlinkCloses ? 'admin.person.household.unlinkLast' : 'admin.person.household.unlinkConfirm')}>
+                  <form method="post" data-confirm={t(lang, 'admin.person.household.unlinkConfirm')}>
                     <input type="hidden" name="action" value="unlinkHousehold" />
                     <button type="submit" class="text-sm font-semibold text-danger hover:underline">{t(lang, 'admin.person.household.unlink')}</button>
                   </form>
@@ -797,7 +821,9 @@ const copy = careCopy(lang);
                         <select name="household_id" class={tin}>
                           {allHouseholds.map((h) => (
                             <option value={h.id}>
-                              {h.owner_count === 0 ? `${h.name} (${t(lang, 'portal.owner.none')})` : h.name}
+                              {h.member_count > 0 && h.adult_count === 0
+                                ? `${h.name} (${t(lang, 'admin.person.household.noAdult')})`
+                                : h.owner_count === 0 ? `${h.name} (${t(lang, 'portal.owner.none')})` : h.name}
                             </option>
                           ))}
                         </select>

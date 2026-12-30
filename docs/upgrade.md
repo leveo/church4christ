@@ -846,8 +846,14 @@ check-in.
 - **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes, and
   fifty from all connections together pause it everywhere. The kiosk then asks the family to see a staff member,
   who can check the child out under **Children → Today**.
-- **When the last adult leaves a household or staff remove them,** it closes, also if a child has earlier check-ins. A child who is
-  still checked in is then finished under **Children → Today**, because the kiosk no longer shows the family.
+- **When the last adult leaves a household on their own profile page,** it closes, also if a child has earlier
+  check-ins. A child who is still checked in is then finished under **Children → Today**, because the kiosk no
+  longer shows the family.
+- **Staff can no longer remove the last adult or make them a child** while the household has other members. They
+  add or link another adult first, or remove the children one by one. Deleting a person's profile stays possible
+  and keeps the household and its children.
+- **Look at People once after upgrading.** Households without an adult, also from before the upgrade, are listed
+  there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
   its pickups there. Its kiosk link stays closed. Reload pages that were open before the campus was switched off
   before you save anything in them.

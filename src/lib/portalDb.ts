@@ -5,7 +5,7 @@
 // household (app-layer enforced, not a DB constraint) and is orthogonal to
 // `is_primary` (the church's single point-of-contact marker).
 import type { AppDb } from './appDb';
-import { getLiveHouseholdForPerson, sameMember, type HouseholdWithMembers } from './householdDb';
+import { getLiveHouseholdForPerson, lockMembers, NOT_LAST_ADULT, sameMember, type HouseholdWithMembers } from './householdDb';
 
 export interface PortalHousehold extends HouseholdWithMembers {
   viewerIsOwner: boolean;
@@ -88,7 +88,8 @@ export async function setOwner(
     if (target.role !== 'adult' || target.person_id === null || !target.email) throw new Error('not_eligible');
     if (target.is_owner === 1) return false;
     const count = await db
-      .prepare(`SELECT COUNT(*) AS n FROM household_members WHERE household_id = ? AND is_owner = 1`)
+      .prepare(`SELECT COUNT(*) AS n FROM household_members hm WHERE hm.household_id = ? AND hm.is_owner = 1
+        AND NOT EXISTS (SELECT 1 FROM people gone WHERE gone.id = hm.person_id AND gone.deleted_at IS NOT NULL)`)
       .bind(householdId)
       .first<{ n: number }>();
     if ((count?.n ?? 0) >= 2) throw new Error('owner_limit');
@@ -170,8 +171,12 @@ export async function updateMemberProfile(
     }
     if (sets.length === 0) return false;
     binds.push(memberId, member.created_at);
-    const { meta } = await db.prepare(`UPDATE household_members SET ${sets.join(', ')} WHERE id = ? AND created_at = ?`).bind(...binds).run();
-    if (meta.changes === 0) throw new Error('member_changed');
+    const update = `UPDATE household_members SET ${sets.join(', ')} WHERE id = ? AND created_at = ?`;
+    // As for staff (setMemberRole), the last adult of the children stays an adult.
+    const saved = dependentRole === 'child'
+      ? (await db.batch([...lockMembers(db, member.household_id), db.prepare(`${update} AND ${NOT_LAST_ADULT}`).bind(...binds)])).at(-1)!
+      : await db.prepare(update).bind(...binds).run();
+    if (saved.meta.changes === 0) throw new Error('member_changed');
     return true;
   }
 

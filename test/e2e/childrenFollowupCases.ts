@@ -274,29 +274,73 @@ export function childrenFollowupCases() {
     expect((await visit(db, oak.members[0]))!.checked_out_at).toBeTruthy();
   }));
 
-  it('warns staff before the last adult is removed, then closes the household', () => withDb(async db => {
-    const oak = await family(db, 'Rowan', 1);
+  it('refuses to leave only children, and shows staff a household without an adult', () => withDb(async db => {
+    const oak = await family(db, 'Rowan', 2);
     const cookie = await admin();
-    await db.prepare(`INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
-      VALUES (?, 1, 'Admin', 'adult', 1)`).bind(oak.household).run();
-    const other = (await db.prepare("INSERT INTO household_members (household_id, display_name, role) VALUES (?, 'Aunt', 'adult') RETURNING id")
-      .bind(oak.household).first<{ id: number }>())!.id;
-    const path = '/admin/people/1';
+    const person = (await db.prepare("INSERT INTO people (display_name, email) VALUES ('Rowan Adult', 'rowan@example.com') RETURNING id").first<{ id: number }>())!.id;
+    // The scoped page only knows people of its campus.
+    await db.prepare('INSERT INTO campus_memberships (campus_id, person_id) VALUES (1, ?) ON CONFLICT DO NOTHING').bind(person).run();
+    const adult = (await db.prepare(`INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
+      VALUES (?, ?, 'Rowan Adult', 'adult', 1) RETURNING id`).bind(oak.household, person).first<{ id: number }>())!.id;
+    const path = '/admin/people/' + person;
+    const rows = async () => (await db.prepare('SELECT * FROM household_members WHERE household_id = ? ORDER BY id').bind(oak.household).all<{ id: number }>()).results;
+    const LAST = 'Nothing was changed. This is the last adult in the household.';
     const show = async () => (await get(path, { cookie })).text();
-    expect(await show()).toContain('data-confirm="Remove this person from their household?"');
-    await db.prepare('DELETE FROM household_members WHERE id = ?').bind(other).run();
+    const before = await rows();
     const html = await show();
-    expect(html).toContain('data-confirm="Remove the last adult from this household?');
     const unlink = form(html, 'unlinkHousehold').toString();
+    const child = form(html, 'setMemberRole', `name="member_id" value="${adult}"`);
+    child.set('role', 'child');
+    for (const body of [unlink, child.toString()]) {
+      const refused = await post(path, body, { cookie });
+      expect(refused.status).toBe(200);
+      expect(await refused.text()).toContain(LAST);
+    }
+    expect(await rows()).toEqual(before);
+    expect((await get(oak.url)).status).toBe(200);
+    // Staff remove the children one by one. One with a check-in stays.
+    await admit(oak.url, await room(db), [oak.members[0]]);
+    const remove = (member: number) => form(html, 'removeDependent', `name="member_id" value="${member}"`).toString();
+    const kept = await post(path, remove(oak.members[0]), { cookie });
+    expect(kept.status).toBe(200);
+    expect(await kept.text()).toContain('has earlier check-ins and stays in the household');
+    expect((await post(path, remove(oak.members[1]), { cookie })).headers.get('location')).toBe(path + '?saved=1');
+    expect((await rows()).map(row => row.id)).toEqual([oak.members[0], adult]);
+    expect(await (await post(path, remove(oak.members[1]), { cookie })).text()).toContain(CHANGED);
     // An owner request without a member saves nothing and does not say so.
-    const empty = await post(path, 'action=unsetOwner', { cookie: await session(1, 'admin@example.com', true) });
-    expect(empty.headers.get('location')).toBeNull();
-    expect((await post(path, unlink, { cookie })).headers.get('location')).toBe('/admin/people/1?saved=1');
-    expect((await get(oak.url)).status).toBe(404);
-    expect((await db.prepare('SELECT id FROM household_members WHERE household_id = ?').bind(oak.household).all()).results).toEqual([]);
-    const again = await post(path, unlink, { cookie });
-    expect(again.status).toBe(200);
-    expect(await again.text()).toContain(CHANGED);
+    const strong = await session(1, 'admin@example.com', true);
+    expect((await post(path, 'action=unsetOwner', { cookie: strong })).headers.get('location')).toBeNull();
+
+    // The profile can be deleted all the same. The household stays, and staff see it.
+    const notice = 'id="households-without-adult"';
+    // Families of other cases are on the list as well.
+    const listed = async () => {
+      const html = await (await get('/admin/people', { cookie })).text();
+      const start = html.indexOf(notice);
+      return start < 0 ? '' : html.slice(start, html.indexOf('</details>', start));
+    };
+    expect(await listed()).not.toContain('>Rowan<');
+    expect((await post(path, 'action=delete', { cookie: strong })).headers.get('location')).toBe('/admin/people/?deleted=1');
+    const list = await listed();
+    expect(list).toMatch(/Households without an adult \(\d+\)/);
+    expect(list).toContain('>Rowan<');
+    expect(list).toContain('Rowan 1');
+    expect((await get(oak.url)).status).toBe(200);
+    // It shows no children's names to staff who may only look at the directory.
+    await db.prepare("INSERT INTO people (id, display_name, email, role, admin_areas) VALUES (7801, 'Viewer', 'viewer@example.com', 'admin', '')").run();
+    await db.prepare("INSERT INTO campus_memberships (campus_id, person_id, role) VALUES (1, 7801, 'admin') ON CONFLICT (campus_id, person_id) DO UPDATE SET role = 'admin'").run();
+    const viewer = await get('/admin/people', { cookie: await session(7801, 'viewer@example.com') });
+    expect(viewer.status).toBe(200);
+    const plain = await viewer.text();
+    expect(plain).not.toContain(notice);
+    expect(plain).not.toContain('Rowan 1');
+    // The list to link an adult to marks it.
+    const single = (await db.prepare("INSERT INTO people (display_name, email) VALUES ('Rowan Aunt', 'aunt@example.com') RETURNING id").first<{ id: number }>())!.id;
+    await db.prepare('INSERT INTO campus_memberships (campus_id, person_id) VALUES (1, ?) ON CONFLICT DO NOTHING').bind(single).run();
+    const link = await (await get('/admin/people/' + single, { cookie })).text();
+    expect(link).toContain('Rowan (No adult)');
+    expect((await post('/admin/people/' + single, `action=linkHousehold&household_id=${oak.household}`, { cookie })).status).toBe(303);
+    expect(await listed()).not.toContain('>Rowan<');
   }));
 
   it('lists a child whose campus was switched off under All campuses', () => withDb(async db => {

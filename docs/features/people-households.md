@@ -58,6 +58,19 @@ plainly on its face that leaders never see it.
 
 ![An admin's view of a person, with household and pastoral notes](../images/admin/person-detail.png)
 
+### Keeping an adult in the household
+
+Staff cannot remove the last adult of a household, or make them a child, while the household has
+other members. Nothing is changed, and the page says what to do: add or link another adult first, or
+remove the children one by one. A child without an account has **Remove** next to their name on the
+page of any member with an account. A family member with earlier check-ins stays in the household for the
+history, so in that case link another adult.
+
+A person's profile can always be deleted. If only children are left, the household and its children
+stay. **People** then lists it under **Households without an adult**, with the children's names, for
+staff who manage people. To settle it, open the page of an adult who belongs to the household and
+link them there. An adult who leaves on their own profile page closes the household, as the page says.
+
 ### CSV import for admins
 
 Admins with full People access can open `/admin/people/import`, download the canonical

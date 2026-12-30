@@ -37,9 +37,14 @@ than published to npm.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
   for another look instead of saving, and "Saved" appears only when something was saved. When the last
   adult leaves, the household closes in one step, also while a child is being checked in; earlier
-  check-ins stay in the history. Removing the last adult under **People** does the same, after a warning.
-  On Supabase, changing the primary contact and checking the
+  check-ins stay in the history. On Supabase, changing the primary contact and checking the
   same family in at the same time no longer get in each other's way.
+- **Staff cannot leave children in a household without an adult by accident.** Under **People**, the last
+  adult cannot be removed or made a child while the household has other members. The page says what to do:
+  add or link another adult first, or remove the children one by one, which staff can now do on the same
+  page. A person's profile can still be deleted. If only children are left, the household and its children
+  stay, and **People** lists it under **Households without an adult**. Operator impact: look at that list
+  once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 
 ## [1.9.1] - 2026-12-30
 

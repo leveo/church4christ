@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkInChildren } from '../../src/lib/checkinDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { leaveHousehold, linkPersonToHousehold, setPrimary } from '../../src/lib/householdDb';
+import {
+  addDependent, leaveHousehold, linkPersonToHousehold, removeDependent, setMemberRole, setPrimary, unlinkPerson,
+} from '../../src/lib/householdDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import {
-  adultWithVisitsLeaves, closedHouseholdStaysClosed, failedLeaveChangesNothing, LEAVE_DAY, lastAdultLeaves, leaving, othersStay, staffRemoveAdults,
+  adultWithVisitsLeaves, closedHouseholdStaysClosed, deletedAdultKeepsHousehold, failedLeaveChangesNothing, LEAVE_DAY, lastAdultLeaves, leaving, othersStay, staffRemoveAdults,
 } from '../shared/householdLeave';
 import { hasPg, inFlight, pgClient } from './helpers';
 
@@ -63,7 +65,8 @@ describe.skipIf(!hasPg)('household contact changes (PostgreSQL)', () => {
   it('closes the household of an adult who has visits', () => adultWithVisitsLeaves(new PgAdapter(sql), 'supabase'));
   it('keeps the household while an adult and a member with an account remain', () => othersStay(new PgAdapter(sql), 'supabase'));
   it('changes nothing when it cannot finish', () => failedLeaveChangesNothing(new PgAdapter(sql), 'supabase'));
-  it('closes the household when staff remove the last adult', () => staffRemoveAdults(new PgAdapter(sql), 'supabase'));
+  it('keeps the last adult when staff would leave only children', () => staffRemoveAdults(new PgAdapter(sql), 'supabase'));
+  it('keeps the household when the profile of its last adult is deleted', () => deletedAdultKeepsHousehold(new PgAdapter(sql), 'supabase'));
   it('accepts no member and no change after the household closed', () => closedHouseholdStaysClosed(new PgAdapter(sql), 'supabase'));
 
   it('counts an adult who joins while the last one leaves', async () => {
@@ -86,6 +89,38 @@ describe.skipIf(!hasPg)('household contact changes (PostgreSQL)', () => {
     expect(await yew.open()).toBe(true);
     expect((await yew.left()).map(row => row.id)).toEqual([8902, 8909]);
   });
+
+  it.each(['remove both', 'remove and make a child', 'make both a child', 'remove one without an account'])(
+    'keeps one adult when two staff members act at once: %s', async kind => {
+      const n = ['remove both', 'remove and make a child', 'make both a child', 'remove one without an account'].indexOf(kind);
+      const dbs = clients.map(client => scopeDatabase(new PgAdapter(client), 1));
+      for (let round = 0; round < 12; round++) {
+        const id = 20_000 + n * 1000 + round * 10;
+        const yew = await leaving(new PgAdapter(sql), 'supabase', id, [
+          { id: id + 1, person: true, role: 'adult', primary: true }, { id: id + 2, person: n !== 3, role: 'adult' }, { id: id + 3 },
+        ]);
+        const first = n === 2 ? setMemberRole(dbs[0], id + 1, 'child') : unlinkPerson(dbs[0], id + 1);
+        const second = n === 0 ? unlinkPerson(dbs[1], id + 2) : n === 3 ? removeDependent(dbs[1], id + 2, 1, true) : setMemberRole(dbs[1], id + 2, 'child');
+        const results = await Promise.allSettled([first, second]);
+        expect(results.map(r => (r.status === 'fulfilled' ? r.value : r.reason.message)).sort()).toEqual(['last_adult', true]);
+        expect(await yew.open()).toBe(true);
+        expect(await sql`SELECT id FROM household_members WHERE household_id = ${id} AND role = 'adult'`).toHaveLength(1);
+      }
+    }, 60_000);
+
+  it('adds no child for an adult whom staff remove at that moment', async () => {
+    const dbs = clients.map(client => scopeDatabase(new PgAdapter(client), 1));
+    for (let round = 0; round < 12; round++) {
+      const id = 30_000 + round * 10;
+      const yew = await leaving(new PgAdapter(sql), 'supabase', id, [{ id: id + 1, person: true, role: 'adult', primary: true }]);
+      const [removed, added] = await Promise.allSettled([
+        unlinkPerson(dbs[0], id + 1), addDependent(dbs[1], id, 'Late', 'child', id + 1, false),
+      ]);
+      expect([removed.status, added.status].sort()).toEqual(['fulfilled', 'rejected']);
+      const rows = await yew.left();
+      expect(rows.length === 0 || rows.some(row => row.person_id === id + 1)).toBe(true);
+    }
+  }, 60_000);
 
   it('never keeps a person in a closed household when joining and leaving meet', async () => {
     const dbs = clients.map(client => scopeDatabase(new PgAdapter(client), 1));
