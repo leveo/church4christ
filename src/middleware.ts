@@ -365,9 +365,10 @@ const handleRequest = (async (context, next) => {
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
     // A remembered campus can be switched off later. Forget it when a page opens and
     // choose again as if none was remembered. A link that names a campus, a change
-    // sent from an old page, and an active campus without access stay refused.
+    // sent with the old choice, an active campus without access, and a value that is
+    // not a campus stay refused.
     if (!campusContext && linkedCampus === null && rememberedCampus && readsLocale
-      && !await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 1')
+      && await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 0')
         .bind(rememberedCampus.trim().toLowerCase()).first()) {
       context.cookies.delete(CAMPUS_COOKIE, { path: '/' });
       campusContext = await resolveCampusContext(db, null, campusActor);
