@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkInChildren } from '../../src/lib/checkinDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { leaveHousehold, setPrimary } from '../../src/lib/householdDb';
+import { leaveHousehold, linkPersonToHousehold, setPrimary } from '../../src/lib/householdDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { adultWithVisitsLeaves, failedLeaveChangesNothing, LEAVE_DAY, lastAdultLeaves, leaving, othersStay } from '../shared/householdLeave';
+import {
+  adultWithVisitsLeaves, closedHouseholdStaysClosed, failedLeaveChangesNothing, LEAVE_DAY, lastAdultLeaves, leaving, othersStay, staffRemoveAdults,
+} from '../shared/householdLeave';
 import { hasPg, inFlight, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('household contact changes (PostgreSQL)', () => {
@@ -61,6 +63,47 @@ describe.skipIf(!hasPg)('household contact changes (PostgreSQL)', () => {
   it('closes the household of an adult who has visits', () => adultWithVisitsLeaves(new PgAdapter(sql), 'supabase'));
   it('keeps the household while an adult and a member with an account remain', () => othersStay(new PgAdapter(sql), 'supabase'));
   it('changes nothing when it cannot finish', () => failedLeaveChangesNothing(new PgAdapter(sql), 'supabase'));
+  it('closes the household when staff remove the last adult', () => staffRemoveAdults(new PgAdapter(sql), 'supabase'));
+  it('accepts no member and no change after the household closed', () => closedHouseholdStaysClosed(new PgAdapter(sql), 'supabase'));
+
+  it('counts an adult who joins while the last one leaves', async () => {
+    const yew = await leaving(new PgAdapter(sql), 'supabase', 8900, [{ id: 8901, person: true, role: 'adult', primary: true }, { id: 8902 }]);
+    await sql`INSERT INTO people (id, display_name, email) VALUES (8909, 'Yew', 'yew8909@example.com')`;
+    const { leave } = await sql.begin(async tx => {
+      // The new adult's request has locked the household and written the row, but not committed.
+      await tx`SELECT id FROM households WHERE id = 8900 FOR NO KEY UPDATE`;
+      await tx`INSERT INTO household_members (id, household_id, person_id, display_name, role) VALUES (8909, 8900, 8909, 'Yew', 'adult')`;
+      const leave = inFlight(leaveHousehold(scopeDatabase(new PgAdapter(clients[0]), 1), 8901));
+      await vi.waitFor(async () => {
+        const waiting = await tx`SELECT DISTINCT waits.pid FROM pg_locks waits JOIN pg_locks held USING (pid)
+          WHERE NOT waits.granted AND held.relation = 'households'::regclass
+            AND held.database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+        expect(waiting).toHaveLength(1);
+      }, { timeout: 3000 });
+      return { leave };
+    });
+    expect(await leave).toBe(true);
+    expect(await yew.open()).toBe(true);
+    expect((await yew.left()).map(row => row.id)).toEqual([8902, 8909]);
+  });
+
+  it('never keeps a person in a closed household when joining and leaving meet', async () => {
+    const dbs = clients.map(client => scopeDatabase(new PgAdapter(client), 1));
+    for (let round = 0; round < 12; round++) {
+      const id = 9500 + round * 10;
+      const yew = await leaving(new PgAdapter(sql), 'supabase', id, [{ id: id + 1, person: true, role: 'adult', primary: true }, { id: id + 2 }]);
+      await sql`INSERT INTO people (id, display_name, email) VALUES (${id + 9}, 'Yew', ${`yew${id + 9}@example.com`})`;
+      const [leave, join, visit] = await Promise.allSettled([
+        leaveHousehold(dbs[0], id + 1), linkPersonToHousehold(dbs[1], id, id + 9),
+        checkInChildren(dbs[2], { date: LEAVE_DAY, eventId: id, householdId: id, memberIds: [id + 2] }, 'supabase'),
+      ]);
+      expect(leave).toEqual({ status: 'fulfilled', value: true });
+      if (join.status === 'rejected') expect(join.reason.message).toBe('household_not_found');
+      if (visit.status === 'rejected') expect(visit.reason.message).toBe('no_children');
+      expect(await yew.open()).toBe(join.status === 'fulfilled');
+      expect((await yew.left()).filter(row => row.person_id !== null)).toHaveLength(join.status === 'fulfilled' ? 1 : 0);
+    }
+  }, 60_000);
 
   it('waits for a check-in that has started and keeps its visit', async () => {
     const yew = await leaving(new PgAdapter(sql), 'supabase', 8600, [{ id: 8601, person: true, role: 'adult', primary: true }, { id: 8602 }]);

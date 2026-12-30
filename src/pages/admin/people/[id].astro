@@ -222,8 +222,12 @@ if (Astro.request.method === 'POST') {
         }
       }
     } else if (action === 'unlinkHousehold') {
-      if (await unlinkPerson(db, id)) return back();
-      householdErrorKey = 'profile.household.errChanged';
+      try {
+        if (await unlinkPerson(db, id)) return back();
+        householdErrorKey = 'profile.household.errChanged';
+      } catch (e) {
+        householdErrorKey = mapHh(e);
+      }
     } else if (action === 'setMemberRole') {
       const memberId = idOf(fd.get('member_id'));
       const role = HOUSEHOLD_ROLES.find((r) => r === String(fd.get('role') ?? ''));
@@ -253,7 +257,7 @@ if (Astro.request.method === 'POST') {
           householdErrorKey = mapHh(e);
         }
       } else {
-        return back();
+        householdErrorKey = 'profile.household.errChanged';
       }
     } else if (action === 'addNote') {
       try {
@@ -379,6 +383,9 @@ if (hasPeople && canManagePeople && person) {
     listHouseholds(db),
   ]);
 }
+/** Without this person only children would remain, so removing them closes the household. */
+const unlinkCloses = household !== null && household.members.length > 1
+  && household.members.every((m) => (m.role === 'adult') === (m.person_id === id));
 const householdHasNoOwner = household !== null && household.members.every((m) => m.is_owner !== 1);
 
 // Group activity panel data (independent of the people module; gated on its
@@ -766,7 +773,7 @@ const copy = careCopy(lang);
                       </li>
                     ))}
                   </ul>
-                  <form method="post" data-confirm={t(lang, 'admin.person.household.unlinkConfirm')}>
+                  <form method="post" data-confirm={t(lang, unlinkCloses ? 'admin.person.household.unlinkLast' : 'admin.person.household.unlinkConfirm')}>
                     <input type="hidden" name="action" value="unlinkHousehold" />
                     <button type="submit" class="text-sm font-semibold text-danger hover:underline">{t(lang, 'admin.person.household.unlink')}</button>
                   </form>

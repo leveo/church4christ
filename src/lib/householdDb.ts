@@ -16,6 +16,7 @@
 // member or the last adult leaves, the household is closed in the same step: it is
 // soft-deleted (deleted_at) and its remaining rows are hard-deleted. Only rows with
 // children's check-ins stay, without a person, so that the visit history survives.
+// unlinkPerson does the same when staff remove the last adult from the children.
 // Every read of a household or its members must skip soft-deleted households.
 import type { AppDb } from './appDb';
 import { isUniqueViolation } from './dbErrors';
@@ -75,6 +76,31 @@ async function memberRowForPerson(db: AppDb, personId: number): Promise<Househol
     )
     .bind(personId)
     .first<HouseholdMember>();
+}
+
+/**
+ * Statements that make adding a member and closing the household wait for each other on
+ * Postgres. D1 runs batches one by one. A check-in only needs the household's key, so it
+ * is not held up.
+ */
+function lockHousehold(db: AppDb, householdId: number) {
+  return db.supportsRowLocks ? [
+    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    db.prepare('SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE').bind(householdId),
+  ] : [];
+}
+
+/** Insert a member unless the household was closed meanwhile. Returns the new id or null. */
+async function insertMember(
+  db: AppDb, householdId: number, personId: number | null, displayName: string, role: HouseholdRole,
+): Promise<number | null> {
+  const locks = lockHousehold(db, householdId);
+  const results = await db.batch<{ id: number }>([...locks, db.prepare(
+    `INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
+     SELECT h.id, ?, ?, ?, 0 FROM households h WHERE h.id = ? AND h.deleted_at IS NULL
+     RETURNING id`,
+  ).bind(personId, displayName, role, householdId)]);
+  return results[locks.length].results[0]?.id ?? null;
 }
 
 /**
@@ -242,7 +268,8 @@ export async function updateHousehold(
 
 /**
  * Add a name-only dependent (person_id NULL) to a household. Actor must be an
- * adult member or an admin. Returns the new member id.
+ * adult member or an admin. Returns the new member id. Throws 'member_changed' when
+ * the household was closed meanwhile.
  */
 export async function addDependent(
   db: AppDb,
@@ -253,14 +280,9 @@ export async function addDependent(
   isAdmin: boolean,
 ): Promise<number> {
   await assertCanEdit(db, householdId, actorPersonId, isAdmin);
-  const created = await db
-    .prepare(
-      `INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
-       VALUES (?, NULL, ?, ?, 0) RETURNING id`,
-    )
-    .bind(householdId, displayName, role)
-    .first<{ id: number }>();
-  return created!.id;
+  const created = await insertMember(db, householdId, null, displayName, role);
+  if (created === null) throw new Error('member_changed');
+  return created;
 }
 
 /**
@@ -286,7 +308,9 @@ export async function removeDependent(
   createdAt?: string,
 ): Promise<boolean> {
   const member = await db
-    .prepare(`SELECT household_id, person_id, created_at FROM household_members WHERE id = ?`)
+    .prepare(`SELECT hm.household_id, hm.person_id, hm.created_at FROM household_members hm
+              JOIN households h ON h.id = hm.household_id
+              WHERE hm.id = ? AND h.deleted_at IS NULL`)
     .bind(memberId)
     .first<{ household_id: number; person_id: number | null; created_at: string }>();
   if (!member) return false;
@@ -306,13 +330,24 @@ export async function removeDependent(
  * true when the person had a membership to remove.
  */
 export async function leaveHousehold(db: AppDb, personId: number): Promise<boolean> {
+  return removePerson(db, personId, `NOT (
+    EXISTS (SELECT 1 FROM household_members other
+      WHERE other.household_id = me.household_id AND other.id <> me.id AND other.person_id IS NOT NULL)
+    AND (me.role = 'child' OR ${ANOTHER_ADULT}))`);
+}
+
+const ANOTHER_ADULT = `EXISTS (SELECT 1 FROM household_members adult
+  WHERE adult.household_id = me.household_id AND adult.id <> me.id AND adult.role = 'adult')`;
+
+/** Remove a person's own row, and close the household when `closes` holds for that row `me`. */
+async function removePerson(db: AppDb, personId: number, closes: string): Promise<boolean> {
   const membership = await memberRowForPerson(db, personId);
   if (!membership) return false;
   const { id, household_id: householdId } = membership;
-  // Same lock order as a check-in. The statements after it see the last committed
-  // writer, so another adult who leaves, or a child who is checked in, counts.
+  // Members are locked in the same order as in a check-in. The statements after it see the
+  // last committed writer, so an adult who leaves or joins, or a child who is checked in, counts.
   const locks = db.supportsRowLocks ? [
-    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    ...lockHousehold(db, householdId),
     db.prepare(`SELECT id FROM household_members WHERE household_id = ? ORDER BY id FOR UPDATE`).bind(householdId),
   ] : [];
   const closed = `EXISTS (SELECT 1 FROM households h WHERE h.id = household_members.household_id AND h.deleted_at IS NOT NULL)`;
@@ -323,11 +358,7 @@ export async function leaveHousehold(db: AppDb, personId: number): Promise<boole
       `UPDATE households SET deleted_at = datetime('now'), updated_at = datetime('now')
        WHERE id = ? AND deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM household_members me WHERE me.id = ? AND me.household_id = ? AND me.person_id = ?
-           AND NOT (
-             EXISTS (SELECT 1 FROM household_members other
-               WHERE other.household_id = me.household_id AND other.id <> me.id AND other.person_id IS NOT NULL)
-             AND (me.role = 'child' OR EXISTS (SELECT 1 FROM household_members adult
-               WHERE adult.household_id = me.household_id AND adult.id <> me.id AND adult.role = 'adult'))))`,
+           AND ${closes})`,
     ).bind(householdId, id, householdId, personId),
     // Visits point at their member, so those rows stay with the closed household.
     db.prepare(`UPDATE household_members SET person_id = NULL, is_primary = 0, is_owner = 0
@@ -377,35 +408,33 @@ export async function linkPersonToHousehold(
     .first<{ display_name: string }>();
   if (!person) throw new Error('person_not_found');
   try {
-    const created = await db
-      .prepare(
-        `INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
-         VALUES (?, ?, ?, ?, 0) RETURNING id`,
-      )
-      .bind(householdId, personId, person.display_name, role)
-      .first<{ id: number }>();
-    return created!.id;
+    const created = await insertMember(db, householdId, personId, person.display_name, role);
+    if (created === null) throw new Error('household_not_found');
+    return created;
   } catch (e) {
     if (isUniqueViolation(e)) throw new Error('already_in_household'); // pre-check ↔ INSERT race
     throw e;
   }
 }
 
-/** Remove a real person's membership row (admin surgical unlink). Returns true when removed. */
+/**
+ * Remove a real person's membership row (staff). When only children would be left, the
+ * household is closed as in leaveHousehold. Returns true when removed.
+ */
 export async function unlinkPerson(db: AppDb, personId: number): Promise<boolean> {
-  const r = await db
-    .prepare(`DELETE FROM household_members WHERE person_id = ?`)
-    .bind(personId)
-    .run();
-  return r.meta.changes > 0;
+  return removePerson(db, personId, `me.role = 'adult' AND NOT ${ANOTHER_ADULT}
+    AND EXISTS (SELECT 1 FROM household_members other WHERE other.household_id = me.household_id AND other.id <> me.id)`);
 }
+
+/** Members of a closed household are history and cannot be changed. */
+const IN_OPEN_HOUSEHOLD = `EXISTS (SELECT 1 FROM households h WHERE h.id = household_members.household_id AND h.deleted_at IS NULL)`;
 
 /** Set a member's role (adult/child). Returns true when a row changed. */
 export async function setMemberRole(
   db: AppDb, memberId: number, role: HouseholdRole, createdAt?: string,
 ): Promise<boolean> {
   const r = await db
-    .prepare(`UPDATE household_members SET role = ? WHERE id = ? AND created_at = COALESCE(?, created_at)`)
+    .prepare(`UPDATE household_members SET role = ? WHERE id = ? AND created_at = COALESCE(?, created_at) AND ${IN_OPEN_HOUSEHOLD}`)
     .bind(role, memberId, createdAt ?? null)
     .run();
   return r.meta.changes > 0;
@@ -426,7 +455,7 @@ export async function setPrimary(
   ).bind(householdId)] : [];
   const results = await db.batch([...locks, db.prepare(
     `UPDATE household_members SET is_primary = CASE WHEN id = ? THEN 1 ELSE 0 END
-     WHERE household_id = ? AND EXISTS (
+     WHERE household_id = ? AND ${IN_OPEN_HOUSEHOLD} AND EXISTS (
        SELECT 1 FROM household_members target
        WHERE target.id = ? AND target.household_id = ? AND target.created_at = COALESCE(?, target.created_at)
      )`,

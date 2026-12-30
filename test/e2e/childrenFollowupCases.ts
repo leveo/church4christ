@@ -274,6 +274,31 @@ export function childrenFollowupCases() {
     expect((await visit(db, oak.members[0]))!.checked_out_at).toBeTruthy();
   }));
 
+  it('warns staff before the last adult is removed, then closes the household', () => withDb(async db => {
+    const oak = await family(db, 'Rowan', 1);
+    const cookie = await admin();
+    await db.prepare(`INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
+      VALUES (?, 1, 'Admin', 'adult', 1)`).bind(oak.household).run();
+    const other = (await db.prepare("INSERT INTO household_members (household_id, display_name, role) VALUES (?, 'Aunt', 'adult') RETURNING id")
+      .bind(oak.household).first<{ id: number }>())!.id;
+    const path = '/admin/people/1';
+    const show = async () => (await get(path, { cookie })).text();
+    expect(await show()).toContain('data-confirm="Remove this person from their household?"');
+    await db.prepare('DELETE FROM household_members WHERE id = ?').bind(other).run();
+    const html = await show();
+    expect(html).toContain('data-confirm="Remove the last adult from this household?');
+    const unlink = form(html, 'unlinkHousehold').toString();
+    // An owner request without a member saves nothing and does not say so.
+    const empty = await post(path, 'action=unsetOwner', { cookie: await session(1, 'admin@example.com', true) });
+    expect(empty.headers.get('location')).toBeNull();
+    expect((await post(path, unlink, { cookie })).headers.get('location')).toBe('/admin/people/1?saved=1');
+    expect((await get(oak.url)).status).toBe(404);
+    expect((await db.prepare('SELECT id FROM household_members WHERE household_id = ?').bind(oak.household).all()).results).toEqual([]);
+    const again = await post(path, unlink, { cookie });
+    expect(again.status).toBe(200);
+    expect(await again.text()).toContain(CHANGED);
+  }));
+
   it('lists a child whose campus was switched off under All campuses', () => withDb(async db => {
     const cookie = await admin();
     try {

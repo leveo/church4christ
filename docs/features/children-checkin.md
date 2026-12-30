@@ -63,7 +63,8 @@ staff to check the refreshed list. A second click on the same visit changes noth
 
 **When the last adult leaves the household.** The household closes in the same step, so
 the kiosk no longer offers its children. Earlier check-ins stay in the history. If a child is still
-checked in, staff finish that visit on **Today**.
+checked in, staff finish that visit on **Today**. The same happens when staff remove the last
+adult under **People**, after a warning. To keep the household, link another adult first.
 
 **A pickup after midnight.** A child who was checked in before midnight stays present for
 twelve hours after check-in. The kiosk still accepts the code, also when no event is open,

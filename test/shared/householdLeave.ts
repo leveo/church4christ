@@ -5,7 +5,10 @@ import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { checkInChildren, staffCheckOut, todayRoster } from '../../src/lib/checkinDb';
 import type { DbBackend } from '../../src/lib/dbProvider';
-import { getHouseholdForPerson, leaveHousehold } from '../../src/lib/householdDb';
+import {
+  addDependent, getHouseholdForPerson, leaveHousehold, linkPersonToHousehold, removeDependent,
+  setMemberRole, setPrimary, unlinkPerson,
+} from '../../src/lib/householdDb';
 
 export const LEAVE_DAY = '2027-08-15';
 
@@ -112,4 +115,60 @@ export async function failedLeaveChangesNothing(raw: AppDb, backend: DbBackend) 
   await expect(leaveHousehold(db, 8501)).rejects.toThrow();
   expect(await open()).toBe(true);
   expect(await left()).toEqual(before);
+}
+
+export async function staffRemoveAdults(raw: AppDb, backend: DbBackend) {
+  const { db, admit, open, left } = await leaving(raw, backend, 8700, [
+    { id: 8701, person: true, role: 'adult', primary: true }, { id: 8702, person: true, role: 'adult' }, { id: 8703 }, { id: 8704 },
+  ]);
+  await admit(8703);
+  // Another campus cannot remove anybody, and one adult is enough to keep the household.
+  expect(await unlinkPerson(scopeDatabase(raw, 2), 8701)).toBe(false);
+  expect(await unlinkPerson(db, 8701)).toBe(true);
+  expect(await open()).toBe(true);
+  expect((await left()).map(row => row.id)).toEqual([8702, 8703, 8704]);
+  // The last one leaves only children. The visit stays in the history.
+  expect(await unlinkPerson(db, 8702)).toBe(true);
+  expect(await open()).toBe(false);
+  expect(await left()).toEqual([{ id: 8703, person_id: null, is_primary: 0 }]);
+  expect(await unlinkPerson(db, 8702)).toBe(false);
+
+  // An adult without an account keeps the household, and so does a child who is removed.
+  const oak = await leaving(raw, backend, 8720, [
+    { id: 8721, person: true, role: 'adult' }, { id: 8722, role: 'adult' }, { id: 8723, person: true }, { id: 8724 },
+  ]);
+  for (const person of [8721, 8723]) expect(await unlinkPerson(oak.db, person)).toBe(true);
+  expect(await oak.open()).toBe(true);
+  expect((await oak.left()).map(row => row.id)).toEqual([8722, 8724]);
+  // Someone alone can be removed and linked again.
+  const elm = await leaving(raw, backend, 8740, [{ id: 8741, person: true, role: 'adult' }]);
+  expect(await unlinkPerson(elm.db, 8741)).toBe(true);
+  expect(await linkPersonToHousehold(elm.db, 8740, 8741)).toBeGreaterThan(0);
+}
+
+export async function closedHouseholdStaysClosed(raw: AppDb, backend: DbBackend) {
+  const { db, admit, left } = await leaving(raw, backend, 8800,
+    [{ id: 8801, person: true, role: 'adult', primary: true }, { id: 8802 }]);
+  await raw.prepare("INSERT INTO people (id, display_name, email) VALUES (8809, 'Yew', 'yew8809@example.com')").run();
+  await admit(8802);
+  /** The household closes after the first checks, right before the member is written. */
+  const closesFirst = (): AppDb => ({
+    supportsRowLocks: db.supportsRowLocks,
+    prepare: sql => db.prepare(sql),
+    batch: async statements => { await leaveHousehold(db, 8801); return db.batch(statements); },
+  });
+  await expect(addDependent(closesFirst(), 8800, 'Late', 'child', 8801, false)).rejects.toThrow('member_changed');
+  const history = [{ id: 8802, person_id: null, is_primary: 0 }];
+  expect(await left()).toEqual(history);
+  // A person who joined a closed household could never join another one.
+  await raw.prepare('UPDATE households SET deleted_at = NULL WHERE id = 8800').run();
+  await raw.prepare("INSERT INTO household_members (id, household_id, person_id, display_name, role) VALUES (8801, 8800, 8801, 'Yew', 'adult')").run();
+  await expect(linkPersonToHousehold(closesFirst(), 8800, 8809)).rejects.toThrow('household_not_found');
+  expect(await left()).toEqual(history);
+
+  // An old page cannot change the row that was kept, and is not told that it did.
+  expect(await setMemberRole(db, 8802, 'adult')).toBe(false);
+  expect(await setPrimary(db, 8800, 8802)).toBe(false);
+  expect(await removeDependent(db, 8802, 1, true)).toBe(false);
+  expect(await left()).toEqual(history);
 }
