@@ -76,10 +76,16 @@ export function carryPageCampus(response: Response, page: URL, campus: string): 
 }
 
 // Shown again so it can be copied: whatever a person may have entered. Not shown: values a
-// page adds itself, and anything that looks like a credential. Settings have a dot in their
-// name and are typed, such as the tax number `giving.tax_id`.
-const PAGE_VALUE = /^_|^(?:action|op|intent|next|version)$|^(?:[^.]*_)?id$|Id$|_created$/;
-const CREDENTIAL = /pass|secret|token|credential|private|^code$|api_?key/i;
+// page adds itself, and anything that looks like a credential, such as a pickup or pledge
+// code. Settings have a dot in their name and are typed, such as the tax number `giving.tax_id`.
+// test/node/pageCampusCoverage.test.ts names every hidden field that is missing here.
+const PAGE_VALUE = /^_|^(?:[^.]*_)?id$|Id$|_created$/;
+const PAGE_FIELDS = new Set([
+  'action', 'op', 'intent', 'next', 'version', 'expectedVersion', 'rev', 'revision', 'stamp', 'request_key', 'visitCode', 'visitTime',
+  'back', 'tab', 'scope', 'limit', 'idx', 'dir', 'make', 'find', 'force', 'decision', 'leader', 'provider', 'campus',
+  'rule_key', 'template_key', 'image_key', 'poster', 'table_ids', 'pos_open', 'reg_answers', 'logistics_section', 'locale.enabled_form',
+]);
+const CREDENTIAL = /pass|secret|token|credential|private|(?<!country_)code$|api_?key/i;
 const ECHO_MAX_BYTES = 20 * 1024 * 1024;
 
 /** Nothing was saved. Say so, and give back what was entered. */
@@ -100,7 +106,7 @@ export async function pageCampusChanged(
   const entered: string[] = [];
   for (const [name, value] of fields ?? []) {
     if (typeof value !== 'string') again ||= value.size > 0;
-    else if (!value.trim() || PAGE_VALUE.test(name)) continue;
+    else if (!value.trim() || PAGE_FIELDS.has(name) || PAGE_VALUE.test(name)) continue;
     else if (CREDENTIAL.test(name)) again = true;
     else {
       const rows = Math.min(12, Math.max(1, value.split('\n').length, Math.ceil(value.length / 70)));

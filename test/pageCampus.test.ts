@@ -68,6 +68,16 @@ it('gives back what was entered, escaped, without credentials', async () => {
   expect(html.match(/<textarea/g)).toHaveLength(3);
 });
 
+it('never gives back a code or a value the page added itself', async () => {
+  const sent = {
+    visitCode: 'K7Q2', visitTime: '2026-01-04 10:00:00', original_code: 'PLG-1', recoveryCode: 'R-55', rev: 'rev-9', stamp: 'stamp-9', back: 'q=back-9', country_code: '+65', notes: 'Bring water',
+  };
+  const res = await pageCampusChanged(new Request('https://church.example/admin/children', { method: 'POST', body: new URLSearchParams(sent) }), 'en', campus);
+  const html = await res.text();
+  expect([...html.matchAll(/<label>([^<]*)<br>/g)].map(([, name]) => name)).toEqual(['country_code', 'notes']);
+  for (const hidden of ['K7Q2', 'PLG-1', 'R-55', 'rev-9', 'stamp-9', 'back-9']) expect(html).not.toContain(hidden);
+});
+
 it('answers scripts with the reason and foreign or missing referrers with the dashboard', async () => {
   const request = (headers: Record<string, string>) => new Request('https://church.example/admin/events', { method: 'POST', body: 'title=x', headers });
   for (const headers of [{ accept: 'application/json' }, { 'content-type': 'application/json' }, { 'sec-fetch-dest': 'empty' }] as Record<string, string>[]) {

@@ -3,7 +3,7 @@
 // page is outside those routes, or sends a change in a way the middleware cannot see.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isStaffRoute } from '../../src/lib/pageCampus';
+import { isStaffRoute, pageCampusChanged } from '../../src/lib/pageCampus';
 import { classifyRoute } from '../../src/lib/routePolicy';
 import { pathWithoutLocale } from '../../src/lib/locales';
 
@@ -14,26 +14,38 @@ const source = new Map(files.map((file) => [file, readFileSync(file, 'utf8')]));
 const pages = files.filter((file) => file.startsWith('src/pages/'));
 const route = (file: string): string => file.slice('src/pages'.length)
   .replace(/\.(astro|ts)$/, '').replace(/\/index$/, '').replace(/^\/\[locale\]/, '').replace(/\[[^\]]+\]/g, '7') || '/';
-const changes = (file: string): boolean =>
-  /request\.method\s*[!=]==\s*'POST'|export const (?:POST|PUT|PATCH|DELETE|ALL)\b|<form\b[^>]*method=["{]\s*'?post/i.test(source.get(file)!);
+const CHANGES = /\bmethod\s*[!=]==?\s*['"`](?:POST|PUT|PATCH|DELETE)|export (?:const|(?:async )?function) (?:POST|PUT|PATCH|DELETE|ALL)\b|<form\b[^>]*method=["'{]\s*['"`]?post/i;
 
+// Every other page and endpoint that accepts a change, one by one: a new one fails here until
+// somebody has decided that it is not a staff page.
 // Signed-in pages about the person themselves. There is no campus switch on them.
-const PERSONAL = [/^\/my(\/|$)/, /^\/profile$/, /^\/settings\//, /^\/reauth$/, /^\/learn(\/|$)/];
+const PERSONAL = [
+  '/my', '/my/availability', '/my/blockouts', '/my/calendar', '/my/events/7', '/my/giving', '/my/household', '/my/prayer',
+  '/my/serving', '/my/workflows', '/profile', '/reauth', '/settings/security',
+];
 // Public pages and endpoints: used without an account, or called by another service.
 const PUBLIC = [
-  /^\/api\/(?!planning-center\/(?:connection|sync)$)/, /^\/attendance\/7$/, /^\/auth\//, /^\/campus\/switch$/, /^\/email-change\//, /^\/give$/,
-  /^\/groups\/7$/, /^\/app\//, /^\/identity\//, /^\/kiosk\//, /^\/new-here$/, /^\/pledge\//, /^\/prayer/, /^\/recover/, /^\/register\//, /^\/respond\//,
-  /^\/serve\/(apply|gifts|testimonies)$/, /^\/signin$/, /^\/signout$/, /^\/signup$/,
+  '/api/giving/checkout', '/api/giving/portal', '/api/identity/continuation/complete', '/api/identity/continuation/start',
+  '/api/learning/canvas/live-events', '/api/learning/google/pubsub', '/api/planning-center/webhook/7', '/api/prayer-request',
+  '/api/register/manage', '/api/register/submit', '/api/stripe/webhook', '/app/groups/7', '/attendance/7', '/auth/7', '/campus/switch',
+  '/give', '/groups/7', '/identity/continue', '/kiosk/7/household/7', '/new-here', '/pledge/7', '/recover', '/recovery-veto/7',
+  '/register/7', '/respond/7', '/serve/apply', '/serve/gifts', '/serve/testimonies', '/signin', '/signout', '/signup',
 ];
 
 describe('campus of staff pages', () => {
   it('covers every page and endpoint that accepts a change', () => {
-    const changing = pages.filter(changes);
+    const changing = pages.filter((file) => CHANGES.test(source.get(file)!));
     expect(changing.length).toBeGreaterThan(80);
-    const open = changing.map(route).filter((path) => !isStaffRoute(path));
-    expect(open.filter((path) => ![...PERSONAL, ...PUBLIC].some((known) => known.test(path)))).toEqual([]);
+    expect(changing.map(route).filter((path) => !isStaffRoute(path)).sort()).toEqual([...PERSONAL, ...PUBLIC].sort());
     // The access class agrees: whatever needs more than a session is a staff route.
     expect(pages.map(route).filter((path) => !['public', 'authed'].includes(classifyRoute(path)) && !isStaffRoute(path))).toEqual([]);
+  });
+
+  it.each([
+    "if (Astro.request.method === 'POST') {", 'if (request.method !== "POST") {', "if (method === 'DELETE') {",
+    'export const PATCH: APIRoute = ', 'export async function POST(', 'export function DELETE(', '<form class="x" method="post">', "<form method={'post'}>",
+  ])('recognizes a page that accepts a change: %s', (text) => {
+    expect(CHANGES.test(text)).toBe(true);
   });
 
   it('sends changes from scripts with staffFetch', () => {
@@ -49,7 +61,7 @@ describe('campus of staff pages', () => {
       'src/lib/smsProviders.ts': 1,
     };
     const plain = Object.fromEntries([...source].map(([file, text]) => [file,
-      (text.replace(/^\s*(?:\/\/|\*).*$/gm, '').match(/(?<![\w.])fetch\(/g) ?? []).length] as const).filter(([, count]) => count > 0));
+      (text.replace(/^\s*(?:\/\/|\*).*$/gm, '').match(/(?<!\w|(?<!window|globalThis|self)\.)fetch\(/g) ?? []).length] as const).filter(([, count]) => count > 0));
     expect(plain).toEqual(known);
     for (const file of ['src/lib/reg-desk-client.ts', 'src/pages/admin/people/import/map/index.astro']) {
       for (const [, options] of source.get(file)!.matchAll(/(?<!\w)fetch\(([\s\S]*?)\);/g)) expect(options, file).not.toMatch(/method:/);
@@ -59,6 +71,36 @@ describe('campus of staff pages', () => {
   it('uses no other way to send a form', () => {
     const other = /\bform[aA]ction\s*=|sendBeacon|XMLHttpRequest|\.submit\(\)|\bform\w*\.action\s*=[^=]|setAttribute\('action'/;
     expect([...source].filter(([file, text]) => file !== 'src/lib/pageCampus.ts' && other.test(text)).map(([file]) => file)).toEqual([]);
+  });
+
+  it('has no form for a staff page on another page, which would lack the campus', () => {
+    const wrong: string[] = [];
+    for (const [file, text] of source) {
+      if (!file.startsWith('src/pages/') || isStaffRoute(route(file))) continue;
+      for (const [form] of text.matchAll(/<form\b(?:[^>{]|\{[^}]*\})*>/g)) {
+        const action = /method="post"/i.test(form) && /action=(?:"([^"]*)"|\{[^"'`]*["'`]([^"'`]*))/.exec(form);
+        const target = action && (action[1] ?? action[2]).replace(/\$\{[^}]*\}/g, 'en');
+        if (target && isStaffRoute(pathWithoutLocale(target).rest)) wrong.push(`${file} ${target}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('does not show a value that only pages add when a change is refused', async () => {
+    const hidden = new Set<string>();
+    const typed = new Set<string>();
+    for (const [file, text] of source) {
+      if (!file.startsWith('src/components/') && !(file.startsWith('src/pages/') && isStaffRoute(route(file)))) continue;
+      for (const [tag] of text.matchAll(/<(?:input|select|textarea)\b(?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*>/g)) {
+        const name = /\bname="([^"]*)"/.exec(tag)?.[1];
+        if (name) (tag.includes('type="hidden"') ? hidden : typed).add(name);
+      }
+    }
+    const added = [...hidden].filter((name) => !typed.has(name));
+    expect(added).toContain('visitCode');
+    const body = new URLSearchParams(added.map((name) => [name, 'x']));
+    const page = await (await pageCampusChanged(new Request('https://church.example/admin', { method: 'POST', body }), 'en', null)).text();
+    expect([...page.matchAll(/<label>([^<]*)<br>/g)].map(([, name]) => name)).toEqual([]);
   });
 
   it('knows every fixed form target that stays without the campus', () => {
