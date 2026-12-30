@@ -96,6 +96,10 @@ it('recovers linked multilingual records from the scheduled D1 object and refuse
       const query = 'SELECT * FROM ' + table + ' ORDER BY rowid';
       expect(await target.prepare(query).raw(), table).toEqual(await source.prepare(query).raw());
     }
+    const added = await target.prepare(`INSERT INTO people(first_name,last_name,display_name,email)
+      VALUES('After','Restore','After Restore','after@example.test') RETURNING id`).first<number>('id');
+    expect(added).toBeGreaterThan(71);
+    expect(await target.prepare("SELECT display_name FROM people WHERE id=71").first('display_name')).toBe('Zoé 林');
   } finally { await restored.dispose(); }
 });
 
