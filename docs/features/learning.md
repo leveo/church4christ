@@ -55,12 +55,36 @@ one to do next. No demo data or database work is needed.
    It is used only for the suggestion in step 6.
 4. **Create a program.** A program groups courses the way your church speaks about them, such as
    Sunday School. You can rename it later. **Archive** hides its courses from members and pauses
-   their synchronization; nothing is deleted, and **Restore** brings them back.
-5. **Choose courses.** Put each class into a program.
+   their synchronization, including the one a provider notification would start; nothing is deleted,
+   and **Restore** brings them back.
+5. **Choose courses.** Put each class into a program. **Unmap** takes a class out again: members stop
+   seeing it at once. If you map it again, it appears after the next synchronization, for the people
+   who are still in the class.
 6. **Link participants.** Open **Participants** beside a course, choose an account, find the church
    person, and press **Confirm and link**. Nobody sees a course before this step.
 7. **Sync now.** Linked members then see their own courses at `/en/learn`. Later synchronizations
    also run by themselves, one course at a time.
+
+### What members see, and what is left out
+
+Members see work that the provider confirms is for **the whole class**. The rest is left out, because a
+title, date, or attachment can already say something about one student:
+
+- **Work for some students only is not shown to anyone here**, not even to those students. If the
+  provider does not say who an item is for, it is treated the same way. An item that is changed from the
+  whole class to some students disappears at the next synchronization.
+- **Canvas modules are not read.** The module list does not say whether a module is open to some students
+  only, so the pages, files, links, and tools in it are not shown here. Assignments and graded quizzes are.
+  Members open everything else in Canvas.
+- **Canvas practice quizzes and ungraded surveys** have no status to show and are left out.
+
+An item that cannot be read does not stop the class. It is skipped, and whatever was stored for it earlier
+stays as it was. For each class, the Learning page shows how many items the last synchronization could not
+read, and how many it left out on purpose. It does not show which ones. If the first number stays above
+zero, look for unusual items in the provider or report it to the project.
+
+If the provider refuses one class, for example because the connected teacher was removed from it, the page
+names that class and the other classes of the connection continue.
 
 ### Linking people safely
 
@@ -69,14 +93,15 @@ A link decides who can read a person's course work, so the rules are strict:
 - **A person confirms every link.** With the optional email permission the page may point out a
   church person who has verified the same address. It never selects them for you, and it never
   suggests anyone because of a name. An address that was only copied from an old record does not
-  count as verified.
+  count as verified, and an address that several people or a household share suggests nobody.
 - **One account, one person.** Within a connection an account belongs to one person at most, and a
   person has one account at most. Remove the old link before making a different one.
 - **The provider is asked again** when you confirm, so an account that is not in that class cannot
   be linked.
 - **Unlink** asks for one confirmation that names the person and says what is removed. It then stops
-  access at once and deletes the progress stored for that link. Nothing changes in
-  the classroom, and the account and the person can be linked again. After a mistake, link the
+  access at once in every class of the connection and deletes the progress stored for that account. If the
+  list changed after the page was opened, nothing is unlinked and the page asks staff to look again. Nothing
+  changes in the classroom, and the account and the person can be linked again. After a mistake, link the
   account again and sync: everything the provider still has comes back. Records of assignments that
   were deleted at the provider in the meantime do not. The audit log keeps an entry for
   each link and unlink.
@@ -89,9 +114,9 @@ A link decides who can read a person's course work, so the rules are strict:
 
 Each connection, with its courses, participants, and links, belongs to one campus, and a course can
 only go into a program of the same campus. Only people who belong to that campus can be linked.
-**Choose the campus before you add a connection or a program.** A super administrator who adds one
-while **All campuses** is selected adds it to the main campus. Everything else can be done from
-**All campuses**: the work stays with the campus that owns the connection.
+While **All campuses** is selected, the Learning page asks for a campus first, and nothing can be opened or
+changed there before one is chosen. A connection cannot be moved to another campus later. With one active
+campus there is nothing to choose.
 
 The participant list is read from the provider each time the page opens and is not stored. It
 contains the account ID, the name if the provider shares one, the role, and, only while one account
@@ -107,13 +132,13 @@ lists, and course work is asked for linked participants only, where the provider
 One run may read 42 pages of up to 100 records, must finish within 25 seconds, and may hold up to 4,000
 participants, activities, resources, and submissions together, counting the classmates who are not
 linked. These classes were measured against made-up providers that answer in 0.3 seconds, on both
-databases, with 40 materials each:
+databases, with 40 materials each on Google Classroom:
 
 | Class | Assignments | Google Classroom | Canvas |
 |---|---|---|---|
-| 230 participants, 10 linked | 60 | 17 requests, about 4 seconds | 15 requests, about 3 seconds |
-| 40 participants, all linked | 60 | 29 requests, about 10 seconds | 29 requests, about 5 seconds |
-| Largest class of 230 that fits | 100 | 35 linked, 42 requests | 34 linked, 41 requests |
+| 230 participants, 10 linked | 60 | 17 requests, about 4 seconds | 14 requests, about 3 seconds |
+| 40 participants, all linked | 60 | 29 requests, about 10 seconds | 28 requests, about 5 seconds |
+| Largest class of 230 that fits | 100 | 35 linked, 42 requests | 35 linked, 41 requests |
 
 The time depends on how fast the provider answers, because Google Classroom gives a whole class page by
 page: a class of 40 that is linked completely fits while each answer takes less than about 0.8 seconds. A run
@@ -134,7 +159,8 @@ up to 4,000 activities and 4,000 attachments across all of their courses.
 
 A link attached in Google Classroom opens directly when it leads to Google Forms, and otherwise opens its
 Classroom item, where the original link is. Attachments of kinds that Church4Christ does not know, such as
-NotebookLM notebooks, are left out. Canvas files are listed by name, without their type and size.
+NotebookLM notebooks, are left out. They are counted with the items that could not be read. Very long titles
+are shortened.
 
 ## Administrator experience
 

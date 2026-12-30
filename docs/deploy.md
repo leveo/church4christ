@@ -359,20 +359,20 @@ the single-course read is `:id`, while course-child endpoints use `:course_id`:
 url:GET|/api/v1/courses
 url:GET|/api/v1/courses/:id
 url:GET|/api/v1/courses/:course_id/enrollments
-url:GET|/api/v1/courses/:course_id/modules
-url:GET|/api/v1/courses/:course_id/modules/:module_id/items
 url:GET|/api/v1/courses/:course_id/assignments
 url:GET|/api/v1/courses/:course_id/quizzes
 url:GET|/api/v1/courses/:course_id/students/submissions
 ```
 
-Unreleased versions replace four permissions of version 1.9 with `students/submissions`, which reads
+The requests use no `include` parameter, so the key setting **Allow Include Parameters** is not needed.
+
+Unreleased versions replace six permissions of version 1.9 with `students/submissions`, which reads
 the submissions of several learners at once. When upgrading a connected Canvas:
 
 1. Add `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key first.
 2. Deploy, then authorize each Canvas connection again at **Admin → Learning**.
-3. Remove the four permissions that are no longer used: one module item (`items/:id`), pages, files, and
-   the submissions of one assignment.
+3. Remove the six permissions that are no longer used: modules, their items, one module item (`items/:id`),
+   pages, files, and the submissions of one assignment.
 
 Until step 2, a key that enforces scopes refuses the submissions, so synchronization stops and the Learning
 page asks staff to authorize again. The connection stays active and members keep the last complete result.

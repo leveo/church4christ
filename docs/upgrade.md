@@ -900,7 +900,11 @@ with the normal migrate command, even if they already ran a later number.
 - **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
   (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
   (`npm run db:migrate:supabase`). It replaces one trigger so that staff can remove a participant
-  link. No table, column, or row changes.
+  link, and adds two counters to `learning_sync_runs` for the items a synchronization left out. They
+  start at 0. No stored record changes.
+- **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
+  whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
+  is no longer shown. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
 - **Members see courses only through a link that staff confirmed.** Links that already exist keep
   working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
   beside each course to link everyone else.
@@ -916,5 +920,6 @@ with the normal migrate command, even if they already ran a later number.
   [deployment runbook](deploy.md#canvas-oauth-and-signed-live-events).
 - **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
   secrets that you already set.
+- **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
 - **Setup doctor** expects the new migration to be recorded.
-- No down migration. The previous version runs with the new trigger.
+- No down migration. The previous version runs with the changed trigger and the two extra columns.

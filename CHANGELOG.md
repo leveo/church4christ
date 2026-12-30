@@ -19,11 +19,35 @@ than published to npm.
   Works for Google Classroom and Canvas, on D1 and Supabase.
   See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
   Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
-  `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger, no data change). One
-  new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
+  `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger and two counters, no
+  stored record changes). One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
   against a real Google Classroom or Canvas account.
 
+### Changed
+
+- **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
+  whose audience the provider does not state, is not stored, and earlier copies are removed at the next
+  synchronization. Canvas modules are no longer read because their list does not say who can open them, so
+  Canvas pages, files, links and tools are not shown; assignments and graded quizzes are. See
+  [what is left out](docs/features/learning.md#what-members-see-and-what-is-left-out).
+- **An item that cannot be read no longer stops a class.** It is skipped, what was stored for it stays, and
+  the Learning page shows how many items were skipped or left out in each class.
+- **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
+  offer only programs of the connection's campus.
+- **The Learning setup pages are available in all twelve languages.**
+
 ### Fixed
+
+- **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
+  extra values such as the granted scopes; it used to be refused.
+- **Ordinary classes synchronize.** Work returned without an online hand-in, the Canvas Test Student,
+  practice quizzes, surveys and long titles no longer stop a class.
+- **An archived program stays as it is.** A provider notification no longer changes its courses, and Google
+  notification registrations are not renewed while it is archived.
+- **A class that the provider refuses no longer stops the other classes of its connection.** The Learning
+  page names it.
+- **A Canvas course can be unmapped after it was synchronized.** Unmapping ends access at once on both
+  providers, and a course that is mapped again appears after the next synchronization.
 
 - **Authorizing Google Classroom or Canvas no longer fails about one time in ten.** The answer was refused
   whenever the sign-in began at a millisecond ending in zero. No configuration or data migration is required.
@@ -38,13 +62,13 @@ than published to npm.
   Canvas: add the scope `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key
   before deploying, and authorize each Canvas connection again afterwards; until then its synchronization
   may stop with a message for staff, and members keep the last result. See
-  [docs/deploy.md](docs/deploy.md#canvas-oauth-and-signed-live-events). Canvas files no longer show their
-  type and size, which took one request per file.
+  [docs/deploy.md](docs/deploy.md#canvas-oauth-and-signed-live-events).
 - **More kinds of Google Classroom attachments synchronize.** An ordinary website link opens its Classroom
   item, an attachment without a title takes the title of its item, and kinds that Church4Christ does not
   know are left out.
-- **Google Classroom and Canvas requests work on the deployed Worker.** Course lists and
-  synchronization reported the provider as unavailable because of how the request function was called.
+- **Google Classroom and Canvas requests are sent the way the Workers runtime requires.** Course lists and
+  synchronization reported the provider as unavailable because of how the request function was called. This
+  was checked in the local Workers runtime, not on a deployed Worker.
 - **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always
   answered with an error.
 
