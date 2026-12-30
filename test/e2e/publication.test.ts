@@ -4,7 +4,7 @@ import { createLoginToken } from '../../src/lib/auth';
 import { openDb } from '../../src/lib/dbProvider';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { getSetting, setSetting } from '../../src/lib/settings';
-import { cookiePair, get, post, sunday } from './helpers';
+import { cookiePair, get, post } from './helpers';
 
 async function session(id: number, email: string) {
   const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -20,10 +20,20 @@ async function read(path: string, headers: Record<string, string> = {}) {
 const removed = "deleted_at='2025-01-01 00:00:00'";
 const dated = ["status='draft'", "publish_at='2999-01-01 00:00:00'", removed];
 const windows = ['active=0', "starts_at='2999-01-01 00:00:00',ends_at=NULL", "starts_at=NULL,ends_at='2001-01-01 00:00:00'"];
-const archive = `/en/sermons/${sunday(-2).slice(0, 4)}`;
+// Read the seed's dates even if UTC Sunday ends between seeding and the request.
+async function seededPaths(db: ReturnType<typeof openDb>['db']) {
+  const date = async (table: string, column: string) =>
+    String(await db.prepare(`SELECT ${column} FROM ${table} WHERE id=1`).first(column)).slice(0, 10);
+  return {
+    sermons: `/en/sermons/${(await date('sermons', 'sermon_date')).slice(0, 4)}`,
+    bulletins: `/en/bulletin/${await date('bulletins', 'bulletin_date')}?service=1`,
+    prayer_sheets: `/zh/prayer/${await date('prayer_sheets', 'sheet_date')}`,
+    mission_trips: '/en/missions/coastal-clinic',
+  };
+}
 
 for (const { table, path, marker, changes, restore } of [
-  { table: 'sermons', path: archive, marker: 'The Beatitudes',
+  { table: 'sermons', path: '', marker: 'The Beatitudes',
     changes: ["status='draft'", removed], restore: "status='published',deleted_at=NULL" },
   { table: 'testimonies', path: '/en/serve/testimonies', marker: 'Found on a Tuesday Night',
     changes: ["status='P'", "status='R'", removed], restore: "status='A',deleted_at=NULL" },
@@ -35,14 +45,20 @@ for (const { table, path, marker, changes, restore } of [
   it(`reflects publication changes in ${table}`, async () => {
     const { db, end } = openDb(env);
     try {
+      const urls = table === 'sermons'
+        ? [(await seededPaths(db)).sermons, '/en/sermons', '/en/']
+        : table === 'events' ? [path, '/en/'] : [path];
       if (table === 'events') {
         await db.prepare("UPDATE event_i18n SET title='River assembly' WHERE event_id=1 AND locale='en'").run();
       }
       for (const change of changes) {
-        expect(await read(path)).toContain(marker);
+        for (const url of urls) expect(await read(url), url).toContain(marker);
         await db.prepare(`UPDATE ${table} SET ${change} WHERE id=1`).run();
-        expect.soft(await read(path), change).not.toContain(marker);
-        await db.prepare(`UPDATE ${table} SET ${restore} WHERE id=1`).run();
+        try {
+          for (const url of urls) expect.soft(await read(url), `${url} ${change}`).not.toContain(marker);
+        } finally {
+          await db.prepare(`UPDATE ${table} SET ${restore} WHERE id=1`).run();
+        }
       }
     } finally {
       await end();
@@ -50,20 +66,27 @@ for (const { table, path, marker, changes, restore } of [
   });
 }
 
-for (const [table, path, changes] of [
-  ['bulletins', `/en/bulletin/${sunday(-3)}?service=1`, dated],
-  ['prayer_sheets', `/zh/prayer/${sunday(-2)}`, dated],
-  ['mission_trips', '/en/missions/coastal-clinic', ["status='draft'"]],
+for (const [table, list, marker, changes] of [
+  ['bulletins', '/en/bulletin', 'Psalm 100', dated],
+  ['prayer_sheets', '/zh/prayer', '感谢神保守上主日崇拜顺利', dated],
+  ['mission_trips', '/en/missions', 'A clinic by the sea', ["status='draft'"]],
 ] as const) {
-  it(`tracks direct links through publication changes in ${table}`, async () => {
+  it(`tracks direct links and listings through publication changes in ${table}`, async () => {
     const { db, end } = openDb(env);
     try {
+      const path = (await seededPaths(db))[table];
+      const link = `href="${path}"`;
       for (const change of changes) {
-        expect(await read(path)).toContain('<main');
+        expect(await read(path)).toContain(marker);
+        expect(await read(list)).toContain(link);
         await db.prepare(`UPDATE ${table} SET ${change} WHERE id=1`).run();
-        expect.soft((await get(path)).status, change).toBe(404);
-        const reset = table === 'mission_trips' ? '' : ',publish_at=NULL,deleted_at=NULL';
-        await db.prepare(`UPDATE ${table} SET status='published'${reset} WHERE id=1`).run();
+        try {
+          expect.soft((await get(path)).status, change).toBe(404);
+          expect.soft(await read(list), change).not.toContain(link);
+        } finally {
+          const reset = table === 'mission_trips' ? '' : ',publish_at=NULL,deleted_at=NULL';
+          await db.prepare(`UPDATE ${table} SET status='published'${reset} WHERE id=1`).run();
+        }
       }
     } finally {
       await end();
@@ -98,10 +121,13 @@ it('updates builder preview, navigation and sitemap with the publication flag', 
     expect((await post('/admin/navigation', 'action=add-page&slug=welcome', await session(1, 'admin@example.com'))).status).toBe(303);
     expect(await read('/en/')).toContain(path);
     expect(await read('/sitemap.xml')).toContain(path);
-    expect(await read(path)).toContain('Welcome');
+    expect(await read(path)).toContain('Welcome Home');
+    expect(await read(path, limited)).toContain('Welcome Home');
     expect((await toggle(editor)).status).toBe(303);
     expect(await saved()).toBe(0);
-    expect(await read(path, editor)).toContain('Welcome');
+    const preview = await read(path, editor);
+    expect(preview).toContain('Welcome Home');
+    expect(preview).toContain('Draft — visible to editors and admins only.');
     expect.soft((await get(path, limited)).status).toBe(404);
     expect.soft((await get(path)).status).toBe(404);
     expect.soft(await read('/en/')).not.toContain(path);
@@ -110,8 +136,9 @@ it('updates builder preview, navigation and sitemap with the publication flag', 
     expect(await saved()).toBe(1);
     expect((await toggle(limited)).status).toBe(403);
     expect(await saved()).toBe(1);
-    expect(await read(path)).toContain('Welcome');
+    expect(await read(path)).toContain('Welcome Home');
   } finally {
+    await db.prepare("UPDATE custom_pages SET published=1 WHERE slug='welcome'").run();
     await end();
   }
 });
@@ -157,13 +184,13 @@ it('retains the chosen theme through a new sign-in and across public templates',
       '/', '/visit', '/about', '/about/beliefs', '/about/staff', '/about/staff/david-chen',
       '/articles', '/articles/psalms-of-ascent', '/fellowships', '/fellowships/campus',
       '/ministries', '/ministries/worship', '/events', '/sermons', '/bulletin', '/prayer',
-      '/give', '/privacy', '/serve', '/serve/testimonies', '/missions', '/missions/coastal-clinic',
+      '/give', '/privacy', '/serve', '/serve/testimonies', '/missions',
       '/p/welcome', '/new-here', '/groups', '/groups/1', '/signup', '/register', '/signin',
       '/serve/apply', '/serve/opportunities', '/serve/gifts',
     ]) {
       expect(await read('/en' + path), path).toMatch(/<html[^>]*data-theme="harvest"/);
     }
-    for (const path of [archive, `/en/bulletin/${sunday(-3)}?service=1`, `/zh/prayer/${sunday(-2)}`]) {
+    for (const path of Object.values(await seededPaths(db))) {
       expect(await read(path), path).toMatch(/<html[^>]*data-theme="harvest"/);
     }
   } finally {
