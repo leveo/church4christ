@@ -73,6 +73,15 @@ it('shows personal prayer entries on the author’s own tab', async () => {
     expect(await db.prepare('SELECT scope,status FROM prayer_items WHERE body=?').bind(body).first())
       .toEqual({ scope: 'private', status: 'approved' });
     expect(await (await get(path, author)).text()).toContain(body);
+    const pending = 'River request awaiting moderation';
+    expect((await post('/en/my/prayer', new URLSearchParams({
+      _action: 'post', scope: 'church', body: pending, tab: 'mine',
+    }).toString(), author)).status).toBe(303);
+    const queue = await get('/en/my/prayer?tab=pending', await session(1, 'admin@example.com'));
+    expect(queue.status).toBe(200);
+    const moderation = await queue.text();
+    expect(moderation).toContain(pending);
+    expect(moderation).not.toContain(body);
     for (const viewer of [await session(8, 'ben.wu@example.com'), await session(1, 'admin@example.com')]) {
       const church = await get('/en/my/prayer?tab=church', viewer);
       expect(church.status).toBe(200);
@@ -122,6 +131,8 @@ it('records a response once within the invitation window', async () => {
       db.prepare("INSERT INTO roster_assignments (id,plan_id,position_id,person_id,status) VALUES (9001,9001,9001,3,'U')"),
     ]);
     const { raw } = await createRespondToken(db, 3, 9001);
+    const open = async (token: string) => (await get(`/respond/${token}`)).text();
+    expect(await open(raw)).toContain('value="decline"');
     const status = () => db.prepare('SELECT status FROM roster_assignments WHERE id=9001').first('status');
     const first = await createRespondToken(db, 3, 9001);
     await post(`/respond/${first.raw}`, 'action=decline');
@@ -129,9 +140,13 @@ it('records a response once within the invitation window', async () => {
     expect(await (await post(`/respond/${raw}`, 'action=accept')).text()).toContain('Your acceptance has been recorded');
     expect(await status()).toBe('C');
     const expired = await createRespondToken(db, 3, 9001);
+    expect(await open(expired.raw)).toContain('value="decline"');
     await db.prepare("UPDATE tokens SET expires_at='2001-01-01 00:00:00' WHERE token_hash=?")
       .bind(await sha256Hex(expired.raw)).run();
     for (const token of [raw, expired.raw]) {
+      const page = await open(token);
+      expect.soft(page).toContain('This link is no longer valid');
+      expect.soft(page).not.toContain('value="decline"');
       expect.soft(await (await post(`/respond/${token}`, 'action=decline')).text()).toContain('This link is no longer valid');
       expect.soft(await status()).toBe('C');
     }
