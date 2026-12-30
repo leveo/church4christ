@@ -30,6 +30,11 @@ than published to npm.
 
 ### Fixed
 
+- **Authorizing Google Classroom or Canvas no longer fails about one time in ten.** The answer was refused
+  whenever the sign-in began at a millisecond ending in zero. No configuration or data migration is required.
+- **A Learning connection authorized from All campuses works for the campus that owns it.** The stored
+  authorization was filed under the main campus, so staff of the owning campus could not open its class
+  lists. If that happened, authorize the connection once more. No configuration or data migration is required.
 - **Learning synchronizes a class that runs for a whole school year.** A class with two linked members and
   a few assignments used to stop at a limit. Course work is now read as lists and only for linked
   participants where the provider allows it, so 60 assignments fit for 10 linked participants in a class of

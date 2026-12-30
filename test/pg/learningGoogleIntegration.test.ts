@@ -69,14 +69,15 @@ describe.skipIf(!hasPg)('Google Classroom receipt and reconciliation parity (rea
     await sqlA.unsafe(`
       INSERT INTO people(id,display_name,email)
         VALUES(27501,'PG Google Admin','pg-google@example.test');
+      INSERT INTO campuses(id,slug,name) VALUES(27500,'pg-google-north','PG Google North');
       INSERT INTO learning_provider_connections
         (id,provider,display_name,base_url,status,revision,created_by_person_id)
         VALUES(27502,'google_classroom','Classroom',NULL,'active',1,27501);
-      INSERT INTO learning_programs(id,slug,display_name)
-        VALUES(27503,'pg-google','PG Google'),(27513,'pg-google-lifecycle','PG Google Lifecycle');
+      INSERT INTO learning_programs(id,campus_id,slug,display_name)
+        VALUES(27503,1,'pg-google','PG Google'),(27513,27500,'pg-google-lifecycle','PG Google Lifecycle');
       INSERT INTO learning_provider_connections
-        (id,provider,display_name,base_url,status,revision,created_by_person_id)
-        VALUES(27512,'google_classroom','Lifecycle Classroom',NULL,'active',1,27501);
+        (id,campus_id,provider,display_name,base_url,status,revision,created_by_person_id)
+        VALUES(27512,27500,'google_classroom','Lifecycle Classroom',NULL,'active',1,27501);
       INSERT INTO learning_courses
         (id,program_id,connection_id,provider,external_course_id,display_name,launch_url)
         VALUES(27504,27503,27502,'google_classroom','course-1','Old title',
@@ -343,6 +344,11 @@ describe.skipIf(!hasPg)('Google Classroom receipt and reconciliation parity (rea
       WHERE connection_id=27512 ORDER BY feed_type`)).toEqual([
       { feed_type: 'COURSE_ROSTER_CHANGES' }, { feed_type: 'COURSE_WORK_CHANGES' },
     ]);
+    // Written outside a campus-scoped request, so both took the campus of their connection.
+    for (const table of ['learning_courses', 'learning_google_registrations']) {
+      expect(await sqlA.unsafe(`SELECT DISTINCT campus_id FROM ${table} WHERE connection_id=27512`), table)
+        .toEqual([{ campus_id: 27500 }]);
+    }
     expect(deleted).toHaveLength(2);
   });
 

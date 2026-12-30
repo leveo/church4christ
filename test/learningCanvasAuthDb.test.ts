@@ -84,6 +84,20 @@ describe('Canvas OAuth one-time persistence and credential rotation', () => {
     expect(claimed.codeVerifier).toMatch(/^[A-Za-z0-9_-]{86}$/u);
   });
 
+  it.each([0, 7, 10, 120, 950])('accepts a state begun %i ms into a second', async (offset) => {
+    const ring = await importLearningCredentialKeyRing(KEY_SECRET);
+    const nowEpochMs = NOW + offset;
+    const begun = await beginCanvasOAuthState(env.DB as AppDb, {
+      connectionId: 28101, expectedRevision: 0, actorPersonId: 28100,
+      sessionBinding: SESSION, baseUrl: BASE_URL, clientId: 'client', redirectUri: REDIRECT,
+      keyRing: ring, nowEpochMs,
+    });
+    await expect(claimCanvasOAuthState(env.DB as AppDb, {
+      state: begun.state, sessionBinding: SESSION, actorPersonId: 28100,
+      redirectUri: REDIRECT, baseUrl: BASE_URL, keyRing: ring, nowEpochMs: nowEpochMs + 1,
+    })).resolves.toMatchObject({ connectionId: 28101 });
+  });
+
   it('never retargets a pending connection while OAuth state is outstanding', async () => {
     const ring = await importLearningCredentialKeyRing(KEY_SECRET);
     const begun = await beginCanvasOAuthState(env.DB as AppDb, {

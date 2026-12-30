@@ -81,6 +81,14 @@ A link decides who can read a person's course work, so the rules are strict:
   Records never move to another person. Unlink a duplicate person before merging the two records.
 - **Another campus** cannot see these courses, participants, or links.
 
+### With several campuses
+
+Each connection, with its courses, participants, and links, belongs to one campus, and a course can
+only go into a program of the same campus. Only people who belong to that campus can be linked.
+**Choose the campus before you add a connection or a program.** A super administrator who adds one
+while **All campuses** is selected adds it to the main campus. Everything else can be done from
+**All campuses**: the work stays with the campus that owns the connection.
+
 The participant list is read from the provider each time the page opens and is not stored. It
 contains the account ID, the name if the provider shares one, the role, and, only while one account
 is being linked with the optional permission, its email address. Synchronization stores nothing

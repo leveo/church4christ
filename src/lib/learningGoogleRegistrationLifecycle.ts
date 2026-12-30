@@ -303,8 +303,8 @@ export async function commitGoogleClassroomCourseMapping(
         programId, course.externalCourseId, course.displayName, course.launchUrl,
         course.providerUpdatedAt, course.lastSyncedAt, connectionId, claimedRevision, marker,
       ),
-    db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-      SELECT r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
+    db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+      SELECT r.campus_id,r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
       WHERE r.connection_id=?1 AND r.external_course_id=?2
         AND EXISTS (SELECT 1 FROM learning_provider_connections c
           WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)
@@ -317,8 +317,8 @@ export async function commitGoogleClassroomCourseMapping(
   ];
   for (const registration of registrations) {
     statements.push(db.prepare(`INSERT INTO learning_google_registrations
-      (connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time,updated_at)
-      SELECT c.id,?1,?2,?3,?4,?5,datetime('now') FROM learning_provider_connections c
+      (campus_id,connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time,updated_at)
+      SELECT c.campus_id,c.id,?1,?2,?3,?4,?5,datetime('now') FROM learning_provider_connections c
       JOIN learning_courses lc ON lc.connection_id=c.id AND lc.external_course_id=?1
       WHERE c.id=?6 AND c.revision=?7 AND c.operation_marker=?8
         AND lc.provider='google_classroom' AND lc.lifecycle_state='active' AND lc.deleted_at IS NULL`)
@@ -410,8 +410,8 @@ export async function commitGoogleClassroomCourseUnmap(
           connectionId, expectedRevision, courseId, expectedRegistrationIds.length,
           expectedRegistrationIds[0] ?? null, expectedRegistrationIds[1] ?? null,
         ),
-      db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-        SELECT r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
+      db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+        SELECT r.campus_id,r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
         WHERE r.connection_id=?1 AND r.external_course_id=?2
           AND EXISTS (SELECT 1 FROM learning_provider_connections c
             WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)

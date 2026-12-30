@@ -618,9 +618,12 @@ function envelopeFromRow(row: Record<string, unknown>, prefix: 'verifier_' | '')
   const rawEnvelopeVersion = databaseInteger(row.envelope_version);
   if (rawEnvelopeVersion !== 1 && rawEnvelopeVersion !== 2) invalid();
   const envelopeVersion: 1 | 2 = rawEnvelopeVersion === 1 ? 1 : 2;
-  const expiresAt = row.expires_at === null ? null : (() => {
-    try { return learningValidation.timestamp(row.expires_at); } catch { return invalid(); }
-  })();
+  // The expiry is authenticated with the ciphertext exactly as it was written, so it is checked here
+  // but never rewritten: the validator would turn "…950Z" into "…95Z" and decryption would fail.
+  const expiresAt = row.expires_at === null ? null : row.expires_at as string;
+  if (expiresAt !== null) {
+    try { learningValidation.timestamp(expiresAt); } catch { return invalid(); }
+  }
   return Object.freeze({
     ciphertext,
     nonce,
@@ -707,13 +710,13 @@ export async function beginGoogleOAuthState(
           AND deleted_at IS NULL AND operation_marker IS NULL`)
         .bind(marker, challenge.expiresAt, connectionId, expectedRevision),
       db.prepare(`INSERT INTO learning_google_oauth_states
-        (connection_id,state_hash,session_hash,actor_person_id,connection_revision,redirect_uri,
+        (campus_id,connection_id,state_hash,session_hash,actor_person_id,connection_revision,redirect_uri,
          verifier_ciphertext,verifier_nonce,algorithm,key_version,envelope_version,expires_at,claim_marker,created_at)
-        SELECT id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,NULL,datetime('now')
+        SELECT campus_id,id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,NULL,datetime('now')
         FROM learning_provider_connections
         WHERE id=?11 AND provider='google_classroom' AND revision=?12 AND operation_marker=?13
         ON CONFLICT(connection_id) DO UPDATE SET
-          state_hash=excluded.state_hash,session_hash=excluded.session_hash,
+          campus_id=excluded.campus_id,state_hash=excluded.state_hash,session_hash=excluded.session_hash,
           actor_person_id=excluded.actor_person_id,connection_revision=excluded.connection_revision,
           redirect_uri=excluded.redirect_uri,verifier_ciphertext=excluded.verifier_ciphertext,
           verifier_nonce=excluded.verifier_nonce,algorithm=excluded.algorithm,
@@ -840,15 +843,15 @@ export async function completeGoogleOAuthState(
   try {
     const results = await db.batch([
       db.prepare(`INSERT INTO learning_provider_credentials
-        (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
-        SELECT s.connection_id,?1,?2,?3,?4,?5,?11,datetime('now')
+        (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
+        SELECT c.campus_id,s.connection_id,?1,?2,?3,?4,?5,?11,datetime('now')
         FROM learning_google_oauth_states s JOIN learning_provider_connections c ON c.id=s.connection_id
         WHERE s.connection_id=?6 AND s.connection_revision=?7 AND s.actor_person_id=?8
           AND s.redirect_uri=?9 AND s.claim_marker=?10
           AND c.provider='google_classroom' AND c.revision=s.connection_revision
           AND c.operation_marker IS NULL
         ON CONFLICT(connection_id) DO UPDATE SET
-          ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
+          campus_id=excluded.campus_id,ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
           key_version=excluded.key_version,envelope_version=excluded.envelope_version,
           expires_at=excluded.expires_at,updated_at=datetime('now')`)
         .bind(

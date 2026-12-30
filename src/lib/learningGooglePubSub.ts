@@ -478,9 +478,10 @@ export async function acceptGooglePubSubDelivery(
     const marker = uuid(crypto.randomUUID());
     const claimExpiresAt = new Date(Date.parse(delivery.receivedAt) + RECEIPT_CLAIM_TTL_MS).toISOString();
     const result = await db.prepare(`INSERT INTO learning_google_notification_receipts
-      (subscription_name,message_id,registration_id,external_course_id,collection_name,received_at,
+      (campus_id,subscription_name,message_id,registration_id,external_course_id,collection_name,received_at,
        status,attempt_count,claim_marker,claim_expires_at,completed_at)
-      VALUES(?1,?2,?3,?4,?5,?6,'pending',1,?7,?8,NULL)
+      VALUES((SELECT owner.campus_id FROM learning_google_registrations owner WHERE owner.registration_id=?3),
+        ?1,?2,?3,?4,?5,?6,'pending',1,?7,?8,NULL)
       ON CONFLICT(subscription_name,message_id) DO UPDATE SET
         status='pending',attempt_count=learning_google_notification_receipts.attempt_count+1,claim_marker=excluded.claim_marker,
         claim_expires_at=excluded.claim_expires_at,completed_at=NULL
@@ -828,8 +829,8 @@ export async function saveGoogleClassroomRegistration(
   try {
     const statement = expected === null
       ? db.prepare(`INSERT INTO learning_google_registrations
-          (connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time,updated_at)
-          SELECT ?1,?2,?3,?4,?5,?6,?7
+          (campus_id,connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time,updated_at)
+          SELECT c.campus_id,?1,?2,?3,?4,?5,?6,?7
           FROM learning_courses lc JOIN learning_provider_connections c ON c.id=lc.connection_id
           WHERE lc.connection_id=?1 AND lc.external_course_id=?2 AND lc.provider='google_classroom'
             AND c.status='active' AND c.deleted_at IS NULL
@@ -850,8 +851,8 @@ export async function saveGoogleClassroomRegistration(
         );
     if (expected !== null) {
       const results = await db.batch([
-        db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-          SELECT connection_id,'registration',registration_id FROM learning_google_registrations
+        db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+          SELECT campus_id,connection_id,'registration',registration_id FROM learning_google_registrations
           WHERE connection_id=?1 AND external_course_id=?2 AND feed_type=?3 AND registration_id=?4
             AND EXISTS (SELECT 1 FROM learning_provider_connections c
               WHERE c.id=?1 AND c.provider='google_classroom' AND c.status='active'

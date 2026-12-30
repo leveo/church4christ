@@ -559,6 +559,10 @@ export async function revokeCanvasAccessToken(rawInput: {
 function envelopeFromRow(row: Record<string, unknown>, prefix: string): LearningCredentialEnvelope {
   const ciphertext = databaseBytes(row[`${prefix}ciphertext`], 16, 16_384);
   const nonce = databaseBytes(row[`${prefix}nonce`], 12, 12);
+  // The expiry is authenticated with the ciphertext exactly as it was written, so it is checked here
+  // but never rewritten: the validator would turn "…950Z" into "…95Z" and decryption would fail.
+  const expiresAt = row.expires_at === null ? null : row.expires_at as string;
+  if (expiresAt !== null) learningValidation.timestamp(expiresAt);
   return Object.freeze({
     ciphertext,
     nonce,
@@ -566,7 +570,7 @@ function envelopeFromRow(row: Record<string, unknown>, prefix: string): Learning
     keyVersion: dbInteger(row.key_version),
     envelopeVersion: row.envelope_version === 1 || row.envelope_version === 2
       ? row.envelope_version : invalid(),
-    expiresAt: row.expires_at === null ? null : learningValidation.timestamp(row.expires_at),
+    expiresAt,
   });
 }
 
@@ -646,13 +650,13 @@ export async function beginCanvasOAuthState(
           AND deleted_at IS NULL AND operation_marker IS NULL`)
         .bind(marker, challenge.expiresAt, connectionId, baseUrl, expectedRevision),
       db.prepare(`INSERT INTO learning_canvas_oauth_states
-        (connection_id,state_hash,session_hash,actor_person_id,connection_revision,base_url,redirect_uri,
+        (campus_id,connection_id,state_hash,session_hash,actor_person_id,connection_revision,base_url,redirect_uri,
          verifier_ciphertext,verifier_nonce,algorithm,key_version,envelope_version,expires_at,claim_marker,created_at)
-        SELECT id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,?11,NULL,datetime('now')
+        SELECT campus_id,id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,?11,NULL,datetime('now')
         FROM learning_provider_connections
         WHERE id=?12 AND provider='canvas' AND base_url=?4 AND revision=?13 AND operation_marker=?14
         ON CONFLICT(connection_id) DO UPDATE SET
-          state_hash=excluded.state_hash,session_hash=excluded.session_hash,
+          campus_id=excluded.campus_id,state_hash=excluded.state_hash,session_hash=excluded.session_hash,
           actor_person_id=excluded.actor_person_id,connection_revision=excluded.connection_revision,
           base_url=excluded.base_url,redirect_uri=excluded.redirect_uri,
           verifier_ciphertext=excluded.verifier_ciphertext,verifier_nonce=excluded.verifier_nonce,
@@ -815,15 +819,15 @@ export async function completeCanvasOAuthState(
   try {
     const results = await db.batch([
       db.prepare(`INSERT INTO learning_provider_credentials
-        (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
-        SELECT s.connection_id,?1,?2,?3,?4,?5,NULL,datetime('now')
+        (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
+        SELECT c.campus_id,s.connection_id,?1,?2,?3,?4,?5,NULL,datetime('now')
         FROM learning_canvas_oauth_states s JOIN learning_provider_connections c ON c.id=s.connection_id
         WHERE s.connection_id=?6 AND s.connection_revision=?7 AND s.actor_person_id=?8
           AND s.base_url=?9 AND s.redirect_uri=?10 AND s.claim_marker=?11
           AND c.provider='canvas' AND c.base_url=?9 AND c.revision=s.connection_revision
           AND c.operation_marker IS NULL
         ON CONFLICT(connection_id) DO UPDATE SET
-          ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
+          campus_id=excluded.campus_id,ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
           key_version=excluded.key_version,envelope_version=excluded.envelope_version,
           expires_at=NULL,updated_at=datetime('now')`)
         .bind(

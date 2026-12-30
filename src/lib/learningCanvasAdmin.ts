@@ -353,11 +353,11 @@ export async function mapSelectedCanvasCourse(
         course.providerUpdatedAt, input.connectionId, nextRevision, marker,
       ),
     db.prepare(`INSERT INTO learning_canvas_webhook_configs
-      (connection_id,root_account_id,verification_mode,jwk_set_url,status,updated_at)
-      SELECT id,?1,'instructure_jwt',
+      (campus_id,connection_id,root_account_id,verification_mode,jwk_set_url,status,updated_at)
+      SELECT campus_id,id,?1,'instructure_jwt',
         '${CANVAS_LIVE_EVENTS_JWKS_URL}','active',datetime('now')
       FROM learning_provider_connections WHERE id=?2 AND revision=?3 AND operation_marker=?4
-      ON CONFLICT(connection_id) DO UPDATE SET root_account_id=excluded.root_account_id,
+      ON CONFLICT(connection_id) DO UPDATE SET campus_id=excluded.campus_id,root_account_id=excluded.root_account_id,
         status='active',updated_at=datetime('now')
       WHERE learning_canvas_webhook_configs.root_account_id=excluded.root_account_id
       RETURNING connection_id`)
