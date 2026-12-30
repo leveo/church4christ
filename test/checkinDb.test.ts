@@ -219,7 +219,7 @@ describe('check-in/out, roster, and weekly stats', () => {
       for (const row of rows) {
         expect(receipts.find(r => r.checkedIn.includes(row.childName))?.code).toBe(row.securityCode);
       }
-      if (scenario === 'siblings') expect(rows[0].securityCode).not.toBe(rows[1].securityCode);
+      for (const row of rows) expect(row.securityCode).toMatch(/^[A-HJKMNP-Z2-9]{4}$/);
     });
 
     // D1 refuses a statement with more than 100 bound values, and the kiosk form is public.
@@ -300,7 +300,7 @@ describe('check-in/out, roster, and weekly stats', () => {
       }
     });
 
-    it('same household, different event gets a different code (not reused across events)', async () => {
+    it('draws independently for separate events', async () => {
       const otherEventId = await saveEvent(env.DB, { name: "Kids' Church", weekday: null });
 
       // Force distinct codes deterministically: the default code path draws
@@ -453,6 +453,20 @@ describe('generateSecurityCode', () => {
       const code = generateSecurityCode();
       expect(code).toHaveLength(4);
       expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);
+    }
+  });
+
+  it('samples four characters from complete groups of 31', () => {
+    let calls = 0;
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation(((buf: Uint32Array) => {
+      buf.set(calls++ === 0 ? [0xffffffff, 0, 30, 31] : [1, 2, 3, 4]);
+      return buf;
+    }) as typeof crypto.getRandomValues);
+    try {
+      expect(generateSecurityCode()).toBe('A9AB');
+      expect(calls).toBe(2);
+    } finally {
+      random.mockRestore();
     }
   });
 

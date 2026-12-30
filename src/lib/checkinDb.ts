@@ -182,8 +182,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /**
  * Random 4-char security code, e.g. `4X7Q`. The code guards child pickup, so
  * the default path uses the CSPRNG (crypto.getRandomValues); the injectable
- * `rand` exists for deterministic tests only. The tiny modulo bias over a
- * 31-char alphabet is acceptable for a staff-supervised 4-char code.
+ * `rand` exists for deterministic tests only. Discard the incomplete group at the
+ * end of the uint32 range so every character has the same probability.
  */
 export function generateSecurityCode(rand?: () => number): string {
   let code = '';
@@ -192,8 +192,14 @@ export function generateSecurityCode(rand?: () => number): string {
     return code;
   }
   const buf = new Uint32Array(4);
-  crypto.getRandomValues(buf);
-  for (let i = 0; i < 4; i++) code += CODE_ALPHABET[buf[i] % CODE_ALPHABET.length];
+  const limit = Math.floor(2 ** 32 / CODE_ALPHABET.length) * CODE_ALPHABET.length;
+  while (code.length < 4) {
+    crypto.getRandomValues(buf);
+    for (const word of buf) {
+      if (word < limit) code += CODE_ALPHABET[word % CODE_ALPHABET.length];
+      if (code.length === 4) break;
+    }
+  }
   return code;
 }
 

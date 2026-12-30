@@ -179,7 +179,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           return;
         }
         const [first, second] = initial;
-        expect(first.security_code).not.toBe(second.security_code);
+        expect(second.security_code).toMatch(/^[A-HJKMNP-Z2-9]{4}$/);
         expect(responses[0].receipt).toBe(first.security_code);
         expect(responses[1].receipt).toBe(second.security_code);
         if (scenario === 'siblings') return;
@@ -192,7 +192,9 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const res = await post(url, `action=checkout&checkinId=${row.id}&code=${code}`);
           expect(res.status).toBe(200);
         };
-        await pickup(first, second.security_code);
+        const otherCode = second.security_code !== first.security_code ? second.security_code
+          : first.security_code === 'AAAA' ? 'BBBB' : 'AAAA';
+        await pickup(first, otherCode);
         expect(await roster()).toEqual(initial);
         await pickup(first, first.security_code);
         const released = await roster();

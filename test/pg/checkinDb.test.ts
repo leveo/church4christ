@@ -99,7 +99,7 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
       for (const row of rows) {
         expect(receipts.find(r => r.checkedIn.includes(row.childName))?.code).toBe(row.securityCode);
       }
-      if (scenario === 'siblings') expect(rows[0].securityCode).not.toBe(rows[1].securityCode);
+      for (const row of rows) expect(row.securityCode).toMatch(/^[A-HJKMNP-Z2-9]{4}$/);
     } finally {
       await Promise.all(clients.map(client => client.end()));
     }

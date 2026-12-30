@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { checkInChildren, checkOutChild, getHouseholdForKiosk, staffCheckOut, todayRoster } from '../../src/lib/checkinDb';
@@ -17,8 +17,17 @@ export async function familyVisits(raw: AppDb) {
   const admit = (memberIds: number[], pickups?: Map<number, string>) =>
     checkInChildren(db, { ...visit, memberIds, pickups });
   const roster = () => todayRoster(db, date);
-  const first = await admit([91]);
-  const second = await admit([92]);
+  // Exercise distinct draws without assuming random codes never coincide.
+  let draw = 0;
+  const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation(((buf: Uint32Array) =>
+    buf.fill(draw++)) as typeof crypto.getRandomValues);
+  const [first, second] = await (async () => {
+    try {
+      return [await admit([91]), await admit([92])];
+    } finally {
+      random.mockRestore();
+    }
+  })();
   expect(first.code).toBeTruthy();
   expect(second.code).toBeTruthy();
   expect(first.code).not.toBe(second.code);
