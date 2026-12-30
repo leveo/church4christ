@@ -27,7 +27,9 @@ const steps: readonly { readonly key: string; readonly done: boolean; readonly h
 ];
 const next = steps.findIndex((step) => !step.done);
 const syncError = state.lastSyncError === null ? null
-  : ['authentication_required', 'permission_denied'].includes(state.lastSyncError.code) ? 'errorAccess'
+  : state.lastSyncError.code === 'authentication_required' ? 'errorAccess'
+    : state.lastSyncError.code === 'permission_denied' ? 'errorPermission'
+    : state.lastSyncError.code === 'not_found' ? 'errorGone'
     : ['pagination_limit', 'response_too_large'].includes(state.lastSyncError.code) ? 'errorSize' : 'errorOther';
 ---
 

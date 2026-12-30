@@ -33,7 +33,8 @@ const error = Astro.url.searchParams.get('error');
   <div class="mt-6"><MemberPageHeader title={t(lang, 'admin.learning.programs.title')} description={t(lang, 'admin.learning.programs.intro')} eyebrow={t(lang, 'admin.learning.title')} /></div>
   {saved && <p role="status" class="mt-4 max-w-3xl rounded-card bg-success/10 px-4 py-3 text-sm text-success">{t(lang, 'admin.learning.saved')}</p>}
   {error && <p role="alert" class="mt-4 max-w-3xl rounded-card bg-danger/10 px-4 py-3 text-sm text-danger">
-    {t(lang, error === 'name' ? 'admin.learning.programs.nameInvalid' : 'admin.learning.failed')}
+    {t(lang, error === 'name' ? 'admin.learning.programs.nameInvalid'
+      : error === 'name_long' ? 'admin.learning.programs.nameTooLong' : 'admin.learning.failed')}
   </p>}
 
   <form method="post" action="/admin/learning/save-program" class={`mt-6 max-w-3xl ${card} flex flex-wrap items-end gap-3`}>

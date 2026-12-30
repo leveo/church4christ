@@ -363,9 +363,11 @@ const handleRequest = (async (context, next) => {
       ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
-    // Keep the children's console and kiosk on the same sole active campus.
+    // Keep the children's console and kiosk on the same sole active campus. Setting Learning up
+    // also belongs to one campus; the return from a provider's sign-in finds its own.
+    const learningSetup = /^\/admin\/learning(?:\/|$)/u.test(pathname) && !/\/callback\/?$/u.test(pathname);
     const children = pathname.startsWith('/kiosk/') || pathname === '/admin/children' || pathname === '/admin/children/';
-    if (children && campusContext?.mode === 'all') {
+    if ((children || learningSetup) && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();
       if (!results.length) return finish(forbidden(context.locals.locale));
@@ -460,6 +462,16 @@ const handleRequest = (async (context, next) => {
         const area = adminAreaForPath(rest);
         if (!area || !hasAreaAccess(u, area)) return finish(forbidden(context.locals.locale));
       }
+    }
+
+    // With several campuses, whoever sets Learning up first says for which one: the overview page
+    // asks, and nothing else opens or saves before that.
+    const overview = /^\/admin\/learning\/?$/u.test(pathname)
+      && (context.request.method === 'GET' || context.request.method === 'HEAD');
+    if (learningSetup && !overview && campusContext.mode === 'all') {
+      const redirect = context.redirect('/admin/learning', 303);
+      applySecurityHeaders(redirect.headers);
+      return finish(redirect);
     }
 
     // regEventStaff only requires a session in canAccess, so fail closed HERE: the person must hold the

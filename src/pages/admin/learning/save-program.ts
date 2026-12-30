@@ -6,6 +6,7 @@ import { hasExactFields, learningFormId, readLearningAdminForm } from '../../../
 import {
   createLearningStaffProgram,
   learningProgramName,
+  learningProgramNameTooLong,
   renameLearningProgram,
   setLearningProgramStatus,
 } from '../../../lib/learningStaffDb';
@@ -27,17 +28,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (form === null) return redirect('error', 'failed');
   const action = form.get('action');
   const displayName = learningProgramName(form.get('display_name') ?? null);
+  const nameProblem = learningProgramNameTooLong(form.get('display_name') ?? '') ? 'name_long' : 'name';
   const programId = learningFormId(form.get('program_id'));
   const actorPersonId = user!.id;
   try {
     if (action === 'create' && hasExactFields(form, ['action', 'display_name'])) {
-      if (displayName === null) return redirect('error', 'name');
+      if (displayName === null) return redirect('error', nameProblem);
       await createLearningStaffProgram(locals.db, { displayName, actorPersonId });
       return redirect('saved', 'program');
     }
     if (programId === null) return redirect('error', 'failed');
     if (action === 'rename' && hasExactFields(form, ['action', 'program_id', 'display_name'])) {
-      if (displayName === null) return redirect('error', 'name');
+      if (displayName === null) return redirect('error', nameProblem);
       const renamed = await renameLearningProgram(locals.db, { programId, displayName, actorPersonId });
       return renamed ? redirect('saved', 'program') : redirect('error', 'failed');
     }
