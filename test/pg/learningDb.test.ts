@@ -246,6 +246,9 @@ describe.skipIf(!hasPg)('Learning persistence parity (PostgreSQL)', () => {
 
   it('matches D1 stable returned-event, actual-count, and active-only learner semantics', async () => {
     const mapped = await mappedCourse();
+    await linkLearningIdentity(db, {
+      connectionId: 801, provider: 'canvas', externalUserId: 'user-1', personId: 8012,
+    });
     const externalEnrollmentId = learningSyntheticEnrollmentId({
       provider: 'canvas', externalCourseId: 'genesis-1', externalUserId: 'user-1',
     });
@@ -427,6 +430,9 @@ describe.skipIf(!hasPg)('Learning persistence parity (PostgreSQL)', () => {
 
   it('rolls back an entity conflict and preserves the prior complete PostgreSQL generation', async () => {
     const mapped = await mappedCourse();
+    await linkLearningIdentity(db, {
+      connectionId: 801, provider: 'canvas', externalUserId: 'user-1', personId: 8012,
+    });
     const providerEnrollment = {
       connectionId: 801, provider: 'canvas' as const, externalCourseId: 'genesis-1', externalUserId: 'user-1',
       externalEnrollmentId: learningSyntheticEnrollmentId({ provider: 'canvas', externalCourseId: 'genesis-1', externalUserId: 'user-1' }),

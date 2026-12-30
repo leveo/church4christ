@@ -71,6 +71,10 @@ function submission(externalActivityId: string, externalUserId: string, status: 
   };
 }
 
+async function link(externalUserId: string, personId: number) {
+  return linkLearningIdentity(env.DB, { connectionId: 701, provider: 'canvas', externalUserId, personId });
+}
+
 async function seed() {
   await env.DB.prepare(`INSERT INTO people (id,display_name,email,role) VALUES
     (7011,'Learning Admin','learning-admin@example.test','admin'),
@@ -212,6 +216,7 @@ describe('Learning persistence and atomic reconciliation (D1)', () => {
 
   it('atomically upserts one authoritative course generation, deduplicates events, and reconciles absent rows', async () => {
     const { mapped } = await seed();
+    await link('canvas-user-1', 7012);
     const lease = await startLearningSync(env.DB, {
       connectionId: 701, provider: 'canvas', courseId: mapped.courseId, externalCourseId: 'genesis-1',
       trigger: 'manual', startedAt: NOW, urlPolicy: POLICY, leaseExpiresAt: LEASE_END,
@@ -290,6 +295,8 @@ describe('Learning persistence and atomic reconciliation (D1)', () => {
 
   it('scopes learner reads inside SQL by course and person and never leaks another learner or course', async () => {
     const { mapped } = await seed();
+    await link('canvas-user-1', 7012);
+    await link('canvas-user-2', 7013);
     const lease = await startLearningSync(env.DB, {
       connectionId: 701, provider: 'canvas', courseId: mapped.courseId, externalCourseId: 'genesis-1',
       trigger: 'manual', startedAt: NOW, urlPolicy: POLICY, leaseExpiresAt: LEASE_END,
@@ -332,6 +339,7 @@ describe('Learning persistence and atomic reconciliation (D1)', () => {
 
   it('emits stable submitted and returned transitions and reports only actual per-run differences', async () => {
     const { mapped } = await seed();
+    await link('canvas-user-1', 7012);
     const firstLease = await startLearningSync(env.DB, {
       connectionId: 701, provider: 'canvas', courseId: mapped.courseId, externalCourseId: 'genesis-1',
       trigger: 'manual', startedAt: NOW, urlPolicy: POLICY, leaseExpiresAt: LEASE_END,
@@ -378,7 +386,7 @@ describe('Learning persistence and atomic reconciliation (D1)', () => {
     expect(exactReplay).toMatchObject({ scannedCount: 3, changedCount: 0, removedCount: 0, eventCount: 0 });
   });
 
-  it('rejects a generation above the executable D1 plan ceiling before replacing the prior snapshot', async () => {
+  it('rejects a generation above the atomic entity ceiling before replacing the prior snapshot', async () => {
     const { mapped } = await seed();
     const initialLease = await startLearningSync(env.DB, {
       connectionId: 701, provider: 'canvas', courseId: mapped.courseId, externalCourseId: 'genesis-1',
@@ -397,7 +405,7 @@ describe('Learning persistence and atomic reconciliation (D1)', () => {
     await expect(completeLearningCourseSync(env.DB, oversizedLease, {
       course: { ...course(), displayName: 'Oversized generation', lastSyncedAt: LATER }, urlPolicy: POLICY, syncedAt: LATER,
       enrollments: [],
-      activities: Array.from({ length: 50 }, (_, index) => activity(`oversized-${index}`, 'material')),
+      activities: Array.from({ length: learningDb.LEARNING_MAX_ATOMIC_ENTITIES + 1 }, (_, index) => activity(`oversized-${index}`, 'material')),
       resources: [], submissions: [],
     })).rejects.toThrow('learning_limit_exceeded');
     expect(await env.DB.prepare(`SELECT display_name FROM learning_courses WHERE id=?`).bind(mapped.courseId).first())

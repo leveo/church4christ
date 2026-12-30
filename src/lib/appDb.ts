@@ -11,6 +11,12 @@ import type { DbBackend } from './dbProvider';
 export interface AppDbMeta { changes: number; last_row_id?: number; [k: string]: unknown }
 export interface AppDbResult<T = unknown> { results: T[]; meta: AppDbMeta; success?: boolean }
 export interface AppStatement {
+  /**
+   * Set by the Postgres adapter; absent on D1. It lets a module that only receives a
+   * statement or database pick the few expressions the two engines spell differently
+   * (JSON expansion), without a backend argument on every caller.
+   */
+  readonly dialect?: 'postgres';
   bind(...values: unknown[]): AppStatement;
   first<T = unknown>(colName?: string): Promise<T | null>;
   all<T = unknown>(): Promise<AppDbResult<T>>;

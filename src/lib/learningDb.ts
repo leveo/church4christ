@@ -40,26 +40,26 @@ export class LearningAtomicLimitError extends Error {
   constructor() { super('learning_limit_exceeded'); this.name = 'LearningAtomicLimitError'; }
 }
 
-/** Conservative ceiling for one portable D1/PostgreSQL atomic reconciliation. */
-export const LEARNING_MAX_ATOMIC_ENTITIES = 50;
+/**
+ * Ceiling for one atomic reconciliation: linked enrollments, activities, resources,
+ * and submissions together. Every set travels as one JSON parameter, so this bounds
+ * payload size and memory rather than the number of statements.
+ */
+export const LEARNING_MAX_ATOMIC_ENTITIES = 2_000;
 
 // Cloudflare D1 Free permits at most 50 queries per Worker invocation and D1
-// permits at most 100 bound parameters per query. Keep these counts beside the
-// statement builders so the planner and executed paths cannot drift apart.
+// limits one bound value to 2 MB. Keep these counts beside the statement builders
+// so the planner and executed paths cannot drift apart.
 const LEARNING_D1_FREE_QUERY_LIMIT = 50;
-const LEARNING_D1_QUERY_BIND_LIMIT = 100;
+const LEARNING_D1_PAYLOAD_BYTE_LIMIT = 1_900_000;
 const LEARNING_SYNC_START_QUERY_COUNT = 3;
 const LEARNING_SYNC_TERMINAL_BATCH_QUERY_COUNT = 4;
 const LEARNING_SYNC_EXPIRED_STATUS_QUERY_COUNT = 1;
 const LEARNING_SYNC_EXPIRED_RECOVERY_QUERY_COUNT = LEARNING_SYNC_TERMINAL_BATCH_QUERY_COUNT
   + LEARNING_SYNC_EXPIRED_STATUS_QUERY_COUNT;
-const LEARNING_IDENTITY_PREFLIGHT_CHUNK_SIZE = 40;
-const LEARNING_FINALIZATION_FIXED_QUERY_COUNT = 10;
-const LEARNING_FINALIZATION_ENROLLMENT_QUERY_COUNT = 5;
-const LEARNING_FINALIZATION_ACTIVITY_QUERY_COUNT = 3;
-const LEARNING_FINALIZATION_EVENT_QUERY_COUNT = 2;
-const LEARNING_FINALIZATION_RESOURCE_QUERY_COUNT = 2;
-const LEARNING_FINALIZATION_SUBMISSION_QUERY_COUNT = 2;
+/** Finalization costs the same number of statements for any class size. */
+const LEARNING_FINALIZATION_QUERY_COUNT = 14;
+const LEARNING_IDENTITY_RECHECK_QUERY_COUNT = 1;
 export const LEARNING_MAX_RESERVED_D1_QUERIES = LEARNING_D1_FREE_QUERY_LIMIT
   - LEARNING_SYNC_START_QUERY_COUNT - LEARNING_SYNC_TERMINAL_BATCH_QUERY_COUNT;
 
@@ -70,8 +70,33 @@ function assertQueryCount(actual: number, expected: number): void {
   if (actual !== expected) persistenceFailure();
 }
 
-function assertBindCount(actual: number): void {
-  if (actual > LEARNING_D1_QUERY_BIND_LIMIT) throw new LearningAtomicLimitError();
+type PayloadColumn = readonly [name: string, type: 'TEXT' | 'INTEGER'];
+
+/** One JSON array parameter read as a typed row set, in the statement's own SQL dialect. */
+function payloadRows(db: AppDb, parameter: string, columns: readonly PayloadColumn[]): string {
+  return db.prepare('SELECT 1').dialect === 'postgres'
+    ? `(SELECT ${columns.map(([name, type]) => `CAST(item.value->>'${name}' AS ${type}) AS ${name}`).join(',')}
+        FROM jsonb_array_elements(CAST(CAST(${parameter} AS TEXT) AS jsonb)) AS item(value))`
+    : `(SELECT ${columns.map(([name, type]) => `CAST(json_extract(item.value,'$.${name}') AS ${type}) AS ${name}`).join(',')}
+        FROM json_each(${parameter}) item)`;
+}
+
+function payload(rows: readonly Record<string, string | number | null>[]): string {
+  const json = JSON.stringify(rows);
+  if (learningValidation.utf8Bytes(json) > LEARNING_D1_PAYLOAD_BYTE_LIMIT) throw new LearningAtomicLimitError();
+  return json;
+}
+
+/**
+ * Only a live, unmerged person with an active membership in the campus that owns the
+ * connection may hold a provider account or receive its records.
+ */
+export function learningEligiblePersonSql(person: string, campusId: string): string {
+  return `${person}.active=1 AND ${person}.deleted_at IS NULL
+    AND ${person}.identity_state='active' AND ${person}.merged_into_person_id IS NULL
+    AND EXISTS (SELECT 1 FROM campus_memberships membership
+      WHERE membership.person_id=${person}.id AND membership.campus_id=${campusId}
+        AND membership.active=1)`;
 }
 
 function integer(value: unknown, minimum: number = 1, maximum: number = LEARNING_LIMITS.databaseInteger): number {
@@ -215,11 +240,11 @@ export async function mapLearningCourse(
   } catch { return invalid(); }
   try {
     const result = await db.prepare(`INSERT INTO learning_courses
-      (program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
+      (campus_id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
        provider_updated_at,last_synced_at,created_at,updated_at)
-      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,datetime('now'),datetime('now')
+      SELECT c.campus_id,?1,?2,?3,?4,?5,?6,?7,?8,?9,datetime('now'),datetime('now')
       FROM learning_programs p JOIN learning_provider_connections c ON c.id=?2
-      WHERE p.id=?1 AND p.status='active' AND p.deleted_at IS NULL
+      WHERE p.id=?1 AND p.status='active' AND p.deleted_at IS NULL AND p.campus_id=c.campus_id
         AND c.provider=?3 AND c.status='active' AND c.deleted_at IS NULL
         AND ((?3='canvas' AND c.base_url=?10)
           OR (?3='google_classroom' AND c.base_url IS NULL AND ?10 IS NULL))
@@ -258,6 +283,12 @@ function identityRow(value: Record<string, unknown>): LearningIdentityRecord {
   });
 }
 
+/**
+ * Record that one provider account belongs to one church person. Callers must have staff
+ * confirmation. Within a connection an account and a person can each hold one link, so any
+ * other pairing is a conflict and is never overwritten. A link does not wait for a running
+ * synchronization, which keeps using the links it started with.
+ */
 export async function linkLearningIdentity(
   db: AppDb,
   rawInput: {
@@ -265,28 +296,52 @@ export async function linkLearningIdentity(
     readonly provider: LearningProviderKind;
     readonly externalUserId: string;
     readonly personId: number;
+    readonly actorPersonId?: number;
   },
 ): Promise<LearningIdentityRecord> {
-  const input = exact(rawInput, ['connectionId', 'provider', 'externalUserId', 'personId']);
+  const input = exact(rawInput, [
+    'connectionId', 'provider', 'externalUserId', 'personId',
+    ...(Object.hasOwn(rawInput, 'actorPersonId') ? ['actorPersonId'] : []),
+  ]);
   const connectionId = integer(input.connectionId);
   const kind = provider(input.provider);
   const externalUserId = externalId(input.externalUserId);
   const personId = integer(input.personId);
+  const actorPersonId = input.actorPersonId === undefined ? null : integer(input.actorPersonId);
+  const existing = `SELECT i.id AS identity_link_id,i.connection_id,i.person_id,i.external_user_id,i.status
+    FROM learning_identity_links i JOIN learning_provider_connections c ON c.id=i.connection_id
+    WHERE i.connection_id=?1 AND c.provider=?4 AND (i.external_user_id=?2 OR i.person_id=?3)
+    ORDER BY i.id LIMIT 2`;
+  // Written with the link, and only when this call is the one that creates it.
+  const audit = actorPersonId === null ? [] : [
+    db.prepare(`INSERT INTO identity_audit_events
+      (campus_id,event_type,actor_person_id,subject_person_id,metadata_json)
+      SELECT c.campus_id,'learning_identity_linked',?1,p.id,?2
+      FROM learning_provider_connections c JOIN people p ON p.id=?3
+      WHERE c.id=?4 AND c.provider=?5 AND c.deleted_at IS NULL
+        AND ${learningEligiblePersonSql('p', 'c.campus_id')}
+        AND NOT EXISTS (SELECT 1 FROM learning_identity_links i WHERE i.connection_id=?4
+          AND (i.external_user_id=?6 OR i.person_id=?3))`).bind(
+        actorPersonId, JSON.stringify({ connectionId, provider: kind, externalUserId }), personId,
+        connectionId, kind, externalUserId,
+      ),
+  ];
   try {
     const results = await db.batch([
+      // Serializes with another staff member's link or unlink on PostgreSQL.
+      db.prepare('UPDATE learning_provider_connections SET revision=revision WHERE id=?1').bind(connectionId),
+      ...audit,
       db.prepare(`INSERT INTO learning_identity_links
-        (connection_id,person_id,external_user_id,status,created_at,updated_at)
-        SELECT c.id,?1,?2,'active',datetime('now'),datetime('now')
+        (campus_id,connection_id,person_id,external_user_id,status,created_at,updated_at)
+        SELECT c.campus_id,c.id,p.id,?2,'active',datetime('now'),datetime('now')
         FROM learning_provider_connections c JOIN people p ON p.id=?1
-        WHERE c.id=?3 AND c.provider=?4 AND c.deleted_at IS NULL AND c.operation_marker IS NULL
+        WHERE c.id=?3 AND c.provider=?4 AND c.deleted_at IS NULL
+          AND ${learningEligiblePersonSql('p', 'c.campus_id')}
         ON CONFLICT DO NOTHING`).bind(personId, externalUserId, connectionId, kind),
-      db.prepare(`SELECT i.id AS identity_link_id,i.connection_id,i.person_id,i.external_user_id,i.status
-        FROM learning_identity_links i JOIN learning_provider_connections c ON c.id=i.connection_id
-        WHERE i.connection_id=?1 AND c.provider=?4 AND (i.external_user_id=?2 OR i.person_id=?3)
-        ORDER BY i.id LIMIT 2`).bind(connectionId, externalUserId, personId, kind),
+      db.prepare(existing).bind(connectionId, externalUserId, personId, kind),
     ]);
-    if (!Array.isArray(results) || results.length !== 2) persistenceFailure();
-    const rows = resultRows(results[1], 2);
+    if (!Array.isArray(results) || results.length !== 3 + audit.length) persistenceFailure();
+    const rows = resultRows(results[2 + audit.length], 2);
     const matching = rows.find((row) => row.external_user_id === externalUserId && row.person_id === personId);
     if (matching && rows.length === 1 && matching.status === 'active') return identityRow(matching);
     if (rows.length > 0) throw new LearningIdentityConflictError();
@@ -383,12 +438,12 @@ export async function startLearningSync(
             WHERE c.id=?3 AND c.operation_marker=?4 AND c.operation_expires_at=?5
           )`).bind(startedAt, recoveryMarker, connectionId, marker, leaseExpiresAt),
       db.prepare(`INSERT INTO learning_sync_runs
-        (connection_id,course_id,trigger_type,status,started_at,attempt_count,
+        (campus_id,connection_id,course_id,trigger_type,status,started_at,attempt_count,
          scanned_count,changed_count,removed_count,event_count,error_code,lease_marker,lease_expires_at,
          url_policy_fingerprint)
-        SELECT ?1,?2,?3,'running',?4,1,0,0,0,0,NULL,?6,?7,?8
-        WHERE EXISTS (SELECT 1 FROM learning_provider_connections
-          WHERE id=?1 AND provider=?5 AND operation_marker=?6 AND operation_expires_at=?7)
+        SELECT c.campus_id,c.id,?2,?3,'running',?4,1,0,0,0,0,NULL,?6,?7,?8
+        FROM learning_provider_connections c
+        WHERE c.id=?1 AND c.provider=?5 AND c.operation_marker=?6 AND c.operation_expires_at=?7
         RETURNING id AS run_id`).bind(
           connectionId, courseId, triggerType, startedAt, kind, marker, leaseExpiresAt,
           policyFingerprint,
@@ -584,53 +639,12 @@ interface PendingEvent {
   readonly occurredAt: string;
 }
 
-interface LearningSyncExecutionPlan {
-  readonly identityPreflightQueries: number;
-  readonly finalizationQueries: number;
-  readonly maximumInvocationQueries: number;
-  readonly maximumBindCount: number;
-  readonly executable: boolean;
-}
-
-function planLearningSyncExecution(
-  snapshot: NormalizedSnapshot,
-  eventCount: number,
-  reservedInvocationQueries: number,
-): LearningSyncExecutionPlan {
-  const enrollmentCount = snapshot.enrollments.length;
-  const activityCount = snapshot.activities.length;
-  const resourceCount = snapshot.resources.length;
-  const submissionCount = snapshot.submissions.length;
-  const identityPreflightQueries = Math.ceil(enrollmentCount / LEARNING_IDENTITY_PREFLIGHT_CHUNK_SIZE);
-  const finalizationQueries = LEARNING_FINALIZATION_FIXED_QUERY_COUNT
-    + enrollmentCount * LEARNING_FINALIZATION_ENROLLMENT_QUERY_COUNT
-    + activityCount * LEARNING_FINALIZATION_ACTIVITY_QUERY_COUNT
-    + eventCount * LEARNING_FINALIZATION_EVENT_QUERY_COUNT
-    + resourceCount * LEARNING_FINALIZATION_RESOURCE_QUERY_COUNT
-    + submissionCount * LEARNING_FINALIZATION_SUBMISSION_QUERY_COUNT;
-  // If the atomic finalization rejects, completeLearningCourseSync performs one
-  // exact identity recheck. Expired terminal recovery can then lose its claim
-  // and must spend one additional status query after its four-query batch.
-  const maximumInvocationQueries = LEARNING_SYNC_START_QUERY_COUNT
-    + identityPreflightQueries
-    + finalizationQueries
-    + identityPreflightQueries
-    + LEARNING_SYNC_EXPIRED_RECOVERY_QUERY_COUNT;
-  const identityPreflightBinds = enrollmentCount === 0
-    ? 0
-    : 1 + Math.min(enrollmentCount, LEARNING_IDENTITY_PREFLIGHT_CHUNK_SIZE) * 2;
-  const removedCountBinds = 8 + enrollmentCount + activityCount + resourceCount * 2 + submissionCount * 2;
-  const resourceKeepBinds = 3 + resourceCount * 3;
-  const submissionKeepBinds = submissionCount === 0 ? 3 : 5 + submissionCount * 2;
-  const maximumBindCount = Math.max(
-    14, identityPreflightBinds, removedCountBinds, resourceKeepBinds, submissionKeepBinds,
-  );
-  return Object.freeze({
-    identityPreflightQueries, finalizationQueries, maximumInvocationQueries, maximumBindCount,
-    executable: maximumInvocationQueries + reservedInvocationQueries <= LEARNING_D1_FREE_QUERY_LIMIT
-      && maximumBindCount <= LEARNING_D1_QUERY_BIND_LIMIT,
-  });
-}
+/**
+ * The whole invocation must fit D1 Free: starting the run, the finalization batch,
+ * and the expired-lease recovery that follows a rejected batch.
+ */
+const LEARNING_SYNC_MAXIMUM_QUERY_COUNT = LEARNING_SYNC_START_QUERY_COUNT
+  + LEARNING_FINALIZATION_QUERY_COUNT + LEARNING_SYNC_EXPIRED_RECOVERY_QUERY_COUNT;
 
 async function eventsFor(
   snapshot: NormalizedSnapshot,
@@ -697,126 +711,49 @@ function activeLeaseGuard(db: AppDb, own: LearningSyncLease, at: string): AppSta
     )`).bind(own.connectionId, own.provider, own.marker, at, own.runId, own.courseId);
 }
 
-async function assertIdentityMappings(
-  db: AppDb,
-  own: LearningSyncLease,
-  enrollments: readonly ResolvedLearningEnrollment[],
-  guard: () => void = () => undefined,
-): Promise<number> {
-  if (enrollments.length === 0) return 0;
-  let queryCount = 0;
-  try {
-    const chunkSize = LEARNING_IDENTITY_PREFLIGHT_CHUNK_SIZE;
-    for (let start = 0; start < enrollments.length; start += chunkSize) {
-      guard();
-      const chunk = enrollments.slice(start, start + chunkSize);
-      const userPlaceholders = chunk.map((_, index) => `?${index + 2}`).join(',');
-      const personOffset = chunk.length + 2;
-      const personPlaceholders = chunk.map((_, index) => `?${personOffset + index}`).join(',');
-      const values = [
-        own.connectionId,
-        ...chunk.map((item) => item.providerEnrollment.externalUserId),
-        ...chunk.map((item) => item.personId),
-      ];
-      assertBindCount(values.length);
-      const result = await db.prepare(`SELECT person_id,external_user_id,status FROM learning_identity_links
-        WHERE connection_id=?1 AND (
-          external_user_id IN (${userPlaceholders}) OR person_id IN (${personPlaceholders})
-        ) ORDER BY id`).bind(...values).all();
-      queryCount += 1;
-      const rows = resultRows(result, chunk.length * 2);
-      guard();
-      for (const enrollment of chunk) {
-        const exactMatch = rows.find((row) => (
-          row.external_user_id === enrollment.providerEnrollment.externalUserId
-          && row.person_id === enrollment.personId
-        ));
-        if (exactMatch && exactMatch.status !== 'active') throw new LearningIdentityConflictError();
-        const conflict = rows.find((row) => (
-          row.external_user_id === enrollment.providerEnrollment.externalUserId
-          || row.person_id === enrollment.personId
-        ) && !(
-          row.external_user_id === enrollment.providerEnrollment.externalUserId
-          && row.person_id === enrollment.personId
-        ));
-        if (conflict) throw new LearningIdentityConflictError();
-      }
-    }
-    return queryCount;
-  } catch (error) {
-    if (error instanceof LearningIdentityConflictError || error instanceof LearningPersistenceError) throw error;
-    throw new LearningPersistenceError();
-  }
+const ENROLLMENT_PAYLOAD: readonly PayloadColumn[] = [
+  ['external_user_id', 'TEXT'], ['external_enrollment_id', 'TEXT'], ['person_id', 'INTEGER'],
+  ['role', 'TEXT'], ['state', 'TEXT'],
+];
+const ACTIVITY_PAYLOAD: readonly PayloadColumn[] = [
+  ['external_activity_id', 'TEXT'], ['title', 'TEXT'], ['kind', 'TEXT'], ['lifecycle_state', 'TEXT'],
+  ['launch_url', 'TEXT'], ['due_at', 'TEXT'], ['published_at', 'TEXT'], ['provider_updated_at', 'TEXT'],
+];
+const RESOURCE_PAYLOAD: readonly PayloadColumn[] = [
+  ['external_activity_id', 'TEXT'], ['external_resource_id', 'TEXT'], ['title', 'TEXT'], ['kind', 'TEXT'],
+  ['launch_url', 'TEXT'], ['youtube_video_id', 'TEXT'], ['mime_type', 'TEXT'], ['size_bytes', 'INTEGER'],
+  ['provider_updated_at', 'TEXT'],
+];
+const SUBMISSION_PAYLOAD: readonly PayloadColumn[] = [
+  ['external_activity_id', 'TEXT'], ['external_enrollment_id', 'TEXT'], ['external_user_id', 'TEXT'],
+  ['person_id', 'INTEGER'], ['status', 'TEXT'], ['late', 'INTEGER'], ['attempt_number', 'INTEGER'],
+  ['submitted_at', 'TEXT'], ['returned_at', 'TEXT'], ['provider_updated_at', 'TEXT'],
+];
+const EVENT_PAYLOAD: readonly PayloadColumn[] = [
+  ['source_event_id', 'TEXT'], ['event_type', 'TEXT'], ['external_enrollment_id', 'TEXT'],
+  ['external_activity_id', 'TEXT'], ['activity_kind', 'TEXT'], ['occurred_at', 'TEXT'],
+];
+
+/**
+ * True when a resolved enrollment has no active link between exactly that provider
+ * account and that eligible person. Synchronization never creates or repairs a link:
+ * only the confirmed staff action does.
+ */
+function missingIdentitySql(db: AppDb, enrollments: string, connectionId: string): string {
+  return `EXISTS (SELECT 1 FROM ${payloadRows(db, enrollments, ENROLLMENT_PAYLOAD)} p
+    WHERE NOT EXISTS (SELECT 1 FROM learning_identity_links i
+      JOIN people person ON person.id=i.person_id
+      JOIN learning_provider_connections owner ON owner.id=i.connection_id
+      WHERE i.connection_id=${connectionId} AND i.external_user_id=p.external_user_id
+        AND i.person_id=p.person_id AND i.status='active'
+        AND ${learningEligiblePersonSql('person', 'owner.campus_id')}))`;
 }
 
-function removedCountStatement(
-  db: AppDb,
-  own: LearningSyncLease,
-  snapshot: NormalizedSnapshot,
-  finalizationMarker: string,
-): AppStatement {
-  const values: unknown[] = [];
-  const bind = (value: unknown): string => {
-    values.push(value);
-    return '?';
-  };
-  const notIn = (column: string, ids: readonly string[]): string => ids.length === 0
-    ? '1=1'
-    : `${column} NOT IN (${ids.map((id) => bind(id)).join(',')})`;
-  const notPairs = (
-    left: string,
-    right: string,
-    pairs: readonly (readonly [string, string])[],
-  ): string => pairs.length === 0
-    ? '1=1'
-    : `NOT (${pairs.map(([first, second]) => (
-      `(${left}=${bind(first)} AND ${right}=${bind(second)})`
-    )).join(' OR ')})`;
-
-  const courseForEnrollments = bind(own.courseId);
-  const enrollmentAbsent = notIn(
-    'e.external_enrollment_id',
-    snapshot.enrollments.map((item) => item.providerEnrollment.externalEnrollmentId),
-  );
-  const courseForActivities = bind(own.courseId);
-  const activityAbsent = notIn(
-    'a.external_activity_id',
-    snapshot.activities.map((item) => item.externalActivityId),
-  );
-  const courseForResources = bind(own.courseId);
-  const resourceAbsent = notPairs(
-    'a.external_activity_id',
-    'r.external_resource_id',
-    snapshot.resources.map((item) => [item.externalActivityId, item.externalResourceId] as const),
-  );
-  const courseForSubmissions = bind(own.courseId);
-  const submissionAbsent = notPairs(
-    'a.external_activity_id',
-    'e.external_enrollment_id',
-    snapshot.submissions.map((item) => [
-      item.providerSubmission.externalActivityId,
-      item.providerSubmission.externalEnrollmentId,
-    ] as const),
-  );
-  const runId = bind(own.runId);
-  const connectionId = bind(own.connectionId);
-  const courseId = bind(own.courseId);
-  const marker = bind(finalizationMarker);
-  assertBindCount(values.length);
-  return db.prepare(`UPDATE learning_sync_runs SET removed_count=
-    (SELECT COUNT(*) FROM learning_enrollments e
-      WHERE e.course_id=${courseForEnrollments} AND e.state<>'inactive' AND ${enrollmentAbsent})
-    +(SELECT COUNT(*) FROM learning_activities a
-      WHERE a.course_id=${courseForActivities} AND a.lifecycle_state<>'deleted' AND ${activityAbsent})
-    +(SELECT COUNT(*) FROM learning_resources r JOIN learning_activities a ON a.id=r.activity_id
-      WHERE a.course_id=${courseForResources} AND ${resourceAbsent})
-    +(SELECT COUNT(*) FROM learning_submission_snapshots s
-      JOIN learning_activities a ON a.id=s.activity_id
-      JOIN learning_enrollments e ON e.id=s.enrollment_id
-      WHERE s.course_id=${courseForSubmissions} AND ${submissionAbsent})
-    WHERE id=${runId} AND connection_id=${connectionId} AND course_id=${courseId}
-      AND status='running' AND finalization_marker=${marker}`)
-    .bind(...values);
+/** Tell a rejected finalization apart: did an identity link change, or did storage fail? */
+async function identityConflict(db: AppDb, own: LearningSyncLease, enrollments: string): Promise<boolean> {
+  const row = await db.prepare(`SELECT CASE WHEN ${missingIdentitySql(db, '?2', '?1')} THEN 1 ELSE 0 END AS conflict`)
+    .bind(own.connectionId, enrollments).first<Record<string, unknown>>();
+  return row !== null && Number(row.conflict) === 1;
 }
 
 export interface LearningSyncCompletion {
@@ -845,17 +782,133 @@ export async function completeLearningCourseSync(
   if (Date.parse(snapshot.syncedAt) >= Date.parse(own.leaseExpiresAt)) {
     throw new LearningSyncConflictError();
   }
+  if (LEARNING_SYNC_MAXIMUM_QUERY_COUNT + reservedInvocationQueries > LEARNING_D1_FREE_QUERY_LIMIT) {
+    throw new LearningAtomicLimitError();
+  }
   const events = await eventsFor(snapshot, own, guard);
-  const executionPlan = planLearningSyncExecution(snapshot, events.length, reservedInvocationQueries);
-  if (!executionPlan.executable) throw new LearningAtomicLimitError();
-  const identityPreflightQueries = await assertIdentityMappings(db, own, snapshot.enrollments, guard);
-  assertQueryCount(identityPreflightQueries, executionPlan.identityPreflightQueries);
   const policyFingerprint = await learningUrlPolicyFingerprint(snapshot.urlPolicy);
   guard();
   const finalizationMarker = crypto.randomUUID();
+  const enrollmentJson = payload(snapshot.enrollments.map(({ providerEnrollment: item, personId }) => ({
+    external_user_id: item.externalUserId, external_enrollment_id: item.externalEnrollmentId,
+    person_id: personId, role: item.role, state: item.state,
+  })));
+  const activityJson = payload(snapshot.activities.map((item) => ({
+    external_activity_id: item.externalActivityId, title: item.title, kind: item.kind,
+    lifecycle_state: item.lifecycleState, launch_url: item.launchUrl, due_at: item.dueAt,
+    published_at: item.publishedAt, provider_updated_at: item.providerUpdatedAt,
+  })));
+  const resourceJson = payload(snapshot.resources.map((item) => ({
+    external_activity_id: item.externalActivityId, external_resource_id: item.externalResourceId,
+    title: item.title, kind: item.kind, launch_url: item.launchUrl, youtube_video_id: item.youtubeVideoId,
+    mime_type: item.mimeType, size_bytes: item.sizeBytes, provider_updated_at: item.providerUpdatedAt,
+  })));
+  const submissionJson = payload(snapshot.submissions.map(({ providerSubmission: item, personId }) => ({
+    external_activity_id: item.externalActivityId, external_enrollment_id: item.externalEnrollmentId,
+    external_user_id: item.externalUserId, person_id: personId, status: item.status, late: item.late,
+    attempt_number: item.attemptNumber, submitted_at: item.submittedAt, returned_at: item.returnedAt,
+    provider_updated_at: item.providerUpdatedAt,
+  })));
+  const eventJson = payload(events.map((item) => ({
+    source_event_id: item.sourceEventId, event_type: item.eventType,
+    external_enrollment_id: item.externalEnrollmentId, external_activity_id: item.externalActivityId,
+    activity_kind: item.activityKind, occurred_at: item.occurredAt,
+  })));
+  const rows = {
+    enrollments: (parameter: string) => payloadRows(db, parameter, ENROLLMENT_PAYLOAD),
+    activities: (parameter: string) => payloadRows(db, parameter, ACTIVITY_PAYLOAD),
+    resources: (parameter: string) => payloadRows(db, parameter, RESOURCE_PAYLOAD),
+    submissions: (parameter: string) => payloadRows(db, parameter, SUBMISSION_PAYLOAD),
+    events: (parameter: string) => payloadRows(db, parameter, EVENT_PAYLOAD),
+  };
+  // Every write below applies only while this run holds the claim made by the second statement.
+  const claimed = (runId: string, marker: string): string => `EXISTS (SELECT 1 FROM learning_sync_runs claim
+    WHERE claim.id=${runId} AND claim.status='running' AND claim.finalization_marker=${marker})`;
+  // The course owns the campus of everything stored under it. Synchronization runs outside a
+  // staff request, so the campus is written explicitly instead of relying on request scoping.
+  const courseCampus = (courseId: string): string =>
+    `(SELECT owner.campus_id FROM learning_courses owner WHERE owner.id=${courseId})`;
+
+  const scannedCount = snapshot.enrollments.length + snapshot.activities.length
+    + snapshot.resources.length + snapshot.submissions.length;
+
+  // CROSS JOIN keeps the payload as the outer loop on SQLite, so it is parsed once per statement.
   const statements: AppStatement[] = [
-    activeLeaseGuard(db, own, snapshot.syncedAt),
-    db.prepare(`UPDATE learning_sync_runs SET finalization_marker=?1
+    // Touching the connection row serializes finalization with staff linking and unlinking on
+    // PostgreSQL. A lost lease, a changed link, or a changed activity kind violates the revision
+    // CHECK, which rolls the whole batch back on both backends.
+    db.prepare(`UPDATE learning_provider_connections SET revision=CASE WHEN
+        provider<>?2 OR status<>'active' OR deleted_at IS NOT NULL
+        OR operation_marker IS NULL OR operation_marker<>?3
+        OR operation_expires_at IS NULL OR operation_expires_at<=?4
+        OR NOT EXISTS (SELECT 1 FROM learning_sync_runs r
+          WHERE r.id=?5 AND r.connection_id=?1 AND r.course_id=?6
+            AND r.status='running' AND r.lease_marker=?3
+            AND r.finalization_marker IS NULL AND r.lease_expires_at>?4)
+        OR ${missingIdentitySql(db, '?7', '?1')}
+        OR EXISTS (SELECT 1 FROM ${rows.enrollments('?7')} p
+          CROSS JOIN learning_identity_links i CROSS JOIN learning_enrollments e
+          WHERE i.connection_id=?1 AND i.external_user_id=p.external_user_id AND e.course_id=?6
+            AND ((e.external_enrollment_id=p.external_enrollment_id AND e.identity_link_id<>i.id)
+              OR (e.external_enrollment_id<>p.external_enrollment_id AND e.identity_link_id=i.id)))
+        OR EXISTS (SELECT 1 FROM ${rows.activities('?8')} p CROSS JOIN learning_activities a
+          WHERE a.course_id=?6 AND a.external_activity_id=p.external_activity_id AND a.kind<>p.kind)
+      THEN -1 ELSE revision END WHERE id=?1`).bind(
+        own.connectionId, own.provider, own.marker, snapshot.syncedAt, own.runId, own.courseId,
+        enrollmentJson, activityJson,
+      ),
+    // Claim the run and count what this generation changes, before anything is written.
+    db.prepare(`UPDATE learning_sync_runs SET finalization_marker=?1,
+        changed_count=
+          (SELECT COUNT(*) FROM ${rows.enrollments('?9')} p WHERE NOT EXISTS (
+            SELECT 1 FROM learning_enrollments e
+            JOIN learning_identity_links i ON i.id=e.identity_link_id AND i.connection_id=e.connection_id
+            WHERE e.course_id=?4 AND e.connection_id=?3 AND e.external_enrollment_id=p.external_enrollment_id
+              AND i.person_id=p.person_id AND i.external_user_id=p.external_user_id AND i.status='active'
+              AND e.role=p.role AND e.state=p.state))
+          +(SELECT COUNT(*) FROM ${rows.activities('?10')} p WHERE NOT EXISTS (
+            SELECT 1 FROM learning_activities a
+            WHERE a.course_id=?4 AND a.external_activity_id=p.external_activity_id
+              AND a.title=p.title AND a.kind=p.kind AND a.lifecycle_state=p.lifecycle_state
+              AND a.launch_url=p.launch_url AND a.due_at IS NOT DISTINCT FROM p.due_at
+              AND a.published_at IS NOT DISTINCT FROM p.published_at
+              AND a.provider_updated_at IS NOT DISTINCT FROM p.provider_updated_at))
+          +(SELECT COUNT(*) FROM ${rows.resources('?11')} p WHERE NOT EXISTS (
+            SELECT 1 FROM learning_resources r JOIN learning_activities a ON a.id=r.activity_id
+            WHERE a.course_id=?4 AND a.external_activity_id=p.external_activity_id
+              AND r.external_resource_id=p.external_resource_id AND r.title=p.title AND r.kind=p.kind
+              AND r.launch_url=p.launch_url AND r.youtube_video_id IS NOT DISTINCT FROM p.youtube_video_id
+              AND r.mime_type IS NOT DISTINCT FROM p.mime_type
+              AND r.size_bytes IS NOT DISTINCT FROM p.size_bytes
+              AND r.provider_updated_at IS NOT DISTINCT FROM p.provider_updated_at))
+          +(SELECT COUNT(*) FROM ${rows.submissions('?12')} p WHERE NOT EXISTS (
+            SELECT 1 FROM learning_submission_snapshots s
+            JOIN learning_activities a ON a.id=s.activity_id
+            JOIN learning_enrollments e ON e.id=s.enrollment_id
+            WHERE s.course_id=?4 AND a.external_activity_id=p.external_activity_id
+              AND e.external_enrollment_id=p.external_enrollment_id AND s.status=p.status
+              AND s.late=p.late AND s.attempt_number=p.attempt_number
+              AND s.submitted_at IS NOT DISTINCT FROM p.submitted_at
+              AND s.returned_at IS NOT DISTINCT FROM p.returned_at
+              AND s.provider_updated_at IS NOT DISTINCT FROM p.provider_updated_at)),
+        removed_count=
+          (SELECT COUNT(*) FROM learning_enrollments e WHERE e.course_id=?4 AND e.state<>'inactive'
+            AND e.external_enrollment_id NOT IN (
+              SELECT p.external_enrollment_id FROM ${rows.enrollments('?9')} p))
+          +(SELECT COUNT(*) FROM learning_activities a WHERE a.course_id=?4 AND a.lifecycle_state<>'deleted'
+            AND a.external_activity_id NOT IN (
+              SELECT p.external_activity_id FROM ${rows.activities('?10')} p))
+          +(SELECT COUNT(*) FROM learning_resources r JOIN learning_activities a ON a.id=r.activity_id
+            WHERE a.course_id=?4 AND (a.external_activity_id,r.external_resource_id) NOT IN (
+              SELECT p.external_activity_id,p.external_resource_id FROM ${rows.resources('?11')} p))
+          +(SELECT COUNT(*) FROM learning_submission_snapshots s
+            JOIN learning_activities a ON a.id=s.activity_id
+            JOIN learning_enrollments e ON e.id=s.enrollment_id
+            WHERE s.course_id=?4 AND (a.external_activity_id,e.external_enrollment_id) NOT IN (
+              SELECT p.external_activity_id,p.external_enrollment_id FROM ${rows.submissions('?12')} p)),
+        event_count=(SELECT COUNT(*) FROM ${rows.events('?13')} p WHERE NOT EXISTS (
+          SELECT 1 FROM learning_activity_events ev
+          WHERE ev.connection_id=?3 AND ev.source_event_id=p.source_event_id))
       WHERE id=?2 AND connection_id=?3 AND course_id=?4 AND status='running'
         AND lease_marker=?5 AND lease_expires_at>?6 AND finalization_marker IS NULL
         AND url_policy_fingerprint=?8
@@ -863,267 +916,101 @@ export async function completeLearningCourseSync(
           WHERE c.id=?3 AND c.provider=?7 AND c.operation_marker=?5
             AND c.operation_expires_at>?6 AND c.status='active' AND c.deleted_at IS NULL)
       RETURNING id AS run_id`).bind(
-        finalizationMarker, own.runId, own.connectionId, own.courseId,
-        own.marker, snapshot.syncedAt, own.provider, policyFingerprint,
+        finalizationMarker, own.runId, own.connectionId, own.courseId, own.marker, snapshot.syncedAt,
+        own.provider, policyFingerprint, enrollmentJson, activityJson, resourceJson, submissionJson, eventJson,
       ),
-    removedCountStatement(db, own, snapshot, finalizationMarker),
-  ];
-
-  for (const resolved of snapshot.enrollments) {
-    const enrollment = resolved.providerEnrollment;
-    statements.push(
-      db.prepare(`UPDATE learning_sync_runs SET changed_count=changed_count+1
-        WHERE id=?1 AND status='running' AND finalization_marker=?9 AND NOT EXISTS (
-          SELECT 1 FROM learning_enrollments e
-          JOIN learning_identity_links i ON i.id=e.identity_link_id AND i.connection_id=e.connection_id
-          WHERE e.course_id=?2 AND e.connection_id=?3 AND e.external_enrollment_id=?4
-            AND i.person_id=?5 AND i.external_user_id=?6 AND i.status='active'
-            AND e.role=?7 AND e.state=?8
-        )`).bind(
-          own.runId, own.courseId, own.connectionId, enrollment.externalEnrollmentId,
-          resolved.personId, enrollment.externalUserId, enrollment.role, enrollment.state,
-          finalizationMarker,
-        ),
-      db.prepare(`INSERT INTO learning_identity_links
-        (connection_id,person_id,external_user_id,status,created_at,updated_at)
-        SELECT ?1,?2,?3,'active',?4,?4 WHERE EXISTS (
-          SELECT 1 FROM learning_sync_runs r
-          WHERE r.id=?5 AND r.status='running' AND r.finalization_marker=?6
-        ) ON CONFLICT DO NOTHING`).bind(
-          own.connectionId, resolved.personId, enrollment.externalUserId, snapshot.syncedAt,
-          own.runId, finalizationMarker,
-        ),
-      db.prepare(`UPDATE learning_enrollments SET connection_id=0
-        WHERE course_id=?1 AND (
-          external_enrollment_id=?2 OR identity_link_id=(SELECT id FROM learning_identity_links
-            WHERE connection_id=?3 AND person_id=?4 AND external_user_id=?5)
-        ) AND NOT (
-          external_enrollment_id=?2 AND identity_link_id=(SELECT id FROM learning_identity_links
-            WHERE connection_id=?3 AND person_id=?4 AND external_user_id=?5)
-        ) AND EXISTS (SELECT 1 FROM learning_sync_runs r
-          WHERE r.id=?6 AND r.status='running' AND r.finalization_marker=?7)`).bind(
-          own.courseId, enrollment.externalEnrollmentId, own.connectionId,
-          resolved.personId, enrollment.externalUserId, own.runId, finalizationMarker,
-        ),
-      db.prepare(`INSERT INTO learning_enrollments
-        (connection_id,course_id,identity_link_id,external_enrollment_id,role,state,last_synced_at,created_at,updated_at)
-        SELECT ?1,?2,i.id,?3,?4,?5,?6,?6,?6 FROM learning_identity_links i
-        WHERE i.connection_id=?1 AND i.person_id=?7 AND i.external_user_id=?8 AND i.status='active'
-          AND EXISTS (SELECT 1 FROM learning_sync_runs r
-            WHERE r.id=?9 AND r.status='running' AND r.finalization_marker=?10)
-        ON CONFLICT(course_id,external_enrollment_id) DO UPDATE SET
-          role=excluded.role,state=excluded.state,last_synced_at=excluded.last_synced_at,
-          updated_at=excluded.updated_at`).bind(
-          own.connectionId, own.courseId, enrollment.externalEnrollmentId,
-          enrollment.role, enrollment.state, snapshot.syncedAt,
-          resolved.personId, enrollment.externalUserId, own.runId, finalizationMarker,
-        ),
-      db.prepare(`UPDATE learning_provider_connections SET revision=-1
-        WHERE id=?1 AND operation_marker=?2
-          AND EXISTS (SELECT 1 FROM learning_sync_runs r
-            WHERE r.id=?3 AND r.finalization_marker=?4 AND r.status='running')
-          AND NOT EXISTS (
-            SELECT 1 FROM learning_identity_links i
-            JOIN learning_enrollments e ON e.identity_link_id=i.id AND e.connection_id=i.connection_id
-            WHERE i.connection_id=?1 AND i.person_id=?5 AND i.external_user_id=?6 AND i.status='active'
-              AND e.course_id=?7 AND e.external_enrollment_id=?8 AND e.role=?9 AND e.state=?10
-          )`).bind(
-          own.connectionId, own.marker, own.runId, finalizationMarker,
-          resolved.personId, enrollment.externalUserId, own.courseId,
-          enrollment.externalEnrollmentId, enrollment.role, enrollment.state,
-        ),
-    );
-  }
-
-  for (const activity of snapshot.activities) {
-    statements.push(
-      db.prepare(`UPDATE learning_sync_runs SET changed_count=changed_count+1
-        WHERE id=?1 AND status='running' AND finalization_marker=?11 AND NOT EXISTS (
-          SELECT 1 FROM learning_activities a WHERE a.course_id=?2 AND a.external_activity_id=?3
-            AND a.title=?4 AND a.kind=?5 AND a.lifecycle_state=?6 AND a.launch_url=?7
-            AND a.due_at IS NOT DISTINCT FROM ?8 AND a.published_at IS NOT DISTINCT FROM ?9
-            AND a.provider_updated_at IS NOT DISTINCT FROM ?10
-        )`).bind(
-          own.runId, own.courseId, activity.externalActivityId, activity.title, activity.kind,
-          activity.lifecycleState, activity.launchUrl, activity.dueAt, activity.publishedAt,
-          activity.providerUpdatedAt, finalizationMarker,
-        ),
-      db.prepare(`UPDATE learning_activities SET kind='__learning_kind_conflict__'
-        WHERE course_id=?1 AND external_activity_id=?2 AND kind<>?3
-          AND EXISTS (SELECT 1 FROM learning_sync_runs r
-            WHERE r.id=?4 AND r.status='running' AND r.finalization_marker=?5)`)
-        .bind(own.courseId, activity.externalActivityId, activity.kind, own.runId, finalizationMarker),
-      db.prepare(`INSERT INTO learning_activities
-        (course_id,external_activity_id,title,kind,lifecycle_state,launch_url,due_at,published_at,
-         provider_updated_at,last_synced_at,created_at,updated_at)
-        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10,?10
-        WHERE EXISTS (SELECT 1 FROM learning_sync_runs r
-          WHERE r.id=?11 AND r.status='running' AND r.finalization_marker=?12)
-        ON CONFLICT(course_id,external_activity_id) DO UPDATE SET
-          title=excluded.title,lifecycle_state=excluded.lifecycle_state,launch_url=excluded.launch_url,
-          due_at=excluded.due_at,published_at=excluded.published_at,
-          provider_updated_at=excluded.provider_updated_at,last_synced_at=excluded.last_synced_at,
-          updated_at=excluded.updated_at`).bind(
-          own.courseId, activity.externalActivityId, activity.title, activity.kind,
-          activity.lifecycleState, activity.launchUrl, activity.dueAt, activity.publishedAt,
-          activity.providerUpdatedAt, snapshot.syncedAt, own.runId, finalizationMarker,
-        ),
-    );
-  }
-
-  for (const event of events) {
-    statements.push(
-      db.prepare(`UPDATE learning_sync_runs SET event_count=event_count+1
-        WHERE id=?1 AND connection_id=?2 AND status='running' AND finalization_marker=?4 AND NOT EXISTS (
-          SELECT 1 FROM learning_activity_events
-          WHERE connection_id=?2 AND source_event_id=?3
-        )`).bind(own.runId, own.connectionId, event.sourceEventId, finalizationMarker),
-      db.prepare(`INSERT INTO learning_activity_events
-      (id,connection_id,provider,source_event_id,event_type,person_id,identity_link_id,
+    db.prepare(`INSERT INTO learning_enrollments
+      (campus_id,connection_id,course_id,identity_link_id,external_enrollment_id,role,state,
+       last_synced_at,created_at,updated_at)
+      SELECT ${courseCampus('?2')},i.connection_id,?2,i.id,p.external_enrollment_id,p.role,p.state,?3,?3,?3
+      FROM ${rows.enrollments('?4')} p CROSS JOIN learning_identity_links i
+      WHERE i.connection_id=?1 AND i.external_user_id=p.external_user_id AND i.person_id=p.person_id
+        AND i.status='active' AND ${claimed('?5', '?6')}
+      ON CONFLICT(course_id,external_enrollment_id) DO UPDATE SET
+        campus_id=excluded.campus_id,role=excluded.role,state=excluded.state,
+        last_synced_at=excluded.last_synced_at,updated_at=excluded.updated_at`).bind(
+        own.connectionId, own.courseId, snapshot.syncedAt, enrollmentJson, own.runId, finalizationMarker,
+      ),
+    db.prepare(`INSERT INTO learning_activities
+      (campus_id,course_id,external_activity_id,title,kind,lifecycle_state,launch_url,due_at,published_at,
+       provider_updated_at,last_synced_at,created_at,updated_at)
+      SELECT ${courseCampus('?1')},?1,p.external_activity_id,p.title,p.kind,p.lifecycle_state,p.launch_url,
+        p.due_at,p.published_at,p.provider_updated_at,?2,?2,?2
+      FROM ${rows.activities('?3')} p WHERE ${claimed('?4', '?5')}
+      ON CONFLICT(course_id,external_activity_id) DO UPDATE SET
+        campus_id=excluded.campus_id,title=excluded.title,lifecycle_state=excluded.lifecycle_state,
+        launch_url=excluded.launch_url,due_at=excluded.due_at,published_at=excluded.published_at,
+        provider_updated_at=excluded.provider_updated_at,last_synced_at=excluded.last_synced_at,
+        updated_at=excluded.updated_at`).bind(
+        own.courseId, snapshot.syncedAt, activityJson, own.runId, finalizationMarker,
+      ),
+    db.prepare(`INSERT INTO learning_activity_events
+      (campus_id,id,connection_id,provider,source_event_id,event_type,person_id,identity_link_id,
        enrollment_id,course_id,activity_id,activity_kind,occurred_at,ingested_at)
-      SELECT ?1,?2,?3,?1,?4,i.person_id,i.id,e.id,?5,a.id,?6,?7,?8
-      FROM learning_enrollments e
-      JOIN learning_identity_links i ON i.id=e.identity_link_id AND i.connection_id=e.connection_id
-      LEFT JOIN learning_activities a ON a.course_id=e.course_id AND a.external_activity_id=?9
-      WHERE e.course_id=?5 AND e.connection_id=?2 AND e.external_enrollment_id=?10
-        AND ((?9 IS NULL AND a.id IS NULL) OR (?9 IS NOT NULL AND a.id IS NOT NULL))
-        AND EXISTS (SELECT 1 FROM learning_sync_runs r
-          WHERE r.id=?11 AND r.status='running' AND r.finalization_marker=?12)
+      SELECT ${courseCampus('?3')},p.source_event_id,e.connection_id,?2,p.source_event_id,p.event_type,
+        i.person_id,i.id,e.id,e.course_id,a.id,p.activity_kind,p.occurred_at,?4
+      FROM ${rows.events('?5')} p
+      CROSS JOIN learning_enrollments e
+      CROSS JOIN learning_identity_links i
+      LEFT JOIN learning_activities a ON a.course_id=e.course_id
+        AND a.external_activity_id=p.external_activity_id
+      WHERE e.course_id=?3 AND e.connection_id=?1 AND e.external_enrollment_id=p.external_enrollment_id
+        AND i.id=e.identity_link_id AND i.connection_id=e.connection_id AND i.status='active'
+        AND ((p.external_activity_id IS NULL AND a.id IS NULL)
+          OR (p.external_activity_id IS NOT NULL AND a.id IS NOT NULL))
+        AND ${claimed('?6', '?7')}
       ON CONFLICT(connection_id,source_event_id) DO NOTHING`).bind(
-      event.sourceEventId, own.connectionId, own.provider, event.eventType, own.courseId,
-      event.activityKind, event.occurredAt, snapshot.syncedAt, event.externalActivityId,
-      event.externalEnrollmentId, own.runId, finalizationMarker,
+        own.connectionId, own.provider, own.courseId, snapshot.syncedAt, eventJson, own.runId,
+        finalizationMarker,
       ),
-    );
-  }
-
-  for (const resource of snapshot.resources) {
-    statements.push(
-      db.prepare(`UPDATE learning_sync_runs SET changed_count=changed_count+1
-        WHERE id=?1 AND status='running' AND finalization_marker=?12 AND NOT EXISTS (
-          SELECT 1 FROM learning_resources r JOIN learning_activities a ON a.id=r.activity_id
-          WHERE a.course_id=?2 AND a.external_activity_id=?3 AND r.external_resource_id=?4
-            AND r.title=?5 AND r.kind=?6 AND r.launch_url=?7
-            AND r.youtube_video_id IS NOT DISTINCT FROM ?8
-            AND r.mime_type IS NOT DISTINCT FROM ?9
-            AND r.size_bytes IS NOT DISTINCT FROM ?10
-            AND r.provider_updated_at IS NOT DISTINCT FROM ?11
-        )`).bind(
-          own.runId, own.courseId, resource.externalActivityId, resource.externalResourceId,
-          resource.title, resource.kind, resource.launchUrl, resource.youtubeVideoId,
-          resource.mimeType, resource.sizeBytes, resource.providerUpdatedAt, finalizationMarker,
-        ),
-      db.prepare(`INSERT INTO learning_resources
-        (activity_id,external_resource_id,title,kind,launch_url,youtube_video_id,mime_type,
-         size_bytes,provider_updated_at,created_at,updated_at)
-        SELECT a.id,?1,?2,?3,?4,?5,?6,?7,?8,?9,?9 FROM learning_activities a
-        WHERE a.course_id=?10 AND a.external_activity_id=?11
-          AND EXISTS (SELECT 1 FROM learning_sync_runs sync_run
-            WHERE sync_run.id=?12 AND sync_run.status='running'
-              AND sync_run.finalization_marker=?13)
-        ON CONFLICT(activity_id,external_resource_id) DO UPDATE SET
-          title=excluded.title,kind=excluded.kind,launch_url=excluded.launch_url,
-          youtube_video_id=excluded.youtube_video_id,mime_type=excluded.mime_type,
-          size_bytes=excluded.size_bytes,provider_updated_at=excluded.provider_updated_at,
-          updated_at=excluded.updated_at`).bind(
-        resource.externalResourceId, resource.title, resource.kind, resource.launchUrl,
-        resource.youtubeVideoId, resource.mimeType, resource.sizeBytes,
-        resource.providerUpdatedAt, snapshot.syncedAt, own.courseId, resource.externalActivityId,
-        own.runId, finalizationMarker,
+    db.prepare(`INSERT INTO learning_resources
+      (campus_id,activity_id,external_resource_id,title,kind,launch_url,youtube_video_id,mime_type,
+       size_bytes,provider_updated_at,created_at,updated_at)
+      SELECT ${courseCampus('?1')},a.id,p.external_resource_id,p.title,p.kind,p.launch_url,
+        p.youtube_video_id,p.mime_type,p.size_bytes,p.provider_updated_at,?2,?2
+      FROM ${rows.resources('?3')} p CROSS JOIN learning_activities a
+      WHERE a.course_id=?1 AND a.external_activity_id=p.external_activity_id AND ${claimed('?4', '?5')}
+      ON CONFLICT(activity_id,external_resource_id) DO UPDATE SET
+        campus_id=excluded.campus_id,title=excluded.title,kind=excluded.kind,launch_url=excluded.launch_url,
+        youtube_video_id=excluded.youtube_video_id,mime_type=excluded.mime_type,
+        size_bytes=excluded.size_bytes,provider_updated_at=excluded.provider_updated_at,
+        updated_at=excluded.updated_at`).bind(
+        own.courseId, snapshot.syncedAt, resourceJson, own.runId, finalizationMarker,
       ),
-    );
-  }
-  const resourceKeepSql = snapshot.resources.length === 0 ? '' : ` AND NOT (${snapshot.resources
-    .map(() => `(r.activity_id=(SELECT a.id FROM learning_activities a
-      WHERE a.course_id=? AND a.external_activity_id=?) AND r.external_resource_id=?)`).join(' OR ')})`;
-  const resourceKeepValues = [
-    own.courseId,
-    ...snapshot.resources.flatMap((resource) => [
-      own.courseId, resource.externalActivityId, resource.externalResourceId,
-    ]),
-    own.runId, finalizationMarker,
-  ];
-  assertBindCount(resourceKeepValues.length);
-  statements.push(db.prepare(`DELETE FROM learning_resources AS r WHERE r.activity_id IN (
-    SELECT a.id FROM learning_activities a WHERE a.course_id=?
-  )${resourceKeepSql} AND EXISTS (SELECT 1 FROM learning_sync_runs sync_run
-    WHERE sync_run.id=? AND sync_run.status='running' AND sync_run.finalization_marker=?)`).bind(
-    ...resourceKeepValues,
-  ));
-
-  for (const resolved of snapshot.submissions) {
-    const submission = resolved.providerSubmission;
-    statements.push(
-      db.prepare(`UPDATE learning_sync_runs SET changed_count=changed_count+1
-        WHERE id=?1 AND status='running' AND finalization_marker=?11 AND NOT EXISTS (
-          SELECT 1 FROM learning_submission_snapshots s
-          JOIN learning_activities a ON a.id=s.activity_id
-          JOIN learning_enrollments e ON e.id=s.enrollment_id
-          WHERE s.course_id=?2 AND a.external_activity_id=?3 AND e.external_enrollment_id=?4
-            AND s.status=?5 AND s.late=?6 AND s.attempt_number=?7
-            AND s.submitted_at IS NOT DISTINCT FROM ?8
-            AND s.returned_at IS NOT DISTINCT FROM ?9
-            AND s.provider_updated_at IS NOT DISTINCT FROM ?10
-        )`).bind(
-          own.runId, own.courseId, submission.externalActivityId, submission.externalEnrollmentId,
-          submission.status, submission.late, submission.attemptNumber, submission.submittedAt,
-          submission.returnedAt, submission.providerUpdatedAt, finalizationMarker,
-        ),
-      db.prepare(`INSERT INTO learning_submission_snapshots
-        (course_id,activity_id,activity_kind,enrollment_id,status,late,attempt_number,
-         submitted_at,returned_at,provider_updated_at,synced_at)
-        SELECT ?1,a.id,a.kind,e.id,?2,?3,?4,?5,?6,?7,?8
-        FROM learning_activities a JOIN learning_enrollments e ON e.course_id=a.course_id
-        JOIN learning_identity_links i ON i.id=e.identity_link_id
-        WHERE a.course_id=?1 AND a.external_activity_id=?9
-          AND a.kind IN ('assignment','quiz') AND e.external_enrollment_id=?10
-          AND i.person_id=?11 AND i.external_user_id=?12 AND i.status='active'
-          AND EXISTS (SELECT 1 FROM learning_sync_runs sync_run
-            WHERE sync_run.id=?13 AND sync_run.status='running'
-              AND sync_run.finalization_marker=?14)
-        ON CONFLICT(activity_id,enrollment_id) DO UPDATE SET
-          activity_kind=excluded.activity_kind,status=excluded.status,late=excluded.late,
-          attempt_number=excluded.attempt_number,submitted_at=excluded.submitted_at,
-          returned_at=excluded.returned_at,provider_updated_at=excluded.provider_updated_at,
-          synced_at=excluded.synced_at`).bind(
-        own.courseId, submission.status, submission.late, submission.attemptNumber,
-        submission.submittedAt, submission.returnedAt, submission.providerUpdatedAt,
-        snapshot.syncedAt, submission.externalActivityId, submission.externalEnrollmentId,
-        resolved.personId, submission.externalUserId, own.runId, finalizationMarker,
+    db.prepare(`DELETE FROM learning_resources WHERE activity_id IN (
+        SELECT a.id FROM learning_activities a WHERE a.course_id=?1
+      ) AND (activity_id,external_resource_id) NOT IN (
+        SELECT a.id,p.external_resource_id FROM ${rows.resources('?2')} p CROSS JOIN learning_activities a
+        WHERE a.course_id=?1 AND a.external_activity_id=p.external_activity_id
+      ) AND ${claimed('?3', '?4')}`).bind(own.courseId, resourceJson, own.runId, finalizationMarker),
+    db.prepare(`INSERT INTO learning_submission_snapshots
+      (campus_id,course_id,activity_id,activity_kind,enrollment_id,status,late,attempt_number,
+       submitted_at,returned_at,provider_updated_at,synced_at)
+      SELECT ${courseCampus('?1')},a.course_id,a.id,a.kind,e.id,p.status,p.late,p.attempt_number,
+        p.submitted_at,p.returned_at,p.provider_updated_at,?2
+      FROM ${rows.submissions('?3')} p
+      CROSS JOIN learning_activities a CROSS JOIN learning_enrollments e
+      CROSS JOIN learning_identity_links i
+      WHERE a.course_id=?1 AND a.external_activity_id=p.external_activity_id
+        AND a.kind IN ('assignment','quiz')
+        AND e.course_id=?1 AND e.external_enrollment_id=p.external_enrollment_id
+        AND i.id=e.identity_link_id AND i.person_id=p.person_id
+        AND i.external_user_id=p.external_user_id AND i.status='active'
+        AND ${claimed('?4', '?5')}
+      ON CONFLICT(activity_id,enrollment_id) DO UPDATE SET
+        campus_id=excluded.campus_id,activity_kind=excluded.activity_kind,status=excluded.status,
+        late=excluded.late,attempt_number=excluded.attempt_number,submitted_at=excluded.submitted_at,
+        returned_at=excluded.returned_at,provider_updated_at=excluded.provider_updated_at,
+        synced_at=excluded.synced_at`).bind(
+        own.courseId, snapshot.syncedAt, submissionJson, own.runId, finalizationMarker,
       ),
-    );
-  }
-  if (snapshot.submissions.length === 0) {
-    const submissionKeepValues = [own.courseId, own.runId, finalizationMarker];
-    assertBindCount(submissionKeepValues.length);
-    statements.push(db.prepare(`DELETE FROM learning_submission_snapshots WHERE course_id=?
-      AND EXISTS (SELECT 1 FROM learning_sync_runs r
-        WHERE r.id=? AND r.status='running' AND r.finalization_marker=?)`)
-      .bind(...submissionKeepValues));
-  } else {
-    const keepPairs = snapshot.submissions
-      .map(() => '(a.external_activity_id=? AND e.external_enrollment_id=?)').join(' OR ');
-    const submissionKeepValues = [
-      own.courseId, own.courseId, own.courseId,
-      ...snapshot.submissions.flatMap((item) => [
-        item.providerSubmission.externalActivityId,
-        item.providerSubmission.externalEnrollmentId,
-      ]),
-      own.runId, finalizationMarker,
-    ];
-    assertBindCount(submissionKeepValues.length);
-    statements.push(db.prepare(`DELETE FROM learning_submission_snapshots
-      WHERE course_id=? AND (activity_id,enrollment_id) NOT IN (
-        SELECT a.id,e.id FROM learning_activities a CROSS JOIN learning_enrollments e
-        WHERE a.course_id=? AND e.course_id=? AND (${keepPairs})
-      ) AND EXISTS (SELECT 1 FROM learning_sync_runs sync_run
-        WHERE sync_run.id=? AND sync_run.status='running'
-          AND sync_run.finalization_marker=?)`).bind(...submissionKeepValues));
-  }
-
-  const scannedCount = snapshot.enrollments.length + snapshot.activities.length
-    + snapshot.resources.length + snapshot.submissions.length;
-  statements.push(
+    db.prepare(`DELETE FROM learning_submission_snapshots WHERE course_id=?1
+      AND (activity_id,enrollment_id) NOT IN (
+        SELECT a.id,e.id FROM ${rows.submissions('?2')} p
+        CROSS JOIN learning_activities a CROSS JOIN learning_enrollments e
+        WHERE a.course_id=?1 AND a.external_activity_id=p.external_activity_id
+          AND e.course_id=?1 AND e.external_enrollment_id=p.external_enrollment_id
+      ) AND ${claimed('?3', '?4')}`).bind(own.courseId, submissionJson, own.runId, finalizationMarker),
     db.prepare(`UPDATE learning_enrollments SET state='inactive',last_synced_at=?1,updated_at=?1
       WHERE course_id=?2 AND (last_synced_at IS NULL OR last_synced_at<>?1)
         AND EXISTS (SELECT 1 FROM learning_sync_runs r
@@ -1161,10 +1048,10 @@ export async function completeLearningCourseSync(
         snapshot.syncedAt, own.connectionId, own.provider, own.marker,
         own.runId, finalizationMarker,
       ),
-  );
+  ];
 
   guard();
-  assertQueryCount(statements.length, executionPlan.finalizationQueries);
+  assertQueryCount(statements.length, LEARNING_FINALIZATION_QUERY_COUNT);
   try {
     const results = await db.batch(statements);
     if (!Array.isArray(results) || results.length !== statements.length) persistenceFailure();
@@ -1174,14 +1061,18 @@ export async function completeLearningCourseSync(
       || !runResult || integer(runResult.run_id) !== own.runId) throw new LearningSyncConflictError();
     return Object.freeze({
       runId: own.runId, status: 'succeeded' as const, scannedCount,
-      changedCount: integer(runResult.changed_count, 0, LEARNING_MAX_ATOMIC_ENTITIES),
+      changedCount: integer(runResult.changed_count, 0, LEARNING_LIMITS.maxSyncItems),
       removedCount: integer(runResult.removed_count, 0, LEARNING_LIMITS.maxSyncItems),
       eventCount: integer(runResult.event_count, 0, LEARNING_LIMITS.maxSyncItems),
     });
   } catch (error) {
     if (error instanceof LearningSyncConflictError || error instanceof LearningPersistenceError) throw error;
-    try { await assertIdentityMappings(db, own, snapshot.enrollments); } catch (identityError) {
-      if (identityError instanceof LearningIdentityConflictError) throw identityError;
+    // Only the wording of the failure depends on this read, so skip it when the budget is spent.
+    if (LEARNING_SYNC_MAXIMUM_QUERY_COUNT + LEARNING_IDENTITY_RECHECK_QUERY_COUNT
+      + reservedInvocationQueries <= LEARNING_D1_FREE_QUERY_LIMIT) {
+      let conflicted = false;
+      try { conflicted = await identityConflict(db, own, enrollmentJson); } catch { /* keep the storage failure */ }
+      if (conflicted) throw new LearningIdentityConflictError();
     }
     throw new LearningPersistenceError();
   }
@@ -1392,6 +1283,8 @@ export async function listLearningEnrollmentsForPerson(
         AND e.state='active' AND c.deleted_at IS NULL AND c.lifecycle_state='active'
         AND lp.status='active' AND lp.deleted_at IS NULL
         AND pc.status='active' AND pc.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM people person WHERE person.id=i.person_id
+          AND ${learningEligiblePersonSql('person', 'pc.campus_id')})
       ORDER BY e.id LIMIT 100`).bind(courseId, personId).all();
     return Object.freeze(resultRows(result, 100).map((row) => {
       const role = row.role;

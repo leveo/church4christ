@@ -280,7 +280,8 @@ describe('Google Pub/Sub HTTP push boundary', () => {
         return env.DB.batch<T>(statements.map((statement) => (statement as TrackedStatement).inner));
       },
     };
-    const activities = Array.from({ length: 10 }, (_, index) => ({
+    // More materials than one notification may page through, so synchronization is rejected.
+    const activities = Array.from({ length: 50 }, (_, index) => ({
       id: `material-${index + 1}`, title: `Material ${index + 1}`, state: 'PUBLISHED',
       alternateLink: `https://classroom.google.com/c/course-1/m/material-${index + 1}/details`,
       updateTime: '2026-08-17T11:30:00.000Z',

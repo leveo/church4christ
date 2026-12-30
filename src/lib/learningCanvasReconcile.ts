@@ -11,6 +11,7 @@ import type { LearningCredentialKeyRing } from './learningCredentials';
 import {
   LEARNING_MAX_ATOMIC_ENTITIES,
   LEARNING_MAX_RESERVED_D1_QUERIES,
+  learningEligiblePersonSql,
   type LearningSyncCompletion,
 } from './learningDb';
 import {
@@ -155,7 +156,10 @@ async function preloadIdentities(
   const result = await db.prepare(`SELECT identity.external_user_id AS external_user_id,
       identity.person_id AS person_id
     FROM learning_identity_links identity
+    JOIN learning_provider_connections connection ON connection.id=identity.connection_id
+    JOIN people person ON person.id=identity.person_id
     WHERE identity.connection_id=?1 AND identity.status='active'
+      AND ${learningEligiblePersonSql('person', 'connection.campus_id')}
     ORDER BY identity.id LIMIT ?2`)
     .bind(connectionId, LEARNING_MAX_ATOMIC_ENTITIES + 1)
     .all<Record<string, unknown>>();

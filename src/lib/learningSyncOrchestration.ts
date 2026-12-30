@@ -1,12 +1,14 @@
 import type { AppDb } from './appDb';
 import { getBackend, type DbEnv } from './dbProvider';
 import {
+  CANVAS_RECONCILIATION_MAX_PROVIDER_PAGES,
   CANVAS_RECONCILIATION_RESERVED_D1_QUERIES,
   reconcileCanvasCourse,
 } from './learningCanvasReconcile';
 import { readCanvasAllowedOrigins } from './learningCanvasOrigins';
 import { importLearningCredentialKeyRing } from './learningCredentials';
 import {
+  GOOGLE_RECONCILIATION_MAX_PROVIDER_PAGES,
   GOOGLE_RECONCILIATION_RESERVED_D1_QUERIES,
   reconcileGoogleClassroomCourse,
 } from './learningGoogleReconcile';
@@ -31,6 +33,9 @@ export const LEARNING_SYNC_RUN_LIMITS = Object.freeze({
   googleMaxPagesPerAttempt: 21,
   canvasMaxPagesPerAttempt: 10,
 });
+
+// An empty course already needs about this many provider pages, so a retry with less cannot succeed.
+const MIN_RETRY_PAGES = 5;
 
 export interface LearningSyncTarget {
   readonly courseId: number;
@@ -350,38 +355,57 @@ export async function reconcileLearningProviderCourse(
   if (!configured(keySecret, 16_384)) throw new LearningSynchronizationError('authentication_required', input.provider);
   const keyRing = await importLearningCredentialKeyRing(keySecret);
   const controller = new AbortController();
+  // Both attempts share one page budget. A class that needs more than half of it still
+  // synchronizes on the first attempt; a retry gets what is left.
+  const pageBudget = input.maxProviderPages * LEARNING_SYNC_RUN_LIMITS.maxAttempts;
+  let providerCalls = 0;
+  let previousError: unknown = null;
+  const countedFetch: typeof fetch = (request, init) => {
+    providerCalls += 1;
+    return fetch(request, init);
+  };
   return runLearningSyncWithRetry({ provider: input.provider, trigger: input.trigger, signal: controller.signal }, {
     now: Date.now,
     markReconnectRequired: (errorCode) => markLearningConnectionReconnectRequired(db, {
       connectionId: input.connectionId, provider: input.provider, errorCode,
     }),
     reconcile: async (signal, attempt) => {
-      if (input.provider === 'google_classroom') {
-        if (!configured(environment.GOOGLE_CLASSROOM_CLIENT_ID, 512)
-          || !configured(environment.GOOGLE_CLASSROOM_CLIENT_SECRET, 2_048)) {
+      const remainingPages = pageBudget - providerCalls;
+      if (previousError !== null && remainingPages < MIN_RETRY_PAGES) throw previousError;
+      const maxProviderPages = Math.min(remainingPages, input.provider === 'google_classroom'
+        ? GOOGLE_RECONCILIATION_MAX_PROVIDER_PAGES : CANVAS_RECONCILIATION_MAX_PROVIDER_PAGES);
+      const reconcile = async (): Promise<void> => {
+        if (input.provider === 'google_classroom') {
+          if (!configured(environment.GOOGLE_CLASSROOM_CLIENT_ID, 512)
+            || !configured(environment.GOOGLE_CLASSROOM_CLIENT_SECRET, 2_048)) {
+            throw new LearningSynchronizationError('authentication_required', input.provider);
+          }
+          await reconcileGoogleClassroomCourse(db, {
+            connectionId: input.connectionId, externalCourseId: input.externalCourseId,
+            trigger: input.trigger, clientId: environment.GOOGLE_CLASSROOM_CLIENT_ID,
+            clientSecret: environment.GOOGLE_CLASSROOM_CLIENT_SECRET, keyRing, fetcher: countedFetch,
+            now: Date.now, signal, maxProviderPages,
+            reservedInvocationQueries: GOOGLE_RECONCILIATION_RESERVED_D1_QUERIES * attempt,
+          });
+          return;
+        }
+        if (!configured(environment.CANVAS_OAUTH_CLIENT_ID, 512)
+          || !configured(environment.CANVAS_OAUTH_CLIENT_SECRET, 8_192)) {
           throw new LearningSynchronizationError('authentication_required', input.provider);
         }
-        await reconcileGoogleClassroomCourse(db, {
+        await reconcileCanvasCourse(db, {
           connectionId: input.connectionId, externalCourseId: input.externalCourseId,
-          trigger: input.trigger, clientId: environment.GOOGLE_CLASSROOM_CLIENT_ID,
-          clientSecret: environment.GOOGLE_CLASSROOM_CLIENT_SECRET, keyRing, fetcher: fetch,
-          now: Date.now, signal, maxProviderPages: input.maxProviderPages,
-          reservedInvocationQueries: GOOGLE_RECONCILIATION_RESERVED_D1_QUERIES * attempt,
+          trigger: input.trigger, clientId: environment.CANVAS_OAUTH_CLIENT_ID,
+          clientSecret: environment.CANVAS_OAUTH_CLIENT_SECRET,
+          allowedOrigins: readCanvasAllowedOrigins(environment.CANVAS_ALLOWED_ORIGINS),
+          keyRing, fetcher: countedFetch, now: Date.now, signal, maxProviderPages,
+          reservedInvocationQueries: CANVAS_RECONCILIATION_RESERVED_D1_QUERIES * attempt,
         });
-        return;
+      };
+      try { await reconcile(); } catch (error) {
+        previousError = error;
+        throw error;
       }
-      if (!configured(environment.CANVAS_OAUTH_CLIENT_ID, 512)
-        || !configured(environment.CANVAS_OAUTH_CLIENT_SECRET, 8_192)) {
-        throw new LearningSynchronizationError('authentication_required', input.provider);
-      }
-      await reconcileCanvasCourse(db, {
-        connectionId: input.connectionId, externalCourseId: input.externalCourseId,
-        trigger: input.trigger, clientId: environment.CANVAS_OAUTH_CLIENT_ID,
-        clientSecret: environment.CANVAS_OAUTH_CLIENT_SECRET,
-        allowedOrigins: readCanvasAllowedOrigins(environment.CANVAS_ALLOWED_ORIGINS),
-        keyRing, fetcher: fetch, now: Date.now, signal, maxProviderPages: input.maxProviderPages,
-        reservedInvocationQueries: CANVAS_RECONCILIATION_RESERVED_D1_QUERIES * attempt,
-      });
     },
   });
 }
