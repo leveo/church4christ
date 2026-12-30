@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { hasPg, pgClient } from './helpers';
+import { hasPg, inFlight, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -72,9 +72,25 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
     const clients = [pgClient(), pgClient()];
     try {
       await Promise.all(clients.map(client => client.unsafe('SELECT 1')));
-      const receipts = await Promise.all(clients.map((client, i) =>
-        checkInChildren(new PgAdapter(client), { eventId: 10, householdId: 1, memberIds: [ids[i]], date }, 'supabase'),
-      ));
+      // Hold the first insert until both requests are in flight. Only one
+      // writer should reach checkins while the other waits on the family.
+      const pending = await sql.begin(async tx => {
+        await tx.unsafe('LOCK TABLE checkins IN SHARE MODE');
+        const requests = clients.map((client, i) => inFlight(
+          checkInChildren(new PgAdapter(client), { eventId: 10, householdId: 1, memberIds: [ids[i]], date }, 'supabase'),
+        ));
+        await vi.waitFor(async () => {
+          const waiting = await tx.unsafe(`
+            SELECT relation = 'checkins'::regclass AS writing
+            FROM pg_locks JOIN pg_stat_activity USING (pid)
+            WHERE NOT granted AND datname = current_database()
+          `);
+          expect(waiting).toHaveLength(2);
+          expect(waiting.filter(lock => lock.writing)).toHaveLength(1);
+        }, { timeout: 3000 });
+        return { requests };
+      });
+      const receipts = await Promise.all(pending.requests);
       const rows = await todayRoster(db, date);
       expect(rows).toHaveLength(new Set(ids).size);
       expect(receipts.map(r => r.code)).toEqual([rows[0].securityCode, rows[0].securityCode]);
