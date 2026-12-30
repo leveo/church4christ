@@ -402,9 +402,8 @@ const handleRequest = (async (context, next) => {
       // The page's own campus may have been switched off since, which leaves no context.
       const outdated = campusContext
         ? sentCampus !== pageCampusOf(campusContext)
-        : await db.prepare('SELECT id FROM campuses WHERE slug = ? AND active = 0')
-          .bind(requestedCampus?.trim().toLowerCase() ?? '').first<{ id: number }>()
-          .then((off) => off !== null && String(off.id) === sentCampus);
+        : await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 0')
+          .bind(requestedCampus?.trim().toLowerCase() ?? '').first() !== null;
       if (outdated) return await campusChanged();
     }
     if (!campusContext) {

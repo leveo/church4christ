@@ -82,6 +82,8 @@ export function pageCampusCases() {
       expect(await refused.text()).toContain('Nothing was saved.');
     }
     expect(await saved()).toEqual([]);
+    // The answer does not tell which number the closed campus has.
+    expect((await plain(action.replace('=93', '=94'), body, hill)).status).toBe(409);
     // Without the value the refusal stays what it was.
     expect((await plain(EVENTS, body, hill)).status).toBe(403);
   });
