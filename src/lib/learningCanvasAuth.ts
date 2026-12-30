@@ -512,7 +512,8 @@ export async function refreshCanvasAccessTokenForCleanup(rawInput: {
   }
   if (received.response.status === 400) {
     const body = await readBoundedJson(received.response, rawInput.signal, received.deadlineAt);
-    const error = exact(body, ['error'], ['error_description']);
+    // Such an answer may name more, for example `error_uri` (RFC 6749, section 5.2).
+    const error = learningValidation.dataRecord(body);
     if (error.error === 'invalid_grant') {
       if (error.error_description !== undefined) bounded(error.error_description, 1_024);
       return Object.freeze({ status: 'provider_absent' as const });

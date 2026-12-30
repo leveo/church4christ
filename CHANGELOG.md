@@ -63,7 +63,6 @@ than published to npm.
   page names it.
 - **A Canvas course can be unmapped after it was synchronized.** Unmapping ends access at once on both
   providers, and a course that is mapped again appears after the next synchronization.
-
 - **Authorizing Google Classroom or Canvas no longer fails about one time in ten.** The answer was refused
   whenever the sign-in began at a millisecond ending in zero. No configuration or data migration is required.
 - **A Learning connection authorized from All campuses works for the campus that owns it.** The stored

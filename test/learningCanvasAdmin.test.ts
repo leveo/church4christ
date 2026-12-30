@@ -316,7 +316,7 @@ describe('Canvas admin connection and course mapping', () => {
       }
       expect(method).toBe('POST');
       expect(new URLSearchParams(String(init?.body)).get('refresh_token')).toBe('canvas-refresh');
-      return new Response(JSON.stringify({ error: 'invalid_grant' }), {
+      return new Response(JSON.stringify({ error: 'invalid_grant', error_uri: 'https://canvas.example.test/help', request_id: 7 }), {
         status: 400, headers: { 'content-type': 'application/json' },
       });
     });
