@@ -17,7 +17,7 @@ function tools(...results: (string | Error)[]) {
   const run = vi.mocked(spawnSync).mockReset();
   for (const result of results) {
     run.mockReturnValueOnce({
-      status: typeof result === 'string' ? 0 : 1, stdout: String(result), stderr: 'private row',
+      status: typeof result === 'string' ? 0 : 1, stdout: Buffer.from(String(result)), stderr: 'private row',
       pid: 1, output: [], signal: null,
     } as unknown as ReturnType<typeof spawnSync>);
   }
@@ -72,6 +72,20 @@ it('restores with newer tools into an older server without changing any record',
   const run = tools('pre', setting + "SET client_encoding = 'UTF8';\n" + data, 'post', 't', 'restore-checked');
   restorePostgres(archive, target);
   expect(run.mock.calls[4][2]?.input).not.toContain(setting);
+});
+
+it('refuses large objects and text that is not UTF-8 before contacting a target', () => {
+  const large = "BEGIN;\n\nSELECT pg_catalog.lo_open('1', 131072);\nCOMMIT;\n";
+  let run = tools('pre', data + large, 'post');
+  expect(() => restorePostgres(archive, target)).toThrow(/large objects.*No database was contacted/);
+  expect(run).toHaveBeenCalledTimes(3);
+  // The same words inside a church record are data, not a statement.
+  expect(copyCounts(data.replace('COPY public.settings (id) FROM stdin;\n1\n', 'COPY public.settings (id) FROM stdin;\nCOMMIT;\n'))['public.settings']).toBe(1);
+
+  run = tools('pre');
+  run.mockReturnValueOnce({ status: 0, stdout: Buffer.concat([Buffer.from(data), Buffer.from([0x5a, 0x6f, 0xe9, 0x0a])]) } as unknown as ReturnType<typeof spawnSync>);
+  expect(() => restorePostgres(archive, target)).toThrow(/not store its text as UTF-8.*No database was contacted/);
+  expect(run).toHaveBeenCalledTimes(2);
 });
 
 it('checks all PostgreSQL tables and refuses incomplete histories before the target opens', () => {

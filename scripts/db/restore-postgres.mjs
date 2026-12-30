@@ -3,6 +3,7 @@ import { validateInventory } from './manifest.mjs';
 import { brokenLinks, interrupted, notEmpty } from './restore-checks.mjs';
 
 const invalid = 'Expected a complete Church4Christ pg_dump custom archive. Check the file and pg_restore version.';
+const notUtf8 = 'This archive does not store its text as UTF-8. No database was contacted. Make a new backup with npm run backup, or use pg_dump with --encoding=UTF8.';
 const empty = `NOT EXISTS (
   SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\\_%'
@@ -24,6 +25,10 @@ export function copyCounts(data, history = []) {
         counts[table]++;
         if (table === 'public._migrations') history.push(line.split('\t')[0]);
       }
+    } else if (line === 'COMMIT;') {
+      // pg_restore wraps large objects in their own transaction. Its COMMIT would end
+      // ours before the checks. This application does not use large objects.
+      throw new Error('This archive contains PostgreSQL large objects, which this command cannot restore safely. No database was contacted. Ask your database administrator.');
     } else if (line.startsWith('COPY ')) {
       table = /^COPY ([a-zA-Z_]\w*\.[a-zA-Z_]\w*) \(/.exec(line)?.[1];
       if (!table || Object.hasOwn(counts, table)) throw new Error(invalid);
@@ -81,7 +86,9 @@ export function restorePostgres(bytes, { host, port, user, target, container }, 
       throw new Error('Expanded archive output exceeded the 512 MiB limit. No database was contacted. Ask your database administrator for a larger restore workflow.');
     }
     if (result.status !== 0) throw new Error(error);
-    return result.stdout.toString('utf8');
+    // Valid UTF-8 passes through unchanged. Anything else would silently damage names.
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(result.stdout); }
+    catch { throw new Error(name === 'pg_restore' ? notUtf8 : error); }
   }
   const psql = (sql, error) => tool('psql', [
     '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-',

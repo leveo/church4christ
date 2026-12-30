@@ -200,6 +200,28 @@ describe.skipIf(!hasPg || !hasTools)('PostgreSQL backup and restore with the rea
     expect(await publicObjects(target)).toBe(0);
   }, 120_000);
 
+  it('refuses archives that would commit early or damage names, and keeps nothing', async () => {
+    const odd = join(directory, 'odd.dump');
+    const save = (...extra: string[]) => {
+      const program = container ? ['docker', 'exec', '-i', container, 'pg_dump'] : ['pg_dump', ...server];
+      const result = runTool(program[0], [...program.slice(1), '-U', user, '-Fc', ...extra, source], { maxBuffer: 64 * 1024 * 1024 });
+      expect(result.status).toBe(0);
+      writeFileSync(odd, result.stdout);
+    };
+    const [{ id }] = await sql`SELECT lo_from_bytea(0, 'sample') AS id`;
+    try { save(); } finally { await sql`SELECT lo_unlink(${id})`; }
+    const target = await emptyDatabase();
+    let outcome = await drill(odd, target);
+    expect(outcome.error?.message).toMatch(/large objects/);
+    expect(outcome.output).not.toMatch(claimsSuccess);
+
+    save('--encoding=GB18030');
+    outcome = await drill(odd, target);
+    expect(outcome.error?.message).toMatch(/not store its text as UTF-8/);
+    expect(outcome.output).not.toMatch(claimsSuccess);
+    expect(await publicObjects(target)).toBe(0);
+  }, 120_000);
+
   it('refuses an archive without the rows of a table and warns when nothing can prove completeness', async () => {
     const partial = join(directory, 'partial.dump');
     const dump = (...extra: string[]) => {
