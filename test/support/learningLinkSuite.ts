@@ -619,7 +619,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       }
     });
 
-    it('skips and counts single unreadable rows, and keeps what was stored for them', async () => {
+    /** Two linked learners with three assignments and a material, synchronized once. */
+    async function threeAssignments() {
       const target = course(3, 3);
       target.materials.set('m1', 'Reading');
       const mapped = await mapCourse(await connection(), target.id);
@@ -629,6 +630,11 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       turnIn(target, 1, 2);
       turnIn(target, 2, 2);
       await sync(mapped);
+      return { target, mapped, learners };
+    }
+
+    it('skips and counts single unreadable rows, and keeps what was stored for them', async () => {
+      const { target, mapped, learners } = await threeAssignments();
       const before = await everythingStored(mapped.courseId);
       const seen = await Promise.all(learners.map((learner) => sees(learner)));
       const breaks: Record<string, FakeCourse['alter']> = {
@@ -648,8 +654,11 @@ export function learningLinkSuite(openDb: () => AppDb): void {
         expect(await everythingStored(mapped.courseId), name).toEqual(before);
         expect(await Promise.all(learners.map((learner) => sees(learner))), name).toEqual(seen);
       }
-      // Only what cannot be read is protected: work that is really gone still goes away.
-      target.alter = breaks['an unknown kind of work'];
+    });
+
+    it('protects only what cannot be read, never work that is gone or not for the whole class', async () => {
+      const { target, mapped, learners } = await threeAssignments();
+      target.alter = (list, row) => (list === 'courseWork' && row.id === 'w1' ? { ...row, workType: 'PUZZLE' } : row);
       target.work.delete('w3');
       await sync(mapped);
       expect(await sees(learners[0])).toEqual([`course:${mapped.courseId}`, 'Assignment 1:submitted', 'Assignment 2:submitted', 'Reading:none']);
