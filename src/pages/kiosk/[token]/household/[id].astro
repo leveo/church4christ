@@ -58,7 +58,7 @@ if (Astro.request.method === 'POST') {
       checkinError = true;
     } else if (memberIds.length > 0) {
       try {
-        confirmation = await checkInChildren(db, { eventId, householdId, memberIds, date });
+        confirmation = await checkInChildren(db, { eventId, householdId, memberIds, date }, Astro.locals.dbBackend);
       } catch (e) {
         if (!(e instanceof Error && e.message === 'no_children')) throw e;
         // No valid children selected — fall through and re-render the picker unchanged.

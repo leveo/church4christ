@@ -5,7 +5,7 @@
 // (see migrations/0003_people.sql).
 import type { AppDb } from './appDb';
 import { addDays } from './dates';
-import { isUniqueViolation } from './dbErrors';
+import type { DbBackend } from './dbProvider';
 
 export interface CheckinEvent {
   id: number;
@@ -210,17 +210,13 @@ function weekStartOf(dateStr: string): string {
  * NONE validate the whole call throws `Error('no_children')`. Siblings
  * checking in together share one security code (reused if the household
  * already has a code for this event+date, otherwise freshly generated).
- * Re-checking in an already-checked-in child is idempotent: the duplicate
- * insert is swallowed via `isUniqueViolation` and treated as success. A child
- * who was already checked OUT today (the kiosk makes them pickable again)
- * hits the same unique violation on `(event_id, household_member_id,
- * checkin_date)` — in that case this is a genuine re-admission, so the
- * existing row is re-opened (`checked_out_at` cleared) rather than left
- * checked out under a confirmation that did nothing.
+ * Repeated submissions reuse the same row and code. Re-admission clears
+ * the previous checkout timestamp.
  */
 export async function checkInChildren(
   db: AppDb,
   input: { eventId: number; householdId: number; memberIds: number[]; date: string },
+  backend: DbBackend = 'd1',
 ): Promise<{ code: string; checkedIn: string[] }> {
   const { eventId, householdId, memberIds, date } = input;
   if (memberIds.length === 0) throw new Error('no_children');
@@ -235,35 +231,27 @@ export async function checkInChildren(
   const validated = children.filter((child) => requested.has(child.id));
   if (validated.length === 0) throw new Error('no_children');
 
-  const existing = await db
-    .prepare(`SELECT security_code FROM checkins WHERE event_id = ? AND household_id = ? AND checkin_date = ? LIMIT 1`)
-    .bind(eventId, householdId, date)
-    .first<{ security_code: string }>();
-  const code = existing?.security_code ?? generateSecurityCode();
-
-  // Sequential (not batched): each insert independently swallows a duplicate
-  // (already checked in today) without aborting the siblings around it.
-  for (const child of validated) {
-    try {
-      await db
-        .prepare(
-          `INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(eventId, householdId, child.id, child.display_name, code, date)
-        .run();
-    } catch (e) {
-      if (!isUniqueViolation(e)) throw e;
-      // Row already exists for this event/child/day — either a duplicate
-      // submit (already checked in, no-op) or a re-admission (was checked
-      // out, so re-open it).
-      await db
-        .prepare(`UPDATE checkins SET checked_out_at = NULL WHERE event_id = ? AND household_member_id = ? AND checkin_date = ?`)
-        .bind(eventId, child.id, date)
-        .run();
-    }
+  // D1 serializes write batches. On Postgres, lock the household first so
+  // the next statement sees the previous submission after it commits.
+  const statements = [];
+  if (backend === 'supabase') {
+    statements.push(db.prepare('SELECT id FROM households WHERE id = ? FOR UPDATE').bind(householdId));
   }
-
+  const candidate = generateSecurityCode();
+  for (const child of validated) {
+    statements.push(db.prepare(
+      `INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date)
+       VALUES (?, ?, ?, ?, COALESCE(
+         (SELECT security_code FROM checkins WHERE event_id = ? AND household_id = ? AND checkin_date = ? ORDER BY id LIMIT 1),
+         ?
+       ), ?)
+       ON CONFLICT(event_id, household_member_id, checkin_date)
+       DO UPDATE SET checked_out_at = NULL, security_code = excluded.security_code
+       RETURNING security_code`,
+    ).bind(eventId, householdId, child.id, child.display_name, eventId, householdId, date, candidate, date));
+  }
+  const results = await db.batch<{ security_code: string }>(statements);
+  const code = results[results.length - 1].results[0].security_code;
   return { code, checkedIn: validated.map((c) => c.display_name) };
 }
 

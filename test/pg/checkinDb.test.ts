@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
+import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { hasPg, pgClient } from './helpers';
 
@@ -24,6 +24,7 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
         (3, 10, 1, 2, 'Mia Chen', 'C4D5', '2026-07-05', '2026-07-05 09:00:00', NULL),
         (4, 11, 1, 2, 'Mia Chen', 'E6F7', '2026-07-05', '2026-07-05 09:30:00', '2026-07-05 10:00:00')
     `);
+    await sql.unsafe("SELECT setval(pg_get_serial_sequence('checkins', 'id'), 4)");
   });
 
   afterAll(async () => { await sql?.end(); });
@@ -63,5 +64,23 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
         ]) },
       ],
     });
+  });
+
+  it.each(['same child', 'siblings'])('matches both simultaneous receipts to the roster for %s', async scenario => {
+    const date = scenario === 'siblings' ? '2026-08-02' : '2026-08-09';
+    const ids = [1, scenario === 'siblings' ? 2 : 1];
+    const clients = [pgClient(), pgClient()];
+    try {
+      await Promise.all(clients.map(client => client.unsafe('SELECT 1')));
+      const receipts = await Promise.all(clients.map((client, i) =>
+        checkInChildren(new PgAdapter(client), { eventId: 10, householdId: 1, memberIds: [ids[i]], date }, 'supabase'),
+      ));
+      const rows = await todayRoster(db, date);
+      expect(rows).toHaveLength(new Set(ids).size);
+      expect(receipts.map(r => r.code)).toEqual([rows[0].securityCode, rows[0].securityCode]);
+      for (const row of rows) expect(row.securityCode).toBe(receipts[0].code);
+    } finally {
+      await Promise.all(clients.map(client => client.end()));
+    }
   });
 });

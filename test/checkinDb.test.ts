@@ -205,6 +205,17 @@ describe('check-in/out, roster, and weekly stats', () => {
   });
 
   describe('checkInChildren', () => {
+    it.each(['same child', 'siblings'])('matches both simultaneous receipts to the roster for %s', async scenario => {
+      const ids = [ethanId, scenario === 'siblings' ? miaId : ethanId];
+      const receipts = await Promise.all(ids.map(id =>
+        checkInChildren(env.DB, { eventId, householdId: chenId, memberIds: [id], date }),
+      ));
+      const rows = await todayRoster(env.DB, date);
+      expect(rows).toHaveLength(new Set(ids).size);
+      expect(receipts.map(r => r.code)).toEqual([rows[0].securityCode, rows[0].securityCode]);
+      for (const row of rows) expect(row.securityCode).toBe(receipts[0].code);
+    });
+
     // D1 refuses a statement with more than 100 bound values, and the kiosk form is public.
     it('checks in the household\'s children however many ids the request carries', async () => {
       const forged = Array.from({ length: 150 }, (_, index) => 900_000 + index);
