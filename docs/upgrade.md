@@ -18,6 +18,11 @@ next program. Existing pickup confirmations need no changes. Staff should also r
 an open **Children → Today** page: a page from the previous version cannot check a
 child out.
 
+Pickup stays recorded after the update. If your church never checks children out, choose
+**Children → Kiosk → Pickup → Check-in only** before the next program. With pickup recorded, a
+visit left open now also counts as present after midnight, for twelve hours after check-in: the child cannot be checked in
+again in that time, and **Today** lists the visit until the end of the next day. No migration is needed for either choice.
+
 ## 1. Identify what will change
 
 The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current

@@ -1,4 +1,5 @@
 import { familyVisits, familyBatch, returnVisit } from '../shared/childrenVisits';
+import { checkInOnly, openVisitsDoNotBlock, overnightVisit, switchPickup } from '../shared/childrenPickup';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
@@ -61,8 +62,8 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
       id: 1, name: 'Chen Family', children: [
         { memberId: 1, createdAt: expect.any(String), name: 'Ethan Chen', checkins: [] },
         { memberId: 2, createdAt: expect.any(String), name: 'Mia Chen', checkins: expect.arrayContaining([
-          { checkinId: 3, eventId: 10, eventName: 'Nursery', checkedOutAt: null },
-          { checkinId: 4, eventId: 11, eventName: 'Blue Room', checkedOutAt: '2026-07-05 10:00:00' },
+          { checkinId: 3, eventId: 10, eventName: 'Nursery', date: today, checkedOutAt: null, waiting: true },
+          { checkinId: 4, eventId: 11, eventName: 'Blue Room', date: today, checkedOutAt: '2026-07-05 10:00:00', waiting: false },
         ]) },
       ],
     });
@@ -121,4 +122,8 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
     returnVisit(db, 'supabase', event === 'another event'));
   it('tracks a family through multiple visits', () => familyVisits(db, 'supabase'));
   it('applies a family submission as one campus batch', () => familyBatch(db, 'supabase'));
+  it('checks children in without a code when pickup is not recorded', () => checkInOnly(db, 'supabase'));
+  it('lets an open visit pass when pickup is not recorded', () => openVisitsDoNotBlock(db, 'supabase'));
+  it('keeps a visit present for twelve hours across midnight', () => overnightVisit(db, 'supabase'));
+  it('switches pickup recording without reviving old visits', () => switchPickup(db, 'supabase'));
 });

@@ -57,6 +57,32 @@ If a check-in on **Today** changed after the page was opened, for example becaus
 child was picked up and came back, **Check out** leaves the new visit alone and asks
 staff to check the refreshed list.
 
+**A pickup after midnight.** A child who was checked in before midnight stays present for
+twelve hours after check-in. The kiosk still accepts the code, also when no event is open,
+and does not check the child in a second time. **Today** lists the visit under **Still here
+from yesterday**, where staff can finish it on that day, also after the twelve hours. The visit counts
+once, on the day it started.
+
+**If your church does not record pickup.** Some churches only check children in. An
+administrator can choose **Check-in only** under **Kiosk → Pickup**, for all campuses at once.
+**Record pickup** is the default.
+
+- The kiosk confirms the names and the event, without a pickup code and without a pickup step.
+- A child can check in to every event and on every day, whatever happened before. Checking in
+  again to the same event on the same day shows the same confirmation and adds nothing.
+- **Today** shows who checked in, without codes, checkout times or buttons. The dashboard and
+  attendance reports count check-ins the same way with either choice.
+- The website does not check who collects a child. Your church hands children over in its own way.
+
+**Changing the choice.** Change it when no children are checked in, if you can.
+
+- *To check-in only.* If families still hold unused codes, you are asked to confirm first. The
+  kiosk then stops accepting those codes and refers families to staff. **Today** lists them for at least
+  twelve hours after check-in, so your team can compare them in person.
+- *To recording pickup.* Children who checked in without a code stay on the list as they are and
+  need no checkout. Visits that were left open earlier are not listed as children still present.
+  Only a code from the last twelve hours works again, so a change made by mistake can be undone.
+
 **Running the room, as an admin.** The **Dashboard** tab shows this week's count, a
 4-week average, how many different children came this month, and a 12-week bar chart
 of attendance so a trend (or a dip) is easy to spot. The **Today** tab is the live
@@ -135,6 +161,12 @@ remain readable and continue deriving totals from the existing links and check-i
   first use, `regenerateKioskToken` replaces it. The token is the entire gate: the kiosk
   pages in `src/pages/kiosk/[token]/` compare `Astro.params.token` against the stored
   value and 404 on any mismatch, with no session involved.
+- **Recording pickup:** `src/lib/pickupSetting.ts` stores `children.record_pickup` (`0` is off,
+  anything else or no row is on) and `children.pickup_since` in the installation-wide `settings`
+  table. A visit admitted while it is off has an empty `security_code`. Only a visit with a code can be waiting for
+  pickup, so the row itself says how it was admitted and changing the setting rewrites nothing.
+- **Twelve hours:** `pickupWindow` gives the service day, the day before, and the earliest
+  check-in time that still counts. `checkin_date` stays the day the visit started.
 - **Pickup limit:** `src/lib/pickupLimit.ts` counts wrong codes per household and
   connection in the existing `newcomer_rate_limits` table, keyed with the kiosk token.
   A correct code gives its try back, and a repeated pickup is answered before the limit.
@@ -154,7 +186,7 @@ remain readable and continue deriving totals from the existing links and check-i
   SVG bar chart (`src/components/admin/children/WeeklyCheckinChart.astro`, token colors
   only) with a screen-reader-only table mirroring the same data.
 - **Tests:** `test/checkinDb.test.ts` (search modes, check-in/check-out, roster, weekly
-  stats, security code generation) and `test/kioskToken.test.ts` (token creation,
-  idempotency, regeneration); end-to-end coverage in `test/e2e/children.e2e.test.ts`
+  stats, security code generation, both pickup choices, visits past midnight) and `test/kioskToken.test.ts` (token creation,
+  idempotency, regeneration); end-to-end coverage in `test/e2e/childrenPickup.e2e.test.ts` and `test/e2e/children.e2e.test.ts`
   (a bad token 404s, the full kiosk search-to-pickup-code flow, admin-only access to the
   console, and the module-off 404 for both surfaces).

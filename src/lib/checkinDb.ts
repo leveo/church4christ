@@ -7,6 +7,7 @@ import type { DbBackend } from './dbProvider';
 import { assertRowLockSupport, type AppDb } from './appDb';
 import { addDays } from './dates';
 import { campusIdForDatabase } from './campusScope';
+import { pickupWindow, type PickupWindow } from './pickupSetting';
 
 export interface CheckinEvent {
   id: number;
@@ -156,14 +157,31 @@ export interface KioskChildStatus {
   /** When the row was created. With the id it names one person; see sameMember. */
   createdAt: string;
   name: string;
-  checkins: { checkinId: number; eventId: number; eventName: string; checkedOutAt: string | null }[];
+  checkins: KioskVisit[];
 }
+
+export interface KioskVisit {
+  checkinId: number;
+  eventId: number;
+  eventName: string;
+  /** The service day it started on: today, or yesterday for a visit that passed midnight. */
+  date: string;
+  checkedOutAt: string | null;
+  /** Admitted with a code and not picked up yet. */
+  waiting: boolean;
+}
+
+/** An open visit that was given a pickup code, on the service day or carried over midnight. */
+const waitingSql = (c: string) => `(${c}.checked_out_at IS NULL AND ${c}.security_code <> ''
+  AND ((${c}.checkin_date = ? AND ${c}.checked_in_at >= ?) OR (${c}.checkin_date = ? AND ${c}.checked_in_at >= ?)))`;
+const waitingBinds = (w: PickupWindow) => [w.date, w.floor, w.previous, w.cutoff];
 
 export interface RosterRow {
   checkinId: number;
   childName: string;
   householdName: string;
   eventName: string;
+  /** Empty when the visit was admitted without recording pickup. */
   securityCode: string;
   checkedInAt: string;
   checkedOutAt: string | null;
@@ -215,7 +233,9 @@ function weekStartOf(dateStr: string): string {
 /** One receipt per submission. A pickup timestamp identifies the visit the
  * picker offered for readmission. A missing timestamp means first admission.
  * `created` holds the createdAt the picker showed for each child: SQLite can give
- * a removed member's id to the next one, who must not be admitted from an old page. */
+ * a removed member's id to the next one, who must not be admitted from an old page.
+ * With `recordPickup` false the visit gets no code, and nothing but a visit to the
+ * same event on the same day stands in its way. */
 export async function checkInChildren(
   db: AppDb,
   input: {
@@ -223,6 +243,8 @@ export async function checkInChildren(
     pickups?: ReadonlyMap<number, string>;
     otherPickups?: ReadonlyMap<number, ReadonlyMap<number, string>>;
     created?: ReadonlyMap<number, string>;
+    recordPickup?: boolean;
+    window?: PickupWindow;
   },
   backend: DbBackend,
 ) {
@@ -243,7 +265,9 @@ export async function checkInChildren(
   const selected = children.filter(child => requested.has(child.id));
   if (!selected.length) throw new Error('no_children');
 
-  const candidate = generateSecurityCode();
+  const recordPickup = input.recordPickup ?? true;
+  const window = input.window ?? pickupWindow(date);
+  const candidate = recordPickup ? generateSecurityCode() : '';
   // D1 serializes batches. On Postgres lock each selected child before
   // reading visit state in a subsequent statement, even across events.
   const locks = db.supportsRowLocks ? selected.map(child => db.prepare(
@@ -266,13 +290,17 @@ export async function checkInChildren(
        FROM household_members m
        WHERE m.id = ? AND m.household_id = ? AND m.role = 'child'
          AND m.created_at = COALESCE(?, m.created_at)
-         AND NOT EXISTS (
+${recordPickup ? `         AND NOT EXISTS (
          SELECT 1 FROM checkins prior
          WHERE prior.household_member_id = m.id AND prior.household_id = m.household_id
-           AND prior.checkin_date = ? AND prior.event_id <> ?
-           AND (prior.checked_out_at IS NULL OR UPPER(prior.security_code) = ?
-                OR ? NOT LIKE '%|' || prior.event_id || ':' || prior.checked_out_at || '|%')
-       )
+           AND prior.security_code <> '' AND (
+             (prior.checkin_date = ? AND prior.event_id <> ? AND (
+               (prior.checked_out_at IS NULL AND prior.checked_in_at >= ?) OR UPPER(prior.security_code) = ?
+               OR (prior.checked_out_at IS NOT NULL
+                   AND ? NOT LIKE '%|' || prior.event_id || ':' || prior.checked_out_at || '|%')))
+             OR (prior.checkin_date = ? AND prior.checked_in_at >= ?
+                 AND (prior.checked_out_at IS NULL OR UPPER(prior.security_code) = ?)))
+       )` : ''}
        ON CONFLICT(event_id, household_member_id, checkin_date) DO UPDATE SET
          security_code = CASE WHEN checkins.campus_id = excluded.campus_id
                                AND checkins.household_id = excluded.household_id
@@ -284,7 +312,9 @@ export async function checkInChildren(
        RETURNING household_member_id, child_name`,
     ).bind(eventId, candidate, date,
       child.id, householdId, input.created ? input.created.get(child.id) ?? '' : null,
-      date, eventId, candidate, seen, input.pickups?.get(child.id) ?? null);
+      ...(recordPickup
+        ? [date, eventId, window.floor, candidate, seen, window.previous, window.cutoff, candidate] : []),
+      recordPickup ? input.pickups?.get(child.id) ?? null : null);
   });
   const results = (await db.batch<{ household_member_id: number; child_name: string }>([...locks, ...writes])).slice(locks.length);
   const checkedIn: string[] = [];
@@ -294,18 +324,20 @@ export async function checkInChildren(
     if (saved) checkedIn.push(saved.child_name);
     else skipped.push(child.id);
   });
-  return { code: checkedIn.length ? candidate : null, checkedIn, skipped };
+  return { code: checkedIn.length && recordPickup ? candidate : null, checkedIn, skipped };
 }
 
 /**
  * The kiosk's household view for pickup/status: the household plus each
- * child and their check-ins for `date` (possibly across multiple events).
+ * child and their check-ins for `date` (possibly across multiple events), with
+ * yesterday's visits that still count after midnight.
  * Returns null if the household doesn't exist or is soft-deleted.
  */
 export async function getHouseholdForKiosk(
   db: AppDb,
   householdId: number,
   date: string,
+  window: PickupWindow = pickupWindow(date),
 ): Promise<{ id: number; name: string; children: KioskChildStatus[] } | null> {
   const household = await db
     .prepare(`SELECT id, name FROM households WHERE id = ? AND deleted_at IS NULL`)
@@ -321,12 +353,14 @@ export async function getHouseholdForKiosk(
   const { results: checkins } = await db
     .prepare(
       `SELECT c.id AS "checkinId", c.household_member_id AS "memberId", c.event_id AS "eventId", e.name AS "eventName",
-              c.checked_out_at AS "checkedOutAt"
+              c.checkin_date AS "date", c.checked_out_at AS "checkedOutAt",
+              CASE WHEN ${waitingSql('c')} THEN 1 ELSE 0 END AS waiting
        FROM checkins c JOIN checkin_events e ON e.id = c.event_id
-       WHERE c.household_id = ? AND c.checkin_date = ?`,
+       WHERE c.household_id = ? AND (c.checkin_date = ? OR (c.checkin_date = ? AND c.checked_in_at >= ?))
+       ORDER BY c.checkin_date, c.id`,
     )
-    .bind(householdId, date)
-    .all<{ checkinId: number; memberId: number; eventId: number; eventName: string; checkedOutAt: string | null }>();
+    .bind(...waitingBinds(window), householdId, date, window.previous, window.cutoff)
+    .all<Omit<KioskVisit, 'waiting'> & { memberId: number; waiting: number }>();
 
   return {
     id: household.id,
@@ -337,7 +371,7 @@ export async function getHouseholdForKiosk(
       name: c.display_name,
       checkins: checkins
         .filter((ci) => ci.memberId === c.id)
-        .map((ci) => ({ checkinId: ci.checkinId, eventId: ci.eventId, eventName: ci.eventName, checkedOutAt: ci.checkedOutAt })),
+        .map(({ memberId: _member, ...ci }) => ({ ...ci, waiting: Number(ci.waiting) === 1 })),
     })),
   };
 }
@@ -351,26 +385,29 @@ function pickupTime(): string {
 
 /**
  * Parent-facing checkout: requires the security code (case-insensitive) and
- * only closes an open row for this household and service day. Returns false for a wrong code, an already
- * checked-out row, or an unknown checkinId — never throws.
+ * only closes a waiting row for this household and service day. Returns false for a wrong code, an already
+ * checked-out row, a visit without a code, or an unknown checkinId — never throws.
  */
-export async function checkOutChild(db: AppDb, input: { checkinId: number; householdId: number; date: string; code: string }): Promise<boolean> {
+export async function checkOutChild(db: AppDb, input: {
+  checkinId: number; householdId: number; date: string; code: string; window?: PickupWindow;
+}): Promise<boolean> {
   if (campusIdForDatabase(db) === null) return false;
   const { meta } = await db
-    .prepare(`UPDATE checkins SET checked_out_at = ? WHERE id = ? AND household_id = ? AND checkin_date = ? AND checked_out_at IS NULL AND UPPER(security_code) = UPPER(?)`)
-    .bind(pickupTime(), input.checkinId, input.householdId, input.date, input.code)
+    .prepare(`UPDATE checkins SET checked_out_at = ? WHERE id = ? AND household_id = ? AND ${waitingSql('checkins')} AND UPPER(security_code) = UPPER(?)`)
+    .bind(pickupTime(), input.checkinId, input.householdId, ...waitingBinds(input.window ?? pickupWindow(input.date)), input.code)
     .run();
   return meta.changes > 0;
 }
 
 /** A repeated confirmation is read-only and must match the completed visit. */
 export async function pickupComplete(db: AppDb, input: {
-  checkinId: number; householdId: number; date: string;
+  checkinId: number; householdId: number; date: string; window?: PickupWindow;
 }): Promise<boolean> {
   if (campusIdForDatabase(db) === null) return false;
-  return !!await db.prepare(`SELECT id FROM checkins WHERE id = ? AND household_id = ? AND checkin_date = ?
-    AND checked_out_at IS NOT NULL`)
-    .bind(input.checkinId, input.householdId, input.date).first();
+  const window = input.window ?? pickupWindow(input.date);
+  return !!await db.prepare(`SELECT id FROM checkins WHERE id = ? AND household_id = ?
+    AND (checkin_date = ? OR (checkin_date = ? AND checked_in_at >= ?)) AND checked_out_at IS NOT NULL`)
+    .bind(input.checkinId, input.householdId, window.date, window.previous, window.cutoff).first();
 }
 
 /**
@@ -384,25 +421,43 @@ export async function staffCheckOut(
 ): Promise<boolean> {
   const { meta } = await db
     .prepare(`UPDATE checkins SET checked_out_at = ?
-              WHERE id = ? AND security_code = ? AND checked_in_at = ? AND checked_out_at IS NULL`)
+              WHERE id = ? AND security_code = ? AND checked_in_at = ? AND checked_out_at IS NULL
+                AND security_code <> ''`)
     .bind(pickupTime(), visit.checkinId, visit.securityCode, visit.checkedInAt)
     .run();
   return meta.changes > 0;
 }
 
-/** All check-ins for `date`, joined with child/household/event names, oldest first — the staff roster screen. */
-export async function todayRoster(db: AppDb, date: string): Promise<RosterRow[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT c.id AS "checkinId", c.child_name AS "childName", h.name AS "householdName", e.name AS "eventName",
+const ROSTER = `SELECT c.id AS "checkinId", c.child_name AS "childName", h.name AS "householdName", e.name AS "eventName",
               c.security_code AS "securityCode", c.checked_in_at AS "checkedInAt", c.checked_out_at AS "checkedOutAt"
        FROM checkins c
        JOIN households h ON h.id = c.household_id
-       JOIN checkin_events e ON e.id = c.event_id
-       WHERE c.checkin_date = ?
-       ORDER BY c.checked_in_at, c.id`,
-    )
+       JOIN checkin_events e ON e.id = c.event_id`;
+
+/** All check-ins for `date`, joined with child/household/event names, oldest first — the staff roster screen. */
+export async function todayRoster(db: AppDb, date: string): Promise<RosterRow[]> {
+  const { results } = await db
+    .prepare(`${ROSTER} WHERE c.checkin_date = ? ORDER BY c.checked_in_at, c.id`)
     .bind(date)
+    .all<RosterRow>();
+  return results;
+}
+
+/** Yesterday's visits that were never closed, so staff can finish them after the kiosk's 12 hours too. */
+export async function yesterdayRoster(db: AppDb, window: PickupWindow): Promise<RosterRow[]> {
+  const { results } = await db
+    .prepare(`${ROSTER} WHERE c.checkin_date = ? AND c.checked_in_at >= ? AND c.checked_out_at IS NULL
+              AND c.security_code <> '' ORDER BY c.checked_in_at, c.id`)
+    .bind(window.previous, window.floor)
+    .all<RosterRow>();
+  return results;
+}
+
+/** Visits whose pickup code was given out and not used yet — what turning pickup recording off affects. */
+export async function unusedCodes(db: AppDb, window: PickupWindow): Promise<RosterRow[]> {
+  const { results } = await db
+    .prepare(`${ROSTER} WHERE ${waitingSql('c')} ORDER BY c.checked_in_at, c.id`)
+    .bind(...waitingBinds(window))
     .all<RosterRow>();
   return results;
 }

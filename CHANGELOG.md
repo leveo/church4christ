@@ -37,6 +37,16 @@ than published to npm.
   See the [upgrade notes](docs/upgrade.md) before switching versions. No database
   migration is required.
 
+- **Children’s check-in works for churches that never check children out.** Under **Children → Kiosk →
+  Pickup** an administrator can choose **Check-in only**: no pickup code, no checkout, and a child can
+  check in to every event. Before, an open visit kept a child from a second event on the same day, so that
+  event and its service attendance were counted too low. **Record pickup** stays the default. No database migration is
+  required. See [the feature page](docs/features/children-checkin.md).
+
+- **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
+  code for twelve hours after check-in, even when the date changed or no event is open, and does not check the
+  child in twice. **Today** lists open visits of the previous day under **Still here from yesterday** for staff.
+
 - **Children’s check-in follow-up.** After ten wrong pickup codes for one family on one
   connection, the kiosk refers that family to staff for up to ten minutes; other families
   and staff checkout are unaffected. **Today** checks out only the visit it shows, and under

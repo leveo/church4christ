@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { qrSvg } from '../src/lib/qr';
 import children from '../src/pages/admin/children/index.astro?raw';
+import roster from '../src/components/admin/children/ChildRoster.astro?raw';
 import kioskIndex from '../src/pages/kiosk/[token]/index.astro?raw';
 import kioskHousehold from '../src/pages/kiosk/[token]/household/[id].astro?raw';
 import chart from '../src/components/admin/children/WeeklyCheckinChart.astro?raw';
 
 describe('children check-in on a phone', () => {
   it('renders each Today check-in as a card on phones and keeps the table from 640px', () => {
-    expect(children).toContain('data-roster-cards');
-    expect(children).toContain('sm:hidden');
-    expect(children).toContain('hidden sm:block');
-    expect(children).toMatch(/btnSecondary\} w-full/);
+    expect(roster).toContain('data-roster-cards');
+    expect(roster).toContain('sm:hidden');
+    expect(roster).toContain('hidden sm:block');
+    expect(roster).toMatch(/btnSecondary\} w-full/);
   });
 
   it('draws the kiosk QR server-side as inline SVG with no external service', () => {

@@ -7,11 +7,13 @@ import AvatarInitials from '../../../../components/AvatarInitials.astro';
 // Kiosk page 2: pick children to check in (POST action=checkin), see today's
 // checkins and check a child out with their pickup code (POST action=checkout),
 // and — right after a successful checkin — a confirmation state showing the
-// code for the children admitted by this submission.
+// code for the children admitted by this submission. When the church does not record
+// pickup, the confirmation has no code and there is no pickup step.
 import Kiosk from '../../../../layouts/Kiosk.astro';
 import { getKioskToken, kioskCampusChoice, kioskFailure } from '../../../../lib/kioskToken';
-import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild, pickupComplete, isRosterConflict } from '../../../../lib/checkinDb';
-import { todayInTz } from '../../../../lib/dates';
+import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild, pickupComplete, isRosterConflict, type KioskChildStatus } from '../../../../lib/checkinDb';
+import { formatDate, todayInTz } from '../../../../lib/dates';
+import { getPickupSetting, pickupWindow } from '../../../../lib/pickupSetting';
 import { takePickupTry } from '../../../../lib/pickupLimit';
 import { loadDict, t } from '../../../../lib/i18n';
 import type { Locale } from '../../../../lib/locales';
@@ -47,7 +49,12 @@ function kioskId(value: unknown): number | null {
 const householdId = kioskId(Astro.params.id);
 if (householdId === null) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
-let household = await getHouseholdForKiosk(db, householdId, date).catch(failure);
+const pickup = await getPickupSetting(Astro.locals.rawDb).catch(failure);
+if (pickup instanceof Response) return pickup;
+const present12h = pickupWindow(date, pickup.since);
+const loadHousehold = () => getHouseholdForKiosk(db, householdId, date, present12h).catch(failure);
+
+let household = await loadHousehold();
 if (household instanceof Response) return household;
 if (!household) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
@@ -56,10 +63,12 @@ if (!household) return new Response(null, { status: 404, headers: { 'Cache-Contr
 const events = await listActiveEvents(db, weekday).catch(failure);
 if (events instanceof Response) return events;
 
-let confirmation: { code: string; checkedIn: string[] } | null = null;
+let confirmation: { code: string | null; checkedIn: string[]; event: string } | null = null;
+let submittedEvent: number | null = null;
 let skipped: number[] = [];
 let retry = false;
 let recorded = false;
+let pickupOff = false;
 let askStaff = false;
 let checkoutErrorId: number | null = null;
 let checkinError = false;
@@ -84,6 +93,7 @@ if (Astro.request.method === 'POST') {
       checkinError = true;
     } else if (memberIds.length > 0) {
       try {
+        submittedEvent = eventId;
         const pickups = new Map<number, string>();
         const created = new Map<number, string>();
         const otherPickups = new Map<number, Map<number, string>>();
@@ -96,29 +106,46 @@ if (Astro.request.method === 'POST') {
             if (values.length === 1 && values[0] === entry.checkedOutAt) seen.set(entry.eventId, entry.checkedOutAt);
           }
           otherPickups.set(child.memberId, seen);
-          const pickup = fd.getAll(`pickup-${child.memberId}-${eventId}`);
-          if (pickup.length === 1 && typeof pickup[0] === 'string') pickups.set(child.memberId, pickup[0]);
+          const offered = fd.getAll(`pickup-${child.memberId}-${eventId}`);
+          if (offered.length === 1 && typeof offered[0] === 'string') pickups.set(child.memberId, offered[0]);
         }
-        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups, created }, Astro.locals.dbBackend);
-        if (result.code) confirmation = { code: result.code, checkedIn: result.checkedIn };
+        const result = await checkInChildren(db, {
+          eventId, householdId, memberIds, date, pickups, otherPickups, created,
+          recordPickup: pickup.recorded, window: present12h,
+        }, Astro.locals.dbBackend);
+        let names = result.checkedIn;
         skipped = result.skipped;
+        if (!pickup.recorded && skipped.length) {
+          // There is no code to protect, so a repeated check-in shows the same confirmation.
+          const current = await loadHousehold();
+          if (current instanceof Response) return current;
+          const here = current?.children.filter(child => memberIds.includes(child.memberId)
+            && created.get(child.memberId) === child.createdAt
+            && child.checkins.some(entry => entry.date === date && entry.eventId === eventId)) ?? [];
+          names = here.map(child => child.name);
+          skipped = skipped.filter(id => !here.some(child => child.memberId === id));
+        }
+        if (names.length) confirmation = { code: result.code, checkedIn: names, event: events.find(e => e.id === eventId)!.name };
       } catch (error) {
         if (isRosterConflict(error)) askStaff = true;
         else if (error instanceof Error && error.message === 'no_children') retry = true;
         else return failure(error);
       }
     }
+  } else if (action === 'checkout' && !pickup.recorded) {
+    // An old pickup page: one answer for every request, and nothing is compared or changed.
+    pickupOff = true;
   } else if (action === 'checkout') {
     const checkinId = kioskId(fd.get('checkinId'));
     if (checkinId === null) {
       askStaff = true;
     } else {
-      const visit = { checkinId, householdId, date };
+      const visit = { checkinId, householdId, date, window: present12h };
       try {
         // A finished pickup answers first, so its page never depends on the limit.
         recorded = await pickupComplete(db, visit);
         const open = household.children.some(child =>
-          child.checkins.some(entry => entry.checkinId === checkinId && !entry.checkedOutAt));
+          child.checkins.some(entry => entry.checkinId === checkinId && entry.waiting));
         if (!recorded && !open) {
           askStaff = true;
         } else if (!recorded) {
@@ -143,28 +170,34 @@ if (Astro.request.method === 'POST') {
   }
 
   // Refresh the picker and any notices about children skipped in a mixed submission.
-  if (!recorded && (!confirmation || skipped.length)) {
-    household = await getHouseholdForKiosk(db, householdId, date).catch(failure);
+  if (!recorded && !pickupOff && (!confirmation || skipped.length)) {
+    household = await loadHousehold();
     if (household instanceof Response) return household;
     if (!household) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 }
 
 // After pickup, a fresh picker can start a new visit at the same or another event.
-const hasOpenCheckin = (c: { checkins: { checkedOutAt: string | null }[] }) =>
-  c.checkins.some((ci) => !ci.checkedOutAt);
+// Without pickup recording every child can always be checked in again.
+const hasOpenCheckin = (c: KioskChildStatus) => pickup.recorded && c.checkins.some((ci) => ci.waiting);
+/** Today's check-ins that are not waiting for pickup, named next to the child. */
+const eventsToday = (c: KioskChildStatus) => c.checkins
+  .filter((ci) => ci.date === date && (!pickup.recorded || (!ci.waiting && !ci.checkedOutAt)))
+  .map((ci) => ci.eventName).join(', ');
 const notCheckedIn = confirmation ? [] : household!.children.filter((c) => !hasOpenCheckin(c));
 const checkedIn = confirmation ? [] : household!.children.filter(hasOpenCheckin);
 
 if (checkoutErrorId !== null && !checkedIn.some(child =>
-  child.checkins.some(entry => entry.checkinId === checkoutErrorId && !entry.checkedOutAt))) {
+  child.checkins.some(entry => entry.checkinId === checkoutErrorId && entry.waiting))) {
   askStaff = true;
 }
 
 const present: string[] = [];
 for (const child of household.children) {
   if (!skipped.includes(child.memberId)) continue;
-  if (hasOpenCheckin(child)) present.push(child.name);
+  // A check-in from before pickup was recorded has no code, and stays as it is.
+  const here = child.checkins.some(ci => ci.date === date && ci.eventId === submittedEvent && !ci.checkedOutAt);
+  if (pickup.recorded && (hasOpenCheckin(child) || here)) present.push(child.name);
   else retry = true;
 }
 
@@ -185,19 +218,32 @@ const copy = gatheringsCopy(lang);
     )
   }
 
-  {recorded ? (
+  {pickupOff ? (
+    <div class="flex w-full flex-col gap-6 text-center">
+      <div role="status"><p>{t(lang, 'kiosk.pickupOff')}</p><p class="mt-2">{t(lang, 'kiosk.askStaff')}</p></div>
+      <a href={searchHref} class={bigBtn}>{t(lang, 'kiosk.backToStart')}</a>
+    </div>
+  ) : recorded ? (
     <div class="flex w-full flex-col gap-6 text-center">
       <p role="status">{t(lang, 'kiosk.pickupRecorded')}</p>
       <a href={searchHref} class={bigBtn}>{t(lang, 'kiosk.backToStart')}</a>
     </div>
   ) : (
   <GatheringSurface mode="kiosk">
-  <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, copy.keepCode].map((label, i) => <li aria-current={i === (confirmation ? 2 : 1) ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
+  <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, pickup.recorded ? copy.keepCode : t(lang, 'kiosk.checkedIn')].map((label, i) => <li aria-current={i === (confirmation ? 2 : 1) ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
   {present.length > 0 && <p class={kioskNotice}>{present.join(', ')} — {t(lang, 'kiosk.alreadyPresent')}</p>}
   {askStaff && <p role="alert" class={kioskNotice}>{t(lang, 'kiosk.askStaff')}</p>}
   {retry && <p class={kioskNotice}>{t(lang, 'kiosk.refresh')}</p>}
   {
-    confirmation ? (
+    confirmation && confirmation.code === null ? (
+      <div class="kiosk-confirmation flex w-full flex-col items-center gap-6 text-center" role="status">
+        <h1 class="text-4xl font-bold text-success">{t(lang, 'kiosk.checkedIn')}</h1>
+        <p class="text-2xl font-semibold">{confirmation.checkedIn.join(', ')}</p>
+        <p class="text-2xl">{confirmation.event}</p>
+        <p class="text-ink-muted">{t(lang, 'kiosk.noCode')}</p>
+        <a href={searchHref} class={bigBtn}>{t(lang, 'kiosk.backToStart')}</a>
+      </div>
+    ) : confirmation ? (
       <div class="kiosk-confirmation flex w-full flex-col items-center gap-6 text-center">
         <p class="text-2xl">{t(lang, 'kiosk.codeIntro')}</p>
         <p class="kiosk-pickup-code font-bold tracking-widest">{confirmation.code}</p>
@@ -225,7 +271,7 @@ const copy = gatheringsCopy(lang);
             <input type="hidden" name="action" value="checkin" />
             <input type="hidden" name="serviceDay" value={date} />
             {notCheckedIn.map(child => <input type="hidden" name={`child-${child.memberId}`} value={child.createdAt} />)}
-            {notCheckedIn.map(child => child.checkins.map(entry => entry.checkedOutAt && (
+            {notCheckedIn.map(child => child.checkins.map(entry => entry.date === date && entry.checkedOutAt && (
               <input type="hidden" name={`pickup-${child.memberId}-${entry.eventId}`} value={entry.checkedOutAt} />
             )))}
             <input type="hidden" name="lang" value={lang} />
@@ -236,7 +282,9 @@ const copy = gatheringsCopy(lang);
                 <label class="kiosk-choice block cursor-pointer">
                   <input type="checkbox" name="member" value={c.memberId} class="peer sr-only" />
                   <span class="block rounded-2xl border-2 border-border bg-surface-raised p-6 text-center text-2xl font-bold peer-checked:border-primary peer-checked:bg-primary-soft">
-                    <AvatarInitials name={c.name} sizeClass="h-10 w-10 text-base" />{c.name}
+                    <AvatarInitials name={c.name} sizeClass="h-10 w-10 text-base" /><span>{c.name}{eventsToday(c) && (
+                      <span class="block text-base font-normal text-ink-muted">{t(lang, 'kiosk.checkedIn')}: {eventsToday(c)}</span>
+                    )}</span>
                   </span>
                 </label>
               ))}
@@ -272,9 +320,9 @@ const copy = gatheringsCopy(lang);
                     {t(lang, 'kiosk.checkedIn')}
                   </span>
                 </div>
-                {c.checkins.filter((ci) => !ci.checkedOutAt).map((ci) => (
+                {c.checkins.filter((ci) => ci.waiting).map((ci) => (
                   <div class="mt-4">
-                    <p class="text-lg text-ink-muted">{ci.eventName}</p>
+                    <p class="text-lg text-ink-muted">{ci.eventName}{ci.date !== date && ` · ${formatDate(ci.date, lang)}`}</p>
                     {checkoutErrorId === ci.checkinId && (
                       <p class={`mt-2 ${kioskNotice}`}>{t(lang, 'kiosk.wrongCode')}</p>
                     )}
