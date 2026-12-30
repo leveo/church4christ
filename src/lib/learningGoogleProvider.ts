@@ -182,20 +182,6 @@ async function readBoundedJson(
   }
 }
 
-function exactOptionalRecord(
-  value: unknown,
-  allowed: readonly string[],
-  required: readonly string[] = [],
-): Record<string, unknown> {
-  const row = learningValidation.dataRecord(value);
-  const keys = Object.keys(row);
-  if (
-    keys.some((key) => !allowed.includes(key))
-    || required.some((key) => !Object.prototype.hasOwnProperty.call(row, key))
-  ) learningValidation.invalid();
-  return row;
-}
-
 function optionalArray(value: unknown, maximum: number = LEARNING_LIMITS.maxPageItems): readonly unknown[] {
   return value === undefined ? Object.freeze([]) : learningValidation.dataArray(value, maximum);
 }
@@ -488,14 +474,10 @@ function mapSubmission(
   let returnedAt: string | null = null;
   const history = optionalArray(row.submissionHistory, LEARNING_LIMITS.maxSubmissionAttempts * 2);
   for (let index = 0; index < history.length; index += 1) {
-    const wrapper = exactOptionalRecord(history[index], ['stateHistory']);
-    if (Object.keys(wrapper).length === 0) continue;
-    if (!Object.prototype.hasOwnProperty.call(wrapper, 'stateHistory')) learningValidation.invalid();
-    const entry = exactOptionalRecord(
-      wrapper.stateHistory,
-      ['state', 'stateTimestamp', 'actorUserId'],
-      ['state', 'stateTimestamp'],
-    );
+    const wrapper = fieldsOf(history[index]);
+    // An entry of another kind (a grade change, for example) says nothing about handing in.
+    if (wrapper.stateHistory === undefined) continue;
+    const entry = fieldsOf(wrapper.stateHistory, ['state', 'stateTimestamp']);
     if (entry.actorUserId !== undefined) learningValidation.externalId(entry.actorUserId);
     const event = learningValidation.oneOf(entry.state, [
       'CREATED', 'TURNED_IN', 'RETURNED', 'RECLAIMED_BY_STUDENT', 'STUDENT_EDITED_AFTER_TURN_IN',

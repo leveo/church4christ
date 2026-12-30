@@ -258,8 +258,11 @@ describe('Google Classroom provider adapter', () => {
           {
             stateHistory: {
               state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z', actorUserId: 'student-1',
+              laterField: 'private-answer',
             },
+            laterField: 'private-answer',
           },
+          { laterHistory: { note: 'private-answer' } },
           {
             stateHistory: {
               state: 'STUDENT_EDITED_AFTER_TURN_IN',
@@ -302,20 +305,15 @@ describe('Google Classroom provider adapter', () => {
     expect(JSON.stringify(result)).not.toMatch(/submission-1|grade|answer|comment|attachment/iu);
   });
 
-  it('skips and counts a submission with a malformed history union or an unknown history field', async () => {
+  it('skips and counts a submission whose state history cannot be read', async () => {
     const malformedHistories = [
-      {
-        stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z' },
-        gradeHistory: {
-          pointsEarned: 8, maxPoints: 10, gradeTimestamp: '2026-08-17T10:30:00.000Z',
-          actorUserId: 'teacher-1', gradeChangeType: 'ASSIGNED_GRADE_POINTS_EARNED_CHANGE',
-        },
-      },
-      { stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z', answer: 'private' } },
-      { gradeHistory: { pointsEarned: 8, maxPoints: 10,
-        gradeTimestamp: '2026-08-17T10:30:00.000Z', actorUserId: 'teacher-1',
-        gradeChangeType: 'ASSIGNED_GRADE_POINTS_EARNED_CHANGE' } },
-      { unexpectedHistory: {} },
+      { stateHistory: { state: 'TURNED_IN' } },
+      { stateHistory: { stateTimestamp: '2026-08-17T10:00:00.000Z' } },
+      { stateHistory: { state: 'LATER_STATE', stateTimestamp: '2026-08-17T10:00:00.000Z' } },
+      { stateHistory: { state: 'TURNED_IN', stateTimestamp: 'yesterday' } },
+      { stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z', actorUserId: {} } },
+      { stateHistory: null },
+      'TURNED_IN',
     ];
     for (const submissionHistory of malformedHistories) {
       const adapter = provider(async (input: RequestInfo | URL) => json(String(input).includes('courseWorkMaterials') ? {} : String(input).includes('studentSubmissions') ? { studentSubmissions: [{

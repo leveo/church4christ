@@ -721,7 +721,7 @@ export async function createGoogleClassroomRegistration(rawInput: {
       try { void response.body?.cancel().catch(() => undefined); } catch { /* best effort */ }
       invalid();
     }
-    const row = exact(await boundedResponseJson(response, boundedSignal), ['registrationId', 'expiryTime']);
+    const row = known(await boundedResponseJson(response, boundedSignal), ['registrationId', 'expiryTime']);
     const registration = normalizeRegistration({
       externalCourseId: courseId,
       feedType,
