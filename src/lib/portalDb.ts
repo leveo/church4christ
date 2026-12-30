@@ -5,7 +5,7 @@
 // household (app-layer enforced, not a DB constraint) and is orthogonal to
 // `is_primary` (the church's single point-of-contact marker).
 import type { AppDb } from './appDb';
-import { getLiveHouseholdForPerson, type HouseholdWithMembers } from './householdDb';
+import { getLiveHouseholdForPerson, sameMember, type HouseholdWithMembers } from './householdDb';
 
 export interface PortalHousehold extends HouseholdWithMembers {
   viewerIsOwner: boolean;
@@ -47,7 +47,7 @@ export async function isHouseholdOwner(db: AppDb, personId: number): Promise<boo
  */
 export async function setOwner(
   db: AppDb,
-  args: { householdId: number; memberId: number; isOwner: boolean; actorPersonId: number; isAdmin: boolean },
+  args: { householdId: number; memberId: number; isOwner: boolean; actorPersonId: number; isAdmin: boolean; createdAt?: string },
 ): Promise<void> {
   const { householdId, memberId, isOwner, actorPersonId, isAdmin } = args;
 
@@ -66,15 +66,16 @@ export async function setOwner(
 
   const target = await db
     .prepare(
-      `SELECT hm.id, hm.person_id, hm.role, hm.is_owner, p.email
+      `SELECT hm.id, hm.person_id, hm.role, hm.is_owner, hm.created_at, p.email
        FROM household_members hm
        JOIN households h ON h.id = hm.household_id
        LEFT JOIN people p ON p.id = hm.person_id AND p.deleted_at IS NULL
        WHERE hm.id = ? AND hm.household_id = ? AND h.deleted_at IS NULL`,
     )
     .bind(memberId, householdId)
-    .first<{ id: number; person_id: number | null; role: string; is_owner: number; email: string | null }>();
+    .first<{ id: number; person_id: number | null; role: string; is_owner: number; created_at: string; email: string | null }>();
   if (target === null) throw new Error('not_found');
+  sameMember(target, args.createdAt);
 
   if (isOwner) {
     if (target.role !== 'adult' || target.person_id === null || !target.email) throw new Error('not_eligible');
@@ -84,12 +85,12 @@ export async function setOwner(
       .bind(householdId)
       .first<{ n: number }>();
     if ((count?.n ?? 0) >= 2) throw new Error('owner_limit');
-    await db.prepare(`UPDATE household_members SET is_owner = 1 WHERE id = ?`).bind(memberId).run();
+    await db.prepare(`UPDATE household_members SET is_owner = 1 WHERE id = ? AND created_at = ?`).bind(memberId, target.created_at).run();
     return;
   }
 
   if (!isAdmin && target.person_id === actorPersonId) throw new Error('cannot_demote_self');
-  await db.prepare(`UPDATE household_members SET is_owner = 0 WHERE id = ?`).bind(memberId).run();
+  await db.prepare(`UPDATE household_members SET is_owner = 0 WHERE id = ? AND created_at = ?`).bind(memberId, target.created_at).run();
 }
 
 /** Fields an owner may edit on a linked member's people row (never email). */
@@ -119,18 +120,19 @@ export async function updateMemberProfile(
     memberId: number;
     patch: MemberProfilePatch;
     dependentRole?: 'adult' | 'child';
+    createdAt?: string;
   },
 ): Promise<void> {
   const { actorPersonId, isAdmin, memberId, patch, dependentRole } = args;
   const member = await db
     .prepare(
-      `SELECT hm.id, hm.household_id, hm.person_id
+      `SELECT hm.id, hm.household_id, hm.person_id, hm.created_at
        FROM household_members hm
        JOIN households h ON h.id = hm.household_id
        WHERE hm.id = ? AND h.deleted_at IS NULL`,
     )
     .bind(memberId)
-    .first<{ id: number; household_id: number; person_id: number | null }>();
+    .first<{ id: number; household_id: number; person_id: number | null; created_at: string }>();
   if (!member) throw new Error('not_found');
 
   if (!isAdmin && member.person_id !== actorPersonId) {
@@ -145,6 +147,7 @@ export async function updateMemberProfile(
       .first<{ is_owner: number }>();
     if (!actor || actor.is_owner !== 1) throw new Error('not_authorized');
   }
+  sameMember(member, args.createdAt);
 
   if (member.person_id === null) {
     const sets: string[] = [];
@@ -158,8 +161,8 @@ export async function updateMemberProfile(
       binds.push(dependentRole);
     }
     if (sets.length === 0) return;
-    binds.push(memberId);
-    await db.prepare(`UPDATE household_members SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
+    binds.push(memberId, member.created_at);
+    await db.prepare(`UPDATE household_members SET ${sets.join(', ')} WHERE id = ? AND created_at = ?`).bind(...binds).run();
     return;
   }
 

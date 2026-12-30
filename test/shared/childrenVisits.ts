@@ -76,9 +76,22 @@ export async function familyVisits(raw: AppDb, backend: DbBackend) {
     expect(current.find(row => row.childName === name)).toMatchObject({ securityCode: mixed.code, checkedOutAt: null });
   }
   expect(await checkOutChild(db, pickup)).toBe(false);
-  await staffCheckOut(db, pickup.checkinId);
+  // The row now holds the return visit, so the entry from the first visit is over.
+  expect(await staffCheckOut(db, before[0])).toBe(false);
+  expect(await roster()).toEqual(current);
+  const open = current.find(row => row.checkinId === pickup.checkinId)!;
+  expect(await staffCheckOut(db, { ...open, checkedInAt: '2027-04-11 00:00:00' })).toBe(false);
+  expect(await staffCheckOut(scopeDatabase(raw, 2), open)).toBe(false);
+  expect(await staffCheckOut(db, open)).toBe(true);
+  expect(await staffCheckOut(db, open)).toBe(false);
   const released = await roster();
   expect((await admit([91], seen)).code).toBeNull();
+  // An entry offered under another creation time belongs to a removed member.
+  const latest = new Map([[91, released.find(row => row.checkinId === pickup.checkinId)!.checkedOutAt!]]);
+  for (const created of [new Map([[91, '2001-01-01 00:00:00']]), new Map<number, string>()]) {
+    expect(await checkInChildren(db, { ...visit, memberIds: [91], pickups: latest, created }, backend))
+      .toEqual({ code: null, checkedIn: [], skipped: [91] });
+  }
   expect(await roster()).toEqual(released);
   expect(await checkOutChild(db, { ...pickup, checkinId: before[1].checkinId, code: second.code! })).toBe(true);
   const legacy = '2027-04-11 09:15:00';

@@ -2702,6 +2702,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.children.today.out": "Đã đón về",
   "admin.children.today.checkout": "Đón về",
   "admin.children.today.empty": "Hôm nay chưa có lượt điểm danh nào.",
+  "admin.children.today.changed": "Lượt điểm danh này đã thay đổi. Vui lòng kiểm tra danh sách trước khi thử lại.",
   "admin.children.kiosk.heading": "Liên kết máy điểm danh",
   "admin.children.kiosk.url": "URL máy điểm danh",
   "admin.children.kiosk.copy": "Sao chép liên kết",

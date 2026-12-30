@@ -44,6 +44,12 @@ async function refused(res: Response, status: number) {
 const remove = 'action=remove-member&member_id=6';
 const add = 'action=addNote&body=Followup';
 
+/** Household forms name a member by id and creation time. */
+async function memberFields(db: AppDb, id: number): Promise<string> {
+  const row = await db.prepare('SELECT created_at FROM household_members WHERE id=?').bind(id).first<{ created_at: string }>();
+  return `&member_id=${id}&member_created=${encodeURIComponent(row!.created_at)}`;
+}
+
 // A worker file shares its seed. Undo writes even when an assertion fails.
 async function cleanup(db: AppDb, end: () => Promise<void>, ...sql: string[]) {
   try {
@@ -236,7 +242,7 @@ export function accessCases() {
       expect(html).not.toContain('Noah Lin');
       expect(html).not.toContain('esther.lin@example.com');
       await refused(await get(person, { cookie }), 403);
-      const edit = await post(path, '_action=removeDependent&member_id=8', { cookie });
+      const edit = await post(path, '_action=removeDependent' + await memberFields(db, 8), { cookie });
       expect(edit.status).toBe(200);
       const body = await edit.text();
       expect(body).toContain('Only adult members of a household can change it.');
@@ -245,7 +251,7 @@ export function accessCases() {
         .toEqual({ display_name: 'Noah Lin' });
       // The seeded child has check-in history and cannot be deleted even by family.
       await db.prepare("INSERT INTO household_members (id, household_id, display_name, role) VALUES (88,2,'Test Child','child')").run();
-      const form = '_action=removeDependent&member_id=88';
+      const form = '_action=removeDependent' + await memberFields(db, 88);
       expect((await post(path, form, { cookie })).status).toBe(200);
       expect(await db.prepare('SELECT id FROM household_members WHERE id=88').first()).toEqual({ id: 88 });
       expect((await post(path, form, { cookie: await session(db, 9) })).status).toBe(303);
@@ -279,12 +285,19 @@ export function accessCases() {
       const owner = await session(db, 4);
       const before = await rows();
       expect(before.members).toContainEqual(expect.objectContaining({ id: 5, person_id: 9, is_owner: 0 }));
+      const member = await memberFields(db, 5);
       const forms = ['updateProfile', 'setOwner'].map(action => '_action=' + action +
-        '&household_id=2&member_id=5&first_name=New&last_name=Name&display_name=New+Name');
+        '&household_id=2' + member + '&first_name=New&last_name=Name&display_name=New+Name');
       for (const form of forms) {
         const edit = await post(household, form, { cookie });
         expect(edit.status).toBe(303);
         expect(edit.headers.get('location')).toBe('/en/my/household?err=generic');
+      }
+      expect(await rows()).toEqual(before);
+      // A page that showed the previous holder of this id changes nothing.
+      for (const form of forms) {
+        const old = form.replace(/member_created=[^&]*/, 'member_created=2001-01-01+00:00:00');
+        expect((await post(household, old, { cookie: owner })).headers.get('location')).toBe('/en/my/household?err=generic');
       }
       expect(await rows()).toEqual(before);
       for (const form of forms) expect((await post(household, form, { cookie: owner })).status).toBe(303);
@@ -303,9 +316,9 @@ export function accessCases() {
     try {
       const photo = '/media/profile-fixture.png';
       const saved = () => db.prepare('SELECT avatar_url FROM people WHERE id=9').first<string>('avatar_url');
-      const removeAvatar = async (actor: number) => {
+      const removeAvatar = async (actor: number, shown = '') => {
         const cookie = await session(db, actor);
-        const res = await post('/en/my/household', '_action=avatar&member_id=5&remove_avatar=1', { cookie });
+        const res = await post('/en/my/household', '_action=avatar&remove_avatar=1' + (shown || await memberFields(db, 5)), { cookie });
         expect(res.status).toBe(303);
         return res.headers.get('location');
       };
@@ -316,6 +329,8 @@ export function accessCases() {
         expect(await saved()).toBe(photo);
       }
       await db.prepare('UPDATE household_members SET is_owner=1 WHERE id=4').run();
+      expect(await removeAvatar(4, '&member_id=5&member_created=2001-01-01+00:00:00')).toBe('/en/my/household?err=generic');
+      expect(await saved()).toBe(photo);
       expect(await removeAvatar(4)).toBe('/en/my/household?ok=avatar');
       expect(await saved()).toBeNull();
       await db.prepare('UPDATE people SET avatar_url=? WHERE id=9').bind(photo).run();

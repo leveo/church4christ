@@ -86,7 +86,7 @@ export type NewcomerRateLimitResult =
 const hex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)]
   .map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
-async function keyedHash(secret: string, value: string): Promise<string> {
+export async function keyedHash(secret: string, value: string): Promise<string> {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
@@ -94,7 +94,7 @@ async function keyedHash(secret: string, value: string): Promise<string> {
   return hex(await crypto.subtle.sign('HMAC', key, encoder.encode(value)));
 }
 
-function clockParts(value: string | undefined): { window: string; expires: string; now: string } | null {
+export function clockParts(value: string | undefined): { window: string; expires: string; now: string } | null {
   const date = value === undefined ? new Date() : new Date(`${value.replace(' ', 'T')}Z`);
   if (!Number.isFinite(date.getTime())) return null;
   const now = date.toISOString().slice(0, 19).replace('T', ' ');

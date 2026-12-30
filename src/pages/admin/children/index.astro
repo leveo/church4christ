@@ -29,7 +29,7 @@ import {
 } from '../../../lib/checkinDb';
 import { qrSvg } from '../../../lib/qr';
 import { ensureKioskToken, regenerateKioskToken } from '../../../lib/kioskToken';
-import { card, th, td, tin, lab, btn, btnSecondary, btnDanger, badge, badgeActive, badgeInactive } from '../../../lib/adminUi';
+import { card, th, td, tin, lab, btn, btnSecondary, btnDanger, noticeErr, badge, badgeActive, badgeInactive } from '../../../lib/adminUi';
 import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
@@ -62,6 +62,10 @@ if (Astro.request.method === 'POST') {
     if (!hasId && !Astro.locals.campus) {
       return new Response(t(lang, 'admin.campuses.switch'), { status: 409 });
     }
+    // The browser may use another campus by now than the page that showed this form.
+    if (!hasId && fd.has('campusId') && idOf(fd.get('campusId')) !== Astro.locals.campus!.id) {
+      return new Response(t(lang, 'admin.campuses.switch'), { status: 409 });
+    }
     const id = hasId ? idOf(idRaw) : null;
     const name = String(fd.get('name') ?? '').trim();
     const weekdayRaw = String(fd.get('weekday') ?? '');
@@ -90,8 +94,10 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'checkout') {
     const checkinId = idOf(fd.get('checkinId'));
-    if (checkinId !== null) await staffCheckOut(db, checkinId);
-    return to('today');
+    const closed = checkinId !== null && await staffCheckOut(db, {
+      checkinId, securityCode: String(fd.get('visitCode') ?? ''), checkedInAt: String(fd.get('visitTime') ?? ''),
+    });
+    return closed ? to('today') : Astro.redirect('/admin/children?tab=today&changed=1', 303);
   }
 
   if (action === 'regen-token') {
@@ -207,6 +213,7 @@ const copy = gatheringsCopy(lang);
     {
       tab === 'today' && (
         <section aria-labelledby="children-today-heading"><div class="gathering-section-heading"><h2 id="children-today-heading">{copy.todayRoster}</h2><p class="text-xs text-ink-muted">{formatDate(today, lang)}</p></div>
+        {url.searchParams.get('changed') === '1' && <p role="alert" class={`mb-4 ${noticeErr}`}>{t(lang, 'admin.children.today.changed')}</p>}
         <ul class="grid gap-3 sm:hidden" data-roster-cards>
           {roster.length === 0 ? (
             <li class={`${card} text-sm text-ink-muted`}>{t(lang, 'admin.children.today.empty')}</li>
@@ -226,6 +233,8 @@ const copy = gatheringsCopy(lang);
                   <form method="post" class="mt-3">
                     <input type="hidden" name="action" value="checkout" />
                     <input type="hidden" name="checkinId" value={row.checkinId} />
+                    <input type="hidden" name="visitCode" value={row.securityCode} />
+                    <input type="hidden" name="visitTime" value={row.checkedInAt} />
                     <button type="submit" class={`${btnSecondary} w-full`}>{t(lang, 'admin.children.today.checkout')}</button>
                   </form>
                 )}
@@ -265,6 +274,8 @@ const copy = gatheringsCopy(lang);
                         <form method="post">
                           <input type="hidden" name="action" value="checkout" />
                           <input type="hidden" name="checkinId" value={row.checkinId} />
+                          <input type="hidden" name="visitCode" value={row.securityCode} />
+                          <input type="hidden" name="visitTime" value={row.checkedInAt} />
                           <button type="submit" class={btnSecondary}>
                             {t(lang, 'admin.children.today.checkout')}
                           </button>
@@ -286,6 +297,7 @@ const copy = gatheringsCopy(lang);
           {!Astro.locals.campus ? <a href="#workspace-campus">{t(lang, 'admin.campuses.switch')}</a> : (
             <form method="post" class={`${card} flex flex-wrap items-end gap-3`}>
               <input type="hidden" name="action" value="save-event" />
+              <input type="hidden" name="campusId" value={Astro.locals.campus.id} />
               <label class="block">
                 <span class={lab}>{t(lang, 'admin.children.events.name')}</span>
                 <input type="text" name="name" maxlength="120" required class={tin} />

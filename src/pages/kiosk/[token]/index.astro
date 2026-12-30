@@ -24,7 +24,7 @@ if (Astro.locals.campusMode === 'all') {
 }
 const campus = Astro.locals.campus!.slug;
 const db = Astro.locals.db;
-const failure = (error: unknown) => kioskFailure(error, t(lang, 'kiosk.askStaff'));
+const failure = (error: unknown) => kioskFailure(error, lang, Astro.url);
 const token = await getKioskToken(db).catch(failure);
 if (token instanceof Response) return token;
 if (!token || Astro.params.token !== token) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });

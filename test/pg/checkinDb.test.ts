@@ -59,8 +59,8 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
   it('associates existing open and checked-out kiosk entries with the correct child', async () => {
     expect(await getHouseholdForKiosk(db, 1, today)).toEqual({
       id: 1, name: 'Chen Family', children: [
-        { memberId: 1, name: 'Ethan Chen', checkins: [] },
-        { memberId: 2, name: 'Mia Chen', checkins: expect.arrayContaining([
+        { memberId: 1, createdAt: expect.any(String), name: 'Ethan Chen', checkins: [] },
+        { memberId: 2, createdAt: expect.any(String), name: 'Mia Chen', checkins: expect.arrayContaining([
           { checkinId: 3, eventId: 10, eventName: 'Nursery', checkedOutAt: null },
           { checkinId: 4, eventId: 11, eventName: 'Blue Room', checkedOutAt: '2026-07-05 10:00:00' },
         ]) },

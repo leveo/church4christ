@@ -2703,6 +2703,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.children.today.out': '체크아웃',
   'admin.children.today.checkout': '체크아웃',
   'admin.children.today.empty': '오늘 체크인이 없어요.',
+  'admin.children.today.changed': '이 체크인이 변경되었습니다. 명단을 확인한 뒤 다시 시도하세요.',
   'admin.children.kiosk.heading': '키오스크 링크',
   'admin.children.kiosk.url': '키오스크 URL',
   'admin.children.kiosk.copy': '링크 복사',

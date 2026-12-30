@@ -1,11 +1,19 @@
 import { todayInTz } from '../../src/lib/dates';
 import { env } from 'cloudflare:test';
 import { expect, it } from 'vitest';
+import type { AppDb } from '../../src/lib/appDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get, post } from './helpers';
 
 const path = '/kiosk/devkiosk1234567890abcdef12345678/household/';
+/** The row version the picker shows next to each child. */
+export async function createdFields(db: AppDb, ids: number[]): Promise<string> {
+  const rows = await Promise.all(ids.map(id => db.prepare('SELECT created_at FROM household_members WHERE id = ?')
+    .bind(id).first<{ created_at: string }>()));
+  return ids.map((id, i) => `&child-${id}=${encodeURIComponent(rows[i]!.created_at)}`).join('');
+}
+
 type Entry = { id: number; security_code: string; checked_out_at: string | null };
 
 type Overlap = <T>(start: () => Promise<T>) => Promise<T>;
@@ -19,7 +27,7 @@ export function kioskLanguages() {
       try {
         const response = await get(path + '2?lang=de');
         expect(response.status).toBe(500);
-        expect(await response.text()).toBe('Bitte wende dich an das Team.');
+        expect(await response.text()).toContain('Bitte wende dich an das Team.');
       } finally {
         await opened.db.prepare('ALTER TABLE paused_settings RENAME TO settings').run();
       }
@@ -70,8 +78,10 @@ export function childrenCases(overlap: Overlap = start => start()) {
         const response = await get(path + '2?lang=zh');
         expect(response.status).toBe(500);
         expect(response.headers.get('cache-control')).toContain('no-store');
-        expect(response.headers.get('content-type')).toContain('text/plain');
-        expect(await response.text()).toBe('请向同工求助。');
+        expect(response.headers.get('content-type')).toContain('text/html');
+        const html = await response.text();
+        expect(html).toContain('请向同工求助。');
+        expect(html).toContain(`href="${path.split('/household/')[0]}?lang=zh"`);
         expect(response.headers.get('x-content-type-options')).toBe('nosniff');
         expect(response.headers.get('x-frame-options')).toBe('DENY');
         expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
@@ -116,7 +126,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
       const event = await db.prepare("INSERT INTO checkin_events (name, active) VALUES ('Play', 1) RETURNING id").first<{ id: number }>();
       const child = await db.prepare("INSERT INTO household_members (household_id, display_name, role) VALUES (2, 'May', 'child') RETURNING id")
         .first<{ id: number }>();
-      const body = `action=checkin&serviceDay=${todayInTz()}&member=${child!.id}&event=${event!.id}`;
+      const body = `action=checkin&serviceDay=${todayInTz()}&member=${child!.id}&event=${event!.id}` + await createdFields(db, [child!.id]);
       const checkin = await post(path + '2', body, { cookie: cookie + '; c4c_campus=all' });
       expect(checkin.status).toBe(200);
       const row = await db.prepare('SELECT id, campus_id, security_code FROM checkins WHERE event_id = ?')
@@ -200,7 +210,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
       await db.prepare("INSERT INTO checkin_events (id, name, campus_id) VALUES (803, 'Play', 83)").run();
       const household = url.pathname + '/household/803';
       expect((await get(household, { cookie })).status).toBe(200);
-      const body = `action=checkin&serviceDay=${todayInTz()}&member=803&event=803`;
+      const body = `action=checkin&serviceDay=${todayInTz()}&member=803&event=803` + await createdFields(db, [803]);
       const admitted = await post(household, body);
       expect(admitted.status).toBe(200);
       const row = await db.prepare('SELECT id, security_code, campus_id FROM checkins WHERE event_id = 803')
@@ -243,7 +253,8 @@ export function childrenCases(overlap: Overlap = start => start()) {
           VALUES (?, 'Noah Lin', 'child'), (?, 'Lily Lin', 'child') RETURNING id`)
           .bind(family!.id, family!.id).all<{ id: number }>();
         const members = children.results.map(row => '&member=' + row.id).join('');
-        const body = `action=checkin&serviceDay=${todayInTz()}${members}&event=${event!.id}`;
+        const body = `action=checkin&serviceDay=${todayInTz()}${members}&event=${event!.id}`
+          + await createdFields(db, children.results.map(row => row.id));
         const response = await post(path + family!.id, body);
         expect(response.status).toBe(200);
         const html = await response.text();
@@ -280,7 +291,9 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const staff = await get('/admin/children?tab=today', { cookie: `${SESSION_COOKIE}=${admin}` });
           expect(staff.status).toBe(200);
           expect(await staff.text()).toContain('>' + code + '<');
-          const override = await post('/admin/children', `action=checkout&checkinId=${first.id}`, {
+          const { checked_in_at: time } = (await db.prepare('SELECT checked_in_at FROM checkins WHERE id = ?')
+            .bind(first.id).first<{ checked_in_at: string }>())!;
+          const override = await post('/admin/children', `action=checkout&checkinId=${first.id}&visitCode=${code}&visitTime=${encodeURIComponent(time)}`, {
             cookie: `${SESSION_COOKIE}=${admin}`,
           });
           expect(override.status).toBe(303);
@@ -351,7 +364,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const html = await response.text();
           expect(html).toContain('<form method="post" data-kiosk-submit');
           const form = new URLSearchParams({ action: 'checkin', event: String(event!.id) });
-          for (const match of html.matchAll(/name="(serviceDay|pickup-[0-9]+-[0-9]+)" value="([^"]+)"/g)) {
+          for (const match of html.matchAll(/name="(serviceDay|child-[0-9]+|pickup-[0-9]+-[0-9]+)" value="([^"]+)"/g)) {
             form.set(match[1], match[2]);
           }
           expect(form.get('serviceDay')).toBe(todayInTz());

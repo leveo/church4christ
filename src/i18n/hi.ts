@@ -2705,6 +2705,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.children.today.out': 'चेक-आउट हुआ',
   'admin.children.today.checkout': 'चेक-आउट करें',
   'admin.children.today.empty': 'आज कोई चेक-इन नहीं हुआ।',
+  'admin.children.today.changed': 'यह चेक-इन बदल गया है। कृपया दोबारा प्रयास करने से पहले सूची जाँचें।',
   'admin.children.kiosk.heading': 'कियोस्क लिंक',
   'admin.children.kiosk.url': 'कियोस्क URL',
   'admin.children.kiosk.copy': 'लिंक कॉपी करें',

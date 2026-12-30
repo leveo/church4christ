@@ -2850,6 +2850,7 @@ export default {
   'admin.children.today.out': 'Checked out',
   'admin.children.today.checkout': 'Check out',
   'admin.children.today.empty': 'No check-ins today.',
+  'admin.children.today.changed': 'This check-in has changed. Please check the list before trying again.',
   'admin.children.kiosk.heading': 'Kiosk link',
   'admin.children.kiosk.url': 'Kiosk URL',
   'admin.children.kiosk.copy': 'Copy link',
