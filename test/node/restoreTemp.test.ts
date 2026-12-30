@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { it, expect } from 'vitest';
@@ -27,8 +27,17 @@ it('removes private SQL left by a killed restore without touching an active one'
     child.kill('SIGKILL');
     await exited;
     expect(existsSync(file)).toBe(true);
+    const unrelated = join(root,'c4c-private-restore-' + child.pid + '-abcdef');
+    mkdirSync(unrelated);
+    writeFileSync(join(unrelated,'.owner'),'');
+    writeFileSync(join(unrelated,'restore.sql'),'unrelated');
+    const config = join(file,'..','wrangler.json');
+    renameSync(config, config + '.old');
+    writeFileSync(config,'replacement');
     expect(retry()).toContain('Removed private files');
     expect(existsSync(file)).toBe(false);
+    expect(existsSync(config)).toBe(true);
+    expect(existsSync(join(unrelated,'restore.sql'))).toBe(true);
   } finally {
     if (!child.killed) child.kill();
     rmSync(root, { recursive: true, force: true });
