@@ -307,7 +307,7 @@ Code rollback and data recovery are different operations:
 - **Database restore:** restore the verified pre-upgrade D1 export, D1 point-in-time state, or
   Postgres backup when the old code requires the old schema or when data was corrupted. This
   discards database writes made after the backup/restore point; account for that data loss and
-  communicate it before restoring.
+  communicate it before restoring. Restores have known problems; read [Backups](#backups) first.
 - **R2 restore:** recover media independently when objects were changed or deleted. Restoring
   the database alone cannot recover an R2 object.
 - **Configuration and secrets:** restore bindings, routes, schedules, configuration, and

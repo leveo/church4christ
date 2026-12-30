@@ -57,13 +57,16 @@ Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or p
 | **Registration — paid via Stripe** | Not available (the price field is disabled) | **Implemented** — shares the same Stripe mode; verify with the checklist before live use |
 | **Member Portal** (household, groups, calendar, prayer) | **Available** (event prayers, event admins, and My registrations need Registration enabled) | **Available** (complete) |
 | **Other 23 modules** | Yes | Yes |
-| **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 10) | Free: manual dumps; Pro: automatic daily backups with 7-day retention as of August 2026 |
+| **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 10) | Free: manual exports, see [Backups](upgrade.md#backups); Pro: automatic daily backups with 7-day retention as of August 2026 |
 | **Plan considerations** | Cloudflare allowances and email plan rules apply | Supabase limits, continuity needs, and Cloudflare/email plan rules all apply |
 
 As an **August 2026 snapshot**, Supabase Free is suitable for evaluation or a small active
 site that remains within its limits. A project with low activity over about seven days may
-be paused. Free does not include automatic daily backups, so run `supabase db dump`
-regularly, keep encrypted/off-site copies, and perform restore drills. Pro currently
+be paused. Free does not include automatic daily backups, so export the roles, the schema
+and the data regularly. `supabase db dump` on its own saves no data; read
+[Backups](upgrade.md#backups) and the note at the end of
+[What stays on Cloudflare](#10-what-stays-on-cloudflare) on this page. Keep encrypted/off-site
+copies, and perform restore drills. Pro currently
 includes daily backups with seven-day retention. Choose a production plan based on the
 church's continuity and recovery risk, not only expected database size. Terms can change;
 check [Supabase pricing](https://supabase.com/pricing),
@@ -553,8 +556,8 @@ site still runs on Cloudflare, exactly as `deploy.md` describes:
 **Backups.** The nightly **D1 → R2** backup (`deploy.md` step 10) is a D1-only feature — it
 does not run on the Supabase backend, so leave `CF_ACCOUNT_ID`, `D1_DATABASE_ID`, and the
 `D1_EXPORT_TOKEN` secret unset. Supabase Free does not include automatic daily backups:
-schedule regular `supabase db dump` exports, store copies off-site, protect them as member
-data, and test restoration. As of August 2026, Supabase Pro includes daily backups retained
+schedule regular exports of the roles, the schema and the data (see the note below), store
+copies off-site, protect them as member data, and test restoration. As of August 2026, Supabase Pro includes daily backups retained
 for seven days; evaluate paid plans and optional recovery features against acceptable data
 loss and downtime. Recheck [pricing](https://supabase.com/pricing),
 [backup behavior](https://supabase.com/docs/guides/platform/backups), and
