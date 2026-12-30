@@ -19,21 +19,6 @@ describe.skipIf(!hasPg)('member portal demo seed (Postgres)', () => {
     await sql?.end();
   });
 
-  it('seeds expenses that add up, use budget codes, and wait for the right people', async () => {
-    const requests = await sql.unsafe<{ id: number; status: string; total: string; items: string; coded: boolean }[]>(`
-      SELECT r.id, r.status, r.total_cents AS total, SUM(i.amount_cents) AS items, BOOL_AND(b.id IS NOT NULL) AS coded
-      FROM expense_requests r JOIN expense_items i ON i.request_id = r.id
-      LEFT JOIN expense_budget_lines b ON b.year = r.budget_year AND b.code = i.line_code
-      GROUP BY r.id ORDER BY r.id`);
-    expect(requests.map((r) => r.status)).toEqual(['paid', 'approved', 'pending', 'paid']);
-    for (const r of requests) {
-      expect(Number(r.items), `request ${r.id}`).toBe(Number(r.total));
-      expect(r.coded, `request ${r.id}`).toBe(true);
-    }
-    const waiting = await sql.unsafe<{ request_id: number; person_id: number }[]>("SELECT request_id, person_id FROM expense_approvals WHERE status = 'pending'");
-    expect(waiting).toEqual([{ request_id: 3, person_id: 8 }]);
-  });
-
   it('seeds a group-file record, event administrators, and moderated prayer scopes', async () => {
     const [file] = await sql.unsafe<{
       group_id: number;

@@ -70,8 +70,6 @@ describe('classifyRoute', () => {
     // ── finance (giving admin) ──
     ['/admin/giving', 'finance'],
     ['/admin/giving/funds', 'finance'],
-    ['/admin/giving/expenses', 'finance'],
-    ['/admin/giving/expenses/quickbooks/callback', 'finance'],
     ['/admin/stripe-events', 'finance'],
     // ── scoped Newcomers staff (classified before broad /admin) ──
     ['/admin/newcomers', 'newcomerStaff'],
@@ -80,9 +78,6 @@ describe('classifyRoute', () => {
     // ── authed ──
     ['/my', 'authed'],
     ['/my/blockouts', 'authed'],
-    ['/my/expenses', 'authed'],
-    ['/my/expenses/7/files/3', 'authed'],
-    ['/my/approvals/7', 'authed'],
     ['/manage', 'authed'],
     ['/manage/ministries/12', 'authed'],
     ['/profile', 'authed'],

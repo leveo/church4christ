@@ -209,8 +209,7 @@ biblioteca de músicas ou planejamento de louvor (o Service Planning cobre rotei
 ensaios). As contribuições on-line pelo Stripe (cartões e débitos bancários)
 funcionam em modo de teste até que você conclua a lista de verificação de entrada em produção; a inscrição paga em eventos
 usa o mesmo modo do Stripe. O módulo de contribuições também registra cheques e dinheiro em um livro-caixa
-offline e gera extratos anuais de contribuições. Ele também pode cuidar do reembolso de despesas,
-mas não é um sistema de contabilidade. O Church4Christ é uma base que a sua equipe opera e mantém, não um
+offline e gera extratos anuais de contribuições. O Church4Christ é uma base que a sua equipe opera e mantém, não um
 serviço hospedado com suporte do fornecedor.
 
 Planning Center e os demais nomes de produtos acima são marcas registradas dos seus respectivos
@@ -312,7 +311,6 @@ Cada recurso tem seu próprio guia em linguagem simples. Comece por qualquer um 
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Aprendizado](docs/features/learning.md)** | Continue a escola bíblica dominical e o discipulado entre os encontros com vídeos bilíngues, arquivos, tarefas, questionários e status sincronizado com o provedor. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Editor de páginas](docs/features/page-builder.md)** | Monte suas próprias páginas personalizadas arrastando e soltando — multilíngues, sempre no tema, e as páginas publicadas carregam sem nenhum JavaScript. Opcional; desativá-lo nunca quebra uma página que você já criou. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Contribuições](docs/features/giving.md)** | Implementado: contribuições on-line pelo Stripe (modo de teste por padrão, ao vivo após a lista de verificação de entrada em produção), um livro-caixa offline para cheques e dinheiro e extratos anuais de contribuições. |
-|  | **[Despesas](docs/features/expenses.md)** | Parte opcional de Contribuições: os membros pedem reembolso com os recibos, as pessoas certas aprovam em até cinco níveis, e a equipe financeira paga e acompanha os gastos em relação a um orçamento enviado. As despesas pagas podem ir para o [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Inscrições](docs/features/registration.md)** | Implementado: inscrição gratuita em eventos no D1 ou no Supabase, perguntas personalizadas, lista de espera, etapas do evento e exportação da lista de participantes, além de pagamento pelo Stripe no Supabase, no mesmo modo do Stripe das Contribuições (verifique com uma pequena inscrição real antes de depender dele). |
 |  | **[Logística de eventos](docs/features/event-logistics.md)** | Complemento opcional das Inscrições: coloque as pessoas em quartos, distribua-as em mesas com uma pré-visualização da Distribuição automática, separe-as em pequenos grupos e imprima listas de quartos, placas de porta e cartões de mesa. |
 |  | **[Promessas de fé](docs/features/pledges.md)** | Opcional: conduza uma campanha de promessas de fé com pré-visualização do plano em tempo real, um código para complementar uma promessa, e-mails de confirmação, registro de cartões em papel, progresso da meta e exportação CSV. Com as Contribuições ativadas, vincule um fundo para acompanhar o que cada família realmente contribuiu. |

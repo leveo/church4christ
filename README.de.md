@@ -209,8 +209,7 @@ keine Liederdatenbank und keine Planung von Lobpreisliedern (die Gottesdienstpla
 Proben ab). Online-Spenden über Stripe (Karten und Bankeinzug)
 laufen im Testmodus, bis du die Go-live-Checkliste abgeschlossen hast; kostenpflichtige Veranstaltungsanmeldung
 nutzt denselben Stripe-Modus. Das Spendenmodul erfasst außerdem Schecks und Bargeld in einem Offline-Buch
-und erstellt jährliche Spendenbescheinigungen. Es kann auch Auslagen erstatten,
-ist aber kein Buchhaltungssystem. Church4Christ ist ein Fundament, das dein Team betreibt und pflegt, kein
+und erstellt jährliche Spendenbescheinigungen. Church4Christ ist ein Fundament, das dein Team betreibt und pflegt, kein
 gehosteter Dienst mit Anbieter-Support.
 
 Planning Center und die anderen oben genannten Produktnamen sind Marken ihrer jeweiligen
@@ -312,7 +311,6 @@ Jede Funktion hat ihre eigene leicht verständliche Anleitung. Fang mit einer da
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Learning](docs/features/learning.md)** | Führe Sonntagsschule und Jüngerschaft zwischen den Treffen mit zweisprachigen Videos, Dateien, Aufgaben, Quizzen und anbietersynchronisiertem Status fort. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Seiteneditor](docs/features/page-builder.md)** | Stelle eigene Seiten per Drag-and-drop zusammen — mehrsprachig, immer im Theme, und veröffentlichte Seiten laden ganz ohne JavaScript. Optional; das Abschalten macht bereits gebaute Seiten nie kaputt. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Spenden](docs/features/giving.md)** | Umgesetzt: Online-Spenden über Stripe (standardmäßig Testmodus, live nach der Go-live-Checkliste), ein Offline-Buch für Schecks und Bargeld und jährliche Spendenbescheinigungen. |
-|  | **[Ausgaben](docs/features/expenses.md)** | Optionaler Teil von Spenden: Mitglieder beantragen mit Belegen eine Erstattung, die zuständigen Personen genehmigen in bis zu fünf Stufen, und das Finanzteam zahlt aus und vergleicht die Ausgaben mit einem hochgeladenen Budget. Bezahlte Ausgaben können an [QuickBooks Online](docs/quickbooks.md) gehen. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Anmeldung](docs/features/registration.md)** | Umgesetzt: kostenlose Veranstaltungsanmeldung auf D1 oder Supabase, eigene Fragen, Warteliste, Veranstaltungsphasen und Teilnehmerlisten-Export, dazu kostenpflichtiger Stripe-Checkout auf Supabase im selben Stripe-Modus wie Spenden (prüfe mit einer kleinen Live-Anmeldung, bevor du dich darauf verlässt). |
 |  | **[Veranstaltungslogistik](docs/features/event-logistics.md)** | Optionale Ergänzung zur Anmeldung: Teile Personen Zimmern zu, setze sie mit einer Vorschau der Auto-Platzierung an Tische, ordne sie Kleingruppen zu und drucke Zimmerlisten, Türschilder und Tischkarten. |
 |  | **[Zusagen](docs/features/pledges.md)** | Optional: Führe eine Kampagne für Zusagen im Glauben mit Live-Vorschau des Plans, einem Code zum Ergänzen einer Zusage, Bestätigungs-E-Mails, Erfassung von Papierkarten, Zielfortschritt und CSV-Export durch. Ist Spenden eingeschaltet, verknüpfe einen Spendenzweck, um zu verfolgen, was jeder Haushalt tatsächlich gegeben hat. |
