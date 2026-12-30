@@ -9,6 +9,11 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
+**Children’s check-in.** Schedule both upgrades and rollbacks for a time when no
+children are checked in. The two versions handle confirmations differently and
+should not run side by side during check-in. After either change, reopen the kiosk
+page on every tablet. Existing same-day records need no code changes.
+
 ## 1. Identify what will change
 
 The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current

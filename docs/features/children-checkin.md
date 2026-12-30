@@ -16,8 +16,8 @@ It adds two things on top of the household records your site already had:
 
 - **A self-serve kiosk.** A parent searches by their child's name or their own phone
   number, taps who they are dropping off, and gets a 4-character code that guards
-  pickup. Siblings checked in together share one code. The kiosk works in English or
-  Chinese with a single tap, and needs no parent account or sign-in — the tablet itself
+  pickup. Siblings checked in together share one code. The kiosk uses an enabled site language
+  and needs no parent account or sign-in — the tablet itself
   is the trusted device.
 - **A staff console with real numbers.** A live roster of everyone checked in today, a
   12-week attendance chart, and simple event management (add a class, retire one,
@@ -28,7 +28,17 @@ It adds two things on top of the household records your site already had:
 **Checking a family in.** At the kiosk, a parent types a child's name — or, if it is
 faster, their own phone number — and taps their household when it appears. They tap
 each child being dropped off and press **Check in**. The kiosk hands back one code
-(shared by any siblings checked in together) and a reminder to keep it for pickup.
+for the children listed on that confirmation. Siblings arriving together share it.
+Each submission draws from 923,521 possible four-character codes. Independent
+draws can coincide. A returning child needs a different code from the previous
+visit today, even if they switch events. If the kiosk asks you to try again, reopen the family page.
+Keep each confirmation if you check children in separately. If a child is already
+present, use the first confirmation or ask staff to look up the code on **Today**.
+
+**Coming back the same day.** Open the household page again and select the returning
+child. The kiosk gives you a new code. Returning to the same event replaces the
+earlier pickup time on the daily roster. A different event keeps its own record.
+If the kiosk asks you to reopen the page, check the list again before submitting.
 
 ![The kiosk: a parent finds their household by name or phone](../images/public/kiosk-search.png)
 
@@ -54,8 +64,10 @@ and optionally which weekday it runs — leave the weekday blank for something o
 every day). Deactivating an event takes it off the kiosk without touching its history;
 past check-ins stay exactly as they were.
 
-**Setting up the kiosk device.** The **Kiosk** tab shows the tablet's URL and a copy
-button. If a tablet is lost or a device is retired, **regenerating** the link
+**Setting up the kiosk device.** With one active campus, the kiosk opens directly,
+even if you are signed in as a super admin. With several active campuses, follow
+the campus link from **All campuses**, choose a campus and press **Switch campus**
+to return to its kiosk. The **Kiosk** tab shows that campus’s URL and a copy button. If a tablet is lost or a device is retired, **regenerating** the link
 immediately shuts out the old one — the new URL is the only way in from then on. The tab
 also shows a QR code for the same link, so a tablet can open it by scanning instead of typing.
 
@@ -103,10 +115,9 @@ remain readable and continue deriving totals from the existing links and check-i
 - **Data library:** `src/lib/checkinDb.ts` — `searchHouseholds` (name-substring mode
   under 4 digits, phone-digit mode at 4+, matching either the household phone or an
   adult member's own phone; only households with at least one child ever match),
-  `checkInChildren` (validates member ids belong to the household, reuses an existing
-  code for the same household+event+day or generates a fresh one via
-  `generateSecurityCode`, and silently swallows a duplicate insert so a re-submit is a
-  no-op), `checkOutChild` (parent path, requires the code), `staffCheckOut` (admin path,
+  `checkInChildren` (checks household membership and saves the selected children in
+  one campus batch, with a fresh code for the admissions on that confirmation),
+  `checkOutChild` (parent path, requires the code), `staffCheckOut` (admin path,
   no code), `todayRoster`, and `weeklyStats` (a zero-filled 12-week series plus a
   per-event breakdown for the admin dashboard).
 - **Kiosk token:** `src/lib/kioskToken.ts` — a 32-character random hex value stored as

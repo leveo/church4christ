@@ -530,6 +530,7 @@ export function scopeCampusSql(sql: string, campusId: number): string {
 const DATABASE_CAMPUS_IDS = new WeakMap<AppDb, number>();
 
 class CampusScopedDb implements AppDb {
+  get supportsRowLocks() { return this.source.supportsRowLocks; }
   constructor(private readonly source: AppDb, private readonly campusId: number) {
     DATABASE_CAMPUS_IDS.set(this, campusId);
   }
