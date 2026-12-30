@@ -429,7 +429,7 @@ export async function listHouseholds(db: AppDb, opts: { q?: string } = {}): Prom
        LEFT JOIN household_members hm ON hm.household_id = h.id
        WHERE h.deleted_at IS NULL
          AND (?1 = '' OR LOWER(h.name) LIKE LOWER(?2) ESCAPE '\\')
-       GROUP BY h.id
+       GROUP BY h.id, h.name, h.address, h.phone, h.created_at, h.updated_at
        ORDER BY h.name, h.id`,
     )
     .bind(q, like)
