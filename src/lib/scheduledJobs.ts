@@ -9,7 +9,7 @@
 // action. A new schedule does: existing installations must rerun setup and deploy.
 import rawSchedules from '../../config/schedules.json';
 import type { AppDb } from './appDb';
-import { runBackup, type MaybeBackupEnv } from './backup';
+import type { MaybeBackupEnv } from './backup';
 import type { DbBackend } from './dbProvider';
 import { sendReminders, sendWeeklyDigest } from './digest';
 import type { EmailEnv } from './email';
@@ -96,7 +96,10 @@ export const SCHEDULED_WORK: Record<ScheduleId, ScheduledWork> = {
       // The SQL export is D1-specific. It logs and skips when its vars or secret are
       // unset, takes the key date from the scheduled time, and records its outcome
       // through env.DB, the raw binding, for the dashboard and the doctor.
-      { id: 'database-backup', run: ({ env, scheduledAt }) => runBackup(env as unknown as MaybeBackupEnv, scheduledAt) },
+      { id: 'database-backup', run: async ({ env, scheduledAt }) => {
+        const { runBackup } = await import('./backup');
+        await runBackup(env as unknown as MaybeBackupEnv, scheduledAt);
+      } },
     ],
   },
   hourly: {
