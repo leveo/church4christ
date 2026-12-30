@@ -9,7 +9,10 @@ export async function staffFetch(target: string, init: RequestInit): Promise<Res
   const url = new URL(target, window.location.href);
   const campus = document.querySelector<HTMLMetaElement>(`meta[name="${PAGE_CAMPUS}"]`)?.content;
   if (campus) url.searchParams.set(PAGE_CAMPUS, campus);
-  const response = await fetch(url, init);
+  // Ask for an answer a script can read: not every browser says that a script is waiting.
+  const headers = new Headers(init.headers);
+  if (!headers.has('accept')) headers.set('accept', 'application/json');
+  const response = await fetch(url, { ...init, headers });
   if (response.status === 409) {
     const body = await response.clone().json().catch(() => null) as { code?: string; error?: string } | null;
     if (body?.code === 'campus_changed' && body.error) showNotice(body.error);
