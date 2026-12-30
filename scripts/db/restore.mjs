@@ -8,7 +8,7 @@ import { nestedRuleTables } from './restore-checks.mjs';
 import { cleanInterrupted } from './restore-temp.mjs';
 
 const usage = `Use npm run restore -- followed by one of:
-  d1 FILE.sql --target ID --local DIRECTORY
+  d1 FILE.sql --target ID --local DIRECTORY --confirm ID
   d1 FILE.sql --target UUID --remote --confirm UUID
   postgres FILE.dump --host HOST --user USER --target DATABASE --confirm DATABASE [--port 5432]
 See docs/restore.md. Use only trusted backups and a new, empty database.`;
@@ -40,7 +40,7 @@ export async function restore(args) {
       || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error(usage);
     console.log(`Target: PostgreSQL database ${target} on ${container ? 'Docker container ' + container : host} port ${port}`);
   } else throw new Error(usage);
-  if (!local && confirm !== target) throw new Error(`No changes. Check the target, then repeat with --confirm ${target}.`);
+  if (confirm !== target) throw new Error(`No changes. Check the target, then repeat with --confirm ${target}.`);
   let bytes;
   try { bytes = readFileSync(file); } catch { throw new Error('Could not read the backup file. Check its path and permissions.'); }
   if (kind === 'postgres' && bytes.subarray(0, 5).toString() !== 'PGDMP') throw new Error('Expected a PostgreSQL custom archive.');

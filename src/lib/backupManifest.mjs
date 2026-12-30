@@ -1,5 +1,6 @@
+// Skip Cloudflare's own _cf_ tables, as its exporter does.
 // These queries also run in the Worker. D1 limits a result to 100 columns.
-export const d1Tables = "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name <> '_cf_KV' ORDER BY name";
+export const d1Tables = "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY name";
 export function countQueries(names) {
   if (!names.length || names.some(name => !/^[A-Za-z_][A-Za-z_0-9]*$/.test(name))) throw new Error('Unexpected table list');
   const queries = [];
@@ -14,7 +15,7 @@ export function countQueries(names) {
 const columnsSql = `SELECT t.name, p.name AS col, p.pk, t.wr
   FROM pragma_table_list t, pragma_table_info(t.name) p
   WHERE t.schema='main' AND t.type='table' AND t.name NOT GLOB 'sqlite_*'
-  AND t.name <> '_cf_KV' ORDER BY t.name,p.cid`;
+  AND t.name NOT GLOB '_cf_*' ORDER BY t.name,p.cid`;
 const maxExamples = 10;
 
 function inspection(name, columns) {

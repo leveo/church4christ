@@ -33,6 +33,8 @@ async function d1(file, { source, local, remote }) {
       const [rows] = await db.prepare('PRAGMA miniflare_d1_export(?,?,?);').bind(0, 0).raw();
       writeFileSync(file, rows.join('\n'), { flag: 'wx', mode: 0o600 });
     } else {
+      // Wrangler keeps the permissions of an existing file. Its own default is readable by others.
+      writeFileSync(file, '', { flag: 'wx', mode: 0o600 });
       wrangler('export',source,'--remote','--output',resolve(file),'--skip-confirmation');
     }
     return saveManifest(file, 'd1', counts, history.at(-1), (!before || await revision() !== before) ? 'unconfirmed' : 'matched', review);
@@ -70,7 +72,7 @@ SELECT 'migration', name FROM public._migrations ORDER BY name;
         validateInventory('postgres', counts, history);
         const fd = openSync(file, 'wx', 0o600);
         try {
-          execFileSync(tool, [...prefix, ...client,'--format=custom','--snapshot',snapshot],
+          execFileSync(tool, [...prefix, ...client,'--format=custom','--encoding=UTF8','--snapshot',snapshot],
             { env, stdio: ['ignore',fd,'pipe'], windowsHide: true });
         } finally { closeSync(fd); }
         complete = true;

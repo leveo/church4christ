@@ -11,7 +11,7 @@ import { unstable_splitSqlQuery as split } from 'wrangler';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { brokenLinks, interrupted, notEmpty } from './restore-checks.mjs';
 
-const inventory = "SELECT count(*) AS n FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name <> '_cf_KV'";
+export const inventory = "SELECT count(*) AS n FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'";
 const verify = `SELECT CASE WHEN ${brokenLinks} THEN 1 ELSE 0 END AS broken`;
 const invalid = 'Expected a complete Church4Christ D1 SQL export. The file is incomplete, invalid or has broken links.';
 

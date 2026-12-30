@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { inspectSource } from '../../src/lib/backupManifest.mjs';
+import { d1Tables, inspectSource } from '../../src/lib/backupManifest.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,12 +12,12 @@ import type { SessionUser } from '../../src/lib/types';
 import { runBackup } from '../../src/lib/backup';
 import { buildSchemaSnapshot } from '../schemaSnapshot';
 import { restore } from '../../scripts/db/restore.mjs';
-import { prepareDump, checkRemoteSize } from '../../scripts/db/restore-d1.mjs';
+import { prepareDump, checkRemoteSize, inventory } from '../../scripts/db/restore-d1.mjs';
 import { checksum, reportRisks } from '../../scripts/db/manifest.mjs';
 
 const directory = mkdtempSync(join(tmpdir(), 'restore-test-'));
 const file = join(directory, 'backup.sql');
-const args = ['d1', file, '--target', 'practice', '--local', directory];
+const args = ['d1', file, '--target', 'practice', '--local', directory, '--confirm', 'practice'];
 const storage = new Miniflare(convertV4MiniflareOptions({
   modules: true, script: '', d1Databases: ['DB'], r2Buckets: ['MEDIA'],
 }));
@@ -155,7 +155,7 @@ it('restores a nightly file with a stated size through the command line', async 
   expect(JSON.parse(readFileSync(night + '.manifest.json', 'utf8')).checksum.algorithm).toBe('md5');
   expect(JSON.parse(readFileSync(file + '.manifest.json', 'utf8')).checksum.algorithm).toBe('r2-multipart');
   const { status, stdout, stderr } = spawnSync(process.execPath,
-    ['scripts/db/restore.mjs', 'd1', night, '--target', 'night', '--local', directory], { encoding: 'utf8' });
+    ['scripts/db/restore.mjs', 'd1', night, '--target', 'night', '--local', directory, '--confirm', 'night'], { encoding: 'utf8' });
   expect(stderr).toBe('');
   expect(status).toBe(0);
   expect(stdout).toContain('all table counts match the backup manifest');
@@ -179,7 +179,7 @@ it('never reports success when a D1 table comes back empty', async () => {
     } });
   });
   try {
-    await expect(restore(['d1', file, '--target', 'emptied', '--local', directory])).rejects.toThrow(/did not finish or could not be verified.*Do not use it/);
+    await expect(restore(['d1', file, '--target', 'emptied', '--local', directory, '--confirm', 'emptied'])).rejects.toThrow(/did not finish or could not be verified.*Do not use it/);
     expect(emptied).toBeGreaterThan(0);
     expect(output.mock.calls.flat().join('\n')).not.toMatch(/counts match|Database restored/);
   } finally { hook.mockRestore(); output.mockRestore(); }
@@ -200,7 +200,7 @@ it('checks both checksum and independent counts, and qualifies legacy results', 
   const changed = dump.split('\n').filter(line => !line.includes('restore.sample')).join('\n');
   const legacy = join(directory, 'legacy.sql');
   writeFileSync(legacy, changed);
-  const command = ['d1', legacy, '--target', 'legacy', '--local', directory];
+  const command = ['d1', legacy, '--target', 'legacy', '--local', directory, '--confirm', 'legacy'];
   const sidecar = legacy + '.manifest.json';
   const manifest = JSON.parse(readFileSync(file + '.manifest.json', 'utf8'));
   writeFileSync(sidecar, JSON.stringify(manifest));
@@ -222,7 +222,7 @@ it('checks both checksum and independent counts, and qualifies legacy results', 
 it('rejects a same-count edit, another export and an edited manifest before writing', async () => {
   const target = join(directory,'different.sql');
   const original = JSON.parse(readFileSync(file + '.manifest.json','utf8'));
-  const command = ['d1',target,'--target','different','--local',directory];
+  const command = ['d1',target,'--target','different','--local',directory,'--confirm','different'];
   for (const [contents,sidecar] of [
     [dump.replace('restore.sample','restore.edited'),original],
     [dump + '\n',original],
@@ -244,7 +244,7 @@ it('refuses a new unrelated table created after the preflight', async () => {
     return db;
   });
   try {
-    await expect(restore(['d1', file, '--target', 'race', '--local', directory])).rejects.toThrow(/incomplete/);
+    await expect(restore(['d1', file, '--target', 'race', '--local', directory, '--confirm', 'race'])).rejects.toThrow(/incomplete/);
   } finally { hook.mockRestore(); }
   const check = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: '', resourcePersistencePath: join(directory, 'v3'), d1Databases: { DB: 'race' },
@@ -260,17 +260,18 @@ it('rejects a truncated file even at a statement boundary and rejects other form
   const bad = join(directory, 'bad.sql');
   for (const content of [dump.slice(0, -9), dump.slice(0, dump.lastIndexOf('CREATE VIEW')), 'PGDMP', 'SELECT 1;']) {
     writeFileSync(bad, content);
-    await expect(restore(['d1', bad, '--target', 'bad', '--local', directory])).rejects.toThrow(/complete Church4Christ/);
+    await expect(restore(['d1', bad, '--target', 'bad', '--local', directory, '--confirm', 'bad'])).rejects.toThrow(/complete Church4Christ/);
   }
   await expect(restore(['postgres', file, '--host', 'localhost', '--user', 'tester', '--target', 'test', '--confirm', 'test']))
     .rejects.toThrow(/custom archive/);
 });
 
-it('requires confirmation of the exact destination before opening either remote target', async () => {
+it('requires confirmation of the exact destination before opening any target', async () => {
   const missing = join(directory, 'never-opened');
   for (const command of [
     ['d1', missing, '--remote', '--target', '00000000-0000-0000-0000-000000000001'],
     ['postgres', missing, '--host', 'localhost', '--user', 'tester', '--target', 'practice'],
+    ['d1', missing, '--local', directory, '--target', 'practice'],
   ]) await expect(restore([...command, '--confirm', 'other'])).rejects.toThrow(/No changes/);
 });
 
@@ -280,7 +281,7 @@ it('rejects a check-in assigned to a different household even when both foreign 
   const mismatched = dump.replace(/(INSERT INTO ["`]?checkins["`]? .*?VALUES\(77,76,)72,/, (_, prefix) => extra + prefix + '82,');
   expect(mismatched).not.toBe(dump);
   writeFileSync(bad, mismatched);
-  await expect(restore(['d1', bad, '--target', 'bad-links', '--local', directory])).rejects.toThrow(/broken links/);
+  await expect(restore(['d1', bad, '--target', 'bad-links', '--local', directory, '--confirm', 'bad-links'])).rejects.toThrow(/broken links/);
 });
 
 it('reports interruption after writing starts and gives safe restart instructions', async () => {
@@ -295,7 +296,7 @@ it('reports interruption after writing starts and gives safe restart instruction
       return Reflect.get(target, key);
     } });
   });
-  const partial = ['d1', file, '--target', 'interrupted', '--local', directory];
+  const partial = ['d1', file, '--target', 'interrupted', '--local', directory, '--confirm', 'interrupted'];
   try { await expect(restore(partial)).rejects.toThrow(/may be incomplete.*new empty database/); }
   finally { hook.mockRestore(); }
   await expect(restore(partial)).rejects.toThrow(/not empty/);
@@ -335,6 +336,18 @@ it('flags lossy local exports by row and column without copying values', async (
       expect(JSON.stringify(warn.mock.calls)).not.toContain('private');
     } finally { warn.mockRestore(); }
   } finally { await db.prepare('DROP TABLE awkward').run(); }
+});
+
+it('ignores the tables that Cloudflare adds itself, as its exporter does', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE TABLE _cf_KV (key TEXT PRIMARY KEY); CREATE TABLE _cf_METADATA (key INTEGER PRIMARY KEY)');
+    expect(db.prepare(inventory).get()?.n).toBe(0);
+    db.exec('CREATE TABLE cf_people (id INTEGER PRIMARY KEY)');
+    expect(db.prepare(inventory).get()?.n).toBe(1);
+    expect(db.prepare(d1Tables).all()).toEqual([{ name: 'cf_people' }]);
+    expect((await inspectSource(async (sql: string) => db.prepare(sql).all())).counts).toEqual({ cf_people: 0 });
+  } finally { db.close(); }
 });
 
 it('checks remote statement limits in UTF-8 bytes after packing', () => {
