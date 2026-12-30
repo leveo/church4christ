@@ -91,12 +91,27 @@ describe('Google OAuth token and revocation HTTP boundary', () => {
         status: 400, headers: { 'content-type': 'application/json' },
       }),
     })).rejects.toThrow('learning_google_auth_invalid');
+    // A field that nobody here knows changes nothing, in either direction.
     await expect(revokeGoogleRefreshToken({
       ...input,
-      fetcher: async () => new Response(JSON.stringify({ error: 'invalid_token', unexpected: true }), {
+      fetcher: async () => new Response(JSON.stringify({ error: 'invalid_token', error_uri: 'https://example.test', extra: {} }), {
         status: 400, headers: { 'content-type': 'application/json' },
       }),
-    })).rejects.toThrow('learning_google_auth_invalid');
+    })).resolves.toBeUndefined();
+    for (const body of [
+      { error: 'invalid_request', extra: 'invalid_token' },
+      { extra: 'invalid_token' },
+      { error: ['invalid_token'] },
+      { error: 'invalid_token', error_description: 7 },
+      ['invalid_token'],
+    ]) {
+      await expect(revokeGoogleRefreshToken({
+        ...input,
+        fetcher: async () => new Response(JSON.stringify(body), {
+          status: 400, headers: { 'content-type': 'application/json' },
+        }),
+      }), JSON.stringify(body)).rejects.toThrow('learning_google_auth_invalid');
+    }
     await expect(revokeGoogleRefreshToken({
       ...input,
       fetcher: async () => new Response(new Uint8Array(65_537), {

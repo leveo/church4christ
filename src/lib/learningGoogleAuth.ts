@@ -547,10 +547,7 @@ export async function revokeGoogleRefreshToken(rawInput: {
       try { void response.body?.cancel().catch(() => undefined); } catch { /* best effort */ }
       invalid();
     }
-    const row = exactOptionalRecord(
-      await boundedGoogleJson(response, boundedSignal),
-      ['error', 'error_description'], ['error'],
-    );
+    const row = plainRecord(await boundedGoogleJson(response, boundedSignal));
     if (row.error !== 'invalid_token') invalid();
     if (
       row.error_description !== undefined
