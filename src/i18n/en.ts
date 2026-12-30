@@ -2880,6 +2880,7 @@ export default {
   'kiosk.refresh': 'Please reopen the household page and check the list before trying again.',
   'kiosk.chooseCampus': 'Select a campus before using the kiosk.',
   'kiosk.askStaff': 'Please ask a staff member for help.',
+  'kiosk.pickupRecorded': 'This pickup has already been recorded. If something is not right, please ask a staff member.',
   'kiosk.codeIntro': 'Your pickup code — please keep it:',
   'kiosk.codeNote': 'Show this code when you pick up your children.',
   'kiosk.backToStart': 'Back to start',

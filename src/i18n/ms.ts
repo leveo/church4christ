@@ -2732,6 +2732,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'kiosk.refresh': 'Buka semula halaman keluarga dan semak senarai sebelum mencuba lagi.',
   'kiosk.chooseCampus': 'Pilih kampus sebelum menggunakan kiosk.',
   'kiosk.askStaff': 'Sila minta bantuan petugas.',
+  'kiosk.pickupRecorded': 'Pengambilan ini telah direkodkan. Jika ada yang tidak betul, sila minta bantuan petugas.',
   'kiosk.codeIntro': 'Kod pengambilan anda. Sila simpan:',
   'kiosk.codeNote': 'Tunjukkan kod ini semasa mengambil anak-anak anda.',
   'kiosk.backToStart': 'Kembali ke permulaan',

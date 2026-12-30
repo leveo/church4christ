@@ -9,8 +9,8 @@ import AvatarInitials from '../../../../components/AvatarInitials.astro';
 // and — right after a successful checkin — a confirmation state showing the
 // code for the children admitted by this submission.
 import Kiosk from '../../../../layouts/Kiosk.astro';
-import { getKioskToken, kioskCampusChoice } from '../../../../lib/kioskToken';
-import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild, isRosterConflict } from '../../../../lib/checkinDb';
+import { getKioskToken, kioskCampusChoice, kioskFailure } from '../../../../lib/kioskToken';
+import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild, pickupComplete, isRosterConflict } from '../../../../lib/checkinDb';
 import { todayInTz } from '../../../../lib/dates';
 import { loadDict, t } from '../../../../lib/i18n';
 import type { Locale } from '../../../../lib/locales';
@@ -24,7 +24,9 @@ if (Astro.locals.campusMode === 'all') {
 }
 const campus = Astro.locals.campus!.slug;
 const db = Astro.locals.db;
-const token = await getKioskToken(db);
+const failure = (error: unknown) => kioskFailure(error, t(lang, 'kiosk.askStaff'));
+const token = await getKioskToken(db).catch(failure);
+if (token instanceof Response) return token;
 if (!token || Astro.params.token !== token) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 const q = Astro.url.searchParams.get('q') ?? '';
@@ -34,20 +36,29 @@ const searchHref = `/kiosk/${token}/?lang=${lang}&campus=${campus}`;
 const date = todayInTz();
 const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
 
-const rawId = Astro.params.id ?? '';
-if (!/^\d+$/.test(rawId)) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-const householdId = Number(rawId);
+// Both backends use the same positive, signed 32-bit identifier range here.
+function kioskId(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+  const id = Number(value);
+  return id > 0 && id <= 2_147_483_647 ? id : null;
+}
 
-let household = await getHouseholdForKiosk(db, householdId, date);
+const householdId = kioskId(Astro.params.id);
+if (householdId === null) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+
+let household = await getHouseholdForKiosk(db, householdId, date).catch(failure);
+if (household instanceof Response) return household;
 if (!household) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 // Fetched before the POST handling so a tampered/stale `event` id can be
 // rejected against today's active list instead of hitting an FK violation.
-const events = await listActiveEvents(db, weekday);
+const events = await listActiveEvents(db, weekday).catch(failure);
+if (events instanceof Response) return events;
 
 let confirmation: { code: string; checkedIn: string[] } | null = null;
 let skipped: number[] = [];
 let retry = false;
+let recorded = false;
 let askStaff = false;
 let checkoutErrorId: number | null = null;
 let checkinError = false;
@@ -85,36 +96,43 @@ if (Astro.request.method === 'POST') {
           const pickup = fd.getAll(`pickup-${child.memberId}-${eventId}`);
           if (pickup.length === 1 && typeof pickup[0] === 'string') pickups.set(child.memberId, pickup[0]);
         }
-        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups });
+        const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups }, Astro.locals.dbBackend);
         if (result.code) confirmation = { code: result.code, checkedIn: result.checkedIn };
         skipped = result.skipped;
       } catch (error) {
         if (isRosterConflict(error)) askStaff = true;
         else if (error instanceof Error && error.message === 'no_children') retry = true;
-        // A database error may contain row data. Surface only a fixed diagnostic.
-        else throw new Error('checkin_write_failed');
+        else return failure(error);
       }
     }
   } else if (action === 'checkout') {
-    const checkinId = Number(fd.get('checkinId'));
-    const code = String(fd.get('code') ?? '');
-    if (Number.isInteger(checkinId) && checkinId > 0) {
-      const ok = await checkOutChild(db, { checkinId, householdId, date, code });
-      if (!ok) checkoutErrorId = checkinId;
+    const checkinId = kioskId(fd.get('checkinId'));
+    if (checkinId === null) {
+      askStaff = true;
+    } else {
+      const visit = { checkinId, householdId, date };
+      try {
+        recorded = await pickupComplete(db, visit);
+        if (!recorded && !await checkOutChild(db, { ...visit, code: String(fd.get('code') ?? '') })) {
+          // Another tablet may have completed the pickup during this request.
+          recorded = await pickupComplete(db, visit);
+          if (!recorded) checkoutErrorId = checkinId;
+        }
+      } catch (error) {
+        return failure(error);
+      }
     }
   }
 
   // Refresh the picker and any notices about children skipped in a mixed submission.
-  if (!confirmation || skipped.length) {
-    household = await getHouseholdForKiosk(db, householdId, date);
+  if (!recorded && (!confirmation || skipped.length)) {
+    household = await getHouseholdForKiosk(db, householdId, date).catch(failure);
+    if (household instanceof Response) return household;
     if (!household) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 }
 
-// Grouping runs on OPEN checkins (not yet checked out): a child picked up
-// earlier today leaves the "Checked in" section and becomes pickable again
-// (e.g. for a different event; a same-event re-submit is idempotent in
-// checkInChildren).
+// After pickup, a fresh picker can start a new visit at the same or another event.
 const hasOpenCheckin = (c: { checkins: { checkedOutAt: string | null }[] }) =>
   c.checkins.some((ci) => !ci.checkedOutAt);
 const notCheckedIn = confirmation ? [] : household!.children.filter((c) => !hasOpenCheckin(c));
@@ -149,6 +167,12 @@ const copy = gatheringsCopy(lang);
     )
   }
 
+  {recorded ? (
+    <div class="flex w-full flex-col gap-6 text-center">
+      <p role="status">{t(lang, 'kiosk.pickupRecorded')}</p>
+      <a href={searchHref} class={bigBtn}>{t(lang, 'kiosk.backToStart')}</a>
+    </div>
+  ) : (
   <GatheringSurface mode="kiosk">
   <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, copy.keepCode].map((label, i) => <li aria-current={i === (confirmation ? 2 : 1) ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
   {present.length > 0 && <p class={kioskNotice}>{present.join(', ')} — {t(lang, 'kiosk.alreadyPresent')}</p>}
@@ -179,7 +203,7 @@ const copy = gatheringsCopy(lang);
         {events.length === 0 ? (
           household!.children.length > 0 && <p class={kioskNotice}>{t(lang, 'kiosk.noEvents')}</p>
         ) : notCheckedIn.length > 0 && (
-          <form method="post" data-kiosk-checkin class="kiosk-section flex w-full flex-col gap-6">
+          <form method="post" data-kiosk-submit class="kiosk-section flex w-full flex-col gap-6">
             <input type="hidden" name="action" value="checkin" />
             <input type="hidden" name="serviceDay" value={date} />
             {notCheckedIn.map(child => child.checkins.map(entry => entry.checkedOutAt && (
@@ -235,7 +259,7 @@ const copy = gatheringsCopy(lang);
                     {checkoutErrorId === ci.checkinId && (
                       <p class={`mt-2 ${kioskNotice}`}>{t(lang, 'kiosk.wrongCode')}</p>
                     )}
-                    <form method="post" class="kiosk-checkout mt-2 flex flex-wrap items-center gap-3">
+                    <form method="post" data-kiosk-submit class="kiosk-checkout mt-2 flex flex-wrap items-center gap-3">
                       <input type="hidden" name="action" value="checkout" />
                       <input type="hidden" name="lang" value={lang} />
                       <input type="hidden" name="checkinId" value={ci.checkinId} />
@@ -268,12 +292,12 @@ const copy = gatheringsCopy(lang);
     )
   }
   </GatheringSurface>
+  )}
   <script>
-    const form = document.querySelector<HTMLFormElement>('form[data-kiosk-checkin]');
-    const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (form && submit) {
-      form.addEventListener('submit', () => { submit.disabled = true; });
-      window.addEventListener('pageshow', () => { submit.disabled = false; });
-    }
+    import { guardKioskSubmit } from '../../../../lib/kioskSubmit';
+    document.querySelectorAll<HTMLFormElement>('form[data-kiosk-submit]').forEach(form => {
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (button) guardKioskSubmit(form, button, window);
+    });
   </script>
 </Kiosk>

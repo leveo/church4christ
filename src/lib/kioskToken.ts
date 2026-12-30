@@ -45,3 +45,14 @@ export function kioskCampusChoice(message: string): Response {
     { status: 409, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8' } },
   );
 }
+
+/** Keep driver messages and row details out of the response and logs. */
+export function kioskFailure(error: unknown, message: string): Response {
+  const code = (error as { code?: unknown } | null)?.code;
+  console.error(typeof code === 'string' && ['23505', '23503', '23502', '40001', '40P01', 'SQLITE_BUSY', 'SQLITE_CONSTRAINT', 'D1_ERROR'].includes(code)
+    ? code : 'database_error');
+  return new Response(message, {
+    status: 500,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
