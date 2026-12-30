@@ -2802,6 +2802,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'kiosk.refresh': '가족 페이지를 다시 열고 명단을 확인한 뒤 다시 시도하세요.',
   'kiosk.chooseCampus': '키오스크를 사용하기 전에 캠퍼스를 선택하세요.',
   'kiosk.askStaff': '담당자에게 도움을 요청하세요.',
+  'kiosk.pickupRecorded': '이번 픽업은 이미 기록되었습니다. 잘못된 점이 있으면 담당자에게 도움을 요청하세요.',
   'kiosk.codeIntro': '픽업 코드예요. 잘 보관해 주세요:',
   'kiosk.codeNote': '어린이를 데리러 올 때 이 코드를 보여 주세요.',
   'kiosk.backToStart': '처음으로',

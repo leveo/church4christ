@@ -5,7 +5,8 @@ vi.mock('astro:middleware', () => ({
   defineMiddleware: <T>(handler: T): T => handler,
 }));
 
-import { clearLocaleSettingsCache, saveLocaleSettings } from '../src/lib/localeSettings';
+import { clearLocaleSettingsCache, saveLocaleSettings, userLocale, type LocaleSettings } from '../src/lib/localeSettings';
+import { SECURITY_HEADERS } from '../src/lib/securityHeaders';
 import { setRuntimeDefaultLocale } from '../src/lib/locales';
 import { clearModuleCache } from '../src/lib/modules';
 import { clearThemeCache } from '../src/lib/theme';
@@ -116,6 +117,30 @@ describe('language routing middleware', () => {
     const disabled = await run('/en/about?setlang=zh');
     expect(loc(disabled.res)).toBe('/en/about');
     expect(disabled.res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('keeps the language in a kiosk link while the saved settings are unavailable', async () => {
+    await db.prepare('ALTER TABLE settings RENAME TO paused_settings').run();
+    try {
+      const kiosk = await run('/kiosk/token/?lang=de');
+      expect(kiosk.next).toHaveBeenCalled();
+      expect(userLocale('de', kiosk.ctx.locals.locales as LocaleSettings)).toBe('de');
+      const page = await run('/en/about');
+      expect(page.ctx.locals.locales).toEqual({ enabled: ['en', 'zh'], default: 'en' });
+    } finally {
+      await db.prepare('ALTER TABLE paused_settings RENAME TO settings').run();
+    }
+  });
+
+  it('offers kiosk guidance in an enabled language with the baseline headers', async () => {
+    await saveLocaleSettings(db, ['en', 'fr'], 'en');
+    for (const [lang, text] of [['fr', 'Veuillez demander de l’aide à l’équipe.'], ['de', 'Please ask a staff member for help.']]) {
+      const ctx = context('/kiosk/token/?lang=' + lang);
+      const res = (await onRequest(ctx as never, async () => { throw new Error('unavailable'); })) as Response;
+      expect(res.status).toBe(500);
+      expect(await res.text()).toBe(text);
+      expect(Object.fromEntries(res.headers)).toMatchObject(SECURITY_HEADERS);
+    }
   });
 
   it('never sets the cookie on ordinary requests', async () => {

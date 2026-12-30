@@ -2801,6 +2801,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "kiosk.refresh": "Vui lòng mở lại trang gia đình và kiểm tra danh sách trước khi thử lại.",
   "kiosk.chooseCampus": "Hãy chọn một cơ sở trước khi dùng máy tự phục vụ.",
   "kiosk.askStaff": "Vui lòng nhờ nhân viên hỗ trợ.",
+  "kiosk.pickupRecorded": "Lần đón này đã được ghi nhận. Nếu có gì chưa đúng, vui lòng nhờ nhân viên hỗ trợ.",
   "kiosk.codeIntro": "Mã đón của bạn. Vui lòng giữ lại:",
   "kiosk.codeNote": "Hãy đưa mã này khi bạn đón các em về.",
   "kiosk.backToStart": "Về màn hình bắt đầu",

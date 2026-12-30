@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import {
   DEFAULT_LOCALE,
   LOCALE_COOKIE,
+  SUPPORTED_LOCALES,
   isSupportedLocale,
   localeMeta,
   localePath,
@@ -11,7 +12,8 @@ import {
   pathWithoutLocale,
 } from './lib/locales';
 import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, userLocale, type LocaleSettings } from './lib/localeSettings';
-import { loadDict } from './lib/i18n';
+import { kioskFailure } from './lib/kioskToken';
+import { loadDict, t } from './lib/i18n';
 import { sameOriginTarget } from './lib/safeRedirect';
 import { getActiveTheme, THEME_DEFAULT } from './lib/theme';
 import {
@@ -104,7 +106,7 @@ function isPublicMediaRead(pathname: string, method: string): boolean {
   return pathname.startsWith('/media/') && (method === 'GET' || method === 'HEAD');
 }
 
-export const onRequest = defineMiddleware(async (context, next) => {
+const handleRequest = (async (context, next) => {
   const { pathname } = context.url;
 
   if (hasInvalidLearningLocale(new URL(context.request.url).pathname)) {
@@ -116,7 +118,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // locale. `rest` is the locale-stripped path the route policy classifies.
   const { locale, rest } = pathWithoutLocale(pathname);
   context.locals.locale = locale ?? DEFAULT_LOCALE;
-  context.locals.locales = LEGACY_LOCALE_SETTINGS;
+  // Every dictionary ships with the worker, so a kiosk keeps the language in its
+  // link while the saved settings are unavailable.
+  const fallbackLocales: LocaleSettings = pathname.startsWith('/kiosk/')
+    ? { enabled: SUPPORTED_LOCALES, default: DEFAULT_LOCALE }
+    : LEGACY_LOCALE_SETTINGS;
+  context.locals.locales = fallbackLocales;
   context.locals.user = null;
   context.locals.assurance = null;
   context.locals.theme = THEME_DEFAULT;
@@ -202,7 +209,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     try {
       localeSettings = await getLocaleSettings(db);
     } catch {
-      localeSettings = LEGACY_LOCALE_SETTINGS;
+      localeSettings = fallbackLocales;
     }
     context.locals.locales = localeSettings;
     const readsLocale = context.request.method === 'GET' || context.request.method === 'HEAD';
@@ -356,11 +363,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
-    // A kiosk needs a concrete campus, including when an administrator
-    // opens the link or QR code from the all-campus view.
-    const kiosk = pathname.startsWith('/kiosk/') ||
-      (pathname === '/admin/children' && context.url.searchParams.get('tab') === 'kiosk');
-    if (kiosk && campusContext?.mode === 'all') {
+    // Keep the children's console and kiosk on the same sole active campus.
+    const children = pathname.startsWith('/kiosk/') || pathname === '/admin/children' || pathname === '/admin/children/';
+    if (children && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();
       if (!results.length) return finish(forbidden(context.locals.locale));
@@ -500,5 +505,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Astro's error handling sees the original failure unchanged.
     release();
     throw e;
+  }
+}) satisfies Parameters<typeof defineMiddleware>[0];
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  try {
+    return await handleRequest(context, next);
+  } catch (error) {
+    if (!context.url.pathname.startsWith('/kiosk/')) throw error;
+    const lang = userLocale(context.url.searchParams.get('lang'), context.locals.locales);
+    await loadDict(lang);
+    const response = kioskFailure(error, t(lang, 'kiosk.askStaff'));
+    applySecurityHeaders(response.headers);
+    return response;
   }
 });

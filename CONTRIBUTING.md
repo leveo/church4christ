@@ -197,9 +197,9 @@ Once a migration is merged into `main` or applied to a persistent, shared, or de
 installation, never edit, rename, delete, or reorder it. Before merge, a disposable local or
 CI database may be reset and rebuilt while its proposed migration remains under review; that
 does not establish a permanent freeze boundary. Merge to `main` does. The current `main`
-baseline is already frozen: D1 files `0001` through `0057` in `migrations/`, and Supabase
-files `0001` through `0050` in `migrations-supabase/`. Add a new numbered forward migration
-for every correction. Supabase number `0051` is reserved, so the next one is `0052`; see
+baseline is already frozen: D1 files `0001` through `0058` in `migrations/`, and Supabase
+files `0001` through `0050` and `0052` in `migrations-supabase/`. Add a new numbered forward migration
+for every correction. Supabase number `0051` is reserved, so the next one is `0053`; see
 [the one exception](docs/release-process.md#the-one-exception-supabase-0051). A change to both
 backends is a pair of files, and the opening comment of each names the other
 (`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);

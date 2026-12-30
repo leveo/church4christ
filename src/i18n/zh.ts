@@ -2945,6 +2945,7 @@ export default {
   'kiosk.refresh': '请重新打开家庭页面，核对名单后再试。',
   'kiosk.chooseCampus': '请先选择堂点，再使用签到台。',
   'kiosk.askStaff': '请向同工求助。',
+  'kiosk.pickupRecorded': '本次接送已登记。如有不符，请向同工求助。',
   'kiosk.codeIntro': '您的接送码，请妥善保管：',
   'kiosk.codeNote': '接孩子时请出示此接送码。',
   'kiosk.backToStart': '返回首页',

@@ -225,7 +225,7 @@ describe('check-in/out, roster, and weekly stats', () => {
         };
         return checkInChildren(db, {
           eventId: scenario === 'two events' && i ? other : eventId, householdId: chenId, memberIds: [id], date,
-        });
+        }, 'd1');
       }));
       expect(arrived).toBe(2);
       const rows = await todayRoster(env.DB, date);
@@ -241,13 +241,13 @@ describe('check-in/out, roster, and weekly stats', () => {
     // D1 refuses a statement with more than 100 bound values, and the kiosk form is public.
     it('checks in the household\'s children however many ids the request carries', async () => {
       const forged = Array.from({ length: 150 }, (_, index) => 900_000 + index);
-      const result = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [...forged, ethanId, ethanId], date });
+      const result = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [...forged, ethanId, ethanId], date }, 'd1');
       expect(result.checkedIn).toHaveLength(1);
-      await expect(checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: forged, date })).rejects.toThrow('no_children');
+      await expect(checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: forged, date }, 'd1')).rejects.toThrow('no_children');
     });
 
     it('inserts rows, siblings share one code, names returned', async () => {
-      const result = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId, miaId], date });
+      const result = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId, miaId], date }, 'd1');
       expect(result.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);
       expect(result.checkedIn.slice().sort()).toEqual(['Ethan Chen', 'Mia Chen']);
 
@@ -261,8 +261,8 @@ describe('check-in/out, roster, and weekly stats', () => {
     });
 
     it('second check-in preserves the first receipt', async () => {
-      const first = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
-      const second = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
+      const first = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
+      const second = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
       expect(second).toEqual({ code: null, checkedIn: [], skipped: [ethanId] });
       expect((await todayRoster(env.DB, date))[0].securityCode).toBe(first.code);
 
@@ -274,7 +274,7 @@ describe('check-in/out, roster, and weekly stats', () => {
     });
 
     it('re-checking in a checked-out child re-opens the row instead of silently no-op-ing', async () => {
-      const first = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
+      const first = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
       const checkin = await env.DB
         .prepare(`SELECT id FROM checkins WHERE household_id = ? AND household_member_id = ?`)
         .bind(chenId, ethanId)
@@ -285,7 +285,7 @@ describe('check-in/out, roster, and weekly stats', () => {
       const pickup = (await todayRoster(env.DB, date))[0].checkedOutAt!;
       const second = await checkInChildren(scopeDatabase(env.DB, 1), {
         eventId, householdId: chenId, memberIds: [ethanId], date, pickups: new Map([[ethanId, pickup]]),
-      });
+      }, 'd1');
       expect(second.code).not.toBe(first.code);
       expect(second.checkedIn).toEqual(['Ethan Chen']);
 
@@ -304,11 +304,11 @@ describe('check-in/out, roster, and weekly stats', () => {
       const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation(((buf: Uint32Array) =>
         buf.fill(0)) as typeof crypto.getRandomValues);
       try {
-        await checkInChildren(db, input);
+        await checkInChildren(db, input, 'd1');
         const [row] = await todayRoster(db, date);
         await staffCheckOut(db, row.checkinId);
         const [closed] = await todayRoster(db, date);
-        const result = await checkInChildren(db, { ...input, pickups: new Map([[ethanId, closed.checkedOutAt!]]) });
+        const result = await checkInChildren(db, { ...input, pickups: new Map([[ethanId, closed.checkedOutAt!]]) }, 'd1');
         expect(result.code).toBeNull();
         expect(await todayRoster(db, date)).toEqual([closed]);
       } finally {
@@ -331,8 +331,8 @@ describe('check-in/out, roster, and weekly stats', () => {
         return buf;
       }) as typeof crypto.getRandomValues);
       try {
-        const first = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
-        const second = await checkInChildren(scopeDatabase(env.DB, 1), { eventId: otherEventId, householdId: chenId, memberIds: [miaId], date });
+        const first = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
+        const second = await checkInChildren(scopeDatabase(env.DB, 1), { eventId: otherEventId, householdId: chenId, memberIds: [miaId], date }, 'd1');
         expect(second.code).not.toBe(first.code);
       } finally {
         vi.restoreAllMocks();
@@ -341,24 +341,24 @@ describe('check-in/out, roster, and weekly stats', () => {
 
     it('rejects member ids from another household', async () => {
       await expect(
-        checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [graceAdultMemberId], date }),
+        checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [graceAdultMemberId], date }, 'd1'),
       ).rejects.toThrow('no_children');
     });
 
     it('rejects an adult member id even within the same household', async () => {
       await expect(
-        checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [davidAdultId], date }),
+        checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [davidAdultId], date }, 'd1'),
       ).rejects.toThrow('no_children');
     });
 
     it('rejects an empty memberIds list', async () => {
-      await expect(checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [], date })).rejects.toThrow('no_children');
+      await expect(checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [], date }, 'd1')).rejects.toThrow('no_children');
     });
   });
 
   describe('getHouseholdForKiosk', () => {
     it('shows checked-in status per event', async () => {
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
 
       const result = await getHouseholdForKiosk(env.DB, chenId, date);
       expect(result).not.toBeNull();
@@ -380,7 +380,7 @@ describe('check-in/out, roster, and weekly stats', () => {
 
   describe('checkOutChild / staffCheckOut', () => {
     it('wrong code returns false and leaves the row open', async () => {
-      const { code } = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
+      const { code } = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
       const checkin = await env.DB.prepare(`SELECT id FROM checkins WHERE household_member_id = ?`).bind(ethanId).first<{ id: number }>();
       const wrongCode = code === 'QQQQ' ? 'PPPP' : 'QQQQ';
 
@@ -392,7 +392,7 @@ describe('check-in/out, roster, and weekly stats', () => {
     });
 
     it('right code (case-insensitive) sets checked_out_at once, and a second attempt fails', async () => {
-      const { code } = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
+      const { code } = await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
       const checkin = await env.DB.prepare(`SELECT id FROM checkins WHERE household_member_id = ?`).bind(ethanId).first<{ id: number }>();
 
       const ok = await checkOutChild(scopeDatabase(env.DB, 1), { householdId: chenId, date, checkinId: checkin!.id, code: code!.toLowerCase() });
@@ -406,7 +406,7 @@ describe('check-in/out, roster, and weekly stats', () => {
     });
 
     it('staffCheckOut needs no code', async () => {
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date });
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
       const checkin = await env.DB.prepare(`SELECT id FROM checkins WHERE household_member_id = ?`).bind(ethanId).first<{ id: number }>();
 
       await staffCheckOut(env.DB, checkin!.id);
@@ -418,8 +418,8 @@ describe('check-in/out, roster, and weekly stats', () => {
 
   describe('todayRoster', () => {
     it('returns joined child/household/event rows for the date only', async () => {
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId, miaId], date });
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: linId, memberIds: [noahId], date: '2026-07-06' });
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId, miaId], date }, 'd1');
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: linId, memberIds: [noahId], date: '2026-07-06' }, 'd1');
 
       const roster = await todayRoster(env.DB, date);
       expect(roster).toHaveLength(2);
@@ -434,9 +434,9 @@ describe('check-in/out, roster, and weekly stats', () => {
     it('zero-fills 12 weeks, buckets Sat/Sun boundary correctly', async () => {
       // 2026-06-27 is a Saturday (week starting 2026-06-21); 2026-06-28 is the
       // very next day, a Sunday (week starting on itself) — different weeks.
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date: '2026-06-27' });
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: linId, memberIds: [noahId], date: '2026-06-28' });
-      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [miaId], date });
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date: '2026-06-27' }, 'd1');
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: linId, memberIds: [noahId], date: '2026-06-28' }, 'd1');
+      await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [miaId], date }, 'd1');
 
       const stats = await weeklyStats(env.DB, { today: date });
 
@@ -493,7 +493,7 @@ describe('generateSecurityCode', () => {
 
 describe('family visits', () => {
   it.each(['same event', 'another event'])('checks the return confirmation for %s', event =>
-    returnVisit(env.DB, event === 'another event'));
-  it('tracks a family through multiple visits', () => familyVisits(env.DB));
-  it('applies a family submission as one campus batch', () => familyBatch(env.DB));
+    returnVisit(env.DB, 'd1', event === 'another event'));
+  it('tracks a family through multiple visits', () => familyVisits(env.DB, 'd1'));
+  it('applies a family submission as one campus batch', () => familyBatch(env.DB, 'd1'));
 });
