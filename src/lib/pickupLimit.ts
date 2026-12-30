@@ -36,14 +36,16 @@ export async function takePickupTry(
   if (!clock) throw new Error('invalid_time');
   const bucket = await keyedHash(input.secret,
     ['pickup', campusIdForDatabase(db), input.householdId, connection(input.address)].join('\0'));
+  // The table does not store zero, so a row holds one more than the tries in use. A
+  // first try can then be given back too, in one statement that needs no lock.
   // The guarded update keeps a full bucket at the limit however many requests follow.
   const taken = await db.prepare(`INSERT INTO newcomer_rate_limits (bucket_hash,window_start,attempts,expires_at)
-    VALUES (?,?,1,?)
+    VALUES (?,?,2,?)
     ON CONFLICT(bucket_hash,window_start) DO UPDATE SET attempts=newcomer_rate_limits.attempts+1
       WHERE newcomer_rate_limits.attempts < ?
-    RETURNING attempts`).bind(bucket, clock.window, clock.expires, PICKUP_TRIES).first<{ attempts: number }>();
+    RETURNING attempts`).bind(bucket, clock.window, clock.expires, PICKUP_TRIES + 1).first<{ attempts: number }>();
   // Housekeeping must not get in the way of a pickup.
-  if (taken?.attempts === 1) {
+  if (taken?.attempts === 2) {
     await db.prepare('DELETE FROM newcomer_rate_limits WHERE expires_at<=?').bind(clock.now).run().catch(() => undefined);
   }
   if (!taken) return null;
