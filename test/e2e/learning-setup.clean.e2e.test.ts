@@ -36,6 +36,11 @@ const submit = async (name: Name, path: string, fields: Record<string, string>) 
   await response.arrayBuffer();
   return { status: response.status, location: response.headers.get('location') };
 };
+/** The return address as Google documents it: with the granted scopes and names of its own. */
+const googleAnswer = (consent: URL) => new URLSearchParams({
+  state: consent.searchParams.get('state')!, code: 'made-up-code',
+  scope: classroom.grantedScopes.join(' '), authuser: '0', prompt: 'consent',
+}).toString();
 const step = async () => /data-learning-setup="(\w+)"/u.exec((await read('teacher', '/admin/learning')).html)?.[1];
 const one = async (sql: string, ...values: unknown[]) => (
   (await env.DB.prepare(sql).bind(...values).first<Record<string, unknown>>())!
@@ -115,7 +120,7 @@ describe('Learning from an empty installation to the member’s page', () => {
     const consent = new URL(begun.location!);
     expect(consent.origin).toBe('https://accounts.google.com');
     expect(consent.searchParams.get('scope')).toContain('classroom.profile.emails');
-    const back = await read('teacher', `/admin/learning/google/callback?code=made-up-code&state=${consent.searchParams.get('state')}`);
+    const back = await read('teacher', `/admin/learning/google/callback?${googleAnswer(consent)}`);
     expect(back.headers.get('location')).toBe('/admin/learning?saved=google_connected');
     expect(await step()).toBe('program');
   });
@@ -350,7 +355,7 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     const consent = new URL((await ownerSubmits('/admin/learning/google/start', {
       connection_id: String(north.connection), revision: await revision(north.connection),
     }))!);
-    expect((await asOwner(`/admin/learning/google/callback?code=made-up-code&state=${consent.searchParams.get('state')}`)).location)
+    expect((await asOwner(`/admin/learning/google/callback?${googleAnswer(consent)}`)).location)
       .toBe('/admin/learning?saved=google_connected');
     // Stored under the campus that owns the connection, so that campus's staff can use it.
     expect(await campusOf('learning_provider_credentials', 'connection_id', north.connection)).toBe(2);

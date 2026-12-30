@@ -141,19 +141,47 @@ describe('Google OAuth admin callback route', () => {
     }));
   });
 
-  it('rejects query aliases/replay safely without leaking code, state, verifier, or token', async () => {
-    const injected = callbackDeps();
-    injected.claimState.mockRejectedValueOnce(new Error('private-state private verifier'));
-    for (const search of [
-      `?code=one-time-code&state=${STATE}&extra=1`,
-      `?code=one-time-code&state=${STATE}`,
+  it('accepts the answer Google documents, with the names it adds and may add later', async () => {
+    for (const extra of [
+      '&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fclassroom.courses.readonly&authuser=0&prompt=consent',
+      '&hd=church.test&iss=https%3A%2F%2Faccounts.google.com',
+      '&scope=a&scope=b&later=1',
     ]) {
+      const injected = callbackDeps();
+      const response = await createGoogleOAuthCallbackHandler(injected)(context(
+        new Request(`https://church.test/admin/learning/google/callback?state=${STATE}&code=one-time-code${extra}`),
+      ));
+      expect(response.headers.get('location'), extra).toBe('/admin/learning?saved=google_connected');
+      expect(injected.exchangeCode).toHaveBeenCalledWith(expect.objectContaining({ code: 'one-time-code' }));
+    }
+  });
+
+  it('needs exactly one code and one state, each with an allowed value', async () => {
+    for (const search of [
+      `?code=one-time-code`, `?state=${STATE}`, '',
+      `?code=one-time-code&code=second&state=${STATE}`,
+      `?code=one-time-code&state=${STATE}&state=${STATE}`,
+      `?code=&state=${STATE}`, `?code=has%20space&state=${STATE}`, '?code=one-time-code&state=short',
+      `?error=access_denied&state=${STATE}`,
+    ]) {
+      const injected = callbackDeps();
       const response = await createGoogleOAuthCallbackHandler(injected)(context(
         new Request(`https://church.test/admin/learning/google/callback${search}`),
       ));
-      expect(response.status).toBe(303);
-      expect(response.headers.get('location')).toBe('/admin/learning?error=google_authorization_failed');
-      expect(response.headers.get('location')).not.toMatch(/one-time|private|verifier|token/iu);
+      expect(response.headers.get('location'), search).toBe('/admin/learning?error=google_authorization_failed');
+      expect(injected.claimState, search).not.toHaveBeenCalled();
     }
+  });
+
+  it('reports a replay safely without leaking code, state, verifier, or token', async () => {
+    const injected = callbackDeps();
+    injected.claimState.mockRejectedValueOnce(new Error('private-state private verifier'));
+    const response = await createGoogleOAuthCallbackHandler(injected)(context(
+      new Request(`https://church.test/admin/learning/google/callback?code=one-time-code&state=${STATE}`),
+    ));
+    expect(injected.claimState).toHaveBeenCalledOnce();
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/admin/learning?error=google_authorization_failed');
+    expect(response.headers.get('location')).not.toMatch(/one-time|private|verifier|token/iu);
   });
 });
