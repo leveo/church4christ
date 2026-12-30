@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyCounts, restorePostgres, supportOlderServer } from '../../scripts/db/restore-postgres.mjs';
+import { copyCounts, leastRules, minimumRules, restorePostgres, supportOlderServer } from '../../scripts/db/restore-postgres.mjs';
 import { checkHistory, heldTables } from '../../scripts/db/manifest.mjs';
 import { HELD_SUPABASE_MIGRATIONS } from '../../scripts/setup/checks/database.mjs';
 import baseline from '../../scripts/db/restore-v1.9-tables.json';
@@ -157,4 +157,10 @@ it('does not trust a load that ends without the final receipt', () => {
     tools('pre', data, 'post', 't', answer);
     expect(() => restorePostgres(archive, target)).toThrow(/could not be verified/);
   }
+});
+
+it('expects the rules of a later migration only from a backup that has it', () => {
+  const all = readdirSync('migrations-supabase').filter(file => file.endsWith('.sql')).sort();
+  expect(leastRules(all.filter(file => file < '0052'))).toEqual(minimumRules);
+  expect(leastRules(all)).toEqual({ ...minimumRules, constraints: minimumRules.constraints + 2 });
 });
