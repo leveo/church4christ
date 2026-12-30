@@ -1,21 +1,40 @@
-import { env } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { MODULE_KEYS } from '../../src/lib/modules';
-import { get, post } from './helpers';
+import { get, ORIGIN, post } from './helpers';
 
 const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const emails = ['admin@example.com', 'pastor.david@example.com', 'sarah.johnson@example.com', 'grace.lin@example.com', 'mark.liu@example.com'];
 const [admin, a, b, c, d] = emails;
 const cookies = new Map<string, string>();
 
-function submit(email: string, fields: Record<string, string> = {}) {
+// With no prefetch, every request must start reading before any form can finish.
+// Serial dispatch would stall at the first body and fail the test.
+function overlap(count: number) {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  return (path: string, form: string, cookie: string) => SELF.fetch(ORIGIN + path, {
+    method: 'POST', redirect: 'manual',
+    headers: { cookie, origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (--count === 0) release();
+        await ready;
+        controller.enqueue(new TextEncoder().encode(form));
+        controller.close();
+      },
+    }, { highWaterMark: 0 }),
+  });
+}
+
+function submit(email: string, fields: Record<string, string> = {}, send = overlap(1)) {
   const body = new URLSearchParams({
     locale: 'en', event_id: '920', checkoutRequestId: crypto.randomUUID(),
     submission_key: crypto.randomUUID(), '921': 'Main dish', ...fields,
   }).toString();
-  return () => post('/api/register/submit', body, { cookie: cookies.get(email)! });
+  return () => send('/api/register/submit', body, cookies.get(email)!);
 }
 
 function accepted(res: Response) {
@@ -70,7 +89,8 @@ export function registrationRaces() {
           }
           if (!waitlist) await run('UPDATE reg_events SET waitlist_enabled = 0 WHERE id = 920');
           const contenders = [a, b, c, d];
-          const responses = await Promise.all(contenders.map(email => submit(email, fields)()));
+          const send = overlap(contenders.length);
+          const responses = await Promise.all(contenders.map(email => submit(email, fields, send)()));
           const rows = await roster();
           expect(rows.map(r => r.status).sort()).toEqual(waitlist ? ['confirmed', 'waitlist', 'waitlist', 'waitlist'] : ['confirmed']);
           for (const [i, res] of responses.entries()) {
@@ -92,7 +112,7 @@ export function registrationRaces() {
     }
 
     it('returns the existing registration on a simultaneous retry and mails once', async () => {
-      const retry = submit(a);
+      const retry = submit(a, {}, overlap(2));
       const responses = await Promise.all([retry(), retry()]);
       expect(responses.map(r => r.status)).toEqual([303, 303]);
       const rows = await roster();
@@ -115,8 +135,9 @@ export function registrationRaces() {
       expect(await mine(c)).toContain('On the waitlist');
       await notifications(...emails.slice(1).map(email => 'regConfirm:' + email));
       await run('DELETE FROM email_log');
-      const cancel = (email: string) => post('/admin/registration/920',
-        'action=cancel&registration_id=' + before.find(r => r.email === email)!.id, { cookie: cookies.get(admin)! });
+      const send = overlap(2);
+      const cancel = (email: string) => send('/admin/registration/920',
+        'action=cancel&registration_id=' + before.find(r => r.email === email)!.id, cookies.get(admin)!);
       const results = await Promise.all([cancel(a), cancel(b)]);
       expect(results.map(r => r.status)).toEqual([303, 303]);
       const after = await roster();
