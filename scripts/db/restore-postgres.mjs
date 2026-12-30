@@ -108,8 +108,8 @@ export function restorePostgres(bytes, { host, port, user, target, container }, 
     ${repairSequences}
     DO $$ BEGIN IF (SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')
       AND schemaname NOT LIKE 'pg\\_%') <> ${Object.keys(counts).length} OR ${checks} OR ${brokenLinks} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
-    SELECT 'restore-checked';
     COMMIT;
+    SELECT 'restore-checked';
   `, interrupted);
   if (!receipt.trim().endsWith('restore-checked')) throw new Error(interrupted);
   return counts;

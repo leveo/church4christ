@@ -48,7 +48,7 @@ describe('PostgreSQL restore tool boundaries', () => {
     expect(() => restorePostgres(archive, target)).toThrow(/may be incomplete.*new empty database/);
     expect(run.mock.calls[4][1]).toEqual(expect.arrayContaining(['ON_ERROR_STOP=1', '-d', 'practice']));
     expect(run.mock.calls[4][1]).not.toContain('--single-transaction');
-    expect(run.mock.calls[4][2]?.input).toMatch(/^\s*BEGIN;[\s\S]*verification failed[\s\S]*COMMIT;\s*$/);
+    expect(run.mock.calls[4][2]?.input).toMatch(/^\s*BEGIN;[\s\S]*verification failed[\s\S]*COMMIT;\s*SELECT 'restore-checked';\s*$/);
     expect(run.mock.calls[4][2]).toMatchObject({
       input: expect.stringMatching(/pre\s+SET LOCAL search_path = pg_catalog, public;\s+COPY[\s\S]*post[\s\S]*count\(\*\) FROM public.people/),
     });
