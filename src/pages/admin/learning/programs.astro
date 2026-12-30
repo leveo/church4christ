@@ -62,13 +62,13 @@ const error = Astro.url.searchParams.get('error');
           <label class={`${lab} min-w-0 flex-1`}>{t(lang, 'admin.learning.programs.name')}
             <input class={tin} name="display_name" value={program.displayName} required maxlength="100" autocomplete="off" />
           </label>
-          <button class={btnSecondary} type="submit">{t(lang, 'admin.learning.programs.rename')}</button>
+          <button class={btnSecondary} type="submit" aria-label={`${t(lang, 'admin.learning.programs.rename')}: ${program.displayName}`}>{t(lang, 'admin.learning.programs.rename')}</button>
         </form>
         <form method="post" action="/admin/learning/save-program" class="mt-4">
           <input type="hidden" name="action" value={program.status === 'active' ? 'archive' : 'restore'} />
           <input type="hidden" name="program_id" value={program.programId} />
           {program.status === 'active' && <p class="mb-2 text-sm text-ink-muted">{t(lang, 'admin.learning.programs.archiveHint')}</p>}
-          <button class={btnSecondary} type="submit">
+          <button class={btnSecondary} type="submit" aria-label={`${t(lang, program.status === 'active' ? 'admin.learning.programs.archive' : 'admin.learning.programs.restore')}: ${program.displayName}`}>
             {t(lang, program.status === 'active' ? 'admin.learning.programs.archive' : 'admin.learning.programs.restore')}
           </button>
         </form>

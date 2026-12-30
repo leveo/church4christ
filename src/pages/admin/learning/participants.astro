@@ -150,7 +150,7 @@ const errorText = picking && !rosterFailed && picked === null
                   <p class="font-semibold">{participant.displayName ?? `${t(lang, 'admin.learning.participants.accountId')}: ${participant.externalUserId}`}</p>
                   <p class="text-sm text-ink-muted">{roleLabel(participant.role)}</p>
                 </div>
-                <a class={btnSecondary} href={`${pageHref}&participant=${encodeURIComponent(participant.externalUserId)}`}>{t(lang, 'admin.learning.participants.choose')}</a>
+                <a class={btnSecondary} aria-label={`${t(lang, 'admin.learning.participants.choose')}: ${participant.displayName ?? participant.externalUserId}`} href={`${pageHref}&participant=${encodeURIComponent(participant.externalUserId)}`}>{t(lang, 'admin.learning.participants.choose')}</a>
               </li>
             ))}
           </ul>
@@ -181,7 +181,7 @@ const errorText = picking && !rosterFailed && picked === null
                   <input type="hidden" name="action" value="unlink" />
                   <input type="hidden" name="course_id" value={courseId} />
                   <input type="hidden" name="identity_link_id" value={link.identityLinkId} />
-                  <button class={btnSecondary} type="submit">{t(lang, 'admin.learning.participants.unlink')}</button>
+                  <button class={btnSecondary} type="submit" aria-label={`${t(lang, 'admin.learning.participants.unlink')}: ${link.personName ?? `#${link.personId}`}`}>{t(lang, 'admin.learning.participants.unlink')}</button>
                 </form>
               </li>
             ))}
