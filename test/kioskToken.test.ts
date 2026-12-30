@@ -62,11 +62,20 @@ it('logs just the database diagnostic for an unexpected kiosk failure', async ()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const error = Object.assign(new Error('fixture details'), { code: '23505' });
-    const response = kioskFailure(error, 'Ask the team');
+    const url = new URL('https://church.example/kiosk/abc123/household/2?campus=main&q=Oak');
+    const response = kioskFailure(error, 'en', url);
     expect(log.mock.calls).toEqual([['23505']]);
-    expect(await response.text()).toBe('Ask the team');
+    const html = await response.text();
+    expect(html).toContain('Please ask a staff member for help.');
+    expect(html).toContain('href="/kiosk/abc123?lang=en&amp;campus=main"');
+    expect(html).not.toMatch(/fixture|23505|Oak/);
+    const unusual = await kioskFailure(error, 'en', new URL('https://church.example/kiosk/a%22b/household/2?campus=%22x')).text();
+    expect(unusual).not.toContain('href');
+    expect(await kioskFailure(error, 'en', new URL('https://church.example/kiosk/abc123?campus=%22x')).text())
+      .toContain('href="/kiosk/abc123?lang=en"');
+    log.mockClear();
     for (const code of ['VALUE', 'SQLITE_DETAIL', '23505 details', null]) {
-      kioskFailure({ code, detail: 'fixture details' }, 'Ask the team');
+      kioskFailure({ code, detail: 'fixture details' }, 'en', url);
       expect(log).toHaveBeenLastCalledWith('database_error');
     }
   } finally {

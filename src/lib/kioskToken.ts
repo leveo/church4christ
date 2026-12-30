@@ -3,6 +3,8 @@
 // pages (T5). No session is required there — the token itself is the gate, so
 // regenerating it is how admin revokes a previously shared kiosk link.
 import type { AppDb } from './appDb';
+import { t } from './i18n';
+import { localeMeta, type Locale } from './locales';
 import { getSetting, setSetting } from './settings';
 
 export const KIOSK_TOKEN_KEY = 'children.kiosk_token';
@@ -46,13 +48,32 @@ export function kioskCampusChoice(message: string): Response {
   );
 }
 
-/** Keep driver messages and row details out of the response and logs. */
-export function kioskFailure(error: unknown, message: string): Response {
+const attribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+
+/** The search page of the kiosk that was asked for, keeping its language and campus. */
+function kioskStart(url: URL, lang: Locale): string | null {
+  const token = url.pathname.split('/')[2] ?? '';
+  if (!/^[A-Za-z0-9]+$/.test(token)) return null;
+  const campus = url.searchParams.get('campus') ?? '';
+  return `/kiosk/${token}?lang=${lang}${/^[a-z0-9-]+$/i.test(campus) ? `&campus=${campus}` : ''}`;
+}
+
+/**
+ * Ask for staff help and offer the way back to the start. Keep driver messages and
+ * row details out of the response and logs. The page uses nothing from the database,
+ * and the caller has loaded the dictionary of `lang`.
+ */
+export function kioskFailure(error: unknown, lang: Locale, url: URL): Response {
   const code = (error as { code?: unknown } | null)?.code;
   console.error(typeof code === 'string' && ['23505', '23503', '23502', '40001', '40P01', 'SQLITE_BUSY', 'SQLITE_CONSTRAINT', 'D1_ERROR'].includes(code)
     ? code : 'database_error');
-  return new Response(message, {
-    status: 500,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
-  });
+  const start = kioskStart(url, lang);
+  return new Response(
+    `<!doctype html><html lang="${localeMeta(lang).bcp47}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>${attribute(t(lang, 'kiosk.title'))}</title></head>
+     <body style="font:1.5rem/1.5 system-ui,sans-serif;margin:3rem auto;max-width:40rem;padding:0 1.5rem;text-align:center"><!-- /* tokens-ok */ this page renders without the token CSS bundle -->
+     <p role="alert">${attribute(t(lang, 'kiosk.askStaff'))}</p>
+     ${start ? `<p><a href="${attribute(start)}" style="display:inline-block;padding:1rem">${attribute(t(lang, 'kiosk.backToStart'))}</a></p>` : ''}</body></html>`,
+    { status: 500, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },
+  );
 }

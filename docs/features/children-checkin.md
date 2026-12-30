@@ -49,11 +49,20 @@ still checked in. Entering the code checks a child out. If a parent has lost the
 a staff member can check that child out from the **Today** tab in the admin console
 instead — no code needed there, since staff can see who is standing in front of them.
 
+After ten wrong codes for one family on one internet connection, the kiosk asks that
+family to see a staff member until the next ten-minute mark. Other families keep using
+the same tablet, and staff can check the child out from **Today** at any time.
+
+If a check-in on **Today** changed after the page was opened, for example because the
+child was picked up and came back, **Check out** leaves the new visit alone and asks
+staff to check the refreshed list.
+
 **Running the room, as an admin.** The **Dashboard** tab shows this week's count, a
 4-week average, how many different children came this month, and a 12-week bar chart
 of attendance so a trend (or a dip) is easy to spot. The **Today** tab is the live
 roster — every check-in today, its pickup code, and check-in/check-out times, with a
-one-click staff checkout.
+one-click staff checkout. Under **All campuses** the dashboard and roster include
+campuses that were switched off, so a child who is still there can be checked out.
 
 ![The admin dashboard: stat cards and the 12-week attendance chart](../images/admin/children-dashboard.png)
 
@@ -118,13 +127,20 @@ remain readable and continue deriving totals from the existing links and check-i
   `checkInChildren` (checks household membership and saves the selected children in
   one campus batch, with a fresh code for the admissions on that confirmation),
   `checkOutChild` (parent path, requires the code), `staffCheckOut` (admin path,
-  no code), `todayRoster`, and `weeklyStats` (a zero-filled 12-week series plus a
+  no code to enter; the form carries the roster's code and time to name the visit),
+  `todayRoster`, and `weeklyStats` (a zero-filled 12-week series plus a
   per-event breakdown for the admin dashboard).
 - **Kiosk token:** `src/lib/kioskToken.ts` — a 32-character random hex value stored as
   a single settings row (`children.kiosk_token`); `ensureKioskToken` creates one on
   first use, `regenerateKioskToken` replaces it. The token is the entire gate: the kiosk
   pages in `src/pages/kiosk/[token]/` compare `Astro.params.token` against the stored
   value and 404 on any mismatch, with no session involved.
+- **Pickup limit:** `src/lib/pickupLimit.ts` counts wrong codes per household and
+  connection in the existing `newcomer_rate_limits` table, keyed with the kiosk token.
+  A correct code gives its try back, and a repeated pickup is answered before the limit.
+- **Reused member ids:** SQLite can give a removed member's id to the next one. Forms
+  that name a household member also send its `created_at`, and the write is refused when
+  the row under that id is a different one.
 - **Weekday convention:** `0 = Sunday` everywhere — the SQL `CHECK`, the kiosk's
   `getUTCDay()` weekday lookup, and the `admin.children.weekday.*` i18n keys all agree.
 - **Module gating:** module key `children` (`src/lib/modules.ts`) owns public prefix

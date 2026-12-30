@@ -51,6 +51,7 @@ if (Astro.request.method === 'POST' && household) {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = str(fd.get('_action'));
+  const createdAt = str(fd.get('member_created'));
   const done = (ok: string) => Astro.redirect(localePath(locale, `/my/household?ok=${ok}`), 303);
   const fail = (err: string) => Astro.redirect(localePath(locale, `/my/household?err=${err}`), 303);
 
@@ -68,7 +69,7 @@ if (Astro.request.method === 'POST' && household) {
       const roleRaw = fd.get('dependent_role');
       const dependentRole = roleRaw === 'child' ? 'child' : roleRaw === 'adult' ? 'adult' : undefined;
       try {
-        await updateMemberProfile(db, { actorPersonId: user.id, isAdmin: false, memberId, patch, dependentRole });
+        await updateMemberProfile(db, { actorPersonId: user.id, isAdmin: false, memberId, patch, dependentRole, createdAt });
         return done('profile');
       } catch (e) {
         return fail(mapMutationErrCode(e));
@@ -84,6 +85,7 @@ if (Astro.request.method === 'POST' && household) {
           isOwner: action === 'setOwner',
           actorPersonId: user.id,
           isAdmin: false,
+          createdAt,
         });
         return done('owner');
       } catch (e) {
@@ -92,7 +94,7 @@ if (Astro.request.method === 'POST' && household) {
     }
   } else if (action === 'avatar') {
     const memberId = idOf(fd.get('member_id'));
-    const target = household.members.find((m) => m.id === memberId);
+    const target = household.members.find((m) => m.id === memberId && m.created_at === createdAt);
     const targetPersonId = target?.person_id ?? null;
     const authorized = targetPersonId !== null && (targetPersonId === user.id || household.viewerIsOwner);
     if (!authorized || targetPersonId === null) {
@@ -237,6 +239,7 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
                             <form method="post">
                               <input type="hidden" name="_action" value="setOwner" />
                               <input type="hidden" name="member_id" value={m.id} />
+                              <input type="hidden" name="member_created" value={m.created_at} />
                               <button type="submit" class="text-xs font-semibold text-primary hover:underline">
                                 {t(locale, 'portal.owner.set')}
                               </button>
@@ -246,6 +249,7 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
                             <form method="post">
                               <input type="hidden" name="_action" value="unsetOwner" />
                               <input type="hidden" name="member_id" value={m.id} />
+                              <input type="hidden" name="member_created" value={m.created_at} />
                               <button type="submit" class="text-xs font-semibold text-primary hover:underline">
                                 {t(locale, 'portal.owner.unset')}
                               </button>
@@ -264,6 +268,7 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
                               <form method="post" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
                                 <input type="hidden" name="_action" value="avatar" />
                                 <input type="hidden" name="member_id" value={m.id} />
+                                <input type="hidden" name="member_created" value={m.created_at} />
                                 {mp?.avatar_url ? (
                                   <img
                                     src={normalizeAvatarUrl(mp.avatar_url) ?? ''}
@@ -294,6 +299,7 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
                             <form method="post" class="grid gap-3 sm:grid-cols-2">
                               <input type="hidden" name="_action" value="updateProfile" />
                               <input type="hidden" name="member_id" value={m.id} />
+                              <input type="hidden" name="member_created" value={m.created_at} />
                               {m.person_id !== null ? (
                                 <>
                                   <label class="block sm:col-span-2">

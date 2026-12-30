@@ -11,7 +11,7 @@ import { todayInTz } from '../../src/lib/dates';
 // weekday=0). Because that seeded event only offers on real Sundays, the
 // search→checkin test inserts its own weekday-agnostic event directly so the
 // flow is deterministic regardless of which day the suite runs.
-import { childrenCases, kioskLanguages } from './childrenCases';
+import { childrenCases, createdFields, kioskLanguages } from './childrenCases';
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
 import { get, post } from './helpers';
@@ -66,7 +66,7 @@ describe('children check-in kiosk', () => {
     body.append('lang', 'en');
     body.append('member', '8');
     body.append('event', String(eventId));
-    const checkin = await post(`/kiosk/${KIOSK_TOKEN}/household/2`, body.toString());
+    const checkin = await post(`/kiosk/${KIOSK_TOKEN}/household/2`, body.toString() + await createdFields(env.DB, [8]));
     expect(checkin.status).toBe(200);
     const checkinBody = await checkin.text();
     expect(checkinBody).toContain('data-theme="sanctuary"');
