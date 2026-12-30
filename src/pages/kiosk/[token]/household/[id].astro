@@ -335,6 +335,7 @@ const copy = gatheringsCopy(lang);
                         id={`code-${ci.checkinId}`}
                         type="text"
                         name="code"
+                        required
                         aria-label={`${t(lang, 'kiosk.enterCode')}: ${c.name}`}
                         maxlength="4"
                         pattern="[A-Za-z0-9]{4}"

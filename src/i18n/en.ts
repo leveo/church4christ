@@ -735,6 +735,7 @@ export default {
   'profile.household.errNotAuthorized': 'Only adult members of a household can change it.',
   'profile.household.errNotDependent': 'That member can’t be removed here.',
   'profile.household.errGeneric': 'Something went wrong. Please try again.',
+  'profile.household.errChanged': 'Nothing was saved because this household has changed. Please check it again before you make changes.',
 
   'apply.title': 'Apply to Serve',
   'apply.intro': 'Tell us where you’d like to help, and a team leader will follow up with you.',
@@ -2821,7 +2822,7 @@ export default {
   'admin.children.tab.today': 'Today',
   'admin.children.tab.events': 'Events',
   'admin.children.tab.kiosk': 'Kiosk',
-  'admin.children.stat.thisWeek': 'Checked in this week',
+  'admin.children.stat.thisWeek': 'Check-ins this week',
   'admin.children.stat.fourWeekAvg': '4-week average',
   'admin.children.stat.distinctMonth': 'Children this month',
   'admin.children.stat.activeEvents': 'Active events',

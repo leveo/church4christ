@@ -288,16 +288,18 @@ export function accessCases() {
       const member = await memberFields(db, 5);
       const forms = ['updateProfile', 'setOwner'].map(action => '_action=' + action +
         '&household_id=2' + member + '&first_name=New&last_name=Name&display_name=New+Name');
-      for (const form of forms) {
+      // The answer is the same for a member of another household and for nobody.
+      const nobody = forms.map(form => form.replace('member_id=5', 'member_id=99999'));
+      for (const form of [...forms, ...nobody]) {
         const edit = await post(household, form, { cookie });
         expect(edit.status).toBe(303);
-        expect(edit.headers.get('location')).toBe('/en/my/household?err=generic');
+        expect(edit.headers.get('location')).toBe('/en/my/household?err=changed');
       }
       expect(await rows()).toEqual(before);
       // A page that showed the previous holder of this id changes nothing.
       for (const form of forms) {
         const old = form.replace(/member_created=[^&]*/, 'member_created=2001-01-01+00:00:00');
-        expect((await post(household, old, { cookie: owner })).headers.get('location')).toBe('/en/my/household?err=generic');
+        expect((await post(household, old, { cookie: owner })).headers.get('location')).toBe('/en/my/household?err=changed');
       }
       expect(await rows()).toEqual(before);
       for (const form of forms) expect((await post(household, form, { cookie: owner })).status).toBe(303);
@@ -325,11 +327,11 @@ export function accessCases() {
       await db.prepare('UPDATE people SET avatar_url=? WHERE id=9').bind(photo).run();
       // An owner elsewhere and a non-owner in this household must both be refused.
       for (const actor of [2, 4]) {
-        expect(await removeAvatar(actor)).toBe('/en/my/household?err=generic');
+        expect(await removeAvatar(actor)).toBe('/en/my/household?err=' + (actor === 2 ? 'changed' : 'generic'));
         expect(await saved()).toBe(photo);
       }
       await db.prepare('UPDATE household_members SET is_owner=1 WHERE id=4').run();
-      expect(await removeAvatar(4, '&member_id=5&member_created=2001-01-01+00:00:00')).toBe('/en/my/household?err=generic');
+      expect(await removeAvatar(4, '&member_id=5&member_created=2001-01-01+00:00:00')).toBe('/en/my/household?err=changed');
       expect(await saved()).toBe(photo);
       expect(await removeAvatar(4)).toBe('/en/my/household?ok=avatar');
       expect(await saved()).toBeNull();

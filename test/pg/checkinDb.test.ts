@@ -50,9 +50,9 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
 
   it('returns the staff roster identities, pickup codes, and timestamp strings under their declared keys', async () => {
     expect(await todayRoster(db, today)).toEqual([
-      { checkinId: 3, childName: 'Mia Chen', householdName: 'Chen Family', eventName: 'Nursery',
+      { checkinId: 3, childName: 'Mia Chen', householdName: 'Chen Family', campusName: 'Main Campus', eventName: 'Nursery',
         securityCode: 'C4D5', checkedInAt: '2026-07-05 09:00:00', checkedOutAt: null },
-      { checkinId: 4, childName: 'Mia Chen', householdName: 'Chen Family', eventName: 'Blue Room',
+      { checkinId: 4, childName: 'Mia Chen', householdName: 'Chen Family', campusName: 'Main Campus', eventName: 'Blue Room',
         securityCode: 'E6F7', checkedInAt: '2026-07-05 09:30:00', checkedOutAt: '2026-07-05 10:00:00' },
     ]);
   });

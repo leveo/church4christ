@@ -180,6 +180,7 @@ export interface RosterRow {
   checkinId: number;
   childName: string;
   householdName: string;
+  campusName: string;
   eventName: string;
   /** Empty when the visit was admitted without recording pickup. */
   securityCode: string;
@@ -290,6 +291,7 @@ export async function checkInChildren(
        FROM household_members m
        WHERE m.id = ? AND m.household_id = ? AND m.role = 'child'
          AND m.created_at = COALESCE(?, m.created_at)
+         AND EXISTS (SELECT 1 FROM households h WHERE h.id = m.household_id AND h.deleted_at IS NULL)
 ${recordPickup ? `         AND NOT EXISTS (
          SELECT 1 FROM checkins prior
          WHERE prior.household_member_id = m.id AND prior.household_id = m.household_id
@@ -413,7 +415,8 @@ export async function pickupComplete(db: AppDb, input: {
 /**
  * Staff-facing checkout override: nobody has to know the security code. A return
  * to the same event reuses the row, so the code and time from the roster say which
- * visit is meant. Returns false when that visit is no longer open.
+ * visit is meant. A visit that was closed already stays as it is and counts as done,
+ * so a second click is no surprise. Returns false when the roster row is out of date.
  */
 export async function staffCheckOut(
   db: AppDb,
@@ -425,13 +428,18 @@ export async function staffCheckOut(
                 AND security_code <> ''`)
     .bind(pickupTime(), visit.checkinId, visit.securityCode, visit.checkedInAt)
     .run();
-  return meta.changes > 0;
+  return meta.changes > 0 || !!await db
+    .prepare(`SELECT id FROM checkins WHERE id = ? AND security_code = ? AND checked_in_at = ? AND checked_out_at IS NOT NULL
+              AND security_code <> ''`)
+    .bind(visit.checkinId, visit.securityCode, visit.checkedInAt)
+    .first();
 }
 
-const ROSTER = `SELECT c.id AS "checkinId", c.child_name AS "childName", h.name AS "householdName", e.name AS "eventName",
+const ROSTER = `SELECT c.id AS "checkinId", c.child_name AS "childName", h.name AS "householdName", ca.name AS "campusName", e.name AS "eventName",
               c.security_code AS "securityCode", c.checked_in_at AS "checkedInAt", c.checked_out_at AS "checkedOutAt"
        FROM checkins c
        JOIN households h ON h.id = c.household_id
+       JOIN campuses ca ON ca.id = c.campus_id
        JOIN checkin_events e ON e.id = c.event_id`;
 
 /** All check-ins for `date`, joined with child/household/event names, oldest first — the staff roster screen. */

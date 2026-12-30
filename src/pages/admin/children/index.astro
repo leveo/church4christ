@@ -140,10 +140,14 @@ let yesterday: RosterRow[] = [];
 let codes: RosterRow[] = [];
 let events: CheckinEvent[] = [];
 let kioskToken = '';
+let showCampus = false;
 
 if (tab === 'dashboard') stats = await weeklyStats(db, { today });
 else if (tab === 'today') {
   roster = await todayRoster(db, today);
+  // A church with one campus needs no campus column.
+  showCampus = Astro.locals.campusMode === 'all'
+    && (await rawDb.prepare('SELECT id FROM campuses LIMIT 2').all()).results.length > 1;
   if (pickup.recorded) yesterday = await yesterdayRoster(db, present12h);
   else codes = await unusedCodes(db, present12h);
 }
@@ -241,16 +245,16 @@ const copy = gatheringsCopy(lang);
           <section class="mb-6" aria-labelledby="children-codes-heading">
             <h3 id="children-codes-heading" class="font-semibold">{t(lang, 'admin.children.today.codes')}</h3>
             <p class="mb-3 mt-1 text-sm text-ink-muted">{t(lang, 'admin.children.today.codesHint')}</p>
-            <ChildRoster rows={codes} lang={lang} show="codes" />
+            <ChildRoster rows={codes} lang={lang} campus={showCampus} show="codes" />
           </section>
         )}
         {yesterday.length > 0 && (
           <section class="mb-6" aria-labelledby="children-yesterday-heading">
             <div class="gathering-section-heading"><h3 id="children-yesterday-heading" class="font-semibold">{t(lang, 'admin.children.today.yesterday')}</h3><p class="text-xs text-ink-muted">{formatDate(present12h.previous, lang)}</p></div>
-            <ChildRoster rows={yesterday} lang={lang} show="pickup" />
+            <ChildRoster rows={yesterday} lang={lang} campus={showCampus} show="pickup" />
           </section>
         )}
-        <ChildRoster rows={roster} lang={lang} show={pickup.recorded ? 'pickup' : 'checkin'} />
+        <ChildRoster rows={roster} lang={lang} campus={showCampus} show={pickup.recorded ? 'pickup' : 'checkin'} />
         </section>
       )
     }

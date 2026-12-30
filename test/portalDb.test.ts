@@ -4,6 +4,7 @@
 // members write through to `people`; dependents only take display_name/role).
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { scopeDatabase } from '../src/lib/campusScope';
 import { addDependent, createHousehold, getHousehold, linkPersonToHousehold } from '../src/lib/householdDb';
 import { getPortalHousehold, isHouseholdOwner, setOwner, updateMemberProfile, type MemberProfilePatch } from '../src/lib/portalDb';
 
@@ -357,4 +358,55 @@ it('refuses changes sent for the previous holder of a member id', async () => {
   await expect(updateMemberProfile(env.DB, { ...actor, patch: { phone: '555-9000' } })).rejects.toThrow('member_changed');
   expect(await isHouseholdOwner(env.DB, 2)).toBe(false);
   expect(await env.DB.prepare('SELECT phone FROM people WHERE id = 2').first('phone')).toBe('555-1002');
+});
+
+/** Runs `change` right before the first statement that starts with `write`. */
+function justBefore(write: string, change: () => Promise<unknown>): D1Database {
+  let done = false;
+  const wrap = (sql: string, statement: D1PreparedStatement): D1PreparedStatement => ({
+    bind: (...values: unknown[]) => wrap(sql, statement.bind(...values)),
+    first: () => statement.first(),
+    run: async () => {
+      if (!done && sql.startsWith(write)) { done = true; await change(); }
+      return statement.run();
+    },
+  }) as unknown as D1PreparedStatement;
+  return { prepare: (sql: string) => wrap(sql, env.DB.prepare(sql)) } as unknown as D1Database;
+}
+
+describe('a save that changes no row', () => {
+  it('reports a member who was removed at that moment', async () => {
+    const id = await createHousehold(env.DB, HH, 1);
+    await linkPersonToHousehold(env.DB, id, 2, 'adult');
+    const owner = await memberIdFor(id, 2);
+    const child = await addDependent(env.DB, id, 'Kid', 'child', 1, false);
+    const gone = (member: number) => () => env.DB.prepare('DELETE FROM household_members WHERE id = ?').bind(member).run();
+    const admin = { actorPersonId: 999, isAdmin: true };
+    await expect(updateMemberProfile(justBefore('UPDATE household_members', gone(child)),
+      { ...admin, memberId: child, patch: { display_name: 'New' } })).rejects.toThrow('member_changed');
+    // Without the membership the household no longer reaches the person's profile.
+    await expect(updateMemberProfile(justBefore('UPDATE people', gone(owner)),
+      { ...admin, memberId: owner, patch: { phone: '555-9000' } })).rejects.toThrow('member_changed');
+    expect(await env.DB.prepare('SELECT phone FROM people WHERE id = 2').first('phone')).toBe('555-1002');
+    for (const isOwner of [true, false]) {
+      await linkPersonToHousehold(env.DB, id, 2, 'adult');
+      const member = await memberIdFor(id, 2);
+      if (!isOwner) await setOwner(env.DB, { ...admin, householdId: id, memberId: member, isOwner: true });
+      await expect(setOwner(justBefore('UPDATE household_members', gone(member)),
+        { ...admin, householdId: id, memberId: member, isOwner })).rejects.toThrow('member_changed');
+    }
+  });
+
+  it('says when nothing had to change, and when this campus cannot change the profile', async () => {
+    const id = await createHousehold(env.DB, HH, 1);
+    const target = { householdId: id, memberId: await memberIdFor(id, 1), actorPersonId: 999, isAdmin: true };
+    expect(await setOwner(env.DB, { ...target, isOwner: false })).toBe(false);
+    expect(await setOwner(env.DB, { ...target, isOwner: true })).toBe(true);
+    expect(await setOwner(env.DB, { ...target, isOwner: true })).toBe(false);
+    expect(await setOwner(env.DB, { ...target, isOwner: false })).toBe(true);
+    expect(await updateMemberProfile(env.DB, { ...target, patch: {} })).toBe(false);
+    expect(await updateMemberProfile(env.DB, { ...target, patch: { phone: '555-9000' } })).toBe(true);
+    await env.DB.prepare('UPDATE campus_memberships SET active = 0 WHERE person_id = 1').run();
+    await expect(updateMemberProfile(scopeDatabase(env.DB, 1), { ...target, patch: { phone: '555-9001' } })).rejects.toThrow('not_saved');
+  });
 });

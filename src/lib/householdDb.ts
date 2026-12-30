@@ -12,9 +12,11 @@
 // a second household. All other reads/writes assume the caller already gated the
 // route (route policy / adminOnly).
 //
-// Deletion model: leaveHousehold removes the caller's own row; when the last
-// REAL member leaves, the household is soft-deleted (deleted_at) and its
-// remaining name-only dependent rows are hard-deleted (they cannot outlive it).
+// Deletion model: leaveHousehold removes the caller's own row. When the last REAL
+// member or the last adult leaves, the household is closed in the same step: it is
+// soft-deleted (deleted_at) and its remaining rows are hard-deleted. Only rows with
+// children's check-ins stay, without a person, so that the visit history survives.
+// Every read of a household or its members must skip soft-deleted households.
 import type { AppDb } from './appDb';
 import { isUniqueViolation } from './dbErrors';
 
@@ -297,51 +299,52 @@ export async function removeDependent(
 }
 
 /**
- * A person leaves their household: their own membership row is removed. When no
- * REAL member remains, the household is soft-deleted and its leftover name-only
- * dependents are hard-deleted (a dependent cannot outlive its household). When
- * real members DO remain and the departing member was the primary contact, the
- * oldest remaining adult REAL member is promoted to primary — a household with
- * adults always keeps a primary (no-op when only child-role real members
- * remain). Returns true when the person had a membership to remove.
+ * A person leaves their household: their own membership row is removed. The household
+ * is closed (see the deletion model above) when no other REAL member remains, or when
+ * the last adult leaves. Otherwise, when no primary contact remains, the oldest
+ * adult REAL member becomes it. One batch, so a failure changes nothing. Returns
+ * true when the person had a membership to remove.
  */
 export async function leaveHousehold(db: AppDb, personId: number): Promise<boolean> {
   const membership = await memberRowForPerson(db, personId);
   if (!membership) return false;
-  const householdId = membership.household_id;
-
-  await db.prepare(`DELETE FROM household_members WHERE id = ?`).bind(membership.id).run();
-
-  const remaining = await db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM household_members
-       WHERE household_id = ? AND person_id IS NOT NULL`,
-    )
-    .bind(householdId)
-    .first<{ n: number }>();
-  if ((remaining?.n ?? 0) === 0) {
-    await db.batch([
-      db
-        .prepare(`UPDATE households SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`)
-        .bind(householdId),
-      db.prepare(`DELETE FROM household_members WHERE household_id = ? AND person_id IS NULL`).bind(householdId),
-    ]);
-  } else if (membership.is_primary === 1) {
-    // The departing member was primary: hand it to the oldest remaining adult
-    // real member so the household keeps a primary contact.
-    const next = await db
-      .prepare(
-        `SELECT id FROM household_members
-         WHERE household_id = ? AND person_id IS NOT NULL AND role = 'adult'
-         ORDER BY created_at, id LIMIT 1`,
-      )
-      .bind(householdId)
-      .first<{ id: number }>();
-    if (next) {
-      await db.prepare(`UPDATE household_members SET is_primary = 1 WHERE id = ?`).bind(next.id).run();
-    }
-  }
-  return true;
+  const { id, household_id: householdId } = membership;
+  // Same lock order as a check-in. The statements after it see the last committed
+  // writer, so another adult who leaves, or a child who is checked in, counts.
+  const locks = db.supportsRowLocks ? [
+    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    db.prepare(`SELECT id FROM household_members WHERE household_id = ? ORDER BY id FOR UPDATE`).bind(householdId),
+  ] : [];
+  const closed = `EXISTS (SELECT 1 FROM households h WHERE h.id = household_members.household_id AND h.deleted_at IS NOT NULL)`;
+  const visited = `EXISTS (SELECT 1 FROM checkins c WHERE c.household_member_id = household_members.id)`;
+  const results = await db.batch([
+    ...locks,
+    db.prepare(
+      `UPDATE households SET deleted_at = datetime('now'), updated_at = datetime('now')
+       WHERE id = ? AND deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM household_members me WHERE me.id = ? AND me.household_id = ? AND me.person_id = ?
+           AND NOT (
+             EXISTS (SELECT 1 FROM household_members other
+               WHERE other.household_id = me.household_id AND other.id <> me.id AND other.person_id IS NOT NULL)
+             AND (me.role = 'child' OR EXISTS (SELECT 1 FROM household_members adult
+               WHERE adult.household_id = me.household_id AND adult.id <> me.id AND adult.role = 'adult'))))`,
+    ).bind(householdId, id, householdId, personId),
+    // Visits point at their member, so those rows stay with the closed household.
+    db.prepare(`UPDATE household_members SET person_id = NULL, is_primary = 0, is_owner = 0
+      WHERE household_id = ? AND ${closed} AND ${visited}`).bind(householdId),
+    db.prepare(`DELETE FROM household_members WHERE household_id = ? AND ${closed} AND NOT ${visited}`).bind(householdId),
+    db.prepare(`DELETE FROM household_members WHERE id = ? AND household_id = ? AND person_id = ?`).bind(id, householdId, personId),
+    db.prepare(
+      `UPDATE household_members SET is_primary = 1
+       WHERE id = (SELECT next.id FROM household_members next
+           WHERE next.household_id = ? AND next.person_id IS NOT NULL AND next.role = 'adult'
+           ORDER BY next.created_at, next.id LIMIT 1)
+         AND NOT EXISTS (SELECT 1 FROM household_members contact WHERE contact.household_id = ? AND contact.is_primary = 1)
+         AND NOT ${closed}`,
+    ).bind(householdId, householdId),
+  ]);
+  const [close, , , left] = results.slice(locks.length);
+  return close.meta.changes > 0 || left.meta.changes > 0;
 }
 
 // ---------------------------------------------------------------------------

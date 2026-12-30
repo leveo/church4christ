@@ -78,6 +78,7 @@ const HH_ERR: Record<string, string> = {
   already_in_household: 'profile.household.errAlreadyIn',
   not_authorized: 'profile.household.errNotAuthorized',
   not_a_dependent: 'profile.household.errNotDependent',
+  member_changed: 'profile.household.errChanged',
 };
 const mapHouseholdError = (e: unknown): string =>
   HH_ERR[e instanceof Error ? e.message : ''] ?? 'profile.household.errGeneric';
@@ -144,22 +145,22 @@ if (Astro.request.method === 'POST') {
           return done();
         }
       } else if (action === 'leaveHousehold') {
-        await leaveHousehold(db, user.id);
-        return done();
+        if (await leaveHousehold(db, user.id)) return done();
+        householdErrorKeys = ['profile.household.errChanged'];
       } else if (action === 'removeDependent') {
         const memberId = idOf(fd.get('member_id'));
-        if (memberId !== null) await removeDependent(db, memberId, user.id, false, String(fd.get('member_created') ?? ''));
-        return done();
+        if (memberId !== null && await removeDependent(db, memberId, user.id, false, String(fd.get('member_created') ?? ''))) return done();
+        householdErrorKeys = ['profile.household.errChanged'];
       } else {
         // update / addDependent both need the caller's current household.
         const hh = await getLiveHouseholdForPerson(db, user.id);
-        if (!hh) householdErrorKeys = ['profile.household.errGeneric'];
+        if (!hh) householdErrorKeys = ['profile.household.errChanged'];
         else if (action === 'updateHousehold') {
           const parsed = parseHouseholdForm(fd);
           if (!parsed.ok) householdErrorKeys = [...new Set(Object.values(parsed.errors))];
           else {
-            await updateHousehold(db, hh.id, parsed.data, user.id, false);
-            return done();
+            if (await updateHousehold(db, hh.id, parsed.data, user.id, false)) return done();
+            householdErrorKeys = ['profile.household.errChanged'];
           }
         } else if (action === 'addDependent') {
           const parsed = parseDependentForm(fd);

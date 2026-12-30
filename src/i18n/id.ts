@@ -699,6 +699,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "profile.household.errNotAuthorized": "Hanya anggota dewasa dalam keluarga yang dapat mengubahnya.",
   "profile.household.errNotDependent": "Anggota itu tidak dapat dihapus di sini.",
   "profile.household.errGeneric": "Terjadi kesalahan. Silakan coba lagi.",
+  "profile.household.errChanged": "Tidak ada yang disimpan karena keluarga ini telah berubah. Periksa kembali sebelum membuat perubahan.",
   "apply.title": "Daftar untuk Melayani",
   "apply.intro": "Ceritakan di mana Anda ingin membantu, dan seorang pemimpin tim akan menghubungi Anda.",
   "apply.team": "Tim",

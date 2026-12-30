@@ -698,6 +698,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "profile.household.errNotAuthorized": "Somente membros adultos de uma família podem alterá-la.",
   "profile.household.errNotDependent": "Esse membro não pode ser removido aqui.",
   "profile.household.errGeneric": "Algo deu errado. Tente novamente.",
+  "profile.household.errChanged": "Nada foi salvo porque esta família mudou. Confira novamente antes de fazer alterações.",
   "apply.title": "Candidatar-se para servir",
   "apply.intro": "Diga onde você gostaria de ajudar e um líder de equipe entrará em contato.",
   "apply.team": "Equipe",

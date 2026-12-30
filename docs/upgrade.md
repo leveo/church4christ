@@ -842,9 +842,12 @@ check-in.
   and **Today** lists a visit left open until the end of the next day.
 - **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open
   **Children → Today** and household pages. A page opened before the upgrade cannot check a child in, check a child
-  out from **Today**, or change a family member; it asks for another look or shows a general error.
-- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes. The
-  kiosk then asks them to see a staff member, who can check the child out under **Children → Today**.
+  out from **Today**, or change a family member; it asks for another look.
+- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes, and
+  fifty from all connections together pause it everywhere. The kiosk then asks the family to see a staff member,
+  who can check the child out under **Children → Today**.
+- **When the last adult leaves a household,** it closes, also if a child has earlier check-ins. A child who is
+  still checked in is then finished under **Children → Today**, because the kiosk no longer shows the family.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
   its pickups there. Its kiosk link stays closed. Reload pages that were open before the campus was switched off
   before you save anything in them.

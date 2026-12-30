@@ -50,12 +50,20 @@ a staff member can check that child out from the **Today** tab in the admin cons
 instead — no code needed there, since staff can see who is standing in front of them.
 
 After ten wrong codes for one family on one internet connection, the kiosk asks that
-family to see a staff member until the next ten-minute mark. Other families keep using
-the same tablet, and staff can check the child out from **Today** at any time.
+family to see a staff member until the next ten-minute mark. Fifty wrong codes from all
+connections together do the same for that family everywhere, so many connections do not add
+up to unlimited tries. Fifty is well above ten because a single stranger should not easily pause a
+family, and it still gives a chance of only about 1 in 18,000 to hit a code in those ten
+minutes. Other families keep using the same tablet, and staff can check the child out from
+**Today** at any time.
 
 If a check-in on **Today** changed after the page was opened, for example because the
 child was picked up and came back, **Check out** leaves the new visit alone and asks
-staff to check the refreshed list.
+staff to check the refreshed list. A second click on the same visit changes nothing.
+
+**When the last adult leaves the household.** The household closes in the same step, so
+the kiosk no longer offers its children. Earlier check-ins stay in the history. If a child is still
+checked in, staff finish that visit on **Today**.
 
 **A pickup after midnight.** A child who was checked in before midnight stays present for
 twelve hours after check-in. The kiosk still accepts the code, also when no event is open,
@@ -83,12 +91,14 @@ administrator can choose **Check-in only** under **Kiosk → Pickup**, for all c
   need no checkout. Visits that were left open earlier are not listed as children still present.
   Only a code from the last twelve hours works again, so a change made by mistake can be undone.
 
-**Running the room, as an admin.** The **Dashboard** tab shows this week's count, a
+**Running the room, as an admin.** The **Dashboard** tab shows this week's check-ins (a child
+who goes to two events counts twice), a
 4-week average, how many different children came this month, and a 12-week bar chart
 of attendance so a trend (or a dip) is easy to spot. The **Today** tab is the live
 roster — every check-in today, its pickup code, and check-in/check-out times, with a
 one-click staff checkout. Under **All campuses** the dashboard and roster include
-campuses that were switched off, so a child who is still there can be checked out.
+campuses that were switched off, so a child who is still there can be checked out. The
+roster then also names the campus of each check-in.
 
 ![The admin dashboard: stat cards and the 12-week attendance chart](../images/admin/children-dashboard.png)
 

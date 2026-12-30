@@ -19,9 +19,11 @@ import {
   updateHousehold,
 } from '../src/lib/householdDb';
 import { setOwner } from '../src/lib/portalDb';
+import { adultWithVisitsLeaves, failedLeaveChangesNothing, lastAdultLeaves, othersStay } from './shared/householdLeave';
 
 async function reset(): Promise<void> {
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM checkins'),
     env.DB.prepare('DELETE FROM household_members'),
     env.DB.prepare('DELETE FROM households'),
     env.DB.prepare('DELETE FROM people'),
@@ -140,6 +142,11 @@ describe('leaveHousehold', () => {
     }>();
     expect(remaining?.n).toBe(0); // dependent cascade-deleted
   });
+
+  it('closes the household when the last adult leaves children with visits', () => lastAdultLeaves(env.DB, 'd1'));
+  it('closes the household of an adult who has visits', () => adultWithVisitsLeaves(env.DB, 'd1'));
+  it('keeps the household while an adult and a member with an account remain', () => othersStay(env.DB, 'd1'));
+  it('changes nothing when it cannot finish', () => failedLeaveChangesNothing(env.DB, 'd1'));
 
   it('returns false when the person is in no household', async () => {
     expect(await leaveHousehold(env.DB, 3)).toBe(false);

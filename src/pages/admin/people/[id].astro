@@ -135,6 +135,8 @@ const HH_ERR: Record<string, string> = {
   person_not_found: 'admin.person.household.errGeneric',
   owner_limit: 'portal.owner.errLimit',
   not_eligible: 'portal.owner.errNotEligible',
+  member_changed: 'profile.household.errChanged',
+  not_found: 'profile.household.errChanged',
 };
 const mapHh = (e: unknown): string => HH_ERR[e instanceof Error ? e.message : ''] ?? 'admin.person.household.errGeneric';
 
@@ -220,25 +222,25 @@ if (Astro.request.method === 'POST') {
         }
       }
     } else if (action === 'unlinkHousehold') {
-      await unlinkPerson(db, id);
-      return back();
+      if (await unlinkPerson(db, id)) return back();
+      householdErrorKey = 'profile.household.errChanged';
     } else if (action === 'setMemberRole') {
       const memberId = idOf(fd.get('member_id'));
       const role = HOUSEHOLD_ROLES.find((r) => r === String(fd.get('role') ?? ''));
-      if (memberId === null || !role || await setMemberRole(db, memberId, role, createdAt)) return back();
-      householdErrorKey = 'admin.person.household.errGeneric';
+      if (memberId !== null && role && await setMemberRole(db, memberId, role, createdAt)) return back();
+      householdErrorKey = 'profile.household.errChanged';
     } else if (action === 'setPrimary') {
       const memberId = idOf(fd.get('member_id'));
       const householdId = idOf(fd.get('household_id'));
-      if (memberId === null || householdId === null || await setPrimary(db, householdId, memberId, createdAt)) return back();
-      householdErrorKey = 'admin.person.household.errGeneric';
+      if (memberId !== null && householdId !== null && await setPrimary(db, householdId, memberId, createdAt)) return back();
+      householdErrorKey = 'profile.household.errChanged';
     } else if (action === 'setOwner' || action === 'unsetOwner') {
       if (!canSensitivePeopleAction) return new Response(null, { status: 403 });
       const memberId = idOf(fd.get('member_id'));
       const householdId = idOf(fd.get('household_id'));
       if (memberId !== null && householdId !== null) {
         try {
-          await setOwner(db, {
+          const saved = await setOwner(db, {
             householdId,
             memberId,
             isOwner: action === 'setOwner',
@@ -246,7 +248,7 @@ if (Astro.request.method === 'POST') {
             isAdmin: true,
             createdAt,
           });
-          return back();
+          return saved ? back() : Astro.redirect(`/admin/people/${id}`, 303);
         } catch (e) {
           householdErrorKey = mapHh(e);
         }
