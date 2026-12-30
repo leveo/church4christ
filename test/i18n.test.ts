@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../src/i18n/en';
 import zh from '../src/i18n/zh';
 import { isDictLoaded, loadDict, t } from '../src/lib/i18n';
-import { SUPPORTED_LOCALES } from '../src/lib/locales';
+import { getRuntimeDefaultLocale, setRuntimeDefaultLocale, SUPPORTED_LOCALES } from '../src/lib/locales';
 import { IN_PROGRESS_LOCALES, checkCatalog, checkDesign, checkDictionary, isComplete } from '../scripts/i18n/lib.mjs';
 import { catalogBase, catalogs, designSources, designs, dicts as allDicts } from './helpers/i18nData';
 import {
@@ -543,6 +543,26 @@ describe('t()', () => {
 });
 
 describe('t() fallback chain and dictionary loading', () => {
+  it('uses the installation language before English for missing interface copy', async () => {
+    const previous = getRuntimeDefaultLocale();
+    const key = 'test.missingInterfaceCopy';
+    const english: Record<string, string> = en;
+    const chinese: Record<string, string> = zh;
+    try {
+      setRuntimeDefaultLocale('zh');
+      await loadDict('es');
+      english[key] = 'Welcome {name}';
+      chinese[key] = '欢迎 {name}';
+      expect(t('es', key, { name: 'Sam' })).toBe('欢迎 Sam');
+      delete chinese[key];
+      expect(t('es', key, { name: 'Sam' })).toBe('Welcome Sam');
+    } finally {
+      delete english[key];
+      delete chinese[key];
+      setRuntimeDefaultLocale(previous);
+    }
+  });
+
   it('returns the raw key when no dictionary in the chain has it', () => {
     expect(t('zh', 'no.such.key')).toBe('no.such.key');
     expect(t('en', 'no.such.key')).toBe('no.such.key');
