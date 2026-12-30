@@ -46,6 +46,24 @@ export function kioskLanguages() {
 }
 
 export function childrenCases(overlap: Overlap = start => start()) {
+  it('offers localized staff guidance when campus selection cannot finish', async () => {
+    const opened = openDb(env as unknown as DbEnv);
+    try {
+      await opened.db.prepare('ALTER TABLE campuses RENAME TO paused_campuses').run();
+      try {
+        const response = await get(path + '2?lang=zh');
+        expect(response.status).toBe(500);
+        expect(response.headers.get('cache-control')).toContain('no-store');
+        expect(response.headers.get('content-type')).toContain('text/plain');
+        expect(await response.text()).toBe('请向同工求助。');
+      } finally {
+        await opened.db.prepare('ALTER TABLE paused_campuses RENAME TO campuses').run();
+      }
+    } finally {
+      await opened.end();
+    }
+  });
+
   it('opens the admin kiosk link for the only active campus', async () => {
     const opened = openDb(env as unknown as DbEnv);
     const { db } = opened;
@@ -213,7 +231,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           return result.text();
         };
         if (scenario === 'household') {
-          await pickup(code, 1);
+          expect(await pickup(code, 1)).toContain('Please ask a staff member for help');
           expect(await roster()).toEqual(initial);
         } else if (scenario === 'service day') {
           await db.prepare("UPDATE checkins SET checkin_date = '2001-01-01' WHERE id = ?").bind(first.id).run();
@@ -384,9 +402,11 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const other = { cookie: SESSION_COOKIE + '=' + jwt + '; c4c_campus=main' };
           expect((await post(adminUrl, regenerate, other)).status).toBe(409);
           expect(await settings()).toBe(original);
+          expect((await get(target.pathname + target.search)).status).toBe(200);
           expect(await tab.text()).toContain('name="campusId" value="85"');
           expect((await post(adminUrl, regenerate, selected)).status).toBe(303);
           expect((await get(target.pathname + target.search)).status).toBe(404);
+          expect(await settings()).toBe(original);
           expect(await roster()).toEqual(before);
           return;
         }
@@ -438,6 +458,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
         const pickup = async (row: Entry, code: string) => {
           const res = await post(url, `action=checkout&checkinId=${row.id}&code=${code}`);
           expect(res.status).toBe(200);
+          return res.text();
         };
         const otherCode = second.security_code !== first.security_code ? second.security_code
           : first.security_code === 'AAAA' ? 'BBBB' : 'AAAA';
@@ -471,7 +492,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect.objectContaining({ checked_out_at: null, security_code: mixed.receipt }),
           second, expect.objectContaining({ checked_out_at: null, security_code: mixed.receipt }),
         ]);
-        await pickup(first, first.security_code);
+        expect(await pickup(first, first.security_code)).toContain('That code does not match');
         expect(await roster()).toEqual(current);
         await pickup(first, mixed.receipt!);
         const final = await roster();

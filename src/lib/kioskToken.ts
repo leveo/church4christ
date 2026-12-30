@@ -49,7 +49,7 @@ export function kioskCampusChoice(message: string): Response {
 /** Keep driver messages and row details out of the response and logs. */
 export function kioskFailure(error: unknown, message: string): Response {
   const code = (error as { code?: unknown } | null)?.code;
-  console.error(typeof code === 'string' && /^(?:[0-9A-Z]{5}|SQLITE_[A-Z_]+|D1_ERROR)$/.test(code)
+  console.error(typeof code === 'string' && ['23505', '23503', '23502', '40001', '40P01', 'SQLITE_BUSY', 'SQLITE_CONSTRAINT', 'D1_ERROR'].includes(code)
     ? code : 'database_error');
   return new Response(message, {
     status: 500,

@@ -65,6 +65,10 @@ it('logs just the database diagnostic for an unexpected kiosk failure', async ()
     const response = kioskFailure(error, 'Ask the team');
     expect(log.mock.calls).toEqual([['23505']]);
     expect(await response.text()).toBe('Ask the team');
+    for (const code of ['VALUE', 'SQLITE_DETAIL', '23505 details', null]) {
+      kioskFailure({ code, detail: 'fixture details' }, 'Ask the team');
+      expect(log).toHaveBeenLastCalledWith('database_error');
+    }
   } finally {
     log.mockRestore();
   }

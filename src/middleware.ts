@@ -11,7 +11,8 @@ import {
   pathWithoutLocale,
 } from './lib/locales';
 import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, userLocale, type LocaleSettings } from './lib/localeSettings';
-import { loadDict } from './lib/i18n';
+import { kioskFailure } from './lib/kioskToken';
+import { loadDict, t } from './lib/i18n';
 import { sameOriginTarget } from './lib/safeRedirect';
 import { getActiveTheme, THEME_DEFAULT } from './lib/theme';
 import {
@@ -104,7 +105,7 @@ function isPublicMediaRead(pathname: string, method: string): boolean {
   return pathname.startsWith('/media/') && (method === 'GET' || method === 'HEAD');
 }
 
-export const onRequest = defineMiddleware(async (context, next) => {
+const handleRequest = (async (context, next) => {
   const { pathname } = context.url;
 
   if (hasInvalidLearningLocale(new URL(context.request.url).pathname)) {
@@ -498,5 +499,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Astro's error handling sees the original failure unchanged.
     release();
     throw e;
+  }
+}) satisfies Parameters<typeof defineMiddleware>[0];
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  try {
+    return await handleRequest(context, next);
+  } catch (error) {
+    if (!context.url.pathname.startsWith('/kiosk/')) throw error;
+    const lang = userLocale(context.url.searchParams.get('lang'), context.locals.locales);
+    await loadDict(lang);
+    return kioskFailure(error, t(lang, 'kiosk.askStaff'));
   }
 });
