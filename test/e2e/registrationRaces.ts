@@ -128,8 +128,10 @@ export function registrationRaces() {
       expect(await mine(rows[0])).toBe('Confirmed');
     });
 
-    it('promotes a whole waiting party only when parallel cancellations free enough places', async () => {
-      await run('UPDATE reg_events SET capacity = 3 WHERE id = 920');
+    // At three seats both cancellations are needed. At four the remaining seat
+    // must not admit the next party of three, even if it has only one contact.
+    it.each([3, 4])('promotes a whole waiting party in order after parallel cancellations (capacity %i)', async capacity => {
+      await run('UPDATE reg_events SET capacity = ' + capacity + ' WHERE id = 920');
       accepted(await submit(a)());
       accepted(await submit(b)());
       accepted(await submit(c, { person_name_1: 'Guest One', person_name_2: 'Guest Two' })());
