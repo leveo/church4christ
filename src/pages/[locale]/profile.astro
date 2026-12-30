@@ -149,7 +149,9 @@ if (Astro.request.method === 'POST') {
         householdErrorKeys = ['profile.household.errChanged'];
       } else if (action === 'removeDependent') {
         const memberId = idOf(fd.get('member_id'));
-        if (memberId !== null && await removeDependent(db, memberId, user.id, false, String(fd.get('member_created') ?? ''))) return done();
+        // One answer for everybody outside this household, whether that member exists or not.
+        const mine = (await getLiveHouseholdForPerson(db, user.id))?.members.some((m) => m.id === memberId);
+        if (mine && memberId !== null && await removeDependent(db, memberId, user.id, false, String(fd.get('member_created') ?? ''))) return done();
         householdErrorKeys = ['profile.household.errChanged'];
       } else {
         // update / addDependent both need the caller's current household.

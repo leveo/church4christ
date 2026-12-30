@@ -245,8 +245,14 @@ export function accessCases() {
       const edit = await post(path, '_action=removeDependent' + await memberFields(db, 8), { cookie });
       expect(edit.status).toBe(200);
       const body = await edit.text();
-      expect(body).toContain('Only adult members of a household can change it.');
+      expect(body).toContain('Nothing was saved because this household has changed');
       expect(body).not.toContain('Noah Lin');
+      // The answer is the same for a child or adult of another household and for nobody.
+      for (const other of ['&member_id=99999&member_created=', await memberFields(db, 4)]) {
+        const same = await post(path, '_action=removeDependent' + other, { cookie });
+        expect(same.status).toBe(200);
+        expect(await same.text()).toBe(body);
+      }
       expect(await db.prepare('SELECT display_name FROM household_members WHERE id=8 AND household_id=2').first())
         .toEqual({ display_name: 'Noah Lin' });
       // The seeded child has check-in history and cannot be deleted even by family.
