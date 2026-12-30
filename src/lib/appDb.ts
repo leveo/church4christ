@@ -24,6 +24,12 @@ export interface AppDb {
   snapshotBatch?<T = unknown>(statements: AppStatement[]): Promise<AppDbResult<T>[]>;
 }
 
+export function assertRowLockSupport(db: AppDb, backend: DbBackend): void {
+  if (backend === 'supabase' && db.supportsRowLocks !== true) {
+    throw new Error('row_locks_unavailable');
+  }
+}
+
 export type SnapshotBackend = DbBackend;
 
 export function assertSnapshotBatchSupport(db: AppDb, backend: SnapshotBackend): void {

@@ -101,3 +101,38 @@ export async function familyBatch(raw: AppDb) {
   await expect(checkInChildren(db, { date, eventId: 98, householdId: 98, memberIds: [98, 99] })).rejects.toThrow();
   expect((await all()).results).toEqual(moved.results);
 }
+
+export async function returnVisit(raw: AppDb, otherEvent: boolean) {
+  const db = scopeDatabase(raw, 1);
+  const id = otherEvent ? 204 : 201;
+  const date = '2027-05-09';
+  await raw.batch([
+    raw.prepare("INSERT INTO households (id, name) VALUES (?, 'Pine')").bind(id),
+    raw.prepare("INSERT INTO checkin_events (id, name) VALUES (?, 'Morning'), (?, 'Afternoon')").bind(id, id + 1),
+    raw.prepare("INSERT INTO household_members (id, household_id, display_name, role) VALUES (?, ?, 'Leaf', 'child')").bind(id, id),
+  ]);
+  const rows = async () => (await raw.prepare('SELECT * FROM checkins WHERE household_member_id = ?')
+    .bind(id).all<{ id: number; checked_out_at: string }>()).results;
+  let draw = 0;
+  const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation(((buf: Uint32Array) =>
+    buf.fill(draw)) as typeof crypto.getRandomValues);
+  try {
+    const first = { date, memberIds: [id], householdId: id, eventId: id };
+    expect((await checkInChildren(db, first)).code).toBe('AAAA');
+    expect(await checkOutChild(db, { ...first, checkinId: (await rows())[0].id, code: 'AAAA' })).toBe(true);
+    const before = await rows();
+    const time = before[0].checked_out_at;
+    expect(time).toBeTruthy();
+    const visit = {
+      ...first, eventId: otherEvent ? id + 1 : id,
+      pickups: new Map([[id, time]]),
+      otherPickups: new Map([[id, new Map([[id, time]])]]),
+    };
+    expect(await checkInChildren(db, visit)).toEqual({ code: null, checkedIn: [], skipped: [id] });
+    expect(await rows()).toEqual(before);
+    draw = 1;
+    expect(await checkInChildren(db, visit)).toEqual({ code: 'BBBB', checkedIn: ['Leaf'], skipped: [] });
+  } finally {
+    random.mockRestore();
+  }
+}

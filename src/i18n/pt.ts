@@ -2728,6 +2728,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "kiosk.alreadyPresent": "Entrada já registrada. Use a primeira confirmação ou peça ajuda à equipe.",
   "kiosk.refresh": "Abra novamente a página da família e confira a lista antes de tentar de novo.",
   "kiosk.chooseCampus": "Selecione um campus antes de usar o quiosque.",
+  "kiosk.askStaff": "Peça ajuda à equipe.",
   "kiosk.codeIntro": "Seu código de retirada. Guarde-o:",
   "kiosk.codeNote": "Apresente este código ao buscar seus filhos.",
   "kiosk.backToStart": "Voltar ao início",

@@ -2876,6 +2876,7 @@ export default {
   'kiosk.alreadyPresent': 'Already checked in. Use the first confirmation or ask a staff member.',
   'kiosk.refresh': 'Please reopen the household page and check the list before trying again.',
   'kiosk.chooseCampus': 'Select a campus before using the kiosk.',
+  'kiosk.askStaff': 'Please ask a staff member for help.',
   'kiosk.codeIntro': 'Your pickup code — please keep it:',
   'kiosk.codeNote': 'Show this code when you pick up your children.',
   'kiosk.backToStart': 'Back to start',

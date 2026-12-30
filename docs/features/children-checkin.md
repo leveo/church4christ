@@ -16,8 +16,8 @@ It adds two things on top of the household records your site already had:
 
 - **A self-serve kiosk.** A parent searches by their child's name or their own phone
   number, taps who they are dropping off, and gets a 4-character code that guards
-  pickup. Siblings checked in together share one code. The kiosk works in English or
-  Chinese with a single tap, and needs no parent account or sign-in — the tablet itself
+  pickup. Siblings checked in together share one code. The kiosk uses an enabled site language
+  and needs no parent account or sign-in — the tablet itself
   is the trusted device.
 - **A staff console with real numbers.** A live roster of everyone checked in today, a
   12-week attendance chart, and simple event management (add a class, retire one,
@@ -36,9 +36,9 @@ Keep each confirmation if you check children in separately. If a child is alread
 present, use the first confirmation or ask staff to look up the code on **Today**.
 
 **Coming back the same day.** Open the household page again and select the returning
-child. The kiosk gives you a new code. The new visit replaces the earlier pickup time
-on the daily roster. If the kiosk asks you to reopen the page, check the list again
-before submitting.
+child. The kiosk gives you a new code. Returning to the same event replaces the
+earlier pickup time on the daily roster. A different event keeps its own record.
+If the kiosk asks you to reopen the page, check the list again before submitting.
 
 ![The kiosk: a parent finds their household by name or phone](../images/public/kiosk-search.png)
 

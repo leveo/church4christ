@@ -1,9 +1,11 @@
 import postgres from 'postgres';
-import { childrenCases } from '../e2e/childrenCases';
+import { childrenCases, kioskLanguages } from '../e2e/childrenCases';
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get } from '../e2e/helpers';
+
+kioskLanguages();
 
 describe('Postgres-backed children dashboard', () => {
   it('renders seeded weekly dates and event totals through the built Worker', async () => {

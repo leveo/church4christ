@@ -13,11 +13,12 @@ import Kiosk from '../../../layouts/Kiosk.astro';
 import { getKioskToken, kioskCampusChoice } from '../../../lib/kioskToken';
 import { listActiveEvents, searchHouseholds } from '../../../lib/checkinDb';
 import { todayInTz } from '../../../lib/dates';
-import { t } from '../../../lib/i18n';
+import { loadDict, t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 const lang: Locale = userLocale(Astro.url.searchParams.get('lang'), Astro.locals.locales);
+await loadDict(lang);
 if (Astro.locals.campusMode === 'all') {
   return kioskCampusChoice(t(lang, 'kiosk.chooseCampus'));
 }

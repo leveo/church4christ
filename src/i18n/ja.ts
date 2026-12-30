@@ -2728,6 +2728,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "kiosk.alreadyPresent": "受付済みです。最初の受付確認をご利用いただくか、スタッフにお尋ねください。",
   "kiosk.refresh": "家族のページを開き直し、一覧を確認してからもう一度お試しください。",
   "kiosk.chooseCampus": "端末を使う前にキャンパスを選択してください。",
+  "kiosk.askStaff": "スタッフにお声がけください。",
   "kiosk.codeIntro": "お迎えコードです。大切に保管してください:",
   "kiosk.codeNote": "お子さまをお迎えの際に、このコードをお見せください。",
   "kiosk.backToStart": "最初に戻る",

@@ -10,6 +10,30 @@ type Entry = { id: number; security_code: string; checked_out_at: string | null 
 
 type Overlap = <T>(start: () => Promise<T>) => Promise<T>;
 
+// Register before any request warms the worker's dictionaries.
+export function kioskLanguages() {
+  for (const [url, label] of [
+    [path.split('/household/')[0] + '?lang=es', '<title>Registro de entrada</title>'],
+    [path + '2?lang=fr', '<title>Enregistrement</title>'],
+  ]) {
+    it('opens a localized kiosk at ' + url.split('?')[1], async () => {
+      const opened = openDb(env as unknown as DbEnv);
+      const previous = await opened.db.prepare("SELECT value FROM settings WHERE key = 'locale.enabled'").first<string>('value');
+      try {
+        await opened.db.prepare("INSERT INTO settings (key, value) VALUES ('locale.enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+          .bind(JSON.stringify(['en', 'zh', 'es', 'fr'])).run();
+        const response = await get(url);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain(label);
+      } finally {
+        if (previous === null) await opened.db.prepare("DELETE FROM settings WHERE key = 'locale.enabled'").run();
+        else await opened.db.prepare("UPDATE settings SET value = ? WHERE key = 'locale.enabled'").bind(previous).run();
+        await opened.end();
+      }
+    });
+  }
+}
+
 export function childrenCases(overlap: Overlap = start => start()) {
   it('opens the admin kiosk link for the only active campus', async () => {
     const opened = openDb(env as unknown as DbEnv);
@@ -46,6 +70,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
       expect(await db.prepare('SELECT checked_out_at FROM checkins WHERE id = ?').bind(row!.id)
         .first('checked_out_at')).toBeTruthy();
     } finally {
+      await db.prepare('DELETE FROM campuses WHERE id IN (81, 82)').run();
       await opened.end();
     }
   });
@@ -90,7 +115,11 @@ export function childrenCases(overlap: Overlap = start => start()) {
         .toEqual({ id: row!.id, checked_out_at: null });
     } finally {
       await db.prepare('UPDATE campuses SET active = 1 WHERE id = 1').run();
-      await db.prepare('UPDATE campuses SET active = 0 WHERE id = 83').run();
+      await db.prepare('DELETE FROM checkins WHERE campus_id = 83').run();
+      await db.prepare('DELETE FROM checkin_events WHERE id = 803').run();
+      await db.prepare('DELETE FROM household_members WHERE id = 803').run();
+      await db.prepare('DELETE FROM households WHERE id = 803').run();
+      await db.prepare('DELETE FROM campuses WHERE id = 83').run();
       await opened.end();
     }
   });
@@ -135,7 +164,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(await roster()).toEqual(initial);
         } else if (scenario === 'service day') {
           await db.prepare("UPDATE checkins SET checkin_date = '2001-01-01' WHERE id = ?").bind(first.id).run();
-          await pickup(code);
+          expect(await pickup(code)).toContain('Please ask a staff member for help');
           expect(await roster()).toEqual(initial);
         } else if (scenario === 'staff') {
           const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -183,7 +212,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
       }
     });
   }
-  for (const scenario of ['one child', 'siblings', 'family visits', 'campus selection', 'family batch'] as const) {
+  for (const scenario of ['one child', 'siblings', 'opposite order', 'family visits', 'campus selection', 'family batch'] as const) {
     it(`shows the submitted roster for ${scenario}`, async () => {
       const opened = openDb(env as unknown as DbEnv);
       const { db } = opened;
@@ -234,7 +263,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(before).toHaveLength(1);
           const jwt = await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
             { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
-          await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (85, 'east', 'East')").run();
+          await db.prepare("INSERT INTO campuses (id, slug, name, active) VALUES (85, 'east', 'East', 1), (81, 'closed', 'Closed', 0)").run();
           const headers = { cookie: `${SESSION_COOKIE}=${jwt}; c4c_campus=all` };
           for (const response of [await get(path.split('/household/')[0], headers),
             await post(url, firstForm + '&member=' + b, headers),
@@ -277,9 +306,19 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const before = await roster();
           const response = await submit([a, b]);
           expect(response.receipt).toBeUndefined();
-          expect(response.html).toContain('reopen the household page');
+          expect(response.html).toContain('Please ask a staff member for help');
           await post(url, `action=checkout&checkinId=${before[0].id}&code=KL23`);
           expect(await roster()).toEqual(before);
+          return;
+        }
+        if (scenario === 'opposite order') {
+          const secondForm = await picker();
+          const results = await overlap(() => Promise.all([submit([a, b]), submit([b, a], secondForm)]));
+          const receipts = results.filter(r => r.receipt);
+          expect(receipts).toHaveLength(1);
+          expect(receipts[0].html).toContain('Ash Oak, Elm Oak');
+          expect(results.find(r => !r.receipt)?.html).toContain('Already checked in');
+          expect((await roster()).map(r => r.security_code)).toEqual([receipts[0].receipt, receipts[0].receipt]);
           return;
         }
         const same = scenario === 'one child';
@@ -365,6 +404,13 @@ export function childrenCases(overlap: Overlap = start => start()) {
         await pickup(second, second.security_code);
         expect((await roster())[1].checked_out_at).toBeTruthy();
       } finally {
+        if (scenario === 'campus selection') {
+          await db.prepare('DELETE FROM campuses WHERE id IN (81, 85)').run();
+        }
+        if (scenario === 'family batch') {
+          await db.prepare('DELETE FROM checkins WHERE campus_id = 98').run();
+          await db.prepare('DELETE FROM campuses WHERE id = 98').run();
+        }
         await opened.end();
       }
     });

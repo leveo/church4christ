@@ -1,9 +1,9 @@
-import { familyVisits, familyBatch } from '../shared/childrenVisits';
+import { familyVisits, familyBatch, returnVisit } from '../shared/childrenVisits';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { hasPg, inFlight, pgClient } from './helpers';
+import { DATABASE_URL, hasPg, inFlight, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -71,9 +71,14 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
   it.each(['same child', 'siblings', 'two events'])('matches simultaneous admissions to the roster for %s', async scenario => {
     const date = scenario === 'two events' ? '2026-08-16' : scenario === 'siblings' ? '2026-08-02' : '2026-08-09';
     const ids = [1, scenario === 'siblings' ? 2 : 1];
-    const clients = [pgClient(), pgClient()];
+    const url = new URL(DATABASE_URL);
+    url.searchParams.set('default_transaction_isolation', 'repeatable read');
+    const clients = [pgClient(url.href), pgClient(url.href)];
     try {
-      await Promise.all(clients.map(client => client.unsafe('SELECT 1')));
+      for (const client of clients) {
+        const [defaults] = await client.unsafe('SHOW default_transaction_isolation');
+        expect(defaults.default_transaction_isolation).toBe('repeatable read');
+      }
       // Hold both admission locks until the two connections are waiting to write.
       const pending = await sql.begin(async tx => {
         await tx.unsafe('LOCK TABLE household_members IN EXCLUSIVE MODE');
@@ -105,6 +110,8 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
     }
   });
 
+  it.each(['same event', 'another event'])('checks the return confirmation for %s', event =>
+    returnVisit(db, event === 'another event'));
   it('tracks a family through multiple visits', () => familyVisits(db));
   it('applies a family submission as one campus batch', () => familyBatch(db));
 });

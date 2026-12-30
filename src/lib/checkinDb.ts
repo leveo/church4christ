@@ -242,6 +242,9 @@ export async function checkInChildren(
     `SELECT id FROM household_members WHERE id = ? AND household_id = ? FOR UPDATE`,
   ).bind(child.id, householdId)) : [];
 
+  // After a lock wait, the next statement must see the previous writer's commit.
+  if (db.supportsRowLocks) locks.unshift(db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'));
+
   // A conflict outside the current household/campus must abort the entire
   // batch. The NOT NULL constraint makes this atomic on both databases.
   const writes = selected.map(child => {
@@ -429,4 +432,12 @@ export async function weeklyStats(db: AppDb, opts: { today: string; weeksBack?: 
   const activeEvents = activeRow?.n ?? 0;
 
   return { weeks, byEvent, thisWeek, fourWeekAvg, distinctChildrenThisMonth, activeEvents };
+}
+
+// The check-in batch uses this specific constraint to signal a roster conflict.
+export function isRosterConflict(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const pg = error as Error & { code?: string; table_name?: string; column_name?: string };
+  return (pg.code === '23502' && pg.table_name === 'checkins' && pg.column_name === 'security_code')
+    || /NOT NULL constraint failed: checkins\.security_code\b/.test(error.message);
 }

@@ -10,14 +10,15 @@ import AvatarInitials from '../../../../components/AvatarInitials.astro';
 // code for the children admitted by this submission.
 import Kiosk from '../../../../layouts/Kiosk.astro';
 import { getKioskToken, kioskCampusChoice } from '../../../../lib/kioskToken';
-import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild } from '../../../../lib/checkinDb';
+import { getHouseholdForKiosk, listActiveEvents, checkInChildren, checkOutChild, isRosterConflict } from '../../../../lib/checkinDb';
 import { todayInTz } from '../../../../lib/dates';
-import { t } from '../../../../lib/i18n';
+import { loadDict, t } from '../../../../lib/i18n';
 import type { Locale } from '../../../../lib/locales';
 import { badForm, readFormData } from '../../../../lib/http';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 const lang: Locale = userLocale(Astro.url.searchParams.get('lang'), Astro.locals.locales);
+await loadDict(lang);
 if (Astro.locals.campusMode === 'all') {
   return kioskCampusChoice(t(lang, 'kiosk.chooseCampus'));
 }
@@ -47,6 +48,7 @@ const events = await listActiveEvents(db, weekday);
 let confirmation: { code: string; checkedIn: string[] } | null = null;
 let skipped: number[] = [];
 let retry = false;
+let askStaff = false;
 let checkoutErrorId: number | null = null;
 let checkinError = false;
 
@@ -86,9 +88,11 @@ if (Astro.request.method === 'POST') {
         const result = await checkInChildren(db, { eventId, householdId, memberIds, date, pickups, otherPickups });
         if (result.code) confirmation = { code: result.code, checkedIn: result.checkedIn };
         skipped = result.skipped;
-      } catch {
-        // A failed batch issues no receipt. Offer a fresh picker.
-        retry = true;
+      } catch (error) {
+        if (isRosterConflict(error)) askStaff = true;
+        else if (error instanceof Error && error.message === 'no_children') retry = true;
+        // A database error may contain row data. Surface only a fixed diagnostic.
+        else throw new Error('checkin_write_failed');
       }
     }
   } else if (action === 'checkout') {
@@ -115,6 +119,11 @@ const hasOpenCheckin = (c: { checkins: { checkedOutAt: string | null }[] }) =>
   c.checkins.some((ci) => !ci.checkedOutAt);
 const notCheckedIn = confirmation ? [] : household!.children.filter((c) => !hasOpenCheckin(c));
 const checkedIn = confirmation ? [] : household!.children.filter(hasOpenCheckin);
+
+if (checkoutErrorId !== null && !checkedIn.some(child =>
+  child.checkins.some(entry => entry.checkinId === checkoutErrorId && !entry.checkedOutAt))) {
+  askStaff = true;
+}
 
 const present: string[] = [];
 for (const child of household.children) {
@@ -143,6 +152,7 @@ const copy = gatheringsCopy(lang);
   <GatheringSurface mode="kiosk">
   <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, copy.keepCode].map((label, i) => <li aria-current={i === (confirmation ? 2 : 1) ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
   {present.length > 0 && <p class={kioskNotice}>{present.join(', ')} — {t(lang, 'kiosk.alreadyPresent')}</p>}
+  {askStaff && <p role="alert" class={kioskNotice}>{t(lang, 'kiosk.askStaff')}</p>}
   {retry && <p class={kioskNotice}>{t(lang, 'kiosk.refresh')}</p>}
   {
     confirmation ? (
@@ -169,7 +179,7 @@ const copy = gatheringsCopy(lang);
         {events.length === 0 ? (
           household!.children.length > 0 && <p class={kioskNotice}>{t(lang, 'kiosk.noEvents')}</p>
         ) : notCheckedIn.length > 0 && (
-          <form method="post" class="kiosk-section flex w-full flex-col gap-6">
+          <form method="post" data-kiosk-checkin class="kiosk-section flex w-full flex-col gap-6">
             <input type="hidden" name="action" value="checkin" />
             <input type="hidden" name="serviceDay" value={date} />
             {notCheckedIn.map(child => child.checkins.map(entry => entry.checkedOutAt && (
@@ -258,4 +268,12 @@ const copy = gatheringsCopy(lang);
     )
   }
   </GatheringSurface>
+  <script>
+    const form = document.querySelector<HTMLFormElement>('form[data-kiosk-checkin]');
+    const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (form && submit) {
+      form.addEventListener('submit', () => { submit.disabled = true; });
+      window.addEventListener('pageshow', () => { submit.disabled = false; });
+    }
+  </script>
 </Kiosk>

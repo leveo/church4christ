@@ -31,6 +31,7 @@ import { canAccess, classifyRoute, regEventStaffGate } from './lib/routePolicy';
 import { adminAreaForPath, hasAreaAccess } from './lib/adminAreas';
 import { requireRegRole } from './lib/regAccess';
 import { hasValidMutationProvenance } from './lib/csrf';
+import { assertRowLockSupport } from './lib/appDb';
 import { openDb, type DbEnv } from './lib/dbProvider';
 import {
   CAMPUS_COOKIE,
@@ -381,6 +382,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       db,
       campusContext.mode === 'campus' ? campusContext.campus!.id : null,
     );
+    assertRowLockSupport(context.locals.db, backend);
     context.locals.siteShell = createSiteShellReader(context.locals.db);
     // Active theme from the campus's `theme.name` setting, cached per isolate (60s) in
     // ./lib/theme with one entry per campus, so one campus cannot visually rebrand

@@ -5,7 +5,7 @@
 // filter. Task 3 adds check-in/checkout, the kiosk household status view, the
 // roster, and weekly stats.
 import { scopeDatabase } from '../src/lib/campusScope';
-import { familyVisits, familyBatch } from './shared/childrenVisits';
+import { familyVisits, familyBatch, returnVisit } from './shared/childrenVisits';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -492,6 +492,8 @@ describe('generateSecurityCode', () => {
 });
 
 describe('family visits', () => {
+  it.each(['same event', 'another event'])('checks the return confirmation for %s', event =>
+    returnVisit(env.DB, event === 'another event'));
   it('tracks a family through multiple visits', () => familyVisits(env.DB));
   it('applies a family submission as one campus batch', () => familyBatch(env.DB));
 });
