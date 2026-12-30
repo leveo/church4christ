@@ -740,6 +740,45 @@ on the key having been shared or used somewhere else.
 - **Setup doctor** expects the new migration to be recorded. Run it before running doctor.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
 
+## Upgrading 1.9.0 to 1.9.1
+
+Version 1.9.1 adds no database migration, binding, secret, cron trigger, or reseeding step on either
+backend. Back up as usual, run `npm ci`, rebuild, and deploy with your normal process. Node.js
+26.14.0 remains the minimum. If you installed or updated from `main` between 27 and 30 December 2026,
+read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-december-2026) first.
+
+### Children's check-in
+
+- **Upgrade on a day without a children's program,** and before the next one.
+- **Reopen the kiosk page on every tablet after deploying.** A page opened before the upgrade cannot
+  check a child in; it asks the family to reopen the household page.
+- **Codes belong to one visit.** Siblings checked in together share a code. A child who arrives
+  separately, or returns later the same day, gets a new one. Ask families to keep each confirmation.
+- **Lost a code?** Staff look it up, or check the child out, under **Children → Today**.
+- **One campus or several:** with one active campus the kiosk opens directly. With several, open it
+  from the **Kiosk** tab of the campus, or use that campus's link or QR code.
+- **If you go back to 1.9.0,** do not use the kiosk again that day, and reopen the page on every tablet.
+- Check-ins recorded before the upgrade stay valid, with the codes already given out.
+
+### Backups
+
+Keep every backup you have, and do not count on restoring one that you have not tested. We restored
+exports of a made-up 1.9.0 site into empty local databases:
+
+- **PostgreSQL:** `pg_restore` on the custom dump from [section 2](#2-back-up-before-staging-and-production)
+  reported errors for `service_attendance` and `service_type_checkin_events` and left both empty, although
+  the dump contains their rows. With `--exit-on-error` or `--single-transaction` it stopped instead.
+- **D1:** importing the SQL export with Wrangler stopped with "no such table".
+
+Until a tested restore command is part of a release, practice on a new, empty database, never on the live
+one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
+original.
+
+### Planning Center plugin
+
+Update an installed copy of `planning-center-import` to 0.1.4. See
+[Planning Center](planning-center-mcp.md).
+
 ## Expenses are held back (main from 27 to 30 December 2026)
 
 The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`
@@ -770,13 +809,17 @@ If it returns a row, you installed or updated from `main` in those days:
     in the meantime, or they are booked twice. Keep the `QUICKBOOKS_*` secrets.
   - *If you choose **Disconnect** on the QuickBooks page*, the sign-in, the account chosen for each budget code, and
     waiting payments that were never tried are deleted. You can enter those by hand. A payment that was tried
-    before stays in the queue, so look in QuickBooks whether it arrived. After connecting again later, you choose the
-    accounts again, and the list of unsent payments includes those you entered by hand; do not send them.
+    before stays in the queue, so look in QuickBooks whether it arrived. If it is not there, do not enter it by hand:
+    connect again when the finance update is here, and send it from the list of unsent payments. After connecting again,
+    you choose the accounts again, and that list also includes the payments you entered by hand; do not send those.
   - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
   - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
+- **Merge people only after the old version has stopped**, because it can still take in expenses while the new one
+  is starting.
 - **Some merges of two people records are refused.** This happens when the record to be merged away has expense
-  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The merge page shows only
-  its general message that the operation was not created. To see whether expenses are the reason, run this query, which
+  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The page shows only a
+  general message: that the operation was not created or, for a merge that was started or approved before the update,
+  that nothing changed. To see whether expenses are the reason, run this query, which
   changes nothing, with the ids of the two records:
 
   ```sql
@@ -787,9 +830,19 @@ If it returns a row, you installed or updated from `main` in those days:
   FROM people p WHERE p.id IN (101, 102);
   ```
 
-  If only one record has expenses, keep that one and merge the other into it. If both have, wait for the finance
-  update. If the query says that a table does not exist, some expense tables are missing, and every merge is
-  refused until they are restored from a backup.
+  If only one record has expenses, keep that one and merge the other into it. If both have,
+  waiting for the finance update does not make the merge possible: the same checks come back, and requests cannot be
+  moved to another person. Finance has to deal with the expenses first, and two people who both have submitted
+  requests cannot be merged for now.
+
+  If the query says that a table does not exist, see which ones you have:
+
+  ```sql
+  SELECT to_regclass('expense_requests'), to_regclass('expense_approvers'), to_regclass('expense_approvals');
+  ```
+
+  If all three are empty, expenses are not the reason, and no merge is refused because of them. If only some are, every
+  merge is refused until the missing tables are restored from a backup.
 
 When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
 with the normal migrate command, even if they already ran a later number.
