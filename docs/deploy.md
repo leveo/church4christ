@@ -730,6 +730,8 @@ The nightly D1 → R2 backup is off until you configure it. To turn it on:
    bucket (reachable only by you — never through the public `/media` route). If any of the
    three values is missing, the backup logs a line and skips, so nothing breaks.
 
+   The file probably cannot be imported directly; read [Backups](upgrade.md#backups) before you rely on it.
+
 The Worker waits up to about 4.5 minutes for Cloudflare to prepare the export, then streams it to
 R2, so the dump can be larger than the Worker's memory. Cloudflare notes that D1 cannot answer
 queries while it prepares an export.
@@ -804,7 +806,8 @@ you enabled:
 - **Backup artifact:** record the location and timestamp of a recent D1 export or Supabase
   backup, plus the separate plan for uploaded R2 media.
 - **Restore drill:** restore that artifact into a non-production environment and verify
-  representative records and media references before depending on it for recovery.
+  representative records and media references before depending on it for recovery. Restores have
+  known problems; read [Backups](upgrade.md#backups) first.
 - **Monitoring:** configure a named owner and notifications for Worker, email, scheduled
   job, and backup failures, then confirm a test notification reaches that owner.
 
