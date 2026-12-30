@@ -42,10 +42,15 @@ function accepted(res: Response) {
   expect(res.headers.get('location')).toMatch(/^\/en\/register\/manage\?new=1&campus=[\w-]+#t=[\w-]{43}$/);
 }
 
-async function mine(email: string) {
-  const res = await get('/en/my/events', { cookie: cookies.get(email)! });
+async function badge(res: Response, href: string) {
   expect(res.status).toBe(200);
-  return res.text();
+  const items = (await res.text()).split('</li>').filter(item => item.includes('href="' + href + '"'));
+  expect(items).toHaveLength(1);
+  return items[0].split('href="' + href + '"')[1].match(/<span\b[^>]*>([^<]*)<\/span>/)?.[1].trim();
+}
+
+async function mine(row: { id: number; email: string }) {
+  return badge(await get('/en/my/events', { cookie: cookies.get(row.email)! }), '/en/my/events/' + row.id);
 }
 
 export function registrationRaces() {
@@ -105,8 +110,8 @@ export function registrationRaces() {
           const attendees = await db.prepare('SELECT ticket_type_id FROM reg_attendees').all();
           expect(attendees.results).toEqual(rows.map(() => ({ ticket_type_id: limit === 'ticket' ? 901 : null })));
           await notifications(...rows.map(r => 'regConfirm:' + r.email));
-          expect(await (await get('/en/register')).text()).toContain(waitlist ? 'Join the waitlist' : '>Full<');
-          if (waitlist) expect(await mine(rows.find(r => r.status === 'waitlist')!.email)).toContain('On the waitlist');
+          expect(await badge(await get('/en/register'), '/en/register/920')).toBe(waitlist ? 'Join the waitlist' : 'Full');
+          if (waitlist) expect(await mine(rows.find(r => r.status === 'waitlist')!)).toBe('On the waitlist');
         });
       }
     }
@@ -120,7 +125,7 @@ export function registrationRaces() {
       accepted(responses.find(r => r.headers.get('location')?.includes('#t='))!);
       expect(responses.map(r => r.headers.get('location'))).toContain('/en/my/events/' + rows[0].id + '?new=1');
       await notifications('regConfirm:' + a);
-      expect(await mine(a)).toContain('Confirmed');
+      expect(await mine(rows[0])).toBe('Confirmed');
     });
 
     it('promotes a whole waiting party only when parallel cancellations free enough places', async () => {
@@ -132,7 +137,7 @@ export function registrationRaces() {
       const before = await roster();
       expect(before.find(r => r.email === c)).toMatchObject({ status: 'waitlist', party_size: 3 });
       expect(before.find(r => r.email === d)).toMatchObject({ status: 'waitlist', party_size: 3 });
-      expect(await mine(c)).toContain('On the waitlist');
+      expect(await mine(before.find(r => r.email === c)!)).toBe('On the waitlist');
       await notifications(...emails.slice(1).map(email => 'regConfirm:' + email));
       await run('DELETE FROM email_log');
       const send = overlap(2);
@@ -149,8 +154,8 @@ export function registrationRaces() {
         .bind(before.find(r => r.email === c)!.id).all<{ name: string }>();
       expect(guests.results.map(r => r.name)).toEqual([expect.any(String), 'Guest One', 'Guest Two']);
       await notifications('regCancelled:' + a, 'regCancelled:' + b, 'regPromoted:' + c);
-      expect(await mine(c)).toContain('Confirmed');
-      expect(await mine(d)).toContain('On the waitlist');
+      expect(await mine(after.find(r => r.email === c)!)).toBe('Confirmed');
+      expect(await mine(after.find(r => r.email === d)!)).toBe('On the waitlist');
     }, 15_000); // Four signups plus two cancellations exceeded 5s on Windows Docker.
   });
 }
