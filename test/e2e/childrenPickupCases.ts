@@ -112,8 +112,13 @@ export function childrenPickupCases() {
         await post(SETTINGS, 'action=record-pickup&confirm=1' + value, { cookie });
       }
       expect(await stored(db)).toBeNull();
+      // Saving the current choice is not reported as a change.
+      const same = async (value: number) => (await post(SETTINGS, `action=record-pickup&pickup=${value}`, { cookie })).headers.get('location');
+      expect(await same(1)).toBe('/admin/children?tab=kiosk#children-pickup');
+      expect(await stored(db)).toBeNull();
       await record(false);
       expect(await stored(db)).toBe('0');
+      expect(await same(0)).toBe('/admin/children?tab=kiosk#children-pickup');
       expect(await page(SETTINGS, { cookie })).toMatch(/<input[^>]*name="pickup" value="0"[^>]*checked/);
     }));
 

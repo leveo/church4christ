@@ -151,7 +151,7 @@ export async function switchPickup(raw: AppDb, backend: DbBackend) {
   try {
     expect(await getPickupSetting(raw)).toEqual({ recorded: true, since: '' });
     // Saving the current choice again changes nothing.
-    await setPickupRecorded(raw, true, new Date('2027-10-01T00:00:00Z'));
+    expect(await setPickupRecorded(raw, true, new Date('2027-10-01T00:00:00Z'))).toBe(false);
     expect(await getPickupSetting(raw)).toEqual({ recorded: true, since: '' });
 
     // Left open on Saturday morning and Saturday evening, then switched off and on.
@@ -160,7 +160,7 @@ export async function switchPickup(raw: AppDb, backend: DbBackend) {
     await checkedInAt(morning.id, '2027-10-09 14:00:00');
     const sunday = new Date('2027-10-10T12:00:00Z');
     expect(await yesterdayRoster(db, pickupWindow(SUN2, '', sunday))).toHaveLength(1);
-    await setPickupRecorded(raw, false, new Date('2027-10-10T00:00:00Z'));
+    expect(await setPickupRecorded(raw, false, new Date('2027-10-10T00:00:00Z'))).toBe(true);
     expect((await getPickupSetting(raw)).recorded).toBe(false);
     await setPickupRecorded(raw, true, new Date('2027-10-10T11:00:00Z'));
     const { recorded, since } = await getPickupSetting(raw);

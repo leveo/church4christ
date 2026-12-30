@@ -108,8 +108,8 @@ if (Astro.request.method === 'POST') {
     if (value === '0' && pickup.recorded && fd.get('confirm') !== '1' && (await unusedCodes(rawDb, present12h)).length > 0) {
       return Astro.redirect('/admin/children?tab=kiosk&codes=1#children-pickup', 303);
     }
-    await setPickupRecorded(rawDb, value === '1');
-    return Astro.redirect('/admin/children?tab=kiosk&saved=1#children-pickup', 303);
+    const saved = await setPickupRecorded(rawDb, value === '1');
+    return Astro.redirect(`/admin/children?tab=kiosk${saved ? '&saved=1' : ''}#children-pickup`, 303);
   }
 
   if (action === 'checkout') {

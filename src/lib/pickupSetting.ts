@@ -24,12 +24,14 @@ export async function getPickupSetting(rawDb: AppDb): Promise<PickupSetting> {
   return { recorded: rows[RECORD_PICKUP_KEY] !== '0', since: rows[PICKUP_SINCE_KEY] ?? '' };
 }
 
-export async function setPickupRecorded(rawDb: AppDb, recorded: boolean, now: Date = new Date()): Promise<void> {
+/** Returns false when that was the choice already. */
+export async function setPickupRecorded(rawDb: AppDb, recorded: boolean, now: Date = new Date()): Promise<boolean> {
   const current = await getPickupSetting(rawDb);
-  if (current.recorded === recorded) return;
+  if (current.recorded === recorded) return false;
   await setSettings(rawDb, recorded
     ? { [RECORD_PICKUP_KEY]: '1', [PICKUP_SINCE_KEY]: toUtcSql(now) }
     : { [RECORD_PICKUP_KEY]: '0' });
+  return true;
 }
 
 /** An open visit still counts as present for this long after check-in, also past midnight. */
