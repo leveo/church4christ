@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   validateReadinessCatalog,
@@ -21,6 +21,20 @@ describe('shared readiness catalog', () => {
       'newcomer-owner', 'attendance-checkin-mapping', 'origin-domain-email',
       'routes-jobs', 'backups', 'restore-drill',
     ]));
+  });
+
+  it('points both recovery checks to the restore guide in every language', () => {
+    const files = readdirSync('src/i18n/catalog').filter((file) => file.endsWith('.json'));
+    expect(files).toHaveLength(10);
+    for (const id of ['backups', 'restore-drill']) {
+      const { remediation } = catalog.checks.find((entry: { id: string }) => entry.id === id);
+      const texts = [remediation.en, remediation.zh, ...files.map((file) =>
+        JSON.parse(readFileSync('src/i18n/catalog/' + file, 'utf8')).readiness[id].remediation)];
+      for (const text of texts) {
+        expect(text).toContain('docs/restore.md');
+        expect(text).toContain(id === 'backups' ? '.manifest.json' : 'npm run restore');
+      }
+    }
   });
 
   it('accepts optional supported-language copy but still requires en and zh', () => {

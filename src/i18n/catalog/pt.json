@@ -194,12 +194,12 @@
     "backups": {
       "title": "Backups",
       "description": "Credenciais configuradas não provam que existe um backup utilizável.",
-      "remediation": "Execute um backup e verifique o destino protegido dele."
+      "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o arquivo .manifest.json. Consulte docs/restore.md."
     },
     "restore-drill": {
       "title": "Simulado de restauração",
       "description": "Um simulado de restauração deve ser repetido a cada 90 dias.",
-      "remediation": "Restaure um backup de forma isolada, verifique-o e depois confirme esta verificação."
+      "remediation": "Restaure um backup com npm run restore em um banco de dados vazio e isolado (consulte docs/restore.md), verifique-o e depois confirme esta verificação."
     }
   }
 }

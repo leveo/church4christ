@@ -1408,6 +1408,7 @@ export default {
   "admin.backup.review": "使用前请核对这些行的换行符和数字（共 {count} 行）。",
   "admin.backup.unchecked": "此快照尚未检查 D1 导出风险。",
   "admin.backup.unconfirmed": "本次备份的行数尚未核实。使用前请检查备份是否完整。",
+  "admin.backup.restore": "请使用 npm run restore 将备份恢复到空数据库进行演练，步骤见 docs/restore.md。",
   'admin.backup.stale': '已超过两天没有成功备份，每晚的备份任务可能已停止运行。',
   'admin.backup.failed': '{date}的每晚备份失败。',
   'admin.backup.noSuccess': '尚无成功的备份。',

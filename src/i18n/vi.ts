@@ -1334,6 +1334,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "Kiểm tra dấu xuống dòng và số trong các hàng này trước khi dùng ({count}).",
   "admin.backup.unchecked": "Chưa kiểm tra rủi ro xuất D1 cho bản sao này.",
   "admin.backup.unconfirmed": "Chưa xác nhận số hàng trong bản sao lưu. Hãy kiểm tra tính đầy đủ trước khi sử dụng.",
+  "admin.backup.restore": "Hãy diễn tập khôi phục bản sao lưu vào cơ sở dữ liệu trống bằng npm run restore. Các bước có trong docs/restore.md.",
   "admin.backup.stale": "Đã hơn hai ngày không có bản sao lưu nào thành công. Tác vụ hằng đêm có thể đã ngừng chạy.",
   "admin.backup.failed": "Bản sao lưu hằng đêm ngày {date} đã thất bại.",
   "admin.backup.noSuccess": "Chưa có bản sao lưu nào thành công.",

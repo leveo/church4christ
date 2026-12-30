@@ -1337,6 +1337,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "उपयोग से पहले इन पंक्तियों में पंक्ति विराम और संख्याएँ जाँचें ({count})।",
   "admin.backup.unchecked": "इस प्रति के लिए D1 निर्यात के जोखिमों की जाँच नहीं हुई।",
   "admin.backup.unconfirmed": "इस बैकअप की पंक्तियों की संख्या की पुष्टि नहीं हुई है। उपयोग से पहले जाँच लें कि बैकअप पूरा है।",
+  "admin.backup.restore": "npm run restore से बैकअप को खाली डेटाबेस में पुनर्स्थापित करने का अभ्यास करें। चरण docs/restore.md में हैं।",
   'admin.backup.stale': 'दो दिन से अधिक समय से कोई बैकअप सफल नहीं हुआ है। हो सकता है कि रात का कार्य चलना बंद हो गया हो।',
   'admin.backup.failed': '{date} का रात्रि बैकअप विफल रहा।',
   'admin.backup.noSuccess': 'अभी तक कोई बैकअप सफल नहीं हुआ है।',

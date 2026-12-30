@@ -1335,6 +1335,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "Semak pemisah baris dan nombor dalam baris ini sebelum digunakan ({count}).",
   "admin.backup.unchecked": "Risiko eksport D1 bagi salinan ini belum disemak.",
   "admin.backup.unconfirmed": "Bilangan baris sandaran ini belum disahkan. Semak kelengkapannya sebelum digunakan.",
+  "admin.backup.restore": "Berlatih memulihkan sandaran ke pangkalan data kosong dengan npm run restore. Langkah-langkahnya ada dalam docs/restore.md.",
   'admin.backup.stale': 'Tiada sandaran berjaya selama lebih daripada dua hari. Tugas malam mungkin sudah berhenti berjalan.',
   'admin.backup.failed': 'Sandaran malam pada {date} gagal.',
   'admin.backup.noSuccess': 'Belum ada sandaran yang berjaya.',

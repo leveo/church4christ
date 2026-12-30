@@ -1335,6 +1335,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "Confira as quebras de linha e os números nestas linhas antes de usar ({count}).",
   "admin.backup.unchecked": "Os riscos de exportação do D1 para esta cópia não foram verificados.",
   "admin.backup.unconfirmed": "A contagem de linhas desta cópia não foi confirmada. Confira se está completa antes de usar.",
+  "admin.backup.restore": "Pratique a restauração de um backup em um banco de dados vazio com npm run restore. As etapas estão em docs/restore.md.",
   "admin.backup.stale": "Há mais de dois dias nenhum backup é concluído com sucesso. A tarefa noturna pode ter parado de ser executada.",
   "admin.backup.failed": "O backup noturno de {date} falhou.",
   "admin.backup.noSuccess": "Nenhum backup foi concluído até agora.",

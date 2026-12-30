@@ -66,13 +66,15 @@ describe('/admin backup status', () => {
 
   it('shows each state to a super admin', async () => {
     expect(await superAdmin()).toMatchObject({ status: 200, state: 'never', text: expect.stringContaining('none has run yet') });
+    const page = async () => (await get('/admin', { cookie: `${SESSION_COOKIE}=${await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 })}` })).text();
+    expect(await page()).not.toContain('docs/restore.md');
     await succeed(72);
     expect(await superAdmin()).toMatchObject({ state: 'stale', text: expect.stringMatching(/more than two days.*\(3 days ago\)/) });
     await succeed(7);
     expect(await superAdmin()).toMatchObject({ state: 'ok', text: expect.stringMatching(/^Last export stored: .*\(7 hours ago\)\.$/) });
-    const jwt = await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
-    const status = await get('/admin', { cookie: `${SESSION_COOKIE}=${jwt}` });
-    expect(await status.text()).toContain('No matching row counts were confirmed for this backup');
+    const stored = await page();
+    expect(stored).toContain('No matching row counts were confirmed for this backup');
+    expect(stored).toContain('Practice restoring a backup into an empty database with npm run restore. The steps are in docs/restore.md.');
     await fail(1);
     const failed = await superAdmin();
     expect(failed).toMatchObject({ state: 'failed', text: expect.stringMatching(/failed\. Cloudflare refused the export token.*Last export stored/) });

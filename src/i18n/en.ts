@@ -1410,6 +1410,7 @@ export default {
   "admin.backup.review": "Check line breaks and numbers in these rows before use ({count}).",
   "admin.backup.unchecked": "D1 export risks were not checked for this snapshot.",
   "admin.backup.unconfirmed": "No matching row counts were confirmed for this backup. Check completeness before use.",
+  "admin.backup.restore": "Practice restoring a backup into an empty database with npm run restore. The steps are in docs/restore.md.",
   'admin.backup.stale': 'No backup has succeeded for more than two days. The nightly job may have stopped running.',
   'admin.backup.failed': 'The nightly backup of {date} failed.',
   'admin.backup.noSuccess': 'No backup has succeeded yet.',

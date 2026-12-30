@@ -1335,6 +1335,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "Vor Gebrauch Zeilenumbrüche und Zahlen in diesen Zeilen prüfen ({count}).",
   "admin.backup.unchecked": "Die D1-Exportrisiken für diesen Stand wurden nicht geprüft.",
   "admin.backup.unconfirmed": "Die Zeilenzahlen dieser Sicherung sind unbestätigt. Prüfen Sie vor der Verwendung die Vollständigkeit.",
+  "admin.backup.restore": "Üben Sie mit npm run restore die Wiederherstellung einer Sicherung in einer leeren Datenbank. Die Schritte stehen in docs/restore.md.",
   'admin.backup.stale': 'Seit mehr als zwei Tagen ist keine Sicherung gelungen. Der nächtliche Auftrag läuft möglicherweise nicht mehr.',
   'admin.backup.failed': 'Die nächtliche Sicherung vom {date} ist fehlgeschlagen.',
   'admin.backup.noSuccess': 'Bisher ist keine Sicherung gelungen.',

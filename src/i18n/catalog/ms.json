@@ -194,12 +194,12 @@
     "backups": {
       "title": "Sandaran",
       "description": "Bukti kelayakan yang dikonfigurasikan tidak membuktikan sandaran yang boleh digunakan wujud.",
-      "remediation": "Jalankan sandaran dan sahkan destinasinya yang dilindungi."
+      "remediation": "Jalankan sandaran, sahkan destinasinya yang dilindungi dan simpan fail .manifest.json bersamanya. Lihat docs/restore.md."
     },
     "restore-drill": {
       "title": "Latihan pemulihan",
       "description": "Latihan pemulihan mesti diulang setiap 90 hari.",
-      "remediation": "Pulihkan sandaran secara terasing, sahkannya, kemudian akui semakan ini."
+      "remediation": "Pulihkan sandaran dengan npm run restore ke pangkalan data kosong yang terasing (lihat docs/restore.md), sahkannya, kemudian akui semakan ini."
     }
   }
 }

@@ -1335,6 +1335,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "사용 전에 해당 행의 줄 바꿈과 숫자를 확인하세요({count}개 행).",
   "admin.backup.unchecked": "이 사본의 D1 내보내기 위험을 확인하지 않았습니다.",
   "admin.backup.unconfirmed": "백업의 행 수를 확인하지 못했습니다. 사용 전에 누락된 데이터가 없는지 확인하세요.",
+  "admin.backup.restore": "npm run restore로 빈 데이터베이스에 백업을 복원하는 훈련을 하세요. 절차는 docs/restore.md에 있습니다.",
   'admin.backup.stale': '이틀 넘게 성공한 백업이 없습니다. 야간 작업이 중단되었을 수 있습니다.',
   'admin.backup.failed': '{date} 야간 백업이 실패했습니다.',
   'admin.backup.noSuccess': '아직 성공한 백업이 없습니다.',

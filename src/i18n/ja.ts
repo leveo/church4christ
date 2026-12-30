@@ -1335,6 +1335,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.backup.review": "使用前に該当行の改行と数値を確認してください（{count} 行）。",
   "admin.backup.unchecked": "この時点の D1 エクスポートのリスクは未確認です。",
   "admin.backup.unconfirmed": "バックアップの行数は未確認です。使用前に内容が揃っているか確認してください。",
+  "admin.backup.restore": "npm run restore を使い、空のデータベースにバックアップをリストアする訓練をしてください。手順は docs/restore.md にあります。",
   "admin.backup.stale": "2日以上、バックアップが成功していません。夜間ジョブが停止している可能性があります。",
   "admin.backup.failed": "{date}の夜間バックアップは失敗しました。",
   "admin.backup.noSuccess": "成功したバックアップはまだありません。",
