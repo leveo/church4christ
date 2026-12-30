@@ -49,7 +49,8 @@ than published to npm.
 ### Fixed
 
 - **Learning synchronizes a normal class.** A class with two linked members and a few assignments used
-  to stop at a limit. Up to 2,000 records and about 19 Google Classroom assignments now fit in one run.
+  to stop at a limit. Up to 2,000 records and about 19 Google Classroom assignments, or about 16 Canvas
+  activities, now fit in one run.
 - **Google Classroom and Canvas requests work on the deployed Worker.** Course lists and
   synchronization reported the provider as unavailable because of how the request function was called.
 - **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always
