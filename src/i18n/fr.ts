@@ -847,6 +847,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.linked": "Associés",
   "admin.learning.participants.unlink": "Dissocier",
   "admin.learning.participants.unlinkHint": "Dissocier retire aussitôt l'accès de la personne et supprime la progression enregistrée pour cette association. Rien ne change chez le fournisseur.",
+  "admin.learning.participants.unlinkConfirm": "Dissocier {name} ? Son accès est retiré aussitôt et la progression des cours enregistrée ici pour ce compte est supprimée. Associer de nouveau le compte puis synchroniser rétablit ce que le fournisseur conserve encore.",
   "admin.learning.participants.unusable": "Cette association ne donne aucun accès : la personne a été supprimée, fusionnée, désactivée ou a quitté ce site. Dissociez-la, puis choisissez la bonne personne.",
   "admin.learning.participants.synced": "Peut voir ce cours",
   "admin.learning.participants.notSynced": "En attente de synchronisation",

@@ -846,6 +846,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.learning.participants.linked': '연결됨',
   'admin.learning.participants.unlink': '연결 해제',
   'admin.learning.participants.unlinkHint': '연결을 해제하면 그 사람의 접근이 바로 중단되고 해당 연결에 저장된 진행 상황이 삭제돼요. 제공 서비스에서는 아무것도 바뀌지 않아요.',
+  'admin.learning.participants.unlinkConfirm': '{name} 님의 연결을 해제할까요? 접근이 바로 중단되고, 이 계정에 대해 여기에 저장된 과정 진행 상황이 삭제돼요. 계정을 다시 연결하고 동기화하면 제공 서비스에 남아 있는 내용은 다시 돌아와요.',
   'admin.learning.participants.unusable': '이 연결로는 접근할 수 없어요. 삭제·병합·비활성화되었거나 이 캠퍼스를 떠난 사람이에요. 연결을 해제한 뒤 맞는 사람을 선택해 주세요.',
   'admin.learning.participants.synced': '이 과정을 볼 수 있음',
   'admin.learning.participants.notSynced': '동기화 대기 중',

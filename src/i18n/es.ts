@@ -846,6 +846,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.linked": "Vinculados",
   "admin.learning.participants.unlink": "Desvincular",
   "admin.learning.participants.unlinkHint": "Al desvincular, la persona pierde el acceso de inmediato y se borra el progreso guardado para ese vínculo. En el proveedor no cambia nada.",
+  "admin.learning.participants.unlinkConfirm": "¿Desvincular a {name}? Perderá el acceso de inmediato y se borrará el progreso de los cursos guardado aquí para esta cuenta. Al vincular la cuenta de nuevo y sincronizar, se recupera lo que el proveedor todavía conserve.",
   "admin.learning.participants.unusable": "Este vínculo no da acceso: la persona fue eliminada, fusionada, desactivada o dejó esta sede. Desvincúlalo y elige a la persona correcta.",
   "admin.learning.participants.synced": "Puede ver este curso",
   "admin.learning.participants.notSynced": "Esperando la sincronización",

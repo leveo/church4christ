@@ -889,6 +889,7 @@ export default {
   'admin.learning.participants.linked': '已关联',
   'admin.learning.participants.unlink': '取消关联',
   'admin.learning.participants.unlinkHint': '取消关联会立即停止该成员的访问，并删除此关联所保存的进度。学习平台上的内容不会改变。',
+  'admin.learning.participants.unlinkConfirm': '要取消关联 {name} 吗？该成员会立即失去访问权限，此处为该账号保存的课程进度也会被删除。重新关联该账号并同步后，学习平台上仍保留的内容会恢复。',
   'admin.learning.participants.unusable': '此关联已无访问权限：该成员已被移除、合并、停用或离开本堂点。请取消关联后重新选择正确的人。',
   'admin.learning.participants.synced': '可查看此课程',
   'admin.learning.participants.notSynced': '等待同步',

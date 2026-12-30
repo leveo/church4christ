@@ -846,6 +846,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.learning.participants.linked': 'Verknüpft',
   'admin.learning.participants.unlink': 'Verknüpfung aufheben',
   'admin.learning.participants.unlinkHint': 'Beim Aufheben verliert die Person sofort den Zugriff, und der dafür gespeicherte Fortschritt wird gelöscht. Auf der Plattform ändert sich nichts.',
+  'admin.learning.participants.unlinkConfirm': 'Verknüpfung mit {name} aufheben? Der Zugriff endet sofort, und der hier für dieses Konto gespeicherte Kursfortschritt wird gelöscht. Wird das Konto wieder verknüpft und synchronisiert, kommt alles zurück, was die Plattform noch hat.',
   'admin.learning.participants.unusable': 'Diese Verknüpfung gibt keinen Zugriff: Die Person wurde entfernt, zusammengeführt, deaktiviert oder hat diesen Standort verlassen. Hebe sie auf und wähle die richtige Person.',
   'admin.learning.participants.synced': 'Kann diesen Kurs sehen',
   'admin.learning.participants.notSynced': 'Wartet auf Synchronisierung',

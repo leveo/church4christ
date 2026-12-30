@@ -845,6 +845,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.linked": "Đã liên kết",
   "admin.learning.participants.unlink": "Gỡ liên kết",
   "admin.learning.participants.unlinkHint": "Gỡ liên kết sẽ lập tức dừng quyền xem của người đó và xóa tiến độ đã lưu cho liên kết này. Phía nhà cung cấp không có gì thay đổi.",
+  "admin.learning.participants.unlinkConfirm": "Gỡ liên kết {name}? Người này mất quyền truy cập ngay, và tiến độ khóa học lưu tại đây cho tài khoản này sẽ bị xóa. Khi liên kết lại tài khoản và đồng bộ, những gì nhà cung cấp còn giữ sẽ được khôi phục.",
   "admin.learning.participants.unusable": "Liên kết này không cho quyền xem: người này đã bị xóa, gộp, vô hiệu hóa hoặc rời cơ sở này. Hãy gỡ liên kết rồi chọn đúng người.",
   "admin.learning.participants.synced": "Có thể xem khóa học này",
   "admin.learning.participants.notSynced": "Đang chờ đồng bộ",

@@ -74,6 +74,10 @@ const onRoster = new Set(participants.map((participant) => participant.externalU
 const linkedElsewhere: { link: LearningStaffLink; participant: LearningRosterParticipant | null }[] = links
   .filter((link) => !onRoster.has(link.externalUserId)).map((link) => ({ link, participant: null }));
 
+// Filled in here because t() escapes values for raw HTML, and Astro escapes the attribute again.
+const unlinkMessage = (name: string) => (
+  t(lang, 'admin.learning.participants.unlinkConfirm').replace('{name}', () => name)
+);
 const roleLabel = (role: LearningRosterRole) => t(lang, `admin.learning.participants.${role}`);
 const saved = query.get('saved');
 const error = query.get('error');
@@ -177,7 +181,7 @@ const errorText = picking && !rosterFailed && picked === null
                     : <span class={`${badge} mt-1`}>{t(lang, link.synced ? 'admin.learning.participants.synced'
                       : participant === null ? 'admin.learning.participants.otherCourse' : 'admin.learning.participants.notSynced')}</span>}
                 </div>
-                <form method="post" action="/admin/learning/link-participant">
+                <form method="post" action="/admin/learning/link-participant" data-confirm={unlinkMessage(link.personName ?? `#${link.personId}`)}>
                   <input type="hidden" name="action" value="unlink" />
                   <input type="hidden" name="course_id" value={courseId} />
                   <input type="hidden" name="identity_link_id" value={link.identityLinkId} />

@@ -891,6 +891,7 @@ export default {
   'admin.learning.participants.linked': 'Linked',
   'admin.learning.participants.unlink': 'Unlink',
   'admin.learning.participants.unlinkHint': "Unlinking takes away the person's access at once and deletes the progress stored for that link. Nothing changes at the provider.",
+  'admin.learning.participants.unlinkConfirm': 'Unlink {name}? Their access ends at once, and the course progress stored here for this account is deleted. Linking the account again and syncing brings back whatever the provider still has.',
   'admin.learning.participants.unusable': 'This link gives no access: the person was removed, merged, deactivated or left this campus. Unlink it, then choose the right person.',
   'admin.learning.participants.synced': 'Can see this course',
   'admin.learning.participants.notSynced': 'Waiting for sync',

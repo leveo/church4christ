@@ -848,6 +848,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.learning.participants.linked': 'जुड़े हुए',
   'admin.learning.participants.unlink': 'जोड़ हटाएँ',
   'admin.learning.participants.unlinkHint': 'जोड़ हटाने पर व्यक्ति की पहुँच तुरंत बंद हो जाती है और उस जोड़ के लिए सहेजी गई प्रगति मिट जाती है। प्रदाता के यहाँ कुछ नहीं बदलता।',
+  'admin.learning.participants.unlinkConfirm': '{name} का जोड़ हटाएँ? उनकी पहुँच तुरंत बंद हो जाएगी और इस खाते के लिए यहाँ सहेजी गई पाठ्यक्रम प्रगति मिट जाएगी। खाते को फिर से जोड़कर सिंक करने पर वह सब वापस आ जाता है जो प्रदाता के पास अभी भी है।',
   'admin.learning.participants.unusable': 'इस जोड़ से पहुँच नहीं मिलती: व्यक्ति को हटाया, मिलाया या निष्क्रिय किया गया है, या वह इस शाखा से जा चुका है। जोड़ हटाएँ, फिर सही व्यक्ति चुनें।',
   'admin.learning.participants.synced': 'यह पाठ्यक्रम देख सकते हैं',
   'admin.learning.participants.notSynced': 'सिंक की प्रतीक्षा में',

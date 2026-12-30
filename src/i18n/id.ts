@@ -847,6 +847,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.linked": "Ditautkan",
   "admin.learning.participants.unlink": "Lepas tautan",
   "admin.learning.participants.unlinkHint": "Melepas tautan langsung menghentikan akses orang itu dan menghapus kemajuan yang tersimpan untuk tautan tersebut. Tidak ada yang berubah di penyedia.",
+  "admin.learning.participants.unlinkConfirm": "Lepas tautan {name}? Aksesnya langsung berakhir, dan progres kursus yang tersimpan di sini untuk akun ini dihapus. Menautkan akun lagi lalu menyinkronkan akan mengembalikan apa yang masih ada di penyedia.",
   "admin.learning.participants.unusable": "Tautan ini tidak memberi akses: orang tersebut telah dihapus, digabung, dinonaktifkan, atau meninggalkan kampus ini. Lepas tautannya, lalu pilih orang yang tepat.",
   "admin.learning.participants.synced": "Dapat melihat kursus ini",
   "admin.learning.participants.notSynced": "Menunggu sinkronisasi",

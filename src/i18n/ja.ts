@@ -846,6 +846,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.learning.participants.linked": "紐付け済み",
   "admin.learning.participants.unlink": "紐付けを解除",
   "admin.learning.participants.unlinkHint": "解除すると、その人はすぐに閲覧できなくなり、紐付けに保存された進み具合は削除されます。プロバイダー側は何も変わりません。",
+  "admin.learning.participants.unlinkConfirm": "{name} さんの紐付けを解除しますか？すぐに閲覧できなくなり、このアカウントについてここに保存されたコースの進み具合は削除されます。もう一度紐付けて同期すると、プロバイダー側に残っている内容は元に戻ります。",
   "admin.learning.participants.unusable": "この紐付けでは閲覧できません。この人は削除、統合、無効化されたか、このキャンパスを離れています。解除してから正しい人を選んでください。",
   "admin.learning.participants.synced": "このコースを閲覧できます",
   "admin.learning.participants.notSynced": "同期待ち",
