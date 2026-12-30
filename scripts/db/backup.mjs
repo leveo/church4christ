@@ -23,7 +23,8 @@ async function d1(file, { source, local, remote }) {
   if (Boolean(local) === Boolean(remote)) throw refuse(usage);
   const cli = fileURLToPath(new URL('../../node_modules/wrangler/bin/wrangler.js', import.meta.url));
   const wrangler = (...args) => execFileSync(process.execPath, [cli, 'd1', ...args],
-    { stdio: ['ignore','pipe','pipe'], encoding: 'utf8' });
+    { stdio: ['ignore','pipe','pipe'], encoding: 'utf8',
+      env: { ...process.env, WRANGLER_WRITE_LOGS: 'false' } }); // Keep child process logs off.
   const bookmark = () => JSON.parse(wrangler('time-travel','info',source,'--json')).bookmark;
   const mf = local && new Miniflare(convertV4MiniflareOptions({
     modules: true, script: '', resourcePersistencePath: resolve(local, 'v3'), d1Databases: { DB: source },

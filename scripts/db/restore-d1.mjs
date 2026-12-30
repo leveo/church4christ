@@ -169,7 +169,7 @@ function remoteTarget(id) {
   async function run(...args) {
     writeFileSync(config, JSON.stringify({ name: 'restore', d1_databases: [{ binding: 'DB', database_name: 'restore', database_id: id }] }));
     const { stdout } = await promisify(execFile)(process.execPath, [cli, 'd1', 'execute', 'DB', '--config', config, '--remote', '--yes', '--json', ...args],
-      { cwd: dir, windowsHide: true, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+      { cwd: dir, env: { ...process.env, WRANGLER_WRITE_LOGS: 'false' }, windowsHide: true, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
     return stdout;
   }
   return {

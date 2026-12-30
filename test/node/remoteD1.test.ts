@@ -10,14 +10,20 @@ import { buildSchemaSnapshot } from '../schemaSnapshot';
 import { backup } from '../../scripts/db/backup.mjs';
 import { restore } from '../../scripts/db/restore.mjs';
 
-const fake = vi.hoisted(() => ({ wrangler: (_args: string[]): string => '' }));
+const fake = vi.hoisted(() => ({ wrangler: (_args: string[]): string => '', writesLogs: [] as (string | undefined)[] }));
 vi.mock('node:child_process', async (original) => {
   const { promisify } = await import('node:util');
   return {
     ...await original<typeof import('node:child_process')>(),
-    execFileSync: (_node: string, [, ...args]: string[]) => fake.wrangler(args),
+    execFileSync: (_node: string, [, ...args]: string[], options: { env?: NodeJS.ProcessEnv }) => {
+      fake.writesLogs.push(options.env?.WRANGLER_WRITE_LOGS);
+      return fake.wrangler(args);
+    },
     execFile: Object.assign(() => {}, {
-      [promisify.custom]: async (_node: string, [, ...args]: string[]) => ({ stdout: fake.wrangler(args), stderr: '' }),
+      [promisify.custom]: async (_node: string, [, ...args]: string[], options: { env?: NodeJS.ProcessEnv }) => {
+        fake.writesLogs.push(options.env?.WRANGLER_WRITE_LOGS);
+        return { stdout: fake.wrangler(args), stderr: '' };
+      },
     }),
   };
 });
@@ -86,7 +92,7 @@ it('saves a remote export privately, with counts that match only when nothing ch
 
   const moved = join(directory, 'moved.sql');
   bookmarks = ['before', 'after'];
-  expect(await quietly(() => backup(['d1', moved, '--source', 'DB', '--remote']))).toContain('changed during export');
+  expect(await quietly(() => backup(['d1', moved, '--source', 'DB', '--remote']))).toContain('may have changed during export');
   expect(JSON.parse(readFileSync(moved + '.manifest.json', 'utf8')).snapshot).toBe('unconfirmed');
 });
 
@@ -120,4 +126,85 @@ it('restores into a new remote database and removes its private SQL file, also a
       }
     } finally { target.close(); }
   }
+});
+
+it('keeps child process logs off for every command', async () => {
+  fake.writesLogs.length = 0;
+  await quietly(() => backup(['d1', file, '--source', 'DB', '--remote']));
+  const commands = fake.writesLogs.length;
+  expect(commands).toBeGreaterThan(4);
+  const target = new DatabaseSync(':memory:');
+  fake.wrangler = (args) => {
+    if (!args.includes('--file')) return answer(target, args);
+    target.exec(readFileSync(value(args, '--file'), 'utf8'));
+    return '';
+  };
+  try { await quietly(() => restore(command)); } finally { target.close(); }
+  expect(fake.writesLogs.length).toBeGreaterThan(commands);
+  expect(new Set(fake.writesLogs)).toEqual(new Set(['false']));
+});
+
+// The row counts stay the same in each case, so only the check after loading can notice.
+it.each([
+  ['the migration history', "UPDATE d1_migrations SET name='0001_other.sql' WHERE id=1"],
+  ['a link between a check-in and its household', 'UPDATE checkins SET household_id=82 WHERE id=77'],
+  ['any other foreign key', 'UPDATE people SET merged_into_person_id=999 WHERE id=71'],
+])('never reports success when %s differs after loading', async (_name, change) => {
+  source.exec(`INSERT INTO households(id,name) VALUES(72,'One'),(82,'Two');
+    INSERT INTO household_members(id,household_id,person_id,display_name,role) VALUES(73,72,71,'Zoé','child');
+    INSERT INTO checkin_events(id,name) VALUES(76,'Sunday');
+    INSERT INTO checkins(id,event_id,household_id,household_member_id,child_name,security_code,checkin_date) VALUES(77,76,72,73,'Zoé','1234','2030-01-01')`);
+  const saved = dump;
+  dump = saved.replace(/^(INSERT INTO "people".*)$/m, `$1
+INSERT INTO households(id,name) VALUES(72,'One'),(82,'Two');
+INSERT INTO household_members(id,household_id,person_id,display_name,role) VALUES(73,72,71,'Zoé','child');
+INSERT INTO checkin_events(id,name) VALUES(76,'Sunday');
+INSERT INTO checkins(id,event_id,household_id,household_member_id,child_name,security_code,checkin_date) VALUES(77,76,72,73,'Zoé','1234','2030-01-01');`);
+  const target = new DatabaseSync(':memory:');
+  try {
+    expect(dump).not.toBe(saved);
+    await quietly(() => backup(['d1', file, '--source', 'DB', '--remote']));
+    fake.wrangler = (args) => {
+      if (!args.includes('--file')) return answer(target, args);
+      target.exec(readFileSync(value(args, '--file'), 'utf8'));
+      target.exec('PRAGMA foreign_keys=OFF');
+      expect(target.prepare(change).run().changes).toBe(1);
+      return '';
+    };
+    let error: Error | undefined;
+    const output = await quietly(() => restore(command).catch((reason) => { error = reason; }));
+    expect(error?.message).toMatch(/could not be verified/);
+    expect(output).not.toMatch(/counts match|Database restored/);
+  } finally {
+    target.close();
+    dump = saved;
+    source.exec('DELETE FROM checkins; DELETE FROM checkin_events; DELETE FROM household_members; DELETE FROM households');
+  }
+});
+
+it('leaves an existing file alone and says so, and explains mistyped options', async () => {
+  const remote = ['d1', file, '--source', 'DB', '--remote'];
+  for (const existing of [file, file + '.manifest.json']) {
+    writeFileSync(existing, 'good backup');
+    await expect(backup(remote)).rejects.toMatchObject({ refused: true, message: expect.stringMatching(/already exists and was not touched/) });
+    expect(readFileSync(existing, 'utf8')).toBe('good backup');
+    rmSync(existing);
+  }
+  for (const args of [[...remote, '--sorce', 'DB'], remote.slice(0, 4), [...remote, '--local', directory],
+    ['postgres', file, '--source', 'church', '--user', 'postgres'], ['postgres', file, '--source', 'church', '--host', 'localhost', '--user', '-x']]) {
+    await expect(backup(args)).rejects.toMatchObject({ refused: true, message: expect.stringContaining('npm run backup -- followed by') });
+  }
+  expect(existsSync(file)).toBe(false);
+  expect(await quietly(() => backup(['--help']))).toContain('npm run backup -- followed by');
+  // Supabase's pooler has a dot in its user name. Getting as far as the next check shows it is accepted.
+  writeFileSync(file, 'good backup');
+  const pooled = ['postgres', file, '--host', 'localhost', '--user', 'postgres.example'];
+  await expect(backup([...pooled, '--source', 'church'])).rejects.toThrow(/already exists/);
+  await quietly(() => expect(restore([...pooled, '--target', 'practice'])).rejects.toThrow(/No changes/));
+});
+
+it('warns when a new backup does not pass a practice load', async () => {
+  dump = dump.replace(/^CREATE VIEW[\s\S]*?;$/m, '');
+  const output = await quietly(() => backup(['d1', file, '--source', 'DB', '--remote']));
+  expect(output).toContain('did not pass a practice load');
 });
