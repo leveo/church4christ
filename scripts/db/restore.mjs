@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { restoreD1 } from './restore-d1.mjs';
 import { restorePostgres } from './restore-postgres.mjs';
-import { readManifest } from './manifest.mjs';
+import { readManifest, reportRisks } from './manifest.mjs';
 import { cleanInterrupted } from './restore-temp.mjs';
 
 const usage = `Use npm run restore -- followed by one of:
@@ -45,14 +45,20 @@ export async function restore(args) {
   if (kind === 'postgres' && bytes.subarray(0, 5).toString() !== 'PGDMP') throw new Error('Expected a PostgreSQL custom archive.');
   const manifest = readManifest(file, kind, bytes);
   console.log('Checking the backup and its migration history…');
-  const counts = kind === 'd1' ? await restoreD1(bytes, values, manifest) : restorePostgres(bytes, { target, user, port, host, container }, manifest);
+  let counts;
+  try {
+    counts = kind === 'd1' ? await restoreD1(bytes, values, manifest)
+      : restorePostgres(bytes, { target, user, port, host, container }, manifest);
+  } finally {
+    if (kind === 'd1') reportRisks(manifest);
+  }
   if (manifest?.snapshot === 'unconfirmed') {
     const names = new Set([...Object.keys(counts), ...Object.keys(manifest.counts)]);
     const changed = [...names].filter(name => manifest.counts[name] !== counts[name]);
     console.log(`The counts came from a different or unknown snapshot. ${changed.length} table counts differ. This alone does not indicate lost data.`);
   }
   console.log(manifest?.snapshot === 'matched'
-    ? 'Database restored. File checksum and all table counts match the backup manifest. Link checks passed.'
+    ? 'File checksum and all table counts match the backup manifest. Link checks passed. Individual values were not compared.'
     : 'Database restored, completeness cannot be confirmed. Compare these counts with independent records before use.');
   console.log(Object.entries(counts).map(([table, count]) => `${table}: ${count}`).join(', '));
   console.log('Media and Worker secrets are separate. Recover uploads from your R2 copy and configure secrets and bindings before reconnecting the site.');

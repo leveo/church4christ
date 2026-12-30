@@ -107,9 +107,16 @@ function remoteTarget(id) {
   };
 }
 
+export function checkRemoteSize(queries) {
+  if (queries.some(sql => Buffer.byteLength(sql) + 1 > 100_000)) {
+    throw new Error('A statement exceeds the remote D1 size limit. No changes. Ask an administrator for help.');
+  }
+}
+
 export async function restoreD1(bytes, { local, target }, manifest) {
   const { queries, expected, history } = prepareDump(bytes, manifest);
   console.log(`Checked ${Object.keys(expected).length} tables. Latest migration: ${history.at(-1)}.`);
+  if (!local) checkRemoteSize(queries);
   const db = local ? await localTarget(target, local) : remoteTarget(target);
   try {
     let rows;

@@ -22,7 +22,13 @@ export function readManifest(file, backend, bytes) {
   }
   let manifest;
   try { manifest = JSON.parse(raw); } catch { throw new Error('Invalid backup manifest.'); }
-  if (manifest?.format !== 1 || manifest.backend !== backend || !manifest.appVersion || !manifest.latestMigration
+  const { metadataHash, ...metadata } = manifest ?? {};
+  const review = manifest?.review;
+  if (metadataHash !== checksum(JSON.stringify(metadata))
+      || (review != null && (!Number.isSafeInteger(review.affected) || review.affected < 0 ||
+        !Array.isArray(review.examples) || review.examples.length !== (review.affected > 10 ? 0 : review.affected) ||
+        review.examples.some(item => !/^\w+:#?-?\d+:\w+(,\w+)*$/.test(item))))
+      || manifest?.format !== 1 || manifest.backend !== backend || !manifest.appVersion || !manifest.latestMigration
       || !manifest.counts || !['matched', 'unconfirmed'].includes(manifest.snapshot)
       || checksum(bytes, manifest.checksum?.algorithm) !== manifest.checksum?.value) {
     throw new Error('Backup file and manifest do not match. Retrieve the matching pair.');
@@ -59,9 +65,21 @@ export function validateInventory(backend, counts, history, manifest) {
   }
 }
 
-export function saveManifest(file, backend, counts, latestMigration, snapshot = 'matched') {
-  const manifest = { format: 1, backend, appVersion: pkg.version, latestMigration, counts, snapshot,
+export function saveManifest(file, backend, counts, latestMigration, snapshot = 'matched', review) {
+  const manifest = { format: 1, backend, appVersion: pkg.version, latestMigration, counts, snapshot, review,
     checksum: { algorithm: 'sha256', value: checksum(readFileSync(file)) } };
+  manifest.metadataHash = checksum(JSON.stringify(manifest));
   writeFileSync(file + '.manifest.json', JSON.stringify(manifest) + '\n', { mode: 0o600, flag: 'wx' });
   return manifest;
+}
+
+export function reportRisks(manifest) {
+  const review = manifest?.review;
+  if (!review || manifest.snapshot !== 'matched') {
+    console.warn('D1 export risks were not checked for this snapshot. Check line breaks and large numbers against the original.');
+  }
+  if (review?.affected > 0) {
+    console.warn('WARNING: Check line breaks, NUL characters and large integers against the original before use. Rows at risk: ' + review.affected);
+    for (const item of review.examples) console.warn(item);
+  }
 }

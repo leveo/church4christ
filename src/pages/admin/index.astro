@@ -172,6 +172,10 @@ const visibleRevisions = revisions.filter((r) => {
         : backup.failure && <p>{t(lang, 'admin.backup.noSuccess')}</p>}
     </div>
   )}
+  {backup?.success && (!backup.success.review || backup.success.manifest !== 'matched') && <p class="text-sm text-ink-muted">{t(lang, 'admin.backup.unchecked')}</p>}
+  {backup?.success?.review && backup.success.review.affected > 0 && <p class={noticeErr}>
+    {t(lang, 'admin.backup.review', { count: backup.success.review.affected })} {backup.success.review.examples.join(', ')}
+  </p>}
   {backup?.success && backup.success.manifest !== 'matched' && <p class="text-sm text-ink-muted">{t(lang, 'admin.backup.unconfirmed')}</p>}
 
   {stats.length > 0 && <div class="dashboard-summary">

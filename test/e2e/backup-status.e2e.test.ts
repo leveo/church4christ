@@ -69,14 +69,23 @@ describe('/admin backup status', () => {
     await succeed(72);
     expect(await superAdmin()).toMatchObject({ state: 'stale', text: expect.stringMatching(/more than two days.*\(3 days ago\)/) });
     await succeed(7);
-    expect(await superAdmin()).toMatchObject({ state: 'ok', text: expect.stringMatching(/^Last successful backup: .*\(7 hours ago\)\.$/) });
+    expect(await superAdmin()).toMatchObject({ state: 'ok', text: expect.stringMatching(/^Last export stored: .*\(7 hours ago\)\.$/) });
     const jwt = await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
     const status = await get('/admin', { cookie: `${SESSION_COOKIE}=${jwt}` });
     expect(await status.text()).toContain('No matching row counts were confirmed for this backup');
     await fail(1);
     const failed = await superAdmin();
-    expect(failed).toMatchObject({ state: 'failed', text: expect.stringMatching(/failed\. Cloudflare refused the export token.*Last successful backup/) });
+    expect(failed).toMatchObject({ state: 'failed', text: expect.stringMatching(/failed\. Cloudflare refused the export token.*Last export stored/) });
     expect(failed.text).not.toMatch(/token789|Bearer|https?:|abc123/);
+  });
+
+  it('shows export risks alongside stored backups', async () => {
+    await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('backup.last_success',?)")
+      .bind(JSON.stringify({ at: new Date().toISOString(), key: 'backups/2030-01-01.sql', manifest: 'matched',
+        review: { affected: 1, examples: ['people:7:display_name'] } })).run();
+    const jwt = await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+    const page = await get('/admin', { cookie: SESSION_COOKIE + '=' + jwt });
+    expect(await page.text()).toMatch(/Check line breaks and numbers.*people:7:display_name/);
   });
 
   it('shows the site-wide record in every campus, never that campus’s own settings', async () => {

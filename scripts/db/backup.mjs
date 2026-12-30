@@ -6,8 +6,8 @@ import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { d1Tables, countQueries } from '../../src/lib/backupManifest.mjs';
-import { saveManifest, validateInventory } from './manifest.mjs';
+import { inspectSource } from '../../src/lib/backupManifest.mjs';
+import { saveManifest, validateInventory, reportRisks } from './manifest.mjs';
 
 async function d1(file, { source, local, remote }) {
   if (Boolean(local) === Boolean(remote)) throw new Error('Choose either --local DIRECTORY or --remote.');
@@ -22,10 +22,11 @@ async function d1(file, { source, local, remote }) {
     const db = mf && await mf.getD1Database('DB');
     const read = async sql => db ? (await db.prepare(sql).all()).results
       : JSON.parse(wrangler('execute',source,'--remote','--json','--command',sql))[0].results;
-    const before = remote && bookmark();
-    const names = (await read(d1Tables)).map(row => row.name);
-    const counts = {};
-    for (const sql of countQueries(names)) Object.assign(counts, (await read(sql))[0]);
+    // Miniflare uses one connection here. data_version changes when another
+    // connection writes to the same local database during this stopped-site drill.
+    const revision = async () => db ? (await db.prepare('PRAGMA data_version').first('data_version')) : bookmark();
+    const before = await revision();
+    const { counts, review } = await inspectSource(read, remote ? 24000 : 88000);
     const history = (await read('SELECT name FROM d1_migrations ORDER BY id')).map(row => row.name);
     validateInventory('d1', counts, history);
     if (db) {
@@ -34,7 +35,7 @@ async function d1(file, { source, local, remote }) {
     } else {
       wrangler('export',source,'--remote','--output',resolve(file),'--skip-confirmation');
     }
-    return saveManifest(file, 'd1', counts, history.at(-1), remote && (!before || bookmark() !== before) ? 'unconfirmed' : 'matched');
+    return saveManifest(file, 'd1', counts, history.at(-1), (!before || await revision() !== before) ? 'unconfirmed' : 'matched', review);
   } finally { if (mf) await mf.dispose(); }
 }
 
@@ -98,6 +99,7 @@ export async function backup(args) {
   console.log(`Reading ${kind} database ${values.source}. Keep this window open…`);
   const manifest = await (kind === 'd1' ? d1 : postgres)(file, values);
   console.log('Saved the backup and its .manifest.json file. Keep both private.');
+  if (kind === 'd1') reportRisks(manifest);
   if (manifest.snapshot !== 'matched') console.warn('The database changed during export. Counts are advisory only. Repeat during a quiet period.');
   return manifest;
 }

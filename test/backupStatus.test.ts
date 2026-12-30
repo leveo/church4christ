@@ -80,6 +80,7 @@ describe('runBackup records its outcome', () => {
   });
 
   it('never stores error text, so no token or signed URL can reach the dashboard', async () => {
+    const logged = vi.spyOn(console,'error').mockImplementation(() => {});
     const secret = 'Bearer token789 https://storage.example.com/dump.sql?X-Amz-Signature=abc123';
     const leaks: (typeof fetch)[] = [
       scripted(() => { throw new Error(secret); }),
@@ -91,6 +92,7 @@ describe('runBackup records its outcome', () => {
       await runBackup(configured, NIGHT_1, fetcher);
       const [row] = await storedRows();
       expect(Object.keys(JSON.parse(row.value))).toEqual(['at', 'reason', 'status']);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(secret);
       expect(row.value).not.toMatch(/token789|Bearer|https?:|Signature|abc123/);
     }
   });
@@ -103,7 +105,7 @@ describe('runBackup records its outcome', () => {
     await expect(runBackup({ ...configured, DB }, NIGHT_3, succeeds())).resolves.toBeUndefined();
     expect(await env.MEDIA.head('backups/2026-07-03.sql')).not.toBeNull();
     await expect(runBackup({ ...configured, DB }, NIGHT_3, refused())).resolves.toBeUndefined();
-    expect(logged).toHaveBeenCalledWith('backup outcome not recorded: D1 is down');
+    expect(logged).toHaveBeenCalledWith('backup outcome not recorded');
   });
 
   it('records nothing when backups are not configured', async () => {
@@ -190,6 +192,7 @@ describe('nightly backup inventory', () => {
       const value = Reflect.get(bucket, property);
       return typeof value === 'function' ? value.bind(bucket) : value;
     } });
+    await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('danger',?)").bind('private\\nline\n').run();
     await runBackup({ ...configured, MEDIA: media }, day, fetcher);
     expect(await (await env.MEDIA.get(key))?.text()).toBe('test dump');
     const status = await readBackupStatus(env.DB, day);
@@ -201,6 +204,8 @@ describe('nightly backup inventory', () => {
     } else {
       const snapshot = scenario === 'same' ? 'matched' : 'unconfirmed';
       expect(status.success?.manifest).toBe(snapshot);
+      expect(status.success?.review).toMatchObject({ affected: 1, examples: [expect.stringMatching(/^settings:\d+:value$/)] });
+      expect(JSON.stringify(status)).not.toContain('private');
       expect(await stored?.json()).toMatchObject({ snapshot, counts: { d1_migrations: 57 }, latestMigration: '0057_sms.sql' });
     }
   });

@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite';
+import { inspectSource } from '../../src/lib/backupManifest.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,8 +9,8 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { runBackup } from '../../src/lib/backup';
 import { buildSchemaSnapshot } from '../schemaSnapshot';
 import { restore } from '../../scripts/db/restore.mjs';
-import { prepareDump } from '../../scripts/db/restore-d1.mjs';
-import { checksum } from '../../scripts/db/manifest.mjs';
+import { prepareDump, checkRemoteSize } from '../../scripts/db/restore-d1.mjs';
+import { checksum, reportRisks } from '../../scripts/db/manifest.mjs';
 
 const directory = mkdtempSync(join(tmpdir(), 'restore-test-'));
 const file = join(directory, 'backup.sql');
@@ -58,7 +60,7 @@ beforeAll(async () => {
   writeFileSync(file, sql);
   const manifest = await media.get('backups/2030-01-01.sql.manifest.json');
   const json = await manifest!.text();
-  expect(JSON.parse(json)).toMatchObject({ snapshot: 'matched', latestMigration: '0057_sms.sql', counts: { d1_migrations: 57 } });
+  expect(JSON.parse(json)).toMatchObject({ snapshot: 'matched', review: { affected: 0 }, latestMigration: '0057_sms.sql', counts: { d1_migrations: 57 } });
   writeFileSync(file + '.manifest.json', json);
 });
 
@@ -123,7 +125,9 @@ it('checks both checksum and independent counts, and qualifies legacy results', 
   const manifest = JSON.parse(readFileSync(file + '.manifest.json', 'utf8'));
   writeFileSync(sidecar, JSON.stringify(manifest));
   await expect(restore(command)).rejects.toThrow(/do not match/);
+  delete manifest.metadataHash;
   manifest.checksum = { algorithm: 'sha256', value: checksum(Buffer.from(changed)) };
+  manifest.metadataHash = checksum(JSON.stringify(manifest));
   writeFileSync(sidecar, JSON.stringify(manifest));
   await expect(restore(command)).rejects.toThrow(/complete Church4Christ/);
   rmSync(sidecar);
@@ -133,6 +137,22 @@ it('checks both checksum and independent counts, and qualifies legacy results', 
     expect(output).toHaveBeenCalledWith(expect.stringContaining('restored, completeness cannot be confirmed'));
     expect(output).toHaveBeenCalledWith(expect.stringContaining('settings: ' + (manifest.counts.settings - 1)));
   } finally { output.mockRestore(); }
+});
+
+it('rejects a same-count edit, another export and an edited manifest before writing', async () => {
+  const target = join(directory,'different.sql');
+  const original = JSON.parse(readFileSync(file + '.manifest.json','utf8'));
+  const command = ['d1',target,'--target','different','--local',directory];
+  for (const [contents,sidecar] of [
+    [dump.replace('restore.sample','restore.edited'),original],
+    [dump + '\n',original],
+    [dump,{ ...original, appVersion: 'other' }],
+    [dump,{ ...original, review: null }],
+  ] as const) {
+    writeFileSync(target,contents);
+    writeFileSync(target + '.manifest.json',JSON.stringify(sidecar));
+    await expect(restore(command)).rejects.toThrow(/do not match/);
+  }
 });
 
 it('refuses a new unrelated table created after the preflight', async () => {
@@ -199,4 +219,47 @@ it('reports interruption after writing starts and gives safe restart instruction
   try { await expect(restore(partial)).rejects.toThrow(/may be incomplete.*new empty database/); }
   finally { hook.mockRestore(); }
   await expect(restore(partial)).rejects.toThrow(/not empty/);
+});
+
+it('flags lossy local exports by row and column without copying values', async () => {
+  const db = await storage.getD1Database('DB');
+  const read = async (sql: string) => (await db.prepare(sql).all()).results;
+  await db.prepare('CREATE TABLE awkward(id INTEGER PRIMARY KEY, sample, extra)').run();
+  try {
+    await db.prepare(String.raw`INSERT INTO awkward VALUES
+      (1,'private\n'||char(10),'private\r'||char(13)),
+      (2,9007199254740993,NULL),(3,1.2345678901234567,X'00FF'),
+      (4,'literal\n','real'||char(10)),(5,'nul'||char(0)||'end',1e300)`).run();
+    const { review } = await inspectSource(read);
+    expect(review).toEqual({ affected: 3, examples: ['awkward:1:sample,extra','awkward:2:sample','awkward:5:sample'] });
+    const [sql] = await db.prepare('PRAGMA miniflare_d1_export(?,?,?);').bind(0,0).raw<string[]>();
+    const replay = new DatabaseSync(':memory:');
+    try {
+      const rows = sql.filter(s => s.includes('"awkward"') || s.startsWith('CREATE TABLE awkward'));
+      for (const row of rows.slice(0,-1)) replay.exec(row);
+      expect(replay.prepare('SELECT hex(sample) AS n,hex(extra) AS r FROM awkward WHERE id=1').get())
+        .toEqual({ n: '707269766174650A0A', r: '707269766174650D0D' });
+      expect(replay.prepare('SELECT CAST(sample AS TEXT) AS n FROM awkward WHERE id=2').get()?.n).toBe('9007199254740992');
+      expect(replay.prepare('SELECT sample,hex(extra) AS blob FROM awkward WHERE id=3').get())
+        .toEqual({ sample: 1.2345678901234567, blob: '00FF' });
+      expect(rows.at(-1)).toContain('\0');
+    } finally { replay.close(); }
+    await db.prepare("INSERT INTO awkward(sample) SELECT sample FROM awkward WHERE id=1").run();
+    for (let i=0; i<3; i++) await db.prepare('INSERT INTO awkward(sample) SELECT sample FROM awkward').run();
+    expect((await inspectSource(read)).review).toEqual({ affected: 32, examples: [] });
+    const warn = vi.spyOn(console,'warn').mockImplementation(() => {});
+    try {
+      reportRisks({ snapshot: 'matched', review });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Check line breaks'));
+      expect(warn).toHaveBeenCalledWith('awkward:1:sample,extra');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('private');
+    } finally { warn.mockRestore(); }
+  } finally { await db.prepare('DROP TABLE awkward').run(); }
+});
+
+it('checks remote statement limits in UTF-8 bytes after packing', () => {
+  const large = dump.replace('restore.sample', '\u6797'.repeat(20_000));
+  expect(() => checkRemoteSize(prepareDump(Buffer.from(large)).queries)).not.toThrow();
+  const oversized = dump.replace('restore.sample', '\u6797'.repeat(34_000));
+  expect(() => checkRemoteSize(prepareDump(Buffer.from(oversized)).queries)).toThrow(/size limit/);
 });

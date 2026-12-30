@@ -39,10 +39,7 @@ export type MaybeBackupEnv = BackupConfig & { MEDIA: R2Bucket; DB?: AppDb };
 
 const isConfigured = (env: BackupConfig) => Boolean(env.CF_ACCOUNT_ID && env.D1_DATABASE_ID && env.D1_EXPORT_TOKEN);
 
-/**
- * A failure with a reason that is safe to store and show. The message may quote a
- * response body or a URL, so it only ever goes to the Worker log.
- */
+/** Only the reason and HTTP status are safe to record or log. */
 class BackupError extends Error {
   constructor(message: string, readonly reason: BackupFailureReason, readonly status: number | null = null) {
     super(message);
@@ -184,9 +181,9 @@ async function copyDump(bucket: R2Bucket, dump: Response, now: Date): Promise<st
 }
 
 /** Remember a finished backup and forget any earlier failure, atomically. */
-async function recordSuccess(env: MaybeBackupEnv, now: Date, key: string, manifest?: string): Promise<void> {
+async function recordSuccess(env: MaybeBackupEnv, now: Date, key: string, manifest?: string, review?: unknown): Promise<void> {
   const size = await env.MEDIA.head(key).then((object) => object?.size ?? null, () => null);
-  const value = JSON.stringify({ at: now.toISOString(), key, size, manifest });
+  const value = JSON.stringify({ at: now.toISOString(), key, size, manifest, review });
   await env.DB!.batch([
     env.DB!
       .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
@@ -219,8 +216,9 @@ export async function runBackup(env: MaybeBackupEnv, now: Date = new Date(), fet
   try {
     let bookmark: string | undefined;
     const key = await runD1Backup(env as BackupEnv, now, fetcher, wait, value => { bookmark = value; });
-    console.log(`backup complete: ${key}`);
+    console.log(`backup SQL stored: ${key}`);
     let manifest: string | undefined;
+    let review: unknown;
     if (env.DB) {
       try {
         const object = await env.MEDIA.head(key);
@@ -231,6 +229,7 @@ export async function runBackup(env: MaybeBackupEnv, now: Date = new Date(), fet
         });
         await env.MEDIA.put(key + '.manifest.json', JSON.stringify(info), { httpMetadata: { contentType: 'application/json' } });
         manifest = info.snapshot;
+        review = info.review;
       } catch {
         // A repeat run can replace the SQL for the same UTC day. Do not
         // knowingly leave the previous counts next to a different file.
@@ -238,15 +237,15 @@ export async function runBackup(env: MaybeBackupEnv, now: Date = new Date(), fet
         console.warn('Backup stored without a manifest. Completeness cannot be confirmed.');
       }
     }
-    record = () => recordSuccess(env, now, key, manifest);
+    record = () => recordSuccess(env, now, key, manifest, review);
   } catch (err) {
-    console.error(`backup failed: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`backup failed: ${err instanceof BackupError ? err.reason + (err.status ? ` HTTP ${err.status}` : '') : 'export'}`);
     record = () => recordFailure(env, now, err);
   }
   try {
     await record();
   } catch (err) {
-    console.error(`backup outcome not recorded: ${err instanceof Error ? err.message : String(err)}`);
+    console.error('backup outcome not recorded');
   }
 }
 
@@ -266,7 +265,7 @@ export async function loadBackupNotice(
   try {
     return await readBackupStatus(rawDb, now);
   } catch (err) {
-    console.error('backup status read failed', err);
+    console.error('backup status read failed');
     return null;
   }
 }
