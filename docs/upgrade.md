@@ -9,10 +9,12 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
-**Children’s check-in.** Schedule both upgrades and rollbacks for a time when no
-children are checked in. The two versions handle confirmations differently and
-should not run side by side during check-in. After either change, reopen the kiosk
-page on every tablet. Existing same-day records need no code changes.
+**Children’s check-in.** Upgrade or roll back on a day without a children’s
+program. The two versions handle confirmations differently and should not run
+side by side during check-in. After a rollback, do not use the kiosk again that
+day. Churches with several campuses should copy each campus’s kiosk link again
+from **Children → Kiosk**. Reopen the correct page on every tablet before the
+next program. Existing pickup confirmations need no changes.
 
 ## 1. Identify what will change
 
@@ -755,8 +757,8 @@ read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-decembe
 - **Codes belong to one visit.** Siblings checked in together share a code. A child who arrives
   separately, or returns later the same day, gets a new one. Ask families to keep each confirmation.
 - **Lost a code?** Staff look it up, or check the child out, under **Children → Today**.
-- **One campus or several:** with one active campus the kiosk opens directly. With several, open it
-  from the **Kiosk** tab of the campus, or use that campus's link or QR code.
+- **One campus or several:** with one active campus the kiosk opens directly. With several, copy each
+  campus's link or QR code again from **Children → Kiosk**, because the link now names the campus.
 - **If you go back to 1.9.0,** do not use the kiosk again that day, and reopen the page on every tablet.
 - Check-ins recorded before the upgrade stay valid, with the codes already given out.
 
@@ -770,7 +772,8 @@ exports of a made-up 1.9.0 site into empty local databases:
   the dump contains their rows. With `--exit-on-error` or `--single-transaction` it stopped instead.
 - **D1:** importing the SQL export with Wrangler stopped with "no such table".
 
-Until a tested restore command is part of a release, practice on a new, empty database, never on the live
+This also applies to the database restore in [section 5](#5-recovery-boundaries). Until a tested restore
+command is part of a release, practice on a new, empty database, never on the live
 one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
 original.
 

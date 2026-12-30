@@ -14,7 +14,8 @@ than published to npm.
 
 Upgrading from 1.9.0: see [Upgrading 1.9.0 to 1.9.1](docs/upgrade.md#upgrading-190-to-191).
 **If you use the children's check-in kiosk, upgrade before your next children's program,** on a day
-without one: pickup codes are now separate for each visit. The release also fixes two staff pages on
+without one, and reopen the kiosk page on every tablet: pickup codes are now separate for each visit.
+After going back to 1.9.0, do not use the kiosk again that day. The release also fixes two staff pages on
 Supabase and limits the Planning Center plugin to the two tools it needs. There is no database
 migration on either backend and no new setting. Many more parts of the site are now tested on both
 databases, among them sign-ups, waitlists, permissions, community pages and publishing.
@@ -37,14 +38,12 @@ databases, among them sign-ups, waitlists, permissions, community pages and publ
 
 ### Changed
 
-- **Children's check-in codes are separate for each visit.** A kiosk confirmation lists the children
-  checked in together, and its code belongs to them. A child who arrives separately, or returns the
-  same day, gets a new code. Only a return to the same event replaces the earlier pickup time on the
-  daily roster. For a child who is already checked in, the kiosk points to the first confirmation or
-  a staff member; staff can look up codes on **Today**. The kiosk opens directly with one active
-  campus. With several, administrators can choose a campus and return to its kiosk. Operator impact:
-  no migration or setting. Upgrade on a day without a children's program and reopen the kiosk page
-  on every tablet. After going back to 1.9.0, do not use the kiosk again that day.
+- **Children’s check-in.** Keep each kiosk confirmation for the children listed on it.
+  A returning child gets a new code. Only a return to the same event replaces the
+  earlier pickup time on the daily roster. Staff can look up codes on **Today**. The kiosk opens directly
+  with one active campus. With several, administrators can choose a campus and return
+  to its kiosk. No database migration is required.
+
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
   responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
