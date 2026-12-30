@@ -204,6 +204,17 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await count('SELECT COUNT(*) AS n FROM learning_identity_links WHERE connection_id=?1', mapped.connectionId)).toBe(5);
     });
 
+    it('reads a class of 230 page by page, up to the member on the last page', async () => {
+      const large = course(230);
+      turnIn(large, 230);
+      const mapped = await mapCourse(await connection(), large.id);
+      const last = await person('On the last page');
+      await link(mapped, `${large.id}-s230`, last);
+      await expect(sync(mapped)).resolves.toMatchObject({ status: 'succeeded' });
+      expect(await sees(last)).toEqual([`course:${mapped.courseId}`, 'Assignment 1:submitted']);
+      expect(await count('SELECT COUNT(*) AS n FROM learning_enrollments WHERE course_id=?1', mapped.courseId)).toBe(1);
+    });
+
     it('keeps one account to one person within a connection and never overwrites a link', async () => {
       const target = course(2);
       const mapped = await mapCourse(await connection(), target.id);

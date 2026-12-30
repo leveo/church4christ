@@ -103,8 +103,11 @@ export class FakeClassroom {
       });
     }
     if (sub === undefined) return json(workRow(itemId));
+    const size = Number(url.searchParams.get('pageSize'));
+    const offset = Number(url.searchParams.get('pageToken') ?? 0);
     return json({
-      studentSubmissions: course.students.map((account) => {
+      ...(offset + size < course.students.length ? { nextPageToken: String(offset + size) } : {}),
+      studentSubmissions: course.students.slice(offset, offset + size).map((account) => {
         const submission = course.submissions.get(`${itemId}/${account.id}`) ?? { state: 'NEW', at: '' };
         return {
           courseId, courseWorkId: itemId, userId: account.id, state: submission.state,
