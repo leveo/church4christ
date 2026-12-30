@@ -13,12 +13,11 @@ than published to npm.
 ## [1.9.1] - 2026-12-30
 
 Upgrading from 1.9.0: see [Upgrading 1.9.0 to 1.9.1](docs/upgrade.md#upgrading-190-to-191).
-**If you use the children's check-in kiosk, upgrade before your next children's program,** on a day
-without one, and reopen the kiosk page on every tablet: pickup codes are now separate for each visit.
-After going back to 1.9.0, do not use the kiosk again that day. The release also fixes two staff pages on
-Supabase and limits the Planning Center plugin to the two tools it needs. There is no database
-migration on either backend and no new setting. Many more parts of the site are now tested on both
-databases, among them sign-ups, waitlists, permissions, community pages and publishing.
+If you use the children's check-in kiosk, upgrade before your next children's program, on a day
+without one. Reopen the kiosk page on every tablet afterwards. If you go back to 1.9.0, leave the
+kiosk closed for the rest of that day. The release also fixes two staff pages on Supabase and limits
+the Planning Center plugin to the two tools it needs. There is no database migration on either
+backend and no new setting. More parts of the site are now tested on both databases, among them sign-ups, waitlists, permissions, community pages and publishing.
 
 ### Added
 
@@ -34,7 +33,7 @@ databases, among them sign-ups, waitlists, permissions, community pages and publ
   operator allow more than the plugin asks for, such as Services or changing data. The plugin now
   blocks every other tool of its server in Claude Code and Codex, whatever was allowed. Before it
   reads anything, the skill shows what is used and blocked, and how to change the sign-in. Plugin
-  version 0.1.3; update an installed copy to get it.
+  version 0.1.4; update an installed copy to get it.
 
 ### Changed
 
@@ -46,7 +45,7 @@ databases, among them sign-ups, waitlists, permissions, community pages and publ
 
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
-  responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
+  responses, after a test with a real Planning Center account. Plugin version 0.1.4; update an installed copy to
   get it.
 - The Planning Center converter maps the membership value `Attender` to `regular` by default.
 - **The repository moved to the EquipWorks organization on GitHub.** The new address is

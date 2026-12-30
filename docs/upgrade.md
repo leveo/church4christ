@@ -10,9 +10,8 @@ owner responsible for backups, staging, schema changes, secret handling, verific
 recovery.
 
 **Children’s check-in.** Upgrade or roll back on a day without a children’s
-program. The two versions handle confirmations differently and should not run
-side by side during check-in. After a rollback, do not use the kiosk again that
-day. Churches with several campuses should copy each campus’s kiosk link again
+program. Use the same version on every tablet during check-in. After a rollback,
+leave the kiosk closed for the rest of that day. Churches with several campuses should copy each campus’s kiosk link again
 from **Children → Kiosk**. Reopen the correct page on every tablet before the
 next program. Existing pickup confirmations need no changes.
 
@@ -21,8 +20,8 @@ next program. Existing pickup confirmations need no changes.
 The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current
 LTS line). Install it first (`nvm install` reads `.nvmrc`), then run `npm ci` and a fresh
 `npm run build` before deployment. It adds no database migration, reseeding, bindings,
-secrets, or deployment procedure changes. Separately, every Supabase installation needs one
-new migration; see [Upgrading 1.8.0 to 1.9.0](#upgrading-180-to-190).
+secrets, or deployment procedure changes. Separately, a Supabase installation older than 1.9.0
+also needs migration `0050_rls_all_tables.sql`; see [Upgrading 1.8.0 to 1.9.0](#upgrading-180-to-190).
 
 Two packages stay one major version behind:
 
@@ -759,7 +758,8 @@ read [Expenses are held back](#expenses-are-held-back-main-from-27-to-30-decembe
 - **Lost a code?** Staff look it up, or check the child out, under **Children → Today**.
 - **One campus or several:** with one active campus the kiosk opens directly. With several, copy each
   campus's link or QR code again from **Children → Kiosk**, because the link now names the campus.
-- **If you go back to 1.9.0,** do not use the kiosk again that day, and reopen the page on every tablet.
+- **If you go back to 1.9.0,** leave the kiosk closed for the rest of that day, and reopen the page on
+  every tablet before using it again.
 - Check-ins recorded before the upgrade stay valid, with the codes already given out.
 
 ### Backups
