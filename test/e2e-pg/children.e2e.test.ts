@@ -1,6 +1,7 @@
+import postgres from 'postgres';
 import { childrenCases } from '../e2e/childrenCases';
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get } from '../e2e/helpers';
 
@@ -17,4 +18,27 @@ describe('Postgres-backed children dashboard', () => {
   });
 });
 
-childrenCases();
+// Let both workers reach the write before either can finish.
+childrenCases(async start => {
+  const { HYPERDRIVE } = env as unknown as { HYPERDRIVE: { connectionString: string } };
+  const sql = postgres(HYPERDRIVE.connectionString, { max: 1, prepare: false, fetch_types: false });
+  try {
+    const pending = await sql.begin(async tx => {
+      await tx.unsafe('LOCK TABLE checkins IN SHARE MODE');
+      const requests = start();
+      requests.catch(() => undefined);
+      await vi.waitFor(async () => {
+        const waiting = await tx.unsafe(`
+          SELECT pid FROM pg_locks WHERE relation = 'checkins'::regclass
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            AND NOT granted AND mode = 'RowExclusiveLock'
+        `);
+        expect(waiting).toHaveLength(2);
+      }, { timeout: 3000 });
+      return { requests };
+    });
+    return await pending.requests;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+});

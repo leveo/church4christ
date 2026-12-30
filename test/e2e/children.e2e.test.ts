@@ -1,3 +1,4 @@
+import { todayInTz } from '../../src/lib/dates';
 // Children's check-in e2e against the BUILT worker (SELF.fetch): the kiosk is
 // gated by the token in the URL (no session — a bad token 404s), the search →
 // household → check-in flow issues a pickup code, /admin/children is
@@ -49,6 +50,7 @@ describe('children check-in kiosk', () => {
     // Search by child name (household 2's Lin children) surfaces the household.
     const search = await get(`/kiosk/${KIOSK_TOKEN}/?lang=en&q=Lin`);
     expect(search.status).toBe(200);
+    expect(search.headers.get('cache-control')).toContain('no-store');
     const searchBody = await search.text();
     expect(searchBody).toContain('data-theme="sanctuary"');
     expect(searchBody).toContain('data-mode="light"');
@@ -58,6 +60,7 @@ describe('children check-in kiosk', () => {
     // Check in Noah Lin (household_member id 8) to the freshly created event.
     const body = new URLSearchParams();
     body.append('action', 'checkin');
+    body.append('serviceDay', todayInTz());
     body.append('lang', 'en');
     body.append('member', '8');
     body.append('event', String(eventId));

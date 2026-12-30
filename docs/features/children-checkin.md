@@ -28,7 +28,14 @@ It adds two things on top of the household records your site already had:
 **Checking a family in.** At the kiosk, a parent types a child's name — or, if it is
 faster, their own phone number — and taps their household when it appears. They tap
 each child being dropped off and press **Check in**. The kiosk hands back one code
-(shared by any siblings checked in together) and a reminder to keep it for pickup.
+for the children listed on that confirmation. Siblings arriving together share it.
+Keep each confirmation if you check children in separately. If a child is already
+present, use the first confirmation or ask staff to look up the code on **Today**.
+
+**Coming back the same day.** Open the household page again and select the returning
+child. The kiosk gives you a new code. The new visit replaces the earlier pickup time
+on the daily roster. If the kiosk asks you to reopen the page, check the list again
+before submitting. Administrators using **All campuses** must select one campus first.
 
 ![The kiosk: a parent finds their household by name or phone](../images/public/kiosk-search.png)
 
@@ -103,10 +110,9 @@ remain readable and continue deriving totals from the existing links and check-i
 - **Data library:** `src/lib/checkinDb.ts` — `searchHouseholds` (name-substring mode
   under 4 digits, phone-digit mode at 4+, matching either the household phone or an
   adult member's own phone; only households with at least one child ever match),
-  `checkInChildren` (validates member ids belong to the household, reuses an existing
-  code for the same household+event+day or generates a fresh one via
-  `generateSecurityCode`, and silently swallows a duplicate insert so a re-submit is a
-  no-op), `checkOutChild` (parent path, requires the code), `staffCheckOut` (admin path,
+  `checkInChildren` (checks household membership and saves the selected children in
+  one campus batch, with a fresh code for the admissions on that confirmation),
+  `checkOutChild` (parent path, requires the code), `staffCheckOut` (admin path,
   no code), `todayRoster`, and `weeklyStats` (a zero-filled 12-week series plus a
   per-event breakdown for the admin dashboard).
 - **Kiosk token:** `src/lib/kioskToken.ts` — a 32-character random hex value stored as

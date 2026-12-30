@@ -1,3 +1,5 @@
+import { familyVisits, familyBatch } from '../shared/childrenVisits';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
@@ -59,25 +61,24 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
       id: 1, name: 'Chen Family', children: [
         { memberId: 1, name: 'Ethan Chen', checkins: [] },
         { memberId: 2, name: 'Mia Chen', checkins: expect.arrayContaining([
-          { checkinId: 3, eventId: 10, eventName: 'Nursery', securityCode: 'C4D5', checkedOutAt: null },
-          { checkinId: 4, eventId: 11, eventName: 'Blue Room', securityCode: 'E6F7', checkedOutAt: '2026-07-05 10:00:00' },
+          { checkinId: 3, eventId: 10, eventName: 'Nursery', checkedOutAt: null },
+          { checkinId: 4, eventId: 11, eventName: 'Blue Room', checkedOutAt: '2026-07-05 10:00:00' },
         ]) },
       ],
     });
   });
 
-  it.each(['same child', 'siblings'])('matches both simultaneous receipts to the roster for %s', async scenario => {
+  it.each(['same child', 'siblings'])('matches simultaneous admissions to the roster for %s', async scenario => {
     const date = scenario === 'siblings' ? '2026-08-02' : '2026-08-09';
     const ids = [1, scenario === 'siblings' ? 2 : 1];
     const clients = [pgClient(), pgClient()];
     try {
       await Promise.all(clients.map(client => client.unsafe('SELECT 1')));
-      // Hold the first insert until both requests are in flight. Only one
-      // writer should reach checkins while the other waits on the family.
+      // Hold both inserts until the two connections are waiting to write.
       const pending = await sql.begin(async tx => {
         await tx.unsafe('LOCK TABLE checkins IN SHARE MODE');
         const requests = clients.map((client, i) => inFlight(
-          checkInChildren(new PgAdapter(client), { eventId: 10, householdId: 1, memberIds: [ids[i]], date }, 'supabase'),
+          checkInChildren(scopeDatabase(new PgAdapter(client), 1), { eventId: 10, householdId: 1, memberIds: [ids[i]], date }),
         ));
         await vi.waitFor(async () => {
           const waiting = await tx.unsafe(`
@@ -86,17 +87,24 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
             WHERE NOT granted AND datname = current_database()
           `);
           expect(waiting).toHaveLength(2);
-          expect(waiting.filter(lock => lock.writing)).toHaveLength(1);
+          expect(waiting.filter(lock => lock.writing)).toHaveLength(2);
         }, { timeout: 3000 });
         return { requests };
       });
       const receipts = await Promise.all(pending.requests);
       const rows = await todayRoster(db, date);
       expect(rows).toHaveLength(new Set(ids).size);
-      expect(receipts.map(r => r.code)).toEqual([rows[0].securityCode, rows[0].securityCode]);
-      for (const row of rows) expect(row.securityCode).toBe(receipts[0].code);
+      expect(receipts.filter(r => r.code)).toHaveLength(rows.length);
+      expect(receipts.flatMap(r => r.checkedIn).sort()).toEqual(rows.map(row => row.childName).sort());
+      for (const row of rows) {
+        expect(receipts.find(r => r.checkedIn.includes(row.childName))?.code).toBe(row.securityCode);
+      }
+      if (scenario === 'siblings') expect(rows[0].securityCode).not.toBe(rows[1].securityCode);
     } finally {
       await Promise.all(clients.map(client => client.end()));
     }
   });
+
+  it('tracks a family through multiple visits', () => familyVisits(db));
+  it('applies a family submission as one campus batch', () => familyBatch(db));
 });

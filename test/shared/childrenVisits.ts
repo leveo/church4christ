@@ -1,0 +1,79 @@
+import { expect } from 'vitest';
+import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
+import { checkInChildren, checkOutChild, getHouseholdForKiosk, staffCheckOut, todayRoster } from '../../src/lib/checkinDb';
+
+export async function familyVisits(raw: AppDb) {
+  const db = scopeDatabase(raw, 1);
+  const date = '2027-04-11';
+  const visit = { householdId: 91, eventId: 91, date };
+  await raw.batch([
+    raw.prepare("INSERT INTO households (id, name) VALUES (91, 'Oak')"),
+    raw.prepare("INSERT INTO checkin_events (id, name) VALUES (91, 'Garden')"),
+    ...[91, 92, 93].map(id => raw.prepare(
+      "INSERT INTO household_members (id, household_id, display_name, role) VALUES (?, 91, ?, 'child')",
+    ).bind(id, 'Child ' + id)),
+  ]);
+  const admit = (memberIds: number[], pickups?: Map<number, string>) =>
+    checkInChildren(db, { ...visit, memberIds, pickups });
+  const roster = () => todayRoster(db, date);
+  const first = await admit([91]);
+  const second = await admit([92]);
+  expect(first.code).toBeTruthy();
+  expect(second.code).toBeTruthy();
+  expect(first.code).not.toBe(second.code);
+  const before = await roster();
+  expect(await admit([91, 92])).toEqual({ code: null, checkedIn: [], skipped: [91, 92] });
+  expect(await roster()).toEqual(before);
+  const pickup = { ...visit, checkinId: before[0].checkinId, code: first.code! };
+  expect(await checkOutChild(db, { ...pickup, code: second.code! })).toBe(false);
+  expect(await checkOutChild(db, { ...pickup, date: '2027-04-10' })).toBe(false);
+  expect(await checkOutChild(db, { ...pickup, householdId: 92 })).toBe(false);
+  expect(await checkOutChild(scopeDatabase(raw, 2), pickup)).toBe(false);
+  expect(await checkOutChild(raw, pickup)).toBe(false);
+  await expect(checkInChildren(raw, { ...visit, memberIds: [93] })).rejects.toThrow('campus_required');
+  expect(await roster()).toEqual(before);
+  expect(await checkOutChild(db, pickup)).toBe(true);
+  const after = await roster();
+  expect((await admit([91])).code).toBeNull();
+  expect(await roster()).toEqual(after);
+  const picker = await getHouseholdForKiosk(db, 91, date);
+  const version = picker!.children[0].checkins[0];
+  expect(version).not.toHaveProperty('securityCode');
+  const seen = new Map([[91, version.checkedOutAt!]]);
+  const mixed = await admit([91, 92, 93], seen);
+  expect(mixed.checkedIn).toEqual(['Child 91', 'Child 93']);
+  expect(mixed.skipped).toEqual([92]);
+  expect(mixed.code).toBeTruthy();
+  expect(mixed.code).not.toBe(first.code);
+  const current = await roster();
+  expect(current.find(row => row.childName === 'Child 92')).toEqual(before[1]);
+  for (const name of mixed.checkedIn) {
+    expect(current.find(row => row.childName === name)).toMatchObject({ securityCode: mixed.code, checkedOutAt: null });
+  }
+  expect(await checkOutChild(db, pickup)).toBe(false);
+  await staffCheckOut(db, pickup.checkinId);
+  const released = await roster();
+  expect((await admit([91], seen)).code).toBeNull();
+  expect(await roster()).toEqual(released);
+  expect(await checkOutChild(db, { ...pickup, checkinId: before[1].checkinId, code: second.code! })).toBe(true);
+}
+
+export async function familyBatch(raw: AppDb) {
+  const db = scopeDatabase(raw, 1);
+  const date = '2027-05-09';
+  await raw.batch([
+    raw.prepare("INSERT INTO campuses (id, slug, name) VALUES (98, 'garden', 'Garden')"),
+    raw.prepare("INSERT INTO households (id, name) VALUES (98, 'Pine')"),
+    raw.prepare("INSERT INTO checkin_events (id, name) VALUES (98, 'Garden')"),
+    ...[98, 99].map(id => raw.prepare(
+      "INSERT INTO household_members (id, household_id, display_name, role) VALUES (?, 98, ?, 'child')",
+    ).bind(id, 'Child ' + id)),
+    raw.prepare(`INSERT INTO checkins (campus_id, event_id, household_id, household_member_id, child_name, security_code, checkin_date)
+                 VALUES (98, 98, 98, 99, 'Child 99', 'AB24', ?)`).bind(date),
+  ]);
+  const all = () => raw.prepare('SELECT * FROM checkins WHERE event_id = 98').all();
+  const before = await all();
+  await expect(checkInChildren(db, { date, eventId: 98, householdId: 98, memberIds: [98, 99] })).rejects.toThrow();
+  expect((await all()).results).toEqual(before.results);
+}
