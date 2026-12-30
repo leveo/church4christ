@@ -12,7 +12,26 @@ than published to npm.
 
 ### Added
 
-- **Database recovery drills.** Use `npm run backup` and `npm run restore` for D1 SQL or PostgreSQL custom archives. Keep the matching manifest with the backup, restore only into an empty database and check any warnings about counts or D1 values. Nightly D1 backups keep the SQL even when the manifest fails. See [the restore guide](docs/restore.md) for commands, limits and separate media and secret recovery. No schema change is required.
+- **Backup and restore commands.** `npm run backup` saves a D1 or PostgreSQL database with a manifest of its row
+  counts. `npm run restore` loads a D1 SQL export or a PostgreSQL custom dump into a new, empty database and checks
+  the file, the migration history, every table's row count and the main links. It stops instead of reporting success when
+  rows are missing. It also brings back `service_attendance`, `service_type_checkin_events` and `newcomer_activity`,
+  which a plain `pg_restore` leaves empty. PostgreSQL client tools may be newer than the server. Tested with
+  made-up data on local databases only, not on a live Cloudflare or Supabase account. Operator impact: no migration
+  and no new setting; keep the backups you have and read
+  [Backup and restore commands](docs/upgrade.md#backup-and-restore-commands). Uploaded media and Worker secrets need
+  their own copies. Steps: [Practice restoring a church database](docs/restore.md).
+- **Warnings about incomplete backups.** Without a manifest, the restore says that completeness cannot be confirmed
+  and names those three PostgreSQL tables if they are empty. For D1, a manifest names up to ten rows
+  whose line breaks or very large numbers an export can change, or gives the total if there are more.
+- **Nightly D1 backups record their row counts** in a `.manifest.json` file beside the SQL file. If that fails, the SQL
+  file is still kept.
+
+### Changed
+
+- **The dashboard, the setup checklist and the setup doctor point to the restore guide.** The dashboard also shows when the
+  row counts of the last nightly backup were not confirmed and which rows to check. In all 12 languages; the ten
+  other than English and Chinese were translated with AI help.
 
 ## [1.9.1] - 2026-12-30
 

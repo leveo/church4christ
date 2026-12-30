@@ -9,7 +9,9 @@ records and can run SQL. Use only backups you trust. Never put them in Git.
    Run `npm ci`. If PowerShell blocks `npm`, use **`npm.cmd` everywhere below**.
 2. Put the backup and its matching `.manifest.json` file together one folder
    above the project. For example use `church.sql` and `church.sql.manifest.json`.
-   Older backups can be restored without this second file. Never remove a
+   A D1 backup from 1.8.0 or later, or a PostgreSQL custom dump from 1.9.0 or
+   later, can be restored without this second file. Backups from
+   [older versions](upgrade.md#backups-you-already-have) are refused. Never remove a
    mismatched manifest to get past an error.
 3. Pick the section for your database. Use a new empty destination with no other
    writers. Don't run setup, migrations or a demo seed against it before restoring.
@@ -39,7 +41,7 @@ npm run restore -- d1 ../church.sql --target practice --local .church/restore-dr
 Open the practice copy's `wrangler.jsonc` with a text editor. In `d1_databases`
 keep `binding` set to `DB`, change `database_id` to `practice` and remove any
 `preview_database_id`. Set `DB_BACKEND` to `d1`. Check the migration count and
-last filename against the backup's release (57 and `0057_sms.sql` for v1.9.0).
+last filename against the backup's release (57 and `0057_sms.sql` for v1.9.0 and v1.9.1).
 
 ```sh
 npm exec -- wrangler d1 execute DB --local --persist-to .church/restore-drill --command "SELECT COUNT(*),MAX(name) FROM d1_migrations" --json
@@ -81,7 +83,8 @@ review these risks manually. Remote restore refuses a single statement over
 ## PostgreSQL
 
 For these commands install the PostgreSQL client tools (including `psql`,
-`pg_dump` and `pg_restore`) at least as new as the backup. Ask the database
+`pg_dump` and `pg_restore`) at least as new as the backup. They may be newer than
+the server: we tested version 18 tools with a version 16 server. Ask the database
 owner to create an empty local database named `drill` with an owner login.
 Replace `postgres`, `localhost` and port 5432 as needed. For a local PostgreSQL
 Docker container with socket authentication, replace `--host localhost` by
@@ -98,7 +101,8 @@ Don't share the file. Use verified TLS for a remote server.
 **Get a backup.** Use a custom archive from [the upgrade guide](upgrade.md)
 or run the following on the source with a new output filename. The command
 counts rows and runs pg_dump in the same snapshot. For a managed snapshot
-or plain SQL file, use the provider's own procedure.
+or plain SQL file, use the provider's own procedure. This command refuses plain
+SQL, and restoring it by hand can leave [three tables](upgrade.md#backups) empty.
 
 ```sh
 npm run backup -- postgres ../church.dump --host localhost --user postgres --source ORIGINAL_DATABASE
@@ -106,7 +110,7 @@ npm run backup -- postgres ../church.dump --host localhost --user postgres --sou
 
 **Practice locally.** Check the printed destination, then repeat the command
 with `--confirm drill` appended. Check that the last migration matches the
-source release (50 and `0050_rls_all_tables.sql` for v1.9.0).
+source release (50 and `0050_rls_all_tables.sql` for v1.9.0 and v1.9.1).
 
 ```sh
 npm run restore -- postgres ../church.dump --host localhost --user postgres --target drill
@@ -116,7 +120,8 @@ psql -h localhost -U postgres -d drill -c "SELECT COUNT(*),MAX(name) FROM _migra
 The restore loads schema, rows and constraints in one transaction, repairs
 generated IDs and sets function lookup only for that transaction. The restoring
 login owns the objects. The expanded SQL of each section must be below 512 MiB.
-A managed database with existing tables or functions will be refused.
+A managed database with existing tables or functions will be refused. That
+includes a new Supabase project. We did not test a live Supabase database.
 
 If your database ran migration 0051 while it was on main from 27 to 30 December
 2026, keep those tables. Even when this checkout lacks the migration, the command

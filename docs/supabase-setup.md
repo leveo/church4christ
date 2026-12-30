@@ -57,14 +57,14 @@ Both offer a Free plan for eligible usage. Choose Supabase to enable Giving or p
 | **Registration — paid via Stripe** | Not available (the price field is disabled) | **Implemented** — shares the same Stripe mode; verify with the checklist before live use |
 | **Member Portal** (household, groups, calendar, prayer) | **Available** (event prayers, event admins, and My registrations need Registration enabled) | **Available** (complete) |
 | **Other 23 modules** | Yes | Yes |
-| **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 10) | Free: manual exports, see [Backups](upgrade.md#backups); Pro: automatic daily backups with 7-day retention as of August 2026 |
+| **Backups** | Optional nightly D1 → R2 copy you configure (`deploy.md` step 10) | Free: manual exports with `npm run backup`, see [Practice restoring](restore.md#postgresql); Pro: automatic daily backups with 7-day retention as of August 2026 |
 | **Plan considerations** | Cloudflare allowances and email plan rules apply | Supabase limits, continuity needs, and Cloudflare/email plan rules all apply |
 
 As an **August 2026 snapshot**, Supabase Free is suitable for evaluation or a small active
 site that remains within its limits. A project with low activity over about seven days may
-be paused. Free does not include automatic daily backups, so export the roles, the schema
-and the data regularly. `supabase db dump` on its own saves no data; read
-[Backups](upgrade.md#backups) and the note at the end of
+be paused. Free does not include automatic daily backups, so make a custom PostgreSQL dump
+regularly with `npm run backup` ([how](restore.md#postgresql)). `supabase db dump` on its own saves no data; read
+the note at the end of
 [What stays on Cloudflare](#10-what-stays-on-cloudflare) on this page. Keep encrypted/off-site
 copies, and perform restore drills. Pro currently
 includes daily backups with seven-day retention. Choose a production plan based on the
@@ -556,15 +556,20 @@ site still runs on Cloudflare, exactly as `deploy.md` describes:
 **Backups.** The nightly **D1 → R2** backup (`deploy.md` step 10) is a D1-only feature — it
 does not run on the Supabase backend, so leave `CF_ACCOUNT_ID`, `D1_DATABASE_ID`, and the
 `D1_EXPORT_TOKEN` secret unset. Supabase Free does not include automatic daily backups:
-schedule regular exports of the roles, the schema and the data (see the note below), store
-copies off-site, protect them as member data, and test restoration. As of August 2026, Supabase Pro includes daily backups retained
+make regular custom dumps with `npm run backup`, store
+copies off-site, protect them as member data, and [practice restoring them](restore.md#postgresql). As of August 2026, Supabase Pro includes daily backups retained
 for seven days; evaluate paid plans and optional recovery features against acceptable data
 loss and downtime. Recheck [pricing](https://supabase.com/pricing),
 [backup behavior](https://supabase.com/docs/guides/platform/backups), and
 [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
 because plan terms are subject to change.
 
-Before you rely on an export, read [Backups](upgrade.md#backups): restoring a SQL export can lose tables without
-a clear error. We did not test `supabase db dump`. On its own it saves only the structure, not your data;
+Before you rely on a backup, read [what the commands prove](upgrade.md#what-the-commands-prove). We tested them
+on local PostgreSQL, not on a live Supabase project, and `npm run restore` refuses a new Supabase project because
+it already contains Supabase's own tables. Practice in an empty local PostgreSQL database instead.
+
+Restoring by hand can leave `service_attendance`, `service_type_checkin_events` and `newcomer_activity` empty, with a
+plain SQL file even without a clear error; read [Backups](upgrade.md#backups).
+We did not test `supabase db dump`, and `npm run restore` does not accept its files. On its own it saves only the structure, not your data;
 [Supabase's guide](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) also runs
 it with `--role-only` and with `--data-only`. Keep all three files.

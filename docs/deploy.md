@@ -559,7 +559,7 @@ SQL. These records are version-bound security evidence and must be created throu
 application workflows. Migration 0033 provides sealed merge preview/approval controls;
 0036 adds the closed-handler execution and separately approved 24-hour rollback path.
 Before enabling operational merges, review the safeguards and irreversible boundaries in the
-[feature guide](features/member-identity.md#0036%E5%90%88%E5%B9%B6%E6%89%A7%E8%A1%8C%E4%B8%8E-24-%E5%B0%8F%E6%97%B6%E5%9B%9E%E6%BB%9A),
+[feature guide](features/member-identity.md#merge-execution-and-24-hour-rollback),
 confirm at least two active super administrators can receive real step-up email, and rehearse
 one non-production merge plus rollback. Never restore credentials, sessions, revocations, or
 privileges from the rollback journal.
@@ -730,7 +730,9 @@ The nightly D1 → R2 backup is off until you configure it. To turn it on:
    bucket (reachable only by you — never through the public `/media` route). If any of the
    three values is missing, the backup logs a line and skips, so nothing breaks.
 
-   The file probably cannot be imported directly; read [Backups](upgrade.md#backups) before you rely on it.
+   Do not import the file directly: with an export of a made-up site, Wrangler stopped with "no such table".
+   Use `npm run restore`, and [practice it](restore.md#d1) before you rely on the backup. We tested this with files
+   from the local emulator, not from a live account.
 
 The Worker waits up to about 4.5 minutes for Cloudflare to prepare the export, then streams it to
 R2, so the dump can be larger than the Worker's memory. Cloudflare notes that D1 cannot answer
@@ -806,8 +808,9 @@ you enabled:
 - **Backup artifact:** record the location and timestamp of a recent D1 export or Supabase
   backup, plus the separate plan for uploaded R2 media.
 - **Restore drill:** restore that artifact into a non-production environment and verify
-  representative records and media references before depending on it for recovery. Restores have
-  known problems; read [Backups](upgrade.md#backups) first.
+  representative records and media references before depending on it for recovery. Use
+  `npm run restore` as in the [practice restore guide](restore.md), and read
+  [what it proves](upgrade.md#what-the-commands-prove). Never practice on the live site.
 - **Monitoring:** configure a named owner and notifications for Worker, email, scheduled
   job, and backup failures, then confirm a test notification reaches that owner.
 
