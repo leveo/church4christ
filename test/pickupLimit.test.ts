@@ -22,8 +22,16 @@ it('stops after the limit until the next ten minutes', async () => {
   expect(await use(1, { secret: 'other-token' })).toBe(1);
   expect(await takePickupTry(scopeDatabase(env.DB, 2), input)).not.toBeNull();
   const { results } = await env.DB.prepare('SELECT bucket_hash, attempts FROM newcomer_rate_limits').all();
-  expect(Math.max(...results.map(row => Number(row.attempts)))).toBe(PICKUP_TRIES);
+  // Rows hold one more than the tries in use.
+  expect(Math.max(...results.map(row => Number(row.attempts)))).toBe(PICKUP_TRIES + 1);
   expect(JSON.stringify(results)).not.toContain('192.0.2');
+});
+
+it('leaves every try for wrong codes when a correct code came first', async () => {
+  const change = { householdId: 9, now: '2027-04-11 17:00:00' };
+  const giveBack = await takePickupTry(db, { ...input, ...change });
+  await giveBack!();
+  expect(await use(PICKUP_TRIES + 1, change)).toBe(PICKUP_TRIES);
 });
 
 it('gives a try back after a correct code and clears old counts', async () => {

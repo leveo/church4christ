@@ -81,7 +81,19 @@ export function childrenFollowupCases() {
     const pickup = async (url: string, id: number, code: string, address: string) =>
       (await post(url, `action=checkout&checkinId=${id}&code=${code}`, from(address))).text();
 
-    it('pauses one household on one connection and nobody else', () => withDb(async db => {
+    /** Tries are counted per ten-minute window. Start over if a run crossed into the next one. */
+    const inOneWindow = async (run: (db: AppDb) => Promise<void>) => {
+      const window = () => Math.floor(Date.now() / 600_000);
+      const started = window();
+      try {
+        await withDb(run);
+      } catch (error) {
+        if (window() === started) throw error;
+        await withDb(run);
+      }
+    };
+
+    it('pauses one household on one connection and nobody else', () => inOneWindow(async db => {
       const event = await room(db);
       const oak = await family(db, 'Oak', 2);
       const elm = await family(db, 'Elm', 1);
@@ -128,7 +140,7 @@ export function childrenFollowupCases() {
       }
     }));
 
-    it('leaves staff checkout available during a pause', () => withDb(async db => {
+    it('leaves staff checkout available during a pause', () => inOneWindow(async db => {
       const event = await room(db);
       const oak = await family(db, 'Ash', 1);
       const code = await admit(oak.url, event, oak.members);
@@ -210,6 +222,18 @@ export function childrenFollowupCases() {
       // A link that names the campus, and a change sent from its old page, are refused.
       expect((await get('/admin?campus=hill', { cookie })).status).toBe(403);
       expect((await post('/admin/children?tab=events', 'action=save-event&name=HillRoom', stale)).status).toBe(403);
+      expect(await db.prepare("SELECT id FROM checkin_events WHERE name = 'HillRoom'").first()).toBeNull();
+      // Only a campus that was switched off is forgotten.
+      for (const other of ['all', 'unknown']) {
+        expect((await get('/en/', { cookie: 'c4c_campus=' + other })).status, other).toBe(404);
+      }
+      // An events form keeps the campus it was opened for, even once the browser forgot it.
+      await db.prepare('UPDATE campuses SET active = 1 WHERE id = 88').run();
+      const events = '/admin/children?tab=events';
+      const old = form(await (await get(events, stale)).text(), 'value="save-event"', 'required');
+      old.set('name', 'HillRoom');
+      await db.prepare('UPDATE campuses SET active = 0 WHERE id = 88').run();
+      expect((await post(events, old.toString(), { cookie })).status).toBe(409);
       expect(await db.prepare("SELECT id FROM checkin_events WHERE name = 'HillRoom'").first()).toBeNull();
       // Losing access to a campus that is still active is not the same thing.
       await db.prepare('UPDATE campuses SET active = 1 WHERE id = 88').run();

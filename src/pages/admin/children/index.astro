@@ -71,6 +71,10 @@ if (Astro.request.method === 'POST') {
     if (!hasId && !Astro.locals.campus) {
       return new Response(t(lang, 'admin.campuses.switch'), { status: 409 });
     }
+    // The browser may use another campus by now than the page that showed this form.
+    if (!hasId && fd.has('campusId') && idOf(fd.get('campusId')) !== Astro.locals.campus!.id) {
+      return new Response(t(lang, 'admin.campuses.switch'), { status: 409 });
+    }
     const id = hasId ? idOf(idRaw) : null;
     const name = String(fd.get('name') ?? '').trim();
     const weekdayRaw = String(fd.get('weekday') ?? '');
@@ -257,6 +261,7 @@ const copy = gatheringsCopy(lang);
           {!Astro.locals.campus ? <a href="#workspace-campus">{t(lang, 'admin.campuses.switch')}</a> : (
             <form method="post" class={`${card} flex flex-wrap items-end gap-3`}>
               <input type="hidden" name="action" value="save-event" />
+              <input type="hidden" name="campusId" value={Astro.locals.campus.id} />
               <label class="block">
                 <span class={lab}>{t(lang, 'admin.children.events.name')}</span>
                 <input type="text" name="name" maxlength="120" required class={tin} />

@@ -416,8 +416,8 @@ export async function setMemberRole(
 export async function setPrimary(
   db: AppDb, householdId: number, memberId: number, createdAt?: string,
 ): Promise<boolean> {
-  // Every writer locks a household's members in id order, as a check-in does. An
-  // UPDATE alone locks them in table order, which can deadlock on Postgres.
+  // Lock the household's members in id order first, as a check-in does. An UPDATE
+  // alone locks them in table order, which can deadlock with it on Postgres.
   const locks = db.supportsRowLocks ? [db.prepare(
     `SELECT id FROM household_members WHERE household_id = ? ORDER BY id FOR UPDATE`,
   ).bind(householdId)] : [];
