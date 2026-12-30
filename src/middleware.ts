@@ -356,11 +356,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
-    // A kiosk needs a concrete campus, including when an administrator
-    // opens the link or QR code from the all-campus view.
-    const kiosk = pathname.startsWith('/kiosk/') ||
-      (pathname === '/admin/children' && context.url.searchParams.get('tab') === 'kiosk');
-    if (kiosk && campusContext?.mode === 'all') {
+    // Keep the children's console and kiosk on the same sole active campus.
+    const children = pathname.startsWith('/kiosk/') || pathname === '/admin/children' || pathname === '/admin/children/';
+    if (children && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();
       if (!results.length) return finish(forbidden(context.locals.locale));

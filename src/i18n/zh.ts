@@ -2877,7 +2877,7 @@ export default {
   'kiosk.backToStart': '返回首页',
   'kiosk.checkOut': '签退',
   'kiosk.enterCode': '请输入接送码',
-  'kiosk.wrongCode': '接送码不匹配，请联系接待人员。',
+  'kiosk.wrongCode': '接送码不匹配，请联系同工。',
   'kiosk.langToggle': 'English',
 
   'admin.modules.requiresD1': '需要 Cloudflare D1 数据库',

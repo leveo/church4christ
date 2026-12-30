@@ -12,22 +12,33 @@ type Overlap = <T>(start: () => Promise<T>) => Promise<T>;
 
 // Register before any request warms the worker's dictionaries.
 export function kioskLanguages() {
-  for (const [url, label] of [
-    [path.split('/household/')[0] + '?lang=es', '<title>Registro de entrada</title>'],
-    [path + '2?lang=fr', '<title>Enregistrement</title>'],
-  ]) {
-    it('opens a localized kiosk at ' + url.split('?')[1], async () => {
+  for (const [url, label, status] of [
+    [path.split('/household/')[0] + '?lang=de', 'Wähle zuerst einen Standort', 409],
+    [path + '2?lang=pt', 'Selecione um campus', 409],
+    [path.split('/household/')[0] + '?lang=es', '<title>Registro de entrada</title>', 200],
+    [path + '2?lang=fr', '<title>Enregistrement</title>', 200],
+  ] as const) {
+    it('localizes the kiosk response for ' + url.split('?')[1], async () => {
       const opened = openDb(env as unknown as DbEnv);
-      const previous = await opened.db.prepare("SELECT value FROM settings WHERE key = 'locale.enabled'").first<string>('value');
+      const { db } = opened;
+      const previous = await db.prepare("SELECT value FROM settings WHERE key = 'locale.enabled'").first<string>('value');
       try {
-        await opened.db.prepare("INSERT INTO settings (key, value) VALUES ('locale.enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-          .bind(JSON.stringify(['en', 'zh', 'es', 'fr'])).run();
-        const response = await get(url);
-        expect(response.status).toBe(200);
+        await db.prepare("INSERT INTO settings (key, value) VALUES ('locale.enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+          .bind(JSON.stringify(['en', 'zh', 'de', 'pt', 'es', 'fr'])).run();
+        const headers: Record<string, string> = {};
+        if (status === 409) {
+          await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (84, 'kiosk-west', 'West')").run();
+          const jwt = await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
+            { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+          headers.cookie = SESSION_COOKIE + '=' + jwt + '; c4c_campus=all';
+        }
+        const response = await get(url, headers);
+        expect(response.status).toBe(status);
         expect(await response.text()).toContain(label);
       } finally {
-        if (previous === null) await opened.db.prepare("DELETE FROM settings WHERE key = 'locale.enabled'").run();
-        else await opened.db.prepare("UPDATE settings SET value = ? WHERE key = 'locale.enabled'").bind(previous).run();
+        if (status === 409) await db.prepare('DELETE FROM campuses WHERE id = 84').run();
+        if (previous === null) await db.prepare("DELETE FROM settings WHERE key = 'locale.enabled'").run();
+        else await db.prepare("UPDATE settings SET value = ? WHERE key = 'locale.enabled'").bind(previous).run();
         await opened.end();
       }
     });
@@ -71,6 +82,48 @@ export function childrenCases(overlap: Overlap = start => start()) {
         .first('checked_out_at')).toBeTruthy();
     } finally {
       await db.prepare('DELETE FROM campuses WHERE id IN (81, 82)').run();
+      await opened.end();
+    }
+  });
+
+  it('keeps admin event creation on the selected campus', async () => {
+    const opened = openDb(env as unknown as DbEnv);
+    const { db } = opened;
+    try {
+      const jwt = await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
+        { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+      const headers = { cookie: SESSION_COOKIE + '=' + jwt + '; c4c_campus=all' };
+      await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (86, 'kiosk-hill', 'Hill')").run();
+      const events = '/admin/children/?tab=events';
+      const body = 'action=save-event&name=HillPlay';
+      const rows = async () => (await db.prepare("SELECT campus_id FROM checkin_events WHERE name = 'HillPlay'").all()).results;
+      const refused = await post(events, body, headers);
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toContain('Switch campus');
+      expect(await rows()).toEqual([]);
+      await db.prepare('UPDATE campuses SET active = 0 WHERE id = 1').run();
+      expect((await post(events, body, headers)).status).toBe(303);
+      expect(await rows()).toEqual([{ campus_id: 86 }]);
+      const tab = await get('/admin/children/?tab=kiosk', headers);
+      const url = new URL((await tab.text()).match(/id="kiosk-url"[^>]+value="([^"]+)"/)![1]);
+      expect(url.searchParams.get('campus')).toBe('kiosk-hill');
+      await db.prepare("INSERT INTO households (id, name, campus_id) VALUES (806, 'Hill', 86)").run();
+      await db.prepare("INSERT INTO household_members (id, household_id, display_name, role, campus_id) VALUES (806, 806, 'Birch', 'child', 86)").run();
+      const home = await get(url.pathname + url.search + '&q=Birch');
+      const html = await home.text();
+      expect(html).toContain('name="campus" value="kiosk-hill"');
+      expect(html).toContain('household/806?lang=en&amp;campus=kiosk-hill');
+      const picker = await get(url.pathname + '/household/806' + url.search);
+      const page = await picker.text();
+      const event = await db.prepare("SELECT id FROM checkin_events WHERE name = 'HillPlay'").first('id');
+      expect(page).toContain('name="event" value="' + event + '"');
+      expect(page).toContain('?lang=en&amp;campus=kiosk-hill');
+    } finally {
+      await db.prepare('UPDATE campuses SET active = 1 WHERE id = 1').run();
+      await db.prepare("DELETE FROM checkin_events WHERE name = 'HillPlay'").run();
+      await db.prepare('DELETE FROM household_members WHERE id = 806').run();
+      await db.prepare('DELETE FROM households WHERE id = 806').run();
+      await db.prepare('DELETE FROM campuses WHERE id = 86').run();
       await opened.end();
     }
   });
@@ -189,6 +242,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(reload.status).toBe(200);
           const page = await reload.text();
           expect(page).toContain(form(first.id));
+          expect(page.match(/<form method="post" data-kiosk-submit/g)).toHaveLength(2);
           expect(page).toContain('Use the first confirmation or ask a staff member');
           expect(page).toContain(`for="code-${first.id}"`);
           expect(page).not.toContain('class="kiosk-pickup-code');
@@ -204,7 +258,13 @@ export function childrenCases(overlap: Overlap = start => start()) {
           // Make even a second update within the same clock tick observable.
           await db.prepare("UPDATE checkins SET checked_out_at = '2001-01-01 12:00:00' WHERE id = ?").bind(first.id).run();
           const beforeReplay = await roster();
-          await pickup(code);
+          const repeated = await pickup(code.toLowerCase());
+          expect(repeated).not.toContain('Please ask a staff member for help');
+          expect(repeated).not.toContain('That code does not match');
+          expect(repeated).not.toContain(form(first.id));
+          const refused = await pickup('0000');
+          expect(refused).toContain('Please ask a staff member for help');
+          expect(refused).not.toContain(code);
           expect(await roster()).toEqual(beforeReplay);
         }
       } finally {
@@ -212,7 +272,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
       }
     });
   }
-  for (const scenario of ['one child', 'siblings', 'opposite order', 'family visits', 'campus selection', 'family batch'] as const) {
+  for (const scenario of ['one child', 'siblings', 'opposite order', 'family visits', 'write notice', 'campus selection', 'family batch'] as const) {
     it(`shows the submitted roster for ${scenario}`, async () => {
       const opened = openDb(env as unknown as DbEnv);
       const { db } = opened;
@@ -233,6 +293,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(response.status).toBe(200);
           expect(response.headers.get('cache-control')).toContain('no-store');
           const html = await response.text();
+          expect(html).toContain('<form method="post" data-kiosk-submit');
           const form = new URLSearchParams({ action: 'checkin', event: String(event!.id) });
           for (const match of html.matchAll(/name="(serviceDay|pickup-[0-9]+-[0-9]+)" value="([^"]+)"/g)) {
             form.set(match[1], match[2]);
@@ -251,6 +312,23 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const receipt = html.match(/<p class="kiosk-pickup-code[^"]*">([^<]+)<\/p>/)?.[1];
           return { html, receipt };
         };
+        if (scenario === 'write notice') {
+          // A temporary one-entry limit exercises an unrelated database failure.
+          await db.prepare('CREATE UNIQUE INDEX kiosk_limit ON checkins(event_id) WHERE event_id = ' + event!.id).run();
+          try {
+            const result = await post(url + '?lang=zh', firstForm + '&member=' + a + '&member=' + b);
+            expect(result.status).toBe(500);
+            expect(result.headers.get('cache-control')).toContain('no-store');
+            const html = await result.text();
+            expect(html).toContain('请向同工求助');
+            expect(html).not.toContain('Oak');
+            expect(html).not.toContain('kiosk_limit');
+            expect(await roster()).toEqual([]);
+          } finally {
+            await db.prepare('DROP INDEX kiosk_limit').run();
+          }
+          return;
+        }
         if (scenario === 'campus selection') {
           const oldForm = new URLSearchParams(firstForm);
           oldForm.set('serviceDay', '2000-01-01');
@@ -296,6 +374,15 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(target.pathname).toBe('/kiosk/' + saved);
           expect((await get(target.pathname + target.search, selected)).status).toBe(200);
           expect((await get(target.pathname + target.search)).status).toBe(200);
+          const adminUrl = '/admin/children?tab=kiosk';
+          const tab = await get(adminUrl, selected);
+          const regenerate = 'action=regen-token&campusId=85';
+          const other = { cookie: SESSION_COOKIE + '=' + jwt + '; c4c_campus=main' };
+          expect((await post(adminUrl, regenerate, other)).status).toBe(409);
+          expect(await settings()).toBe(original);
+          expect(await tab.text()).toContain('name="campusId" value="85"');
+          expect((await post(adminUrl, regenerate, selected)).status).toBe(303);
+          expect((await get(target.pathname + target.search)).status).toBe(404);
           expect(await roster()).toEqual(before);
           return;
         }

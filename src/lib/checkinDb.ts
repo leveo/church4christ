@@ -3,7 +3,8 @@
 // the kiosk household status view, the staff roster, and weekly stats.
 // Children are household_members rows with role='child' and person_id NULL
 // (see migrations/0003_people.sql).
-import type { AppDb } from './appDb';
+import type { DbBackend } from './dbProvider';
+import { assertRowLockSupport, type AppDb } from './appDb';
 import { addDays } from './dates';
 import { campusIdForDatabase } from './campusScope';
 
@@ -218,7 +219,9 @@ export async function checkInChildren(
     pickups?: ReadonlyMap<number, string>;
     otherPickups?: ReadonlyMap<number, ReadonlyMap<number, string>>;
   },
+  backend: DbBackend,
 ) {
+  assertRowLockSupport(db, backend);
   const campusId = campusIdForDatabase(db);
   if (campusId === null) throw new Error('campus_required');
   const { eventId, householdId, memberIds, date } = input;
@@ -350,6 +353,16 @@ export async function checkOutChild(db: AppDb, input: { checkinId: number; house
     .bind(pickupTime(), input.checkinId, input.householdId, input.date, input.code)
     .run();
   return meta.changes > 0;
+}
+
+/** A repeated confirmation is read-only and must match the completed visit. */
+export async function pickupComplete(db: AppDb, input: {
+  checkinId: number; householdId: number; date: string; code: string;
+}): Promise<boolean> {
+  if (campusIdForDatabase(db) === null) return false;
+  return !!await db.prepare(`SELECT id FROM checkins WHERE id = ? AND household_id = ? AND checkin_date = ?
+    AND checked_out_at IS NOT NULL AND UPPER(security_code) = UPPER(?)`)
+    .bind(input.checkinId, input.householdId, input.date, input.code).first();
 }
 
 /** Staff-facing checkout override: no security code required. */

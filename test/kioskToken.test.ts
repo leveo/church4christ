@@ -4,8 +4,9 @@
 // fresh, different token). Built on getSetting/setSetting over the flat
 // settings table — see test/settings.test.ts for that layer's own coverage.
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { KIOSK_TOKEN_KEY, ensureKioskToken, getKioskToken, regenerateKioskToken } from '../src/lib/kioskToken';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { guardKioskSubmit } from '../src/lib/kioskSubmit';
+import { KIOSK_TOKEN_KEY, kioskFailure, ensureKioskToken, getKioskToken, regenerateKioskToken } from '../src/lib/kioskToken';
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM settings').run();
@@ -55,4 +56,39 @@ describe('regenerateKioskToken', () => {
     expect(token).toMatch(HEX32);
     expect(await getKioskToken(env.DB)).toBe(token);
   });
+});
+
+it('logs just the database diagnostic for an unexpected kiosk failure', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const error = Object.assign(new Error('fixture details'), { code: '23505' });
+    const response = kioskFailure(error, 'Ask the team');
+    expect(log.mock.calls).toEqual([['23505']]);
+    expect(await response.text()).toBe('Ask the team');
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it.each(['canceled', 'offline', 'interrupted', 'back'])('restores the kiosk submit button when %s', async reason => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const form = new EventTarget();
+    const page = new EventTarget();
+    const button = { disabled: false };
+    guardKioskSubmit(form, button, page);
+    if (reason === 'canceled') form.addEventListener('submit', e => e.preventDefault(), { once: true });
+    const submit = () => form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(submit()).toBe(reason !== 'canceled');
+    expect(button.disabled).toBe(true);
+    expect(submit()).toBe(false);
+    await Promise.resolve();
+    if (reason === 'interrupted') vi.advanceTimersByTime(10000);
+    if (reason === 'offline') page.dispatchEvent(new Event('online'));
+    if (reason === 'back') page.dispatchEvent(new Event('pageshow'));
+    expect(button.disabled).toBe(false);
+    expect(submit()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

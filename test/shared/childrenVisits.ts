@@ -1,10 +1,11 @@
+import type { DbBackend } from '../../src/lib/dbProvider';
 import { expect, vi } from 'vitest';
 import { utcToDatetimeLocal } from '../../src/lib/dates';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { checkInChildren, checkOutChild, getHouseholdForKiosk, staffCheckOut, todayRoster } from '../../src/lib/checkinDb';
+import { checkInChildren, checkOutChild, pickupComplete, getHouseholdForKiosk, staffCheckOut, todayRoster } from '../../src/lib/checkinDb';
 
-export async function familyVisits(raw: AppDb) {
+export async function familyVisits(raw: AppDb, backend: DbBackend) {
   const db = scopeDatabase(raw, 1);
   const date = '2027-04-11';
   const visit = { householdId: 91, eventId: 91, date };
@@ -16,7 +17,7 @@ export async function familyVisits(raw: AppDb) {
     ).bind(id, 'Child ' + id)),
   ]);
   const admit = (memberIds: number[], pickups?: Map<number, string>) =>
-    checkInChildren(db, { ...visit, memberIds, pickups });
+    checkInChildren(db, { ...visit, memberIds, pickups }, backend);
   const roster = () => todayRoster(db, date);
   // Exercise distinct draws without assuming random codes never coincide.
   let draw = 0;
@@ -41,10 +42,16 @@ export async function familyVisits(raw: AppDb) {
   expect(await checkOutChild(db, { ...pickup, householdId: 92 })).toBe(false);
   expect(await checkOutChild(scopeDatabase(raw, 2), pickup)).toBe(false);
   expect(await checkOutChild(raw, pickup)).toBe(false);
-  await expect(checkInChildren(raw, { ...visit, memberIds: [93] })).rejects.toThrow('campus_required');
+  await expect(checkInChildren(raw, { ...visit, memberIds: [93] }, backend)).rejects.toThrow('campus_required');
   expect(await roster()).toEqual(before);
   expect(await checkOutChild(db, pickup)).toBe(true);
   const after = await roster();
+  expect(await pickupComplete(db, pickup)).toBe(true);
+  expect(await pickupComplete(db, { ...pickup, code: second.code! })).toBe(false);
+  expect(await pickupComplete(db, { ...pickup, date: '2027-04-10' })).toBe(false);
+  expect(await pickupComplete(db, { ...pickup, householdId: 92 })).toBe(false);
+  expect(await pickupComplete(scopeDatabase(raw, 2), pickup)).toBe(false);
+  expect(await pickupComplete(raw, pickup)).toBe(false);
   expect((await admit([91])).code).toBeNull();
   expect(await roster()).toEqual(after);
   const picker = await getHouseholdForKiosk(db, 91, date);
@@ -62,6 +69,7 @@ export async function familyVisits(raw: AppDb) {
   expect(mixed.skipped).toEqual([92]);
   expect(mixed.code).toBeTruthy();
   expect(mixed.code).not.toBe(first.code);
+  expect(await pickupComplete(db, pickup)).toBe(false);
   const current = await roster();
   expect(current.find(row => row.childName === 'Child 92')).toEqual(before[1]);
   for (const name of mixed.checkedIn) {
@@ -78,7 +86,7 @@ export async function familyVisits(raw: AppDb) {
   expect((await admit([91], new Map([[91, legacy]]))).checkedIn).toEqual(['Child 91']);
 }
 
-export async function familyBatch(raw: AppDb) {
+export async function familyBatch(raw: AppDb, backend: DbBackend) {
   const db = scopeDatabase(raw, 1);
   const date = '2027-05-09';
   await raw.batch([
@@ -93,16 +101,16 @@ export async function familyBatch(raw: AppDb) {
   ]);
   const all = () => raw.prepare('SELECT * FROM checkins WHERE event_id = 98').all();
   const before = await all();
-  await expect(checkInChildren(db, { date, eventId: 98, householdId: 98, memberIds: [98, 99] })).rejects.toThrow();
+  await expect(checkInChildren(db, { date, eventId: 98, householdId: 98, memberIds: [98, 99] }, backend)).rejects.toThrow();
   expect((await all()).results).toEqual(before.results);
   await raw.prepare("INSERT INTO households (id, name) VALUES (99, 'Maple')").run();
   await raw.prepare('UPDATE checkins SET campus_id = 1, household_id = 99 WHERE event_id = 98').run();
   const moved = await all();
-  await expect(checkInChildren(db, { date, eventId: 98, householdId: 98, memberIds: [98, 99] })).rejects.toThrow();
+  await expect(checkInChildren(db, { date, eventId: 98, householdId: 98, memberIds: [98, 99] }, backend)).rejects.toThrow();
   expect((await all()).results).toEqual(moved.results);
 }
 
-export async function returnVisit(raw: AppDb, otherEvent: boolean) {
+export async function returnVisit(raw: AppDb, backend: DbBackend, otherEvent: boolean) {
   const db = scopeDatabase(raw, 1);
   const id = otherEvent ? 204 : 201;
   const date = '2027-05-09';
@@ -118,7 +126,7 @@ export async function returnVisit(raw: AppDb, otherEvent: boolean) {
     buf.fill(draw)) as typeof crypto.getRandomValues);
   try {
     const first = { date, memberIds: [id], householdId: id, eventId: id };
-    expect((await checkInChildren(db, first)).code).toBe('AAAA');
+    expect((await checkInChildren(db, first, backend)).code).toBe('AAAA');
     expect(await checkOutChild(db, { ...first, checkinId: (await rows())[0].id, code: 'AAAA' })).toBe(true);
     const before = await rows();
     const time = before[0].checked_out_at;
@@ -128,10 +136,10 @@ export async function returnVisit(raw: AppDb, otherEvent: boolean) {
       pickups: new Map([[id, time]]),
       otherPickups: new Map([[id, new Map([[id, time]])]]),
     };
-    expect(await checkInChildren(db, visit)).toEqual({ code: null, checkedIn: [], skipped: [id] });
+    expect(await checkInChildren(db, visit, backend)).toEqual({ code: null, checkedIn: [], skipped: [id] });
     expect(await rows()).toEqual(before);
     draw = 1;
-    expect(await checkInChildren(db, visit)).toEqual({ code: 'BBBB', checkedIn: ['Leaf'], skipped: [] });
+    expect(await checkInChildren(db, visit, backend)).toEqual({ code: 'BBBB', checkedIn: ['Leaf'], skipped: [] });
   } finally {
     random.mockRestore();
   }
