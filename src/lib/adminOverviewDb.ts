@@ -211,7 +211,7 @@ export async function listServeReport(db: AppDb, fromDate: string, today: string
        JOIN roster_assignments ra ON ra.person_id = people.id AND ra.deleted_at IS NULL
        JOIN plans ON plans.id = ra.plan_id AND plans.deleted_at IS NULL AND plans.plan_date >= ?1
        WHERE people.deleted_at IS NULL
-       GROUP BY people.id
+       GROUP BY people.id, people.display_name, people.email
        ORDER BY confirmed DESC, upcoming DESC`,
     )
     .bind(fromDate, today)
