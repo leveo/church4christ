@@ -10,6 +10,30 @@ than published to npm.
 
 ## [Unreleased]
 
+### Changed
+
+- **Children's check-in follow-up.** After several wrong pickup codes, the kiosk asks the family to
+  see a staff member for a few minutes; other families and staff checkout are unaffected. **Today**
+  checks out only the visit it shows. Under **All campuses**, **Today** and the **Dashboard** also
+  include a campus that was switched off. The kiosk's error page links back to the start. Operator
+  impact: no database migration and no new setting; reload open kiosk, **Today** and household pages
+  after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
+- **A campus that was switched off no longer blocks its last visitors.** When the campus a browser
+  remembered is switched off, the next page opens as if no campus had been chosen.
+- **Household changes follow the person shown.** A page opened before the family list changed asks
+  for another look instead of saving. On Supabase, changing the primary contact and checking the
+  same family in at the same time no longer get in each other's way.
+
+## [1.9.1] - 2026-12-30
+
+Upgrading from 1.9.0: see [Upgrading 1.9.0 to 1.9.1](docs/upgrade.md#upgrading-190-to-191).
+If you use the children's check-in kiosk, upgrade before your next children's program, on a day
+without one. Reopen the kiosk page on every tablet afterwards. If you go back to 1.9.0, leave the
+kiosk closed for the rest of that day. The release also fixes two staff pages on Supabase and limits
+the Planning Center plugin to the two tools it needs. There is no database migration on either
+backend and no new setting. More parts of the site are now tested on both databases, among them
+sign-ups, waitlists, permissions, community pages and publishing.
+
 ### Added
 
 - **The Planning Center import keeps campuses apart.** An import puts everyone into one campus, and
@@ -24,36 +48,23 @@ than published to npm.
   operator allow more than the plugin asks for, such as Services or changing data. The plugin now
   blocks every other tool of its server in Claude Code and Codex, whatever was allowed. Before it
   reads anything, the skill shows what is used and blocked, and how to change the sign-in. Plugin
-  version 0.1.3; update an installed copy to get it.
+  version 0.1.4; update an installed copy to get it.
 
 ### Changed
 
-- **Children’s check-in.** Keep each kiosk confirmation for the children listed on it.
-  A returning child gets a new code. Only a return to the same event replaces the
-  earlier pickup time on the daily roster. Staff can look up codes on **Today**. The kiosk opens directly
-  with one active campus. With several, administrators can choose a campus and return
-  to its kiosk. The Events tab follows the same campus selection. The kiosk handles
-  repeated pickups quietly and offers staff guidance when a request cannot finish.
-  See the [upgrade notes](docs/upgrade.md) before switching versions. No database
-  migration is required.
-
-- **Children’s check-in follow-up.** After ten wrong pickup codes for one family on one
-  connection, the kiosk refers that family to staff for up to ten minutes; other families
-  and staff checkout are unaffected. **Today** checks out only the visit it shows, and under
-  **All campuses** it also lists children at a campus that was switched off. The kiosk’s
-  error page links back to the start. Reload open kiosk, **Today** and household pages after
-  the update. No database migration is required.
-
-- **A switched-off campus no longer blocks its last visitors.** When the campus a browser
-  remembered is deactivated, the next page opens as if no campus had been chosen.
-
-- **Household changes are safer.** A page opened before a family member was removed cannot
-  change the person added afterwards, and changing the primary contact no longer collides
-  with a check-in on PostgreSQL.
-
+- **Children's check-in.** Each check-in at the kiosk gives one new pickup code for the children it
+  checks in; children who are already checked in stay as they are. Keep each confirmation for the
+  children listed on it. A child who returns the same day gets a new code. Only a return to the same
+  event replaces the earlier pickup time on the daily roster. If a pickup is already recorded, the
+  kiosk says so and changes nothing. If a request fails, it asks the family to speak to a staff
+  member, and the button works again after a short wait. Staff can look up codes on **Today**. The
+  kiosk and the children's admin pages use the only active campus automatically. With several, a super
+  administrator chooses a campus before opening a kiosk or adding an event, and each kiosk link names
+  its campus. Operator impact: no database migration; read the
+  [upgrade notes](docs/upgrade.md#childrens-check-in) before switching versions.
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
-  responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
+  responses, after a test with a real Planning Center account. Plugin version 0.1.4; update an installed copy to
   get it.
 - The Planning Center converter maps the membership value `Attender` to `regular` by default.
 - **The repository moved to the EquipWorks organization on GitHub.** The new address is
@@ -62,6 +73,13 @@ than published to npm.
   redirects them. To use the new address in an existing clone, run
   `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin version
   0.1.4 (`planning-center-import`) carries the new links.
+
+### Fixed
+
+- **Two staff pages work again on Supabase.** A person's page in the admin area and the serving
+  report, with its CSV export, failed whenever one campus was selected. That is always so for staff
+  who are not super administrators, also when the church has only one campus. Sites on Cloudflare D1
+  were not affected. Operator impact: none.
 
 ### Removed
 
