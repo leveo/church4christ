@@ -758,11 +758,33 @@ If it returns a row, you installed or updated from `main` in those days:
 - **The expense pages disappear until then**, for members, approvers and finance. Export the list under
   **Giving → Expenses** before you update, and finish open requests outside the site. If you already depend
   on expenses, you can stay on the revision you have, but you then miss the fixes made since.
-- **Nothing more is sent to QuickBooks**, including payments that were waiting. The stored sign-in stays,
-  encrypted. If you connected a company, choose **Disconnect** on the QuickBooks page before you update, or
-  remove the app in QuickBooks. If you installed the `quickbooks-expenses` plugin, you can uninstall it.
-- **Do not merge two people records if either is an approver or has expense requests.** This version does not check
-  expenses before a merge, so requests would stay with the record that is merged away.
+- **QuickBooks: decide before you update.** Nothing is sent while expenses are held back, but waiting payments are
+  only postponed.
+  - *If you leave the connection as it is*, waiting payments are sent when the finance update arrives, or once
+    you sign in to QuickBooks again if the sign-in has expired by then. Do not enter them in QuickBooks by hand
+    in the meantime, or they are booked twice. Keep the `QUICKBOOKS_*` secrets.
+  - *If you choose **Disconnect** on the QuickBooks page*, the sign-in, the account chosen for each budget code, and
+    waiting payments that were never tried are deleted. You can enter those by hand. A payment that was tried
+    before stays in the queue, so look in QuickBooks whether it arrived. After connecting again later, you choose the
+    accounts again, and the list of unsent payments includes those you entered by hand; do not send them.
+  - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
+  - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
+- **Some merges of two people records are refused.** This happens when the record to be merged away has expense
+  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The merge page shows only
+  its general message that the operation was not created. To see whether expenses are the reason, run this query, which
+  changes nothing, with the ids of the two records:
+
+  ```sql
+  SELECT p.id, p.display_name,
+    (SELECT COUNT(*) FROM expense_requests r WHERE r.person_id = p.id) AS requests,
+    (SELECT COUNT(*) FROM expense_approvers a WHERE a.person_id = p.id) AS approver_rules,
+    (SELECT COUNT(*) FROM expense_approvals w WHERE w.person_id = p.id AND w.status = 'pending') AS approvals_waiting
+  FROM people p WHERE p.id IN (101, 102);
+  ```
+
+  If only one record has expenses, keep that one and merge the other into it. If both have, wait for the finance
+  update. If the query says that a table does not exist, some expense tables are missing, and every merge is
+  refused until they are restored from a backup.
 
 When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
 with the normal migrate command, even if they already ran a later number.

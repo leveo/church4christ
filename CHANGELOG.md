@@ -47,7 +47,8 @@ than published to npm.
   D1. Operator impact: a Supabase site installed or updated from `main` in those days keeps its expense tables and data,
   but the pages are gone until the finance update; read
   [Expenses are held back](docs/upgrade.md#expenses-are-held-back-main-from-27-to-30-december-2026) before
-  updating. Doctor and setup accept such a database. There is no new migration; Supabase number `0051` stays
+  updating. Doctor and setup accept such a database, and merging two people records is refused while the record to be
+  merged away has expenses. There is no new migration; Supabase number `0051` stays
   reserved for `0051_giving_expenses.sql`.
 
 ## [1.9.0] - 2026-12-14
