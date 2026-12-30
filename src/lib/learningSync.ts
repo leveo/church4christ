@@ -444,7 +444,10 @@ export async function synchronizeLearningCourse(
       const activitySubject = Object.freeze({
         ...courseSubject, externalActivityId: activity.externalActivityId,
       });
-      resources.push(...await collectPages({
+      // Canvas has no attachments to read for an assignment or quiz, so asking would send nothing
+      // to Canvas and still use up a page that the next assignment needs.
+      const noResources = providerKind === 'canvas' && /^(?:assignment|quiz):/u.test(activity.externalActivityId);
+      if (!noResources) resources.push(...await collectPages({
         operation: activityOperation, now, budget,
         call: (page, childOperation) => invokeLearningProvider(providerAdapter, {
           method: 'syncResources', request: { subject: activitySubject, page, operation: childOperation }, now, urlPolicy,

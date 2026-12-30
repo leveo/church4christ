@@ -2,6 +2,8 @@ import { env } from 'cloudflare:test';
 import { FakeClassroom } from './support/fakeClassroom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { encodeCanvasCredential } from '../src/lib/learningCanvasAuth';
+import { CANVAS_REQUIRED_SCOPES } from '../src/lib/learningCanvasProvider';
 import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/learningGoogleAuth';
 import { CANVAS_RECONCILIATION_RESERVED_D1_QUERIES } from '../src/lib/learningCanvasReconcile';
 import { encryptLearningCredential, importLearningCredentialKeyRing } from '../src/lib/learningCredentials';
@@ -292,6 +294,56 @@ describe('bounded Learning synchronization orchestration', () => {
       expect(await run(19, false)).toEqual({ result: 'succeeded', calls: 43 });
       expect(await run(20, false)).toEqual({ result: 'pagination_limit', calls: 43 });
       expect(await run(18, true)).toEqual({ result: 'provider_unavailable', calls: 41 });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('charges a Canvas assignment one page, so sixteen fit in one synchronization', async () => {
+    const base = 'https://canvas-size.test';
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO learning_provider_connections (id,provider,display_name,base_url,status,revision) VALUES (31050,'canvas','Size',?1,'active',1)").bind(base),
+      env.DB.prepare("INSERT INTO learning_programs (id,slug,display_name) VALUES (31051,'canvas-size','Size')"),
+      env.DB.prepare(`INSERT INTO learning_courses (id,program_id,connection_id,provider,external_course_id,display_name,launch_url)
+        VALUES (31052,31051,31050,'canvas','901','Size',?1)`).bind(`${base}/courses/901`),
+    ]);
+    const envelope = await encryptLearningCredential(await importLearningCredentialKeyRing(KEY_SECRET), {
+      provider: 'canvas', connectionId: 31050, expiresAt: null,
+      plaintext: encodeCanvasCredential({
+        version: 1, accessToken: 'made-up-access', refreshToken: 'made-up-refresh',
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(), grantedScopes: CANVAS_REQUIRED_SCOPES,
+      }),
+    });
+    await env.DB.prepare(`INSERT INTO learning_provider_credentials
+      (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at) VALUES (31050,?1,?2,?3,?4,?5,NULL)`)
+      .bind(envelope.ciphertext, envelope.nonce, envelope.algorithm, envelope.keyVersion, envelope.envelopeVersion).run();
+    const run = async (assignments: number) => {
+      let calls = 0;
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+        calls += 1;
+        const path = new URL(String(input)).pathname.replace('/api/v1/courses/901', '');
+        const updated = '2026-08-17T11:00:00.000Z';
+        const answers: Record<string, unknown> = {
+          '': { id: 901, name: 'Size', workflow_state: 'available', updated_at: updated },
+          '/enrollments': [{ id: 1, course_id: 901, user_id: 5, type: 'StudentEnrollment', enrollment_state: 'active' }],
+          '/assignments': Array.from({ length: assignments }, (_, index) => ({
+            id: index + 1, name: `Assignment ${index + 1}`, published: true, due_at: null, created_at: updated,
+            updated_at: updated, html_url: `${base}/courses/901/assignments/${index + 1}`,
+          })),
+        };
+        return new Response(JSON.stringify(answers[path] ?? []));
+      });
+      const result = await reconcileLearningProviderCourse({
+        LEARNING_CREDENTIAL_KEYS: KEY_SECRET, CANVAS_OAUTH_CLIENT_ID: 'canvas-client',
+        CANVAS_OAUTH_CLIENT_SECRET: 'made-up-canvas-secret', CANVAS_ALLOWED_ORIGINS: JSON.stringify([base]),
+      }, env.DB as AppDb, {
+        connectionId: 31050, provider: 'canvas', externalCourseId: '901', trigger: 'manual',
+        maxProviderPages: LEARNING_SYNC_RUN_LIMITS.canvasMaxPagesPerAttempt,
+      }).then((value) => value.status, (error: { code: string }) => error.code);
+      return { result, calls };
+    };
+    try {
+      // Course, enrollments, modules, assignments and quizzes, then one read per assignment.
+      expect(await run(16)).toEqual({ result: 'succeeded', calls: 21 });
+      expect(await run(17)).toEqual({ result: 'pagination_limit', calls: 21 });
     } finally { vi.unstubAllGlobals(); }
   });
 

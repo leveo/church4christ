@@ -71,7 +71,9 @@ A link decides who can read a person's course work, so the rules are strict:
 - **The provider is asked again** when you confirm, so an account that is not in that class cannot
   be linked.
 - **Unlink** stops access at once and deletes the progress stored for that link. Nothing changes in
-  the classroom, and the account and the person can be linked again. The audit log keeps an entry for
+  the classroom, and the account and the person can be linked again. After a mistake, link the
+  account again and sync: everything the provider still has comes back. Records of assignments that
+  were deleted at the provider in the meantime do not. The audit log keeps an entry for
   each link and unlink.
 - **People who are deleted, merged, deactivated, or no longer in the campus** lose access without
   any action. The page marks their link so that staff can unlink it and choose the right person.
@@ -87,9 +89,11 @@ about participants who are not linked.
 
 One synchronization reads a whole course or changes nothing, so members never see half a course.
 Google Classroom allows about 19 assignments and quizzes in a course (a material counts as half of
-one). For both providers a course may hold up to 2,000 participants, activities, resources, and
+one, and an assignment in a class of more than 100 students counts as one and a half). Canvas allows
+about 16 assignments, quizzes, pages, files and links in total, and fewer when a class has more than
+100 students. For both providers a course may hold up to 2,000 participants, activities, resources, and
 submissions together, counting the classmates who are not linked. When a course is larger, the
-Learning page says that the last sync stopped, and members keep the previous result. Archive finished
+Learning page names it and says that the last sync stopped, and members keep the previous result. Archive finished
 work by starting a new class for the next term.
 
 ## Administrator experience
