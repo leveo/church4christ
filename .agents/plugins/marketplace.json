@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "planning-center-import",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "source": {
         "source": "local",
         "path": "./plugins/planning-center-import"
@@ -19,7 +19,7 @@
     },
     {
       "name": "quickbooks-expenses",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/quickbooks-expenses"

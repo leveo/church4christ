@@ -6,8 +6,8 @@
 
 *本文是 [README.md](README.md) 的译文，README.md 为权威的英文版本。译文由 AI 辅助完成，欢迎母语读者指正。*
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -99,16 +99,16 @@ Church4Christ 面向中小型教会、团契和非营利组织，尤其是多语
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-在 Claude Code 里，`/plugin install planning-center-import --marketplace leveo/church4christ` 也能完成同样的安装。完整步骤、栏位对应和隐私规则请参阅[把会友迁出 Planning Center](docs/planning-center-mcp.md)（英文）。
+在 Claude Code 里，`/plugin install planning-center-import --marketplace EquipWorks/church4christ` 也能完成同样的安装。完整步骤、栏位对应和隐私规则请参阅[把会友迁出 Planning Center](docs/planning-center-mcp.md)（英文）。
 
 **目前尚未取代的部分。** 没有原生手机应用（会友可使用[可安装的会友应用](docs/features/member-app.md)），没有双向短信，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。它也能处理支出报销，但不是会计系统。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
 
@@ -122,11 +122,11 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 
 | 如果你需要 | 从这里开始 | 预设 |
 |---|---|---|
-| 儿童报到签到台 | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| 服事排班 | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| 小组管理 | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| 活动报名与报到台 | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| 教会网站与 CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| 儿童报到签到台 | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| 服事排班 | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| 小组管理 | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| 活动报名与报到台 | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| 教会网站与 CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 这些版本没有独立的代码，所以不需要额外维护。你也可以跳过它们，直接在这里运行 `npm run onboard -- --preset checkin`。随时可以在**设置 → 功能模块**中开启更多功能。请参阅[单一功能版本](docs/editions.md)。
 
@@ -272,7 +272,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -391,8 +391,8 @@ Church4Christ 是依据 **[GNU 通用公共许可证第 3 版](LICENSE)**（GPL-
 
 欢迎外部贡献，包括错误报告、功能建议与增强、翻译、文档和拉取请求。我们尤其欢迎母语读者审阅并核对 12 种界面语言的现有译文，确认用词准确、表达自然，以及教会或神学用语是否妥当。请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，了解 fork 与提交拉取请求的流程、开发环境的搭建和项目的五条规则，并遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
 
-- 通过 [GitHub Issues](https://github.com/leveo/church4christ/issues) 报告错误或提出增强与新功能，请使用错误报告或功能请求模板。开放的想法和问答请使用 [GitHub Discussions](https://github.com/leveo/church4christ/discussions)。
-- 母语读者可以用[翻译审阅与更新模板](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)核对、改正或建议界面用语，无需编写代码。若要自己修改语言文件，请按 [`docs/i18n.md`](docs/i18n.md) 和 [`CONTRIBUTING.md`](CONTRIBUTING.md) 操作。
+- 通过 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) 报告错误或提出增强与新功能，请使用错误报告或功能请求模板。开放的想法和问答请使用 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)。
+- 母语读者可以用[翻译审阅与更新模板](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)核对、改正或建议界面用语，无需编写代码。若要自己修改语言文件，请按 [`docs/i18n.md`](docs/i18n.md) 和 [`CONTRIBUTING.md`](CONTRIBUTING.md) 操作。
 - 如果发现安全问题，请按 [`SECURITY.md`](SECURITY.md) 私下报告。
 - 已知但尚未完成的工程工作（可靠性、性能、硬编码值和构建时间）列在 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)。
 

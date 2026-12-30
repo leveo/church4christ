@@ -14,20 +14,20 @@ need to be a church staff member or a long-time GitHub user to help.
 
 **Code and documentation** follow the usual GitHub workflow:
 
-1. [Fork](https://github.com/leveo/church4christ/fork) this repository and clone your fork.
+1. [Fork](https://github.com/EquipWorks/church4christ/fork) this repository and clone your fork.
 2. Create a branch from `main`, for example `git checkout -b fix/short-description`.
 3. Make your change, then run the checks in [Running the checks](#running-the-checks).
 4. Push the branch to your fork and open a pull request against `main`. Fill in the pull
    request template, including operator impact.
 
 **Large features and enhancements.** Please open an
-[Issue](https://github.com/leveo/church4christ/issues/new/choose) or a
-[Discussion](https://github.com/leveo/church4christ/discussions) before you start, so
+[Issue](https://github.com/EquipWorks/church4christ/issues/new/choose) or a
+[Discussion](https://github.com/EquipWorks/church4christ/discussions) before you start, so
 maintainers and other contributors can agree on the problem, the scope, and how the idea
 fits the project. Small, well-scoped fixes can go straight to a pull request.
 
 **Bugs.** Search existing issues first, then file a report with the
-[bug report template](https://github.com/leveo/church4christ/issues/new?template=bug_report.md).
+[bug report template](https://github.com/EquipWorks/church4christ/issues/new?template=bug_report.md).
 Include steps to reproduce, what you expected, and your environment. Use fictional data
 only. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
@@ -41,7 +41,7 @@ church terminology. There are two ways to submit a language update.
 1. Read a few screens in your language on the [live demo](https://demo.church4christ.org)
    or a local site.
 2. Open a
-   [Translation review & update](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+   [Translation review & update](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
    Issue.
 3. Fill in the target language, the type of update, where the text appears, and a table of
    current text versus suggested native phrasing. You can list several strings in one Issue.
@@ -89,12 +89,12 @@ If you are new to the project, start with a small, well-defined task:
 - **Native-speaker translation review.** Check existing wording in any of the 12
   interface languages for accuracy, natural phrasing, and church or theological terms.
   Use the
-  [Translation review & update](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+  [Translation review & update](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
   Issue template; no coding is required. If you prefer to edit the files yourself, follow
   the developer path above and [docs/i18n.md](docs/i18n.md).
 - Issues labeled
-  [`good first issue`](https://github.com/leveo/church4christ/labels/good%20first%20issue)
-  or [`help wanted`](https://github.com/leveo/church4christ/labels/help%20wanted)
+  [`good first issue`](https://github.com/EquipWorks/church4christ/labels/good%20first%20issue)
+  or [`help wanted`](https://github.com/EquipWorks/church4christ/labels/help%20wanted)
 - Documentation fixes that make setup, contributing, or a feature guide clearer
 
 Leave a comment on the issue before you start so two people do not pick up the same task.
@@ -108,7 +108,7 @@ coding agents should also read [AGENTS.md](AGENTS.md), or [CLAUDE.md](CLAUDE.md)
 You need [Node.js](https://nodejs.org/) 26.14.0+. Then:
 
 ```bash
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 npm run onboard                     # complete and save the browser form, then Ctrl+C

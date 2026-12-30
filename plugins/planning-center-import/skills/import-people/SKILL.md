@@ -21,7 +21,7 @@ Details, limits, and every reason code are in `docs/planning-center-mcp.md` in t
 
 Work from the repository root. `package.json` must have the `planning-center:convert` script.
 If it does not, stop and tell the operator: "Open a current Church4Christ checkout (clone
-https://github.com/leveo/church4christ, or update yours), run `npm ci`, and start again there."
+https://github.com/EquipWorks/church4christ, or update yours), run `npm ci`, and start again there."
 If `node_modules` is missing, run `npm ci`.
 
 Before anything is saved, run `git check-ignore -q .church/imports/planning-center/raw/page.json`.

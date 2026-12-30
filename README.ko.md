@@ -6,8 +6,8 @@
 
 *이 문서는 [README.md](README.md)의 번역본이며, 공식 기준은 영어 README.md입니다. AI의 도움으로 번역했으며, 원어민의 수정 제안을 환영합니다.*
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -99,16 +99,16 @@ Claude Code와 OpenAI Codex용 `planning-center-import` 플러그인을 쓰면 �
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-Claude Code 안에서는 `/plugin install planning-center-import --marketplace leveo/church4christ`로도 같은 작업을 할 수 있습니다. 전체 절차, 필드 매핑, 개인정보 규칙은 [Planning Center에서 교인 정보 옮기기](docs/planning-center-mcp.md)에 있습니다.
+Claude Code 안에서는 `/plugin install planning-center-import --marketplace EquipWorks/church4christ`로도 같은 작업을 할 수 있습니다. 전체 절차, 필드 매핑, 개인정보 규칙은 [Planning Center에서 교인 정보 옮기기](docs/planning-center-mcp.md)에 있습니다.
 
 **아직 대체하지 못하는 부분.** 네이티브 모바일 앱은 없으며(교인은 [설치형 교인 앱](docs/features/member-app.md)을 씁니다), 양방향 문자 대화, 찬양곡 라이브러리, 예배 찬양곡 계획도 없습니다(예배 흐름 모듈은 예배 순서지와 리허설을 다룹니다). Stripe를 통한 온라인 헌금(카드와 계좌 이체)은 서비스 시작 체크리스트를 마칠 때까지 테스트 모드로 실행되며, 유료 행사 등록도 같은 Stripe 모드를 씁니다. 헌금 모듈은 수표와 현금도 오프라인 장부에 기록하고 연간 헌금 내역서를 만들어 줍니다. 지출 정산도 처리할 수 있지만 회계 시스템은 아닙니다. Church4Christ는 우리 팀이 직접 운영하고 유지 관리하는 기반이며, 업체의 지원이 따르는 호스팅형 서비스가 아닙니다.
 
@@ -122,11 +122,11 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 
 | 필요한 것 | 시작할 곳 | 프리셋 |
 |---|---|---|
-| 어린이 체크인 키오스크 | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| 봉사 일정 | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| 소그룹 관리 | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| 행사 등록과 체크인 | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| 교회 웹사이트와 CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| 어린이 체크인 키오스크 | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| 봉사 일정 | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| 소그룹 관리 | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| 행사 등록과 체크인 | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| 교회 웹사이트와 CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 이 에디션들에는 별도의 코드가 없으므로 따로 유지 관리할 것이 없습니다. 에디션을 건너뛰고 여기서 바로 `npm run onboard -- --preset checkin`을 실행해도 됩니다. **설정 → 모듈**에서 언제든 기능을 더 켤 수 있습니다. [단일 기능 에디션](docs/editions.md)을 참고하세요.
 
@@ -272,7 +272,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -391,8 +391,8 @@ Church4Christ는 **[GNU 일반 공중 사용 허가서 3판](LICENSE)**(GPL-3.0)
 
 외부 기여를 환영합니다. 버그 제보, 기능 요청과 개선, 번역, 문서, 풀 리퀘스트 모두 좋습니다. 특히 12개 인터페이스 언어의 기존 번역을 정확성, 자연스러운 표현, 교회·신학 용어 면에서 검토하고 확인해 주실 원어민을 환영합니다. fork 후 풀 리퀘스트를 보내는 흐름, 개발 환경 설정, 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)를 따라 주세요.
 
-- 버그 제보나 기능 제안은 [GitHub Issues](https://github.com/leveo/church4christ/issues)에 올려 주세요. 버그 제보 또는 기능 요청 템플릿을 사용하세요. 열린 아이디어와 질문은 [GitHub Discussions](https://github.com/leveo/church4christ/discussions)에 남겨 주세요.
-- 원어민은 [번역 검토 및 업데이트 템플릿](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)으로 번역을 확인하거나 고치거나 제안할 수 있습니다. 코딩은 필요하지 않습니다. 언어 파일을 직접 수정하려면 [`docs/i18n.md`](docs/i18n.md)와 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 따르세요.
+- 버그 제보나 기능 제안은 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues)에 올려 주세요. 버그 제보 또는 기능 요청 템플릿을 사용하세요. 열린 아이디어와 질문은 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)에 남겨 주세요.
+- 원어민은 [번역 검토 및 업데이트 템플릿](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)으로 번역을 확인하거나 고치거나 제안할 수 있습니다. 코딩은 필요하지 않습니다. 언어 파일을 직접 수정하려면 [`docs/i18n.md`](docs/i18n.md)와 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 따르세요.
 - 보안 문제는 [`SECURITY.md`](SECURITY.md)에 안내된 대로 비공개로 알려 주세요.
 - 아직 끝나지 않은 알려진 엔지니어링 작업(신뢰성, 성능, 하드코딩된 값, 빌드 시간)은 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)에 있습니다.
 

@@ -6,8 +6,8 @@
 
 *Đây là bản dịch của [README.md](README.md), bản tiếng Anh là bản chính thức. Bản dịch có sự hỗ trợ của AI; rất hoan nghênh những góp ý sửa lỗi từ người bản ngữ.*
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -179,16 +179,16 @@ sang mà không cần tự lập bảng tính.
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-Trong Claude Code, `/plugin install planning-center-import --marketplace leveo/church4christ`
+Trong Claude Code, `/plugin install planning-center-import --marketplace EquipWorks/church4christ`
 cũng làm điều tương tự. Toàn bộ quy trình, cách ánh xạ trường dữ liệu và các quy tắc về quyền riêng tư có trong
 [Chuyển danh sách người khỏi Planning Center](docs/planning-center-mcp.md).
 
@@ -214,11 +214,11 @@ một mảng được bật, dùng cơ sở dữ liệu Cloudflare D1 mặc đ�
 
 | Nếu bạn cần | Hãy bắt đầu với | Preset |
 |---|---|---|
-| Máy kiosk điểm danh cho trẻ em | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| Xếp lịch tình nguyện viên | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| Quản lý nhóm nhỏ | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| Đăng ký và điểm danh sự kiện | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| Website Hội Thánh và CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| Máy kiosk điểm danh cho trẻ em | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| Xếp lịch tình nguyện viên | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| Quản lý nhóm nhỏ | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| Đăng ký và điểm danh sự kiện | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| Website Hội Thánh và CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 Các phiên bản này không chứa mã riêng, nên không có gì thêm phải bảo trì. Bạn cũng có thể
 bỏ qua chúng và chạy `npm run onboard -- --preset checkin` ngay tại đây. Hãy bật thêm tính năng bất cứ lúc nào
@@ -422,7 +422,7 @@ onboarding trên trình duyệt khuyến nghị **Website + Community** với **
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -667,11 +667,11 @@ cách diễn đạt tự nhiên, và thuật ngữ Hội Thánh hoặc thần h�
 và năm quy tắc của dự án, đồng thời tuân theo [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 - Báo lỗi hoặc đề xuất cải tiến trên
-  [GitHub Issues](https://github.com/leveo/church4christ/issues). Hãy dùng mẫu báo lỗi
+  [GitHub Issues](https://github.com/EquipWorks/church4christ/issues). Hãy dùng mẫu báo lỗi
   hoặc mẫu đề xuất tính năng. Ý tưởng mở và hỏi đáp thuộc về
-  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+  [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions).
 - Người bản ngữ có thể xác nhận, sửa, hoặc đề xuất câu chữ giao diện bằng
-  mẫu [Duyệt và cập nhật bản dịch](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  mẫu [Duyệt và cập nhật bản dịch](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md).
   Không cần viết mã. Nếu muốn tự sửa tệp ngôn ngữ, hãy theo [`docs/i18n.md`](docs/i18n.md)
   và [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Báo cáo vấn đề bảo mật một cách riêng tư, như mô tả trong [`SECURITY.md`](SECURITY.md).

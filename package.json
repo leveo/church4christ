@@ -23,13 +23,13 @@
     "cloudflare-d1",
     "supabase"
   ],
-  "homepage": "https://github.com/leveo/church4christ#readme",
+  "homepage": "https://github.com/EquipWorks/church4christ#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leveo/church4christ.git"
+    "url": "git+https://github.com/EquipWorks/church4christ.git"
   },
   "bugs": {
-    "url": "https://github.com/leveo/church4christ/issues"
+    "url": "https://github.com/EquipWorks/church4christ/issues"
   },
   "private": true,
   "license": "GPL-3.0-only",

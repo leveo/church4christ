@@ -8,8 +8,8 @@ abstract: >-
   built on Astro and Cloudflare Workers.
 authors:
   - name: "Church4Christ contributors"
-    website: "https://github.com/leveo/church4christ/graphs/contributors"
-repository-code: "https://github.com/leveo/church4christ"
+    website: "https://github.com/EquipWorks/church4christ/graphs/contributors"
+repository-code: "https://github.com/EquipWorks/church4christ"
 url: "https://church4christ.org"
 license: GPL-3.0-only
 version: 1.9.0

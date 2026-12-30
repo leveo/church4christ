@@ -84,7 +84,7 @@ option: the plugin's setting decides what it asks for.
 1. Install it from a terminal:
 
    ```sh
-   claude plugin marketplace add leveo/church4christ
+   claude plugin marketplace add EquipWorks/church4christ
    claude plugin install planning-center-import@church4christ
    ```
 
@@ -103,7 +103,7 @@ option: the plugin's setting decides what it asks for.
 1. Install it from a terminal:
 
    ```sh
-   codex plugin marketplace add leveo/church4christ
+   codex plugin marketplace add EquipWorks/church4christ
    codex plugin add planning-center-import@church4christ
    ```
 
@@ -120,7 +120,7 @@ option: the plugin's setting decides what it asks for.
 While the plugin is installed, Codex contacts the server's address when a session starts, even if
 you have not signed in. Remove the plugin after the import to stop that.
 
-In either tool you can give `./` instead of `leveo/church4christ` to install from the checkout you
+In either tool you can give `./` instead of `EquipWorks/church4christ` to install from the checkout you
 are in. When you no longer need the plugin, remove it with `claude plugin uninstall` or
 `codex plugin remove`, followed by `planning-center-import@church4christ`.
 

@@ -37,7 +37,7 @@ repository keeps setup scripts, SQL files and its Wrangler baseline in LF format
 ## People: start in the browser
 
 ```sh
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 npm run onboard

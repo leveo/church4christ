@@ -3,18 +3,18 @@
   "description": "Agent plugins for running a Church4Christ site.",
   "owner": {
     "name": "Church4Christ contributors",
-    "url": "https://github.com/leveo/church4christ"
+    "url": "https://github.com/EquipWorks/church4christ"
   },
   "plugins": [
     {
       "name": "planning-center-import",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "source": "./plugins/planning-center-import",
       "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ."
     },
     {
       "name": "quickbooks-expenses",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "./plugins/quickbooks-expenses",
       "description": "Prepare the Church4Christ expense budget from QuickBooks Online and compare paid expenses with the books, through Intuit's local MCP server."
     }

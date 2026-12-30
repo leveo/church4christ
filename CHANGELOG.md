@@ -51,6 +51,12 @@ than published to npm.
   responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
   get it.
 - The Planning Center converter maps the membership value `Attender` to `regular` by default.
+- **The repository moved to the EquipWorks organization on GitHub.** The new address is
+  <https://github.com/EquipWorks/church4christ>; the single-feature editions and the Canvas source
+  repository moved with it. Old links, clones, and plugin marketplaces keep working because GitHub
+  redirects them. To use the new address in an existing clone, run
+  `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin versions
+  0.1.4 (`planning-center-import`) and 0.1.1 (`quickbooks-expenses`) carry the new links.
 
 ## [1.9.0] - 2026-12-14
 

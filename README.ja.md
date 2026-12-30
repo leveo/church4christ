@@ -6,8 +6,8 @@
 
 *これは [README.md](README.md) の翻訳です。正式版は英語の README.md です。AI の支援による翻訳です。ネイティブの方からの修正を歓迎します。*
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -99,16 +99,16 @@ Claude Code と OpenAI Codex 向けの `planning-center-import` プラグイン�
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-Claude Code の中では、`/plugin install planning-center-import --marketplace leveo/church4christ` でも同じことができます。詳しい手順、項目の対応、プライバシーのルールは、[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)にあります。
+Claude Code の中では、`/plugin install planning-center-import --marketplace EquipWorks/church4christ` でも同じことができます。詳しい手順、項目の対応、プライバシーのルールは、[Planning Center から会員データを移す手順](docs/planning-center-mcp.md)にあります。
 
 **まだ代替できないもの。** ネイティブのモバイルアプリ（教会員は[インストールできる教会員アプリ](docs/features/member-app.md)を使います）、双方向のテキストメッセージ、賛美歌ライブラリ、賛美の曲の計画（奉仕フローは進行表とリハーサルをカバーします）はありません。Stripe（カードと銀行引き落とし）によるオンライン献金は、公開前チェックリストを完了するまでテストモードで動作します。有料のイベント申込も同じ Stripe のモードを使います。献金モジュールは、小切手と現金もオフラインの台帳に記録し、年間の献金明細書を作成します。立替経費の精算も扱えますが、会計システムではありません。Church4Christ は、自分たちのチームが運用し保守する基盤であり、ベンダーのサポートが付くホスト型サービスではありません。
 
@@ -122,11 +122,11 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 
 | 必要なもの | 最初に使うもの | プリセット |
 |---|---|---|
-| 子どものチェックイン用キオスク | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| 奉仕スケジュール | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| 小グループの管理 | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| イベント申込と受付 | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| 教会ウェブサイトと CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| 子どものチェックイン用キオスク | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| 奉仕スケジュール | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| 小グループの管理 | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| イベント申込と受付 | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| 教会ウェブサイトと CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 これらのエディションに独自のコードはないので、余分に保守するものはありません。エディションを使わずに、ここで `npm run onboard -- --preset checkin` を実行することもできます。**設定 → モジュール**で、いつでも機能を追加できます。[単一機能のエディション](docs/editions.md)をご覧ください。
 
@@ -272,7 +272,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -391,8 +391,8 @@ Church4Christ は、**[GNU 一般公衆利用許諾書第 3 版](LICENSE)**（GP
 
 外部からのコントリビューションを歓迎します。バグ報告、機能リクエストや改善、翻訳、ドキュメント、プルリクエストなどです。とくに、12 のインターフェース言語の既存の翻訳を、正確さ、自然な言い回し、教会や神学の用語の観点から確認してくださる母語話者を歓迎します。fork してプルリクエストを送る流れ、開発環境のセットアップ、プロジェクトの 5 つのルールについては、まず [`CONTRIBUTING.md`](CONTRIBUTING.md) をお読みください。あわせて [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) に従ってください。
 
-- バグ報告や機能の提案は [GitHub Issues](https://github.com/leveo/church4christ/issues) へ。バグ報告または機能リクエストのテンプレートを使ってください。まだ固まっていないアイデアや質問は [GitHub Discussions](https://github.com/leveo/church4christ/discussions) へ。
-- 母語話者は [翻訳レビューと更新のテンプレート](https://github.com/leveo/church4christ/issues/new?template=translation_review.md) で訳文の確認、修正、提案ができます。コードを書く必要はありません。言語ファイルを自分で編集する場合は [`docs/i18n.md`](docs/i18n.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) に従ってください。
+- バグ報告や機能の提案は [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) へ。バグ報告または機能リクエストのテンプレートを使ってください。まだ固まっていないアイデアや質問は [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions) へ。
+- 母語話者は [翻訳レビューと更新のテンプレート](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md) で訳文の確認、修正、提案ができます。コードを書く必要はありません。言語ファイルを自分で編集する場合は [`docs/i18n.md`](docs/i18n.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) に従ってください。
 - セキュリティ上の問題は [`SECURITY.md`](SECURITY.md) の手順で非公開に報告してください。
 - まだ終わっていない既知のエンジニアリング作業（信頼性、性能、ハードコードされた値、ビルド時間）は [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md) にあります。
 

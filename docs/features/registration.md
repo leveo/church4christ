@@ -628,7 +628,7 @@ groups ([Event logistics](event-logistics.md)) stay off until you turn them on i
 for example `npm run setup -- --mode local --preset event-registration --backend supabase`, then
 follow the Stripe steps below. An existing D1 site is not moved to Supabase automatically. The
 same setup is published as the
-[church-event-registration](https://github.com/leveo/church-event-registration) edition; see
+[church-event-registration](https://github.com/EquipWorks/church-event-registration) edition; see
 [Single-feature editions](../editions.md).
 
 **On D1 (free events).** Nothing extra is needed. If you are upgrading an existing D1 church,

@@ -38,7 +38,7 @@ Retain selectable Harvest/Midnight themes; renew default Sanctuary with light/da
 - [x] 9. Release validation: all 21 modules explicitly checked against this inventory;
   English/Chinese desktop/mobile screenshots, keyboard checks, fresh setup/media verification,
   Node/Workers/Postgres tests as appropriate, Astro check, token lint, production build,
-  smoke and E2E. Delivery and remote CI are tracked in [PR #37](https://github.com/leveo/church4christ/pull/37).
+  smoke and E2E. Delivery and remote CI are tracked in [PR #37](https://github.com/EquipWorks/church4christ/pull/37).
 
 ## Required boundaries
 
@@ -118,4 +118,4 @@ All 21 principal module bodies now have dedicated layouts; see [module-coverage.
 - Final rebuilt-worker E2E: D1 363/363 across 30 suites (29.39s); PostgreSQL 150/150 across 14 suites (43.68s), including 103 rendered design surfaces. The subsequent production build passed and confirmed development screenshot sessions and the test email sink are excluded.
 - Subsequent complete PostgreSQL run under the documented UTC session configuration: **630/630 across 57 suites** (83.08s).
 - The real production smoke script was observed failing on its old homepage title assertion. Updated that assertion to the two lines of the new title; the complete smoke run then passed, including routing, protected redirects, anti-enumeration, public pages, localization and response headers.
-- Remote CI and the merge record are tracked in [PR #37](https://github.com/leveo/church4christ/pull/37).
+- Remote CI and the merge record are tracked in [PR #37](https://github.com/EquipWorks/church4christ/pull/37).
