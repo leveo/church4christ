@@ -6,8 +6,8 @@
 
 *यह [README.md](README.md) का अनुवाद है, जो अंग्रेज़ी का प्रामाणिक संस्करण है। यह अनुवाद AI की सहायता से किया गया है; मातृभाषा के पाठकों के सुधार का स्वागत है।*
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -178,16 +178,16 @@ Claude Code और OpenAI Codex के लिए `planning-center-import` प्
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-Claude Code के अंदर, `/plugin install planning-center-import --marketplace leveo/church4christ`
+Claude Code के अंदर, `/plugin install planning-center-import --marketplace EquipWorks/church4christ`
 भी यही करता है। पूरी प्रक्रिया, फ़ील्ड मैपिंग और गोपनीयता के नियम
 [Planning Center से सदस्यों को लाने की मार्गदर्शिका](docs/planning-center-mcp.md) (अंग्रेज़ी में) में हैं।
 
@@ -213,11 +213,11 @@ Church4Christ एक स्वतंत्र परियोजना है �
 
 | यदि आपको चाहिए | इससे शुरू करें | Preset |
 |---|---|---|
-| बच्चों का चेक-इन कियोस्क | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| स्वयंसेवक शेड्यूलिंग | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| छोटे समूहों का प्रबंधन | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| कार्यक्रम पंजीकरण और चेक-इन | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| कलीसिया की वेबसाइट और CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| बच्चों का चेक-इन कियोस्क | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| स्वयंसेवक शेड्यूलिंग | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| छोटे समूहों का प्रबंधन | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| कार्यक्रम पंजीकरण और चेक-इन | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| कलीसिया की वेबसाइट और CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 इन संस्करणों में अलग कोड नहीं है, इसलिए अतिरिक्त रखरखाव कुछ नहीं है। आप इन्हें छोड़कर
 यहीं `npm run onboard -- --preset checkin` भी चला सकते हैं। **Settings → Modules** में कभी भी और सुविधाएँ
@@ -419,7 +419,7 @@ Main, Events, Groups और Giving टैब हैं और जिसे व�
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -662,11 +662,11 @@ AGPL-शैली का सोर्स-साझाकरण दायित�
 [`CONTRIBUTING.md`](CONTRIBUTING.md) से शुरू करें, और [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) का पालन करें।
 
 - बग बताने या सुधार सुझाने के लिए
-  [GitHub Issues](https://github.com/leveo/church4christ/issues) का उपयोग करें। बग रिपोर्ट या
+  [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) का उपयोग करें। बग रिपोर्ट या
   सुविधा अनुरोध टेम्पलेट इस्तेमाल करें। खुले विचार और प्रश्न
-  [GitHub Discussions](https://github.com/leveo/church4christ/discussions) में रखें।
+  [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions) में रखें।
 - मातृभाषी
-  [अनुवाद समीक्षा और अद्यतन टेम्पलेट](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+  [अनुवाद समीक्षा और अद्यतन टेम्पलेट](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
   से अनुवाद जाँच, सुधार, या सुझाव दे सकते हैं। कोड लिखने की आवश्यकता नहीं है। भाषा फ़ाइलें स्वयं संपादित करने के लिए
   [`docs/i18n.md`](docs/i18n.md) और [`CONTRIBUTING.md`](CONTRIBUTING.md) देखें।
 - सुरक्षा समस्या की निजी रिपोर्ट [`SECURITY.md`](SECURITY.md) में बताए अनुसार करें।

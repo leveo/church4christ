@@ -143,11 +143,11 @@ codex mcp add quickbooks -- node <clone>/dist/index.js                   # OpenA
 
 ```bash
 # Claude Code
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install quickbooks-expenses@church4christ
 
 # OpenAI Codex
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add quickbooks-expenses@church4christ
 ```
 

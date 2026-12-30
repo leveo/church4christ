@@ -47,9 +47,9 @@ describe('edition renderer', () => {
       );
       const readme = files['README.md'];
       expect(readme.startsWith(`# ${edition.title}\n`)).toBe(true);
-      expect(readme).toContain(`--branch ${version} https://github.com/leveo/church4christ.git`);
+      expect(readme).toContain(`--branch ${version} https://github.com/EquipWorks/church4christ.git`);
       expect(readme).toContain(`npm run onboard -- --preset ${edition.preset}`);
-      expect(readme).toContain(`https://raw.githubusercontent.com/leveo/church4christ/${version}/docs/images/`);
+      expect(readme).toContain(`https://raw.githubusercontent.com/EquipWorks/church4christ/${version}/docs/images/`);
       expect(readme).toContain(config.demoUrl);
       expect(files['AGENTS.md']).toContain(`--preset ${edition.preset}`);
       expect(files.LICENSE).toBe(readFileSync('LICENSE', 'utf8'));

@@ -127,12 +127,12 @@ upstream `LICENSE` and `COPYRIGHT` notices preserved. Church4Christ Learning —
 not affiliated with, sponsored by, or endorsed by Instructure, Inc.
 
 The derivative lives in a separate repository/checkout and deployment. Its
-[`CHURCH4CHRIST_NOTICE.md`](https://github.com/leveo/canvas-lms/blob/57c5ad2505cf69c95faead538995fc59c6c38fe8/CHURCH4CHRIST_NOTICE.md)
+[`CHURCH4CHRIST_NOTICE.md`](https://github.com/EquipWorks/canvas-lms/blob/57c5ad2505cf69c95faead538995fc59c6c38fe8/CHURCH4CHRIST_NOTICE.md)
 records the pinned upstream, modification history, no-endorsement notice, and the obligation for
 deployed modified versions to prominently offer corresponding source to remote users. This 1.1.0
 documentation was audited against published derivative revision
-[`57c5ad2505cf69c95faead538995fc59c6c38fe8`](https://github.com/leveo/canvas-lms/tree/57c5ad2505cf69c95faead538995fc59c6c38fe8)
-in the [Church4Christ Canvas derivative source repository](https://github.com/leveo/canvas-lms).
+[`57c5ad2505cf69c95faead538995fc59c6c38fe8`](https://github.com/EquipWorks/canvas-lms/tree/57c5ad2505cf69c95faead538995fc59c6c38fe8)
+in the [Church4Christ Canvas derivative source repository](https://github.com/EquipWorks/canvas-lms).
 A deployment must link to the exact corresponding source for its own build, not merely to an
 unrelated or moving branch. That legal/source boundary is separate from Church4Christ's GPLv3
 application license.

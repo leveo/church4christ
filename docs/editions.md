@@ -9,11 +9,11 @@ preset's features turned on.
 
 | Edition repository | Preset | Features |
 |---|---|---|
-| [`church-checkin`](https://github.com/leveo/church-checkin) | `checkin` | People & Households, Children Check-in |
-| [`church-volunteer-scheduling`](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` | Volunteer Scheduling, Spiritual Gifts, People & Households |
-| [`church-small-groups`](https://github.com/leveo/church-small-groups) | `small-groups` | Groups, Fellowships, People & Households |
-| [`church-event-registration`](https://github.com/leveo/church-event-registration) | `event-registration` | Registration |
-| [`church-website-cms`](https://github.com/leveo/church-website-cms) | `website` | The website preset |
+| [`church-checkin`](https://github.com/EquipWorks/church-checkin) | `checkin` | People & Households, Children Check-in |
+| [`church-volunteer-scheduling`](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` | Volunteer Scheduling, Spiritual Gifts, People & Households |
+| [`church-small-groups`](https://github.com/EquipWorks/church-small-groups) | `small-groups` | Groups, Fellowships, People & Households |
+| [`church-event-registration`](https://github.com/EquipWorks/church-event-registration) | `event-registration` | Registration |
+| [`church-website-cms`](https://github.com/EquipWorks/church-website-cms) | `website` | The website preset |
 
 Every edition runs on the default Cloudflare D1 database. On D1 the event registration edition
 takes free sign-ups only; a church that wants to charge for events installs with Supabase
@@ -51,8 +51,8 @@ After a release tag exists, render the editions and publish each one:
 2. For each edition, clone its repository, replace the files with the rendered set, and
    commit only if something changed (`docs: pin edition to vX.Y.Z`). Push without force.
 3. Keep repository metadata in sync with `edition.json`:
-   `gh repo edit leveo/<repo> --description "…" --homepage "…" --add-topic …`.
+   `gh repo edit EquipWorks/<repo> --description "…" --homepage "…" --add-topic …`.
 
-A new edition repository is created once with `gh repo create leveo/<repo> --public`, then
+A new edition repository is created once with `gh repo create EquipWorks/<repo> --public`, then
 published the same way. Turn off its wiki and projects; issues stay on so the contact links
 show, and the template sends people to this repository.

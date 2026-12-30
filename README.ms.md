@@ -6,8 +6,8 @@
 
 *Ini ialah terjemahan [README.md](README.md), iaitu versi bahasa Inggeris yang menjadi rujukan sah. Dibantu AI; pembetulan daripada penutur asli amat dialu-alukan.*
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -176,16 +176,16 @@ tanpa hamparan yang dibina secara manual.
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-Dalam Claude Code, `/plugin install planning-center-import --marketplace leveo/church4christ`
+Dalam Claude Code, `/plugin install planning-center-import --marketplace EquipWorks/church4christ`
 melakukan perkara yang sama. Prosedur penuh, pemetaan medan dan peraturan privasi terdapat dalam
 [Pindahkan individu keluar dari Planning Center](docs/planning-center-mcp.md).
 
@@ -211,11 +211,11 @@ satu bidang diaktifkan, menggunakan pangkalan data Cloudflare D1 lalai:
 
 | Jika anda perlukan | Mulakan dengan | Pratetap |
 |---|---|---|
-| Kiosk daftar masuk kanak-kanak | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| Jadual sukarelawan | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| Pengurusan kumpulan kecil | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| Pendaftaran dan daftar masuk acara | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| Laman web gereja dan CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| Kiosk daftar masuk kanak-kanak | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| Jadual sukarelawan | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| Pengurusan kumpulan kecil | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| Pendaftaran dan daftar masuk acara | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| Laman web gereja dan CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 Edisi ini tidak mengandungi kod berasingan, jadi tiada apa-apa tambahan yang perlu diselenggara. Anda juga boleh
 melangkaunya dan menjalankan `npm run onboard -- --preset checkin` di sini. Aktifkan ciri lain bila-bila masa
@@ -419,7 +419,7 @@ pelayar mengesyorkan **Website + Community** dengan **Cloudflare D1** untuk pela
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -665,11 +665,11 @@ ungkapan semula jadi, dan istilah gereja atau teologi. Mulakan dengan
 dan lima peraturan projek, serta ikut [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 - Laporkan pepijat atau cadangkan penambahbaikan di
-  [GitHub Issues](https://github.com/leveo/church4christ/issues). Gunakan templat laporan pepijat
+  [GitHub Issues](https://github.com/EquipWorks/church4christ/issues). Gunakan templat laporan pepijat
   atau permintaan ciri. Idea terbuka dan soal jawab berada di
-  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+  [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions).
 - Penutur asli boleh mengesahkan, membetulkan, atau mencadangkan teks antara muka dengan
-  templat [Semakan dan kemas kini terjemahan](https://github.com/leveo/church4christ/issues/new?template=translation_review.md).
+  templat [Semakan dan kemas kini terjemahan](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md).
   Tidak perlu menulis kod. Untuk menyunting fail bahasa sendiri, ikut [`docs/i18n.md`](docs/i18n.md)
   dan [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Laporkan isu keselamatan secara peribadi, seperti yang diterangkan dalam [`SECURITY.md`](SECURITY.md).

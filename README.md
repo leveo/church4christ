@@ -4,8 +4,8 @@
 
 <p align="center"><b>English</b> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-[![CI](https://github.com/leveo/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/leveo/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/leveo/church4christ?label=release)](https://github.com/leveo/church4christ/releases)
+[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
@@ -177,16 +177,16 @@ across without hand-built spreadsheets.
 
 ```sh
 # Claude Code: install, then run /planning-center-import:import-people in your checkout
-claude plugin marketplace add leveo/church4christ
+claude plugin marketplace add EquipWorks/church4christ
 claude plugin install planning-center-import@church4christ
 
 # OpenAI Codex: install and sign in, then type $ and choose planning-center-import:import-people
-codex plugin marketplace add leveo/church4christ
+codex plugin marketplace add EquipWorks/church4christ
 codex plugin add planning-center-import@church4christ
 codex mcp login planning-center
 ```
 
-Inside Claude Code, `/plugin install planning-center-import --marketplace leveo/church4christ`
+Inside Claude Code, `/plugin install planning-center-import --marketplace EquipWorks/church4christ`
 does the same. The full procedure, the field mapping and the privacy rules are in
 [Move people out of Planning Center](docs/planning-center-mcp.md).
 
@@ -212,11 +212,11 @@ one area turned on, using the default Cloudflare D1 database:
 
 | If you need | Start with | Preset |
 |---|---|---|
-| A kids check-in kiosk | [church-checkin](https://github.com/leveo/church-checkin) | `checkin` |
-| Volunteer scheduling | [church-volunteer-scheduling](https://github.com/leveo/church-volunteer-scheduling) | `volunteer-scheduling` |
-| Small group management | [church-small-groups](https://github.com/leveo/church-small-groups) | `small-groups` |
-| Event sign-up and a check-in desk | [church-event-registration](https://github.com/leveo/church-event-registration) | `event-registration` |
-| A church website and CMS | [church-website-cms](https://github.com/leveo/church-website-cms) | `website` |
+| A kids check-in kiosk | [church-checkin](https://github.com/EquipWorks/church-checkin) | `checkin` |
+| Volunteer scheduling | [church-volunteer-scheduling](https://github.com/EquipWorks/church-volunteer-scheduling) | `volunteer-scheduling` |
+| Small group management | [church-small-groups](https://github.com/EquipWorks/church-small-groups) | `small-groups` |
+| Event sign-up and a check-in desk | [church-event-registration](https://github.com/EquipWorks/church-event-registration) | `event-registration` |
+| A church website and CMS | [church-website-cms](https://github.com/EquipWorks/church-website-cms) | `website` |
 
 The editions contain no separate code, so there is nothing extra to maintain. You can also
 skip them and run `npm run onboard -- --preset checkin` here. Turn on more features any time
@@ -422,7 +422,7 @@ onboarding recommends **Website + Community** with **Cloudflare D1** for the fir
 
 ```bash
 # 1. Get the code and install it
-git clone https://github.com/leveo/church4christ.git
+git clone https://github.com/EquipWorks/church4christ.git
 cd church4christ
 npm ci
 
@@ -668,11 +668,11 @@ accuracy, natural phrasing, and church or theological terminology. Start with
 and the project's five rules, and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 - Report a bug or propose an enhancement with
-  [GitHub Issues](https://github.com/leveo/church4christ/issues). Use the bug report or
+  [GitHub Issues](https://github.com/EquipWorks/church4christ/issues). Use the bug report or
   feature request template. Open ideas and Q&A belong in
-  [GitHub Discussions](https://github.com/leveo/church4christ/discussions).
+  [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions).
 - Native speakers can validate, correct, or propose interface wording with the
-  [Translation review & update](https://github.com/leveo/church4christ/issues/new?template=translation_review.md)
+  [Translation review & update](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
   template. No coding is required. To edit the locale files yourself, follow
   [`docs/i18n.md`](docs/i18n.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Report a security issue privately, as described in [`SECURITY.md`](SECURITY.md).

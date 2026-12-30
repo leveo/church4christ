@@ -73,7 +73,7 @@ shares data with the main installation. Use a **separate clone**: the installer 
 `wrangler.jsonc`, `church.config.json` and `.church/` in the checkout it runs in.
 
 ```sh
-git clone https://github.com/leveo/church4christ.git church4christ-app-demo
+git clone https://github.com/EquipWorks/church4christ.git church4christ-app-demo
 cd church4christ-app-demo
 npm ci
 npx wrangler login     # the Cloudflare account that has church4christ.org
