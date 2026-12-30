@@ -11,12 +11,6 @@
       "version": "0.1.4",
       "source": "./plugins/planning-center-import",
       "description": "Connect Planning Center's official MCP server and prepare its people and households for import into Church4Christ."
-    },
-    {
-      "name": "quickbooks-expenses",
-      "version": "0.1.1",
-      "source": "./plugins/quickbooks-expenses",
-      "description": "Prepare the Church4Christ expense budget from QuickBooks Online and compare paid expenses with the books, through Intuit's local MCP server."
     }
   ]
 }

@@ -22,7 +22,6 @@ import { runGoogleClassroomRegistrationRenewalPass } from './learningGoogleRegis
 import { runScheduledLearningSyncPass } from './learningSyncOrchestration';
 import { CRON_DRAIN_LIMIT as MEMBER_MESSAGE_CRON_LIMIT, drainMemberMessages } from './memberMessages';
 import type { ModuleKey } from './modules';
-import { runQuickbooksDrain } from './quickbooksSync';
 import { enqueueDuePlanningCenterSyncJobs, runPlanningCenterSyncPass } from './planningCenterSync';
 import { sendPlanningReminders } from './planningNotify';
 import { sweepOutbox } from './regMessaging';
@@ -157,14 +156,6 @@ export const SCHEDULED_WORK: Record<ScheduleId, ScheduledWork> = {
         run: async ({ env }) => {
           try { await runStatementDrain(env as never); }
           catch (error) { console.error('giving statement drain failed', error instanceof Error ? error.name : 'unknown'); }
-        },
-      },
-      {
-        // Paid expenses waiting for QuickBooks. Checks Giving itself; does nothing without the QuickBooks secrets.
-        id: 'quickbooks-expenses',
-        run: async ({ env }) => {
-          try { await runQuickbooksDrain(env as never); }
-          catch (error) { console.error('quickbooks drain failed', error instanceof Error ? error.name : 'unknown'); }
         },
       },
     ],

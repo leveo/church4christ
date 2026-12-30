@@ -132,7 +132,6 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
   <FinanceHeader locale={lang} title={heading} description={copy.ledgerIntro}>
     <a href="/admin/giving/statements" class="text-primary hover:underline">{t(lang, 'admin.giving.statements')}</a>
     <a href={`/admin/giving/export.csv${exportQuery}`} class="text-primary hover:underline">{t(lang, 'admin.giving.exportCsv')}</a>
-    <a href="/admin/giving/expenses" class="text-primary hover:underline">{t(lang, 'expenses.title')}</a>
     <a href="/admin/giving/reconcile" class="text-primary hover:underline">{t(lang, 'admin.giving.reconcile')}</a>
     <a href="/admin/giving/funds" class="text-primary hover:underline">{t(lang, 'admin.giving.funds')}</a>
     <a href="#finance-manual-entry" class={btn}>{copy.entry}</a>

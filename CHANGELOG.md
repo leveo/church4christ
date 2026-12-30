@@ -12,24 +12,6 @@ than published to npm.
 
 ### Added
 
-- **Expenses: reimbursements with receipts, approvals and a budget.** Part of Giving, so Supabase
-  only, and off until finance turns it on under **Giving → Expenses → Settings**. Members send
-  reimbursement requests and church card purchases with receipts; approvers sign in up to five
-  levels, chosen by budget area, line and amount; finance uploads the yearly budget as a CSV, records
-  payments, and sees what is paid, approved and left for each line. Requests and the budget export to
-  CSV. See [docs/features/expenses.md](docs/features/expenses.md). Operator impact: apply
-  `migrations-supabase/0051_giving_expenses.sql` before deploying (eleven new tables, one widened
-  check on `giving_audit_events`, no backfill). No new binding or cron trigger; the existing
-  five-minute schedule gets one more job. Receipts are stored in the existing R2 bucket under a
-  prefix that the public media route does not serve. Setup doctor expects the new tables. D1
-  installations see no change.
-- **Optional QuickBooks Online connection for expenses.** Finance connects a company, chooses an
-  account for each budget code, and sends paid expenses by hand or automatically. Operator impact:
-  nothing happens until `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` and `QUICKBOOKS_TOKEN_KEY`
-  are set as Worker secrets; `QUICKBOOKS_ENVIRONMENT` is `sandbox` unless set to `production`. A
-  second plugin for Claude Code and OpenAI Codex, `quickbooks-expenses`, prepares the budget file from
-  QuickBooks and compares paid expenses with the books through Intuit's local MCP server. See
-  [docs/quickbooks.md](docs/quickbooks.md). Not yet exercised against a live QuickBooks company.
 - **The Planning Center import keeps campuses apart.** An import puts everyone into one campus, and
   the converter did not say so when the Planning Center directory had several. The report now lists
   them, and `npm run planning-center:convert -- --campus <id>` writes the files of one campus, so each
@@ -61,8 +43,19 @@ than published to npm.
   <https://github.com/EquipWorks/church4christ>; the single-feature editions and the Canvas source
   repository moved with it. Old links, clones, and plugin marketplaces keep working because GitHub
   redirects them. To use the new address in an existing clone, run
-  `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin versions
-  0.1.4 (`planning-center-import`) and 0.1.1 (`quickbooks-expenses`) carry the new links.
+  `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin version
+  0.1.4 (`planning-center-import`) carries the new links.
+
+### Removed
+
+- **Expenses and the QuickBooks connection are held back for a later finance update.** They were on `main`
+  from 27 to 30 December 2026 and never in a release, so nothing changes for sites on a release or on Cloudflare
+  D1. Operator impact: a Supabase site installed or updated from `main` in those days keeps its expense tables and data,
+  but the pages are gone until the finance update; read
+  [Expenses are held back](docs/upgrade.md#expenses-are-held-back-main-from-27-to-30-december-2026) before
+  updating. Doctor and setup accept such a database, and merging two people records is refused while the record to be
+  merged away has expenses. There is no new migration; Supabase number `0051` stays
+  reserved for `0051_giving_expenses.sql`.
 
 ## [1.9.0] - 2026-12-14
 

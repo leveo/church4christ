@@ -48,8 +48,6 @@ do not invent a second provisioning path or replace setup with raw seed commands
   `planning-center-import` plugin; [docs/planning-center-mcp.md](docs/planning-center-mcp.md) has the
   install commands and the reference. Use read tools only, never write CSV rows yourself, and keep
   the data under `.church/imports/planning-center/`.
-- To build the expense budget from QuickBooks Online or compare paid expenses with it, use the
-  `quickbooks-expenses` plugin; see [docs/quickbooks.md](docs/quickbooks.md).
 - Keep secrets in environment variables or documented bindings, outside prompts, source,
   screenshots, and logs. `.church/`, `.dev.vars`, and `superpowers/` are local artifacts.
 
