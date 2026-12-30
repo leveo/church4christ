@@ -1,0 +1,135 @@
+import { env } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { openDb, type DbEnv } from '../../src/lib/dbProvider';
+import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
+import { MODULE_KEYS } from '../../src/lib/modules';
+import { get, post } from './helpers';
+
+const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
+const emails = ['admin@example.com', 'pastor.david@example.com', 'sarah.johnson@example.com', 'grace.lin@example.com', 'mark.liu@example.com'];
+const [admin, a, b, c, d] = emails;
+const cookies = new Map<string, string>();
+
+function submit(email: string, fields: Record<string, string> = {}) {
+  const body = new URLSearchParams({
+    locale: 'en', event_id: '920', checkoutRequestId: crypto.randomUUID(),
+    submission_key: crypto.randomUUID(), '921': 'Main dish', ...fields,
+  }).toString();
+  return () => post('/api/register/submit', body, { cookie: cookies.get(email)! });
+}
+
+function accepted(res: Response) {
+  expect(res.status).toBe(303);
+  expect(res.headers.get('location')).toMatch(/^\/en\/register\/manage\?new=1&campus=[\w-]+#t=[\w-]{43}$/);
+}
+
+async function mine(email: string) {
+  const res = await get('/en/my/events', { cookie: cookies.get(email)! });
+  expect(res.status).toBe(200);
+  return res.text();
+}
+
+export function registrationRaces() {
+  describe('Concurrent free registration through the worker', () => {
+    let db: ReturnType<typeof openDb>['db'];
+    const run = (sql: string) => db.prepare(sql).run();
+    const roster = async () => (await db.prepare(
+      'SELECT id, email, status, party_size FROM registrations WHERE event_id = 920 ORDER BY email',
+    ).all<{ id: number; email: string; status: string; party_size: number }>()).results;
+
+    async function notifications(...expected: string[]) {
+      const { results } = await db.prepare('SELECT kind, to_email FROM email_log').all<{ kind: string; to_email: string }>();
+      expect(results.map(m => m.kind + ':' + m.to_email).sort()).toEqual(expected.sort());
+    }
+
+    beforeEach(async ({ onTestFinished }) => {
+      const connection = openDb(env as unknown as DbEnv);
+      db = connection.db;
+      onTestFinished(connection.end);
+      for (const [index, email] of emails.entries()) {
+        cookies.set(email, SESSION_COOKIE + '=' + await mintSession(secret, { id: index + 1, email, sessionEpoch: 0 }));
+      }
+      const modules = new URLSearchParams({ action: 'modules' });
+      for (const key of MODULE_KEYS) modules.append('module.' + key, '1');
+      expect((await post('/admin/settings', modules.toString(), { cookie: cookies.get(admin)! })).status).toBe(303);
+      for (const table of ['reg_outbox', 'reg_activity', 'reg_answers', 'reg_attendees', 'registrations', 'reg_ticket_types', 'email_log', 'newcomer_rate_limits']) {
+        await run('DELETE FROM ' + table);
+      }
+      await run('UPDATE reg_events SET capacity = 1, waitlist_enabled = 1 WHERE id = 920');
+    });
+
+    for (const limit of ['event', 'ticket']) {
+      for (const waitlist of [true, false]) {
+        it('allocates the last ' + limit + ' place once with waitlist ' + (waitlist ? 'on' : 'off'), async () => {
+          const fields: Record<string, string> = {};
+          if (limit === 'ticket') {
+            await run('UPDATE reg_events SET capacity = 5 WHERE id = 920');
+            await run('INSERT INTO reg_ticket_types (id, event_id, price_cents, capacity) VALUES (901, 920, 0, 1)');
+            await run("INSERT INTO reg_ticket_type_i18n (ticket_type_id, locale, label) VALUES (901, 'en', 'Adult')");
+            fields.ticket_0 = '901';
+          }
+          if (!waitlist) await run('UPDATE reg_events SET waitlist_enabled = 0 WHERE id = 920');
+          const contenders = [a, b, c, d];
+          const responses = await Promise.all(contenders.map(email => submit(email, fields)()));
+          const rows = await roster();
+          expect(rows.map(r => r.status).sort()).toEqual(waitlist ? ['confirmed', 'waitlist', 'waitlist', 'waitlist'] : ['confirmed']);
+          for (const [i, res] of responses.entries()) {
+            const row = rows.find(r => r.email === contenders[i]);
+            if (row) accepted(res);
+            else {
+              expect(waitlist).toBe(false);
+              expect(res.status).toBe(303);
+              expect(res.headers.get('location')).toBe('/en/register/920?error=full');
+            }
+          }
+          const attendees = await db.prepare('SELECT ticket_type_id FROM reg_attendees').all();
+          expect(attendees.results).toEqual(rows.map(() => ({ ticket_type_id: limit === 'ticket' ? 901 : null })));
+          await notifications(...rows.map(r => 'regConfirm:' + r.email));
+          expect(await (await get('/en/register')).text()).toContain(waitlist ? 'Join the waitlist' : '>Full<');
+          if (waitlist) expect(await mine(rows.find(r => r.status === 'waitlist')!.email)).toContain('On the waitlist');
+        });
+      }
+    }
+
+    it('returns the existing registration on a simultaneous retry and mails once', async () => {
+      const retry = submit(a);
+      const responses = await Promise.all([retry(), retry()]);
+      expect(responses.map(r => r.status)).toEqual([303, 303]);
+      const rows = await roster();
+      expect(rows).toMatchObject([{ email: a, status: 'confirmed', party_size: 1 }]);
+      accepted(responses.find(r => r.headers.get('location')?.includes('#t='))!);
+      expect(responses.map(r => r.headers.get('location'))).toContain('/en/my/events/' + rows[0].id + '?new=1');
+      await notifications('regConfirm:' + a);
+      expect(await mine(a)).toContain('Confirmed');
+    });
+
+    it('promotes a whole waiting party only when parallel cancellations free enough places', async () => {
+      await run('UPDATE reg_events SET capacity = 3 WHERE id = 920');
+      accepted(await submit(a)());
+      accepted(await submit(b)());
+      accepted(await submit(c, { person_name_1: 'Guest One', person_name_2: 'Guest Two' })());
+      accepted(await submit(d, { person_name_1: 'Guest Three', person_name_2: 'Guest Four' })());
+      const before = await roster();
+      expect(before.find(r => r.email === c)).toMatchObject({ status: 'waitlist', party_size: 3 });
+      expect(before.find(r => r.email === d)).toMatchObject({ status: 'waitlist', party_size: 3 });
+      expect(await mine(c)).toContain('On the waitlist');
+      await notifications(...emails.slice(1).map(email => 'regConfirm:' + email));
+      await run('DELETE FROM email_log');
+      const cancel = (email: string) => post('/admin/registration/920',
+        'action=cancel&registration_id=' + before.find(r => r.email === email)!.id, { cookie: cookies.get(admin)! });
+      const results = await Promise.all([cancel(a), cancel(b)]);
+      expect(results.map(r => r.status)).toEqual([303, 303]);
+      const after = await roster();
+      expect(after.filter(r => r.status === 'cancelled').map(r => r.email).sort()).toEqual([a, b].sort());
+      expect(after).toHaveLength(4);
+      expect(after.find(r => r.email === c)).toMatchObject({ status: 'confirmed', party_size: 3 });
+      expect(after.find(r => r.email === d)).toMatchObject({ status: 'waitlist', party_size: 3 });
+      const guests = await db.prepare('SELECT name FROM reg_attendees WHERE registration_id = ?1 ORDER BY sort')
+        .bind(before.find(r => r.email === c)!.id).all<{ name: string }>();
+      expect(guests.results.map(r => r.name)).toEqual([expect.any(String), 'Guest One', 'Guest Two']);
+      await notifications('regCancelled:' + a, 'regCancelled:' + b, 'regPromoted:' + c);
+      expect(await mine(c)).toContain('Confirmed');
+      expect(await mine(d)).toContain('On the waitlist');
+    }, 15_000); // Four signups plus two cancellations exceeded 5s on Windows Docker.
+  });
+}
