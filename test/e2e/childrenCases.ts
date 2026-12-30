@@ -12,6 +12,22 @@ type Overlap = <T>(start: () => Promise<T>) => Promise<T>;
 
 // Register before any request warms the worker's dictionaries.
 export function kioskLanguages() {
+  it('uses the requested dictionary when language settings are unavailable', async () => {
+    const opened = openDb(env as unknown as DbEnv);
+    try {
+      await opened.db.prepare('ALTER TABLE settings RENAME TO paused_settings').run();
+      try {
+        const response = await get(path + '2?lang=de');
+        expect(response.status).toBe(500);
+        expect(await response.text()).toBe('Bitte wende dich an das Team.');
+      } finally {
+        await opened.db.prepare('ALTER TABLE paused_settings RENAME TO settings').run();
+      }
+    } finally {
+      await opened.end();
+    }
+  });
+
   for (const [url, label, status] of [
     [path.split('/household/')[0] + '?lang=de', 'Wähle zuerst einen Standort', 409],
     [path + '2?lang=pt', 'Selecione um campus', 409],
@@ -56,12 +72,25 @@ export function childrenCases(overlap: Overlap = start => start()) {
         expect(response.headers.get('cache-control')).toContain('no-store');
         expect(response.headers.get('content-type')).toContain('text/plain');
         expect(await response.text()).toBe('请向同工求助。');
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(response.headers.get('x-frame-options')).toBe('DENY');
+        expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
       } finally {
         await opened.db.prepare('ALTER TABLE paused_campuses RENAME TO campuses').run();
       }
     } finally {
       await opened.end();
     }
+  });
+
+  it('returns the standard response for an unavailable household', async () => {
+    expect((await get(path + '99999999999')).status).toBe(404);
+  });
+
+  it.each(['99999999999', '0', '-1', 'none', ''])('offers staff guidance for an unavailable visit (%s)', async id => {
+    const response = await post(path + '2', 'action=checkout&checkinId=' + id);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('Please ask a staff member for help');
   });
 
   it('opens the admin kiosk link for the only active campus', async () => {
@@ -115,11 +144,15 @@ export function childrenCases(overlap: Overlap = start => start()) {
       const events = '/admin/children/?tab=events';
       const body = 'action=save-event&name=HillPlay';
       const rows = async () => (await db.prepare("SELECT campus_id FROM checkin_events WHERE name = 'HillPlay'").all()).results;
+      const all = await get(events, headers);
+      expect(all.status).toBe(200);
+      expect(await all.text()).not.toContain('>Add event</button>');
       const refused = await post(events, body, headers);
       expect(refused.status).toBe(409);
       expect(await refused.text()).toContain('Switch campus');
       expect(await rows()).toEqual([]);
       await db.prepare('UPDATE campuses SET active = 0 WHERE id = 1').run();
+      expect(await (await get(events, headers)).text()).toContain('>Add event</button>');
       expect((await post(events, body, headers)).status).toBe(303);
       expect(await rows()).toEqual([{ campus_id: 86 }]);
       const tab = await get('/admin/children/?tab=kiosk', headers);
@@ -260,6 +293,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           expect(reload.status).toBe(200);
           const page = await reload.text();
           expect(page).toContain(form(first.id));
+          expect(page).toMatch(/<script[^>]*>[^<]*form\[data-kiosk-submit\][^<]*<\/script>/);
           expect(page.match(/<form method="post" data-kiosk-submit/g)).toHaveLength(2);
           expect(page).toContain('Use the first confirmation or ask a staff member');
           expect(page).toContain(`for="code-${first.id}"`);
@@ -373,7 +407,8 @@ export function childrenCases(overlap: Overlap = start => start()) {
           }
           const settings = () => db.prepare("SELECT value FROM settings WHERE key = 'children.kiosk_token'").first('value');
           const original = await settings();
-          await post('/admin/children?tab=kiosk', 'action=regen-token', headers);
+          expect((await post('/admin/children?tab=kiosk', 'action=regen-token&campusId=1', headers)).status).toBe(409);
+          expect((await post('/admin/children?tab=kiosk', 'action=regen-token', headers)).status).toBe(409);
           expect(await settings()).toBe(original);
           const choose = '/admin/children?tab=kiosk&open=1';
           const prompt = await get(path.split('/household/')[0], headers);
@@ -400,6 +435,7 @@ export function childrenCases(overlap: Overlap = start => start()) {
           const tab = await get(adminUrl, selected);
           const regenerate = 'action=regen-token&campusId=85';
           const other = { cookie: SESSION_COOKIE + '=' + jwt + '; c4c_campus=main' };
+          expect((await post(adminUrl, 'action=regen-token', selected)).status).toBe(409);
           expect((await post(adminUrl, regenerate, other)).status).toBe(409);
           expect(await settings()).toBe(original);
           expect((await get(target.pathname + target.search)).status).toBe(200);

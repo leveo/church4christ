@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import {
   DEFAULT_LOCALE,
   LOCALE_COOKIE,
+  SUPPORTED_LOCALES,
   isSupportedLocale,
   localeMeta,
   localePath,
@@ -117,7 +118,12 @@ const handleRequest = (async (context, next) => {
   // locale. `rest` is the locale-stripped path the route policy classifies.
   const { locale, rest } = pathWithoutLocale(pathname);
   context.locals.locale = locale ?? DEFAULT_LOCALE;
-  context.locals.locales = LEGACY_LOCALE_SETTINGS;
+  // Every dictionary ships with the worker, so a kiosk keeps the language in its
+  // link while the saved settings are unavailable.
+  const fallbackLocales: LocaleSettings = pathname.startsWith('/kiosk/')
+    ? { enabled: SUPPORTED_LOCALES, default: DEFAULT_LOCALE }
+    : LEGACY_LOCALE_SETTINGS;
+  context.locals.locales = fallbackLocales;
   context.locals.user = null;
   context.locals.assurance = null;
   context.locals.theme = THEME_DEFAULT;
@@ -203,7 +209,7 @@ const handleRequest = (async (context, next) => {
     try {
       localeSettings = await getLocaleSettings(db);
     } catch {
-      localeSettings = LEGACY_LOCALE_SETTINGS;
+      localeSettings = fallbackLocales;
     }
     context.locals.locales = localeSettings;
     const readsLocale = context.request.method === 'GET' || context.request.method === 'HEAD';
@@ -509,6 +515,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!context.url.pathname.startsWith('/kiosk/')) throw error;
     const lang = userLocale(context.url.searchParams.get('lang'), context.locals.locales);
     await loadDict(lang);
-    return kioskFailure(error, t(lang, 'kiosk.askStaff'));
+    const response = kioskFailure(error, t(lang, 'kiosk.askStaff'));
+    applySecurityHeaders(response.headers);
+    return response;
   }
 });
