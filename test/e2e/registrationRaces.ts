@@ -156,6 +156,6 @@ export function registrationRaces() {
       await notifications('regCancelled:' + a, 'regCancelled:' + b, 'regPromoted:' + c);
       expect(await mine(after.find(r => r.email === c)!)).toBe('Confirmed');
       expect(await mine(after.find(r => r.email === d)!)).toBe('On the waitlist');
-    }, 15_000); // Four signups plus two cancellations exceeded 5s on Windows Docker.
+    }, 10_000); // Four signups plus two cancellations exceeded 5s on Windows Docker.
   });
 }

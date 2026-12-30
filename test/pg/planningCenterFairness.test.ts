@@ -41,5 +41,5 @@ describe.skipIf(!hasPg)('Planning Center scheduler fairness (PostgreSQL)', () =>
     expect(first).toMatchObject({ claimed: 64, completed: 64, retried: 0 });
     expect(second).toMatchObject({ claimed: 2, completed: 2, retried: 0 });
     expect(Number((await sql.unsafe(`SELECT count(*) AS n FROM planning_center_connections WHERE last_success_at IS NOT NULL`))[0].n)).toBe(33);
-  }, 45_000); // Two passes over 66 jobs exceeded 20s on a busy Windows Docker host.
+  }, 30_000); // Two passes over 66 jobs exceeded 20s on a busy Windows Docker host.
 });
