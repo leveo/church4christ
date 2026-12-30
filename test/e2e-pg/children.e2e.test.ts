@@ -1,3 +1,4 @@
+import { childrenCases } from '../e2e/childrenCases';
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
@@ -15,3 +16,5 @@ describe('Postgres-backed children dashboard', () => {
     expect(html).toContain('Sunday Kids');
   });
 });
+
+childrenCases();

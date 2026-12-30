@@ -246,7 +246,7 @@ describe('check-in/out, roster, and weekly stats', () => {
         .prepare(`SELECT id FROM checkins WHERE household_id = ? AND household_member_id = ?`)
         .bind(chenId, ethanId)
         .first<{ id: number }>();
-      const out = await checkOutChild(env.DB, { checkinId: checkin!.id, code: first.code });
+      const out = await checkOutChild(env.DB, { householdId: chenId, date, checkinId: checkin!.id, code: first.code });
       expect(out).toBe(true);
 
       const second = await checkInChildren(env.DB, { eventId, householdId: chenId, memberIds: [ethanId], date });
@@ -330,7 +330,7 @@ describe('check-in/out, roster, and weekly stats', () => {
       const checkin = await env.DB.prepare(`SELECT id FROM checkins WHERE household_member_id = ?`).bind(ethanId).first<{ id: number }>();
       const wrongCode = code === 'QQQQ' ? 'PPPP' : 'QQQQ';
 
-      const ok = await checkOutChild(env.DB, { checkinId: checkin!.id, code: wrongCode });
+      const ok = await checkOutChild(env.DB, { householdId: chenId, date, checkinId: checkin!.id, code: wrongCode });
       expect(ok).toBe(false);
 
       const row = await env.DB.prepare(`SELECT checked_out_at FROM checkins WHERE id = ?`).bind(checkin!.id).first<{ checked_out_at: string | null }>();
@@ -341,13 +341,13 @@ describe('check-in/out, roster, and weekly stats', () => {
       const { code } = await checkInChildren(env.DB, { eventId, householdId: chenId, memberIds: [ethanId], date });
       const checkin = await env.DB.prepare(`SELECT id FROM checkins WHERE household_member_id = ?`).bind(ethanId).first<{ id: number }>();
 
-      const ok = await checkOutChild(env.DB, { checkinId: checkin!.id, code: code.toLowerCase() });
+      const ok = await checkOutChild(env.DB, { householdId: chenId, date, checkinId: checkin!.id, code: code.toLowerCase() });
       expect(ok).toBe(true);
 
       const row = await env.DB.prepare(`SELECT checked_out_at FROM checkins WHERE id = ?`).bind(checkin!.id).first<{ checked_out_at: string | null }>();
       expect(row!.checked_out_at).not.toBeNull();
 
-      const again = await checkOutChild(env.DB, { checkinId: checkin!.id, code });
+      const again = await checkOutChild(env.DB, { householdId: chenId, date, checkinId: checkin!.id, code });
       expect(again).toBe(false);
     });
 

@@ -313,13 +313,13 @@ export async function getHouseholdForKiosk(
 
 /**
  * Parent-facing checkout: requires the security code (case-insensitive) and
- * only closes an open row. Returns false for a wrong code, an already
+ * only closes an open row for this household and service day. Returns false for a wrong code, an already
  * checked-out row, or an unknown checkinId — never throws.
  */
-export async function checkOutChild(db: AppDb, input: { checkinId: number; code: string }): Promise<boolean> {
+export async function checkOutChild(db: AppDb, input: { checkinId: number; householdId: number; date: string; code: string }): Promise<boolean> {
   const { meta } = await db
-    .prepare(`UPDATE checkins SET checked_out_at = datetime('now') WHERE id = ? AND checked_out_at IS NULL AND UPPER(security_code) = UPPER(?)`)
-    .bind(input.checkinId, input.code)
+    .prepare(`UPDATE checkins SET checked_out_at = datetime('now') WHERE id = ? AND household_id = ? AND checkin_date = ? AND checked_out_at IS NULL AND UPPER(security_code) = UPPER(?)`)
+    .bind(input.checkinId, input.householdId, input.date, input.code)
     .run();
   return meta.changes > 0;
 }

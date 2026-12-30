@@ -68,7 +68,7 @@ if (Astro.request.method === 'POST') {
     const checkinId = Number(fd.get('checkinId'));
     const code = String(fd.get('code') ?? '');
     if (Number.isInteger(checkinId) && checkinId > 0) {
-      const ok = await checkOutChild(db, { checkinId, code });
+      const ok = await checkOutChild(db, { checkinId, householdId, date, code });
       if (!ok) checkoutErrorId = checkinId;
     }
   }
