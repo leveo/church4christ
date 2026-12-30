@@ -224,9 +224,8 @@ export function childrenFollowupCases() {
       expect((await post('/admin/children?tab=events', 'action=save-event&name=HillRoom', stale)).status).toBe(403);
       expect(await db.prepare("SELECT id FROM checkin_events WHERE name = 'HillRoom'").first()).toBeNull();
       // Only a campus that was switched off is forgotten.
-      for (const other of ['all', 'unknown']) {
-        expect((await get('/en/', { cookie: 'c4c_campus=' + other })).status, other).toBe(404);
-      }
+      expect((await get('/en/', { cookie: 'c4c_campus=unknown' })).status).toBe(404);
+      expect((await get('/en/', { cookie: 'c4c_campus=all' })).status).toBe(200);
       // An events form keeps the campus it was opened for, even once the browser forgot it.
       await db.prepare('UPDATE campuses SET active = 1 WHERE id = 88').run();
       const events = '/admin/children?tab=events';

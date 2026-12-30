@@ -23,6 +23,8 @@ than published to npm.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
   for another look instead of saving. On Supabase, changing the primary contact and checking the
   same family in at the same time no longer get in each other's way.
+- **Signing out while All campuses is chosen no longer hides the site.** Every page, also the sign-in
+  page, answered "not found" in that browser. Operator impact: none.
 
 ## [1.9.1] - 2026-12-30
 
