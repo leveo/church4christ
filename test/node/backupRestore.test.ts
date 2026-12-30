@@ -20,13 +20,14 @@ const storage = new Miniflare(convertV4MiniflareOptions({
 }));
 const source = await storage.getD1Database('DB');
 let dump: string;
+const migrationFiles = await readD1Migrations('./migrations');
 afterAll(async () => {
   await storage.dispose();
   rmSync(directory, { recursive: true, force: true });
 });
 
 beforeAll(async () => {
-  const schema = buildSchemaSnapshot(await readD1Migrations('./migrations'));
+  const schema = buildSchemaSnapshot(migrationFiles);
   await source.batch(schema.map(sql => source.prepare(sql)));
   const records = [
     "INSERT INTO settings(key,value) VALUES('restore.sample','test')",
@@ -60,7 +61,7 @@ beforeAll(async () => {
   writeFileSync(file, sql);
   const manifest = await media.get('backups/2030-01-01.sql.manifest.json');
   const json = await manifest!.text();
-  expect(JSON.parse(json)).toMatchObject({ snapshot: 'matched', review: { affected: 0 }, latestMigration: '0057_sms.sql', counts: { d1_migrations: 57 } });
+  expect(JSON.parse(json)).toMatchObject({ snapshot: 'matched', review: { affected: 0 }, latestMigration: migrationFiles.at(-1)!.name, counts: { d1_migrations: migrationFiles.length } });
   writeFileSync(file + '.manifest.json', json);
 });
 
@@ -108,7 +109,7 @@ it('recovers linked multilingual records from the scheduled D1 object and refuse
 it('rejects missing migration rows or tables even without a manifest', () => {
   const all = dump.split('\n');
   const migrations = all.filter(line => line.startsWith('INSERT INTO "d1_migrations"'));
-  expect(migrations).toHaveLength(57);
+  expect(migrations).toHaveLength(migrationFiles.length);
   for (const sql of [dump.replace(migrations[14], ''), all.filter(line => !migrations.includes(line)).join('\n'),
     dump.replace(/CREATE TABLE [^;]*?member_message_outbox\s*\([^;]*?;/, '')]) {
     expect(sql !== dump).toBe(true);

@@ -107,7 +107,10 @@ Back up:
    manifest. Store values only in the approved secret manager.
 
 Follow the [practice restore guide](restore.md) for D1 SQL and PostgreSQL custom dumps.
-Direct imports can fail on schema ordering or on older PostgreSQL date functions.
+Use `npm run restore -- postgres` with the arguments in that guide for the custom archive
+above. A plain `pg_restore` can leave `service_attendance` and `service_type_checkin_events`
+empty when date functions cannot find their helpers. The recovery command sets the
+lookup path during import and checks both row counts before committing.
 Verify that the database backup can be read by its restore tool and that the R2 copy contains
 expected recent uploads. A backup that has never been restored in a test environment is not
 a recovery plan.

@@ -206,7 +206,10 @@ describe('nightly backup inventory', () => {
       expect(status.success?.manifest).toBe(snapshot);
       expect(status.success?.review).toMatchObject({ affected: 1, examples: [expect.stringMatching(/^settings:\d+:value$/)] });
       expect(JSON.stringify(status)).not.toContain('private');
-      expect(await stored?.json()).toMatchObject({ snapshot, counts: { d1_migrations: 57 }, latestMigration: '0057_sms.sql' });
+      const history = await env.DB.prepare('SELECT name FROM d1_migrations ORDER BY id').all<{ name: string }>();
+      expect(await stored?.json()).toMatchObject({
+        snapshot, counts: { d1_migrations: history.results.length }, latestMigration: history.results.at(-1)!.name,
+      });
     }
   });
 });

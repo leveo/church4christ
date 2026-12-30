@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { copyCounts, restorePostgres } from '../../scripts/db/restore-postgres.mjs';
+import { checkHistory, heldTables } from '../../scripts/db/manifest.mjs';
+import { HELD_SUPABASE_MIGRATIONS } from '../../scripts/setup/checks/database.mjs';
 import baseline from '../../scripts/db/restore-v1.9-tables.json';
 import { readdirSync } from 'node:fs';
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }));
 const target = { host: 'localhost', user: 'tester', port: '5432', target: 'practice', container: undefined };
 const archive = Buffer.from('PGDMP');
+// Fixed v1.9.0 archive fixture, independent of the checkout's newest migration.
 const migrations = readdirSync('migrations-supabase').filter(f => f.endsWith('.sql')).sort().slice(0, 50);
 const data = baseline.postgres.map(name => `COPY ${name} (id) FROM stdin;\n${name === 'public._migrations' ? migrations.join('\n') : '1'}\n\\.\n`).join('');
 
@@ -49,6 +52,9 @@ describe('PostgreSQL restore tool boundaries', () => {
     expect(run.mock.calls[4][1]).toEqual(expect.arrayContaining(['ON_ERROR_STOP=1', '-d', 'practice']));
     expect(run.mock.calls[4][1]).not.toContain('--single-transaction');
     expect(run.mock.calls[4][2]?.input).toMatch(/^\s*BEGIN;[\s\S]*verification failed[\s\S]*COMMIT;\s*SELECT 'restore-checked';\s*$/);
+    for (const name of ['service_attendance','service_type_checkin_events']) {
+      expect(run.mock.calls[4][2]?.input).toContain('count(*) FROM public.' + name + ') <> 1');
+    }
     expect(run.mock.calls[4][2]).toMatchObject({
       input: expect.stringMatching(/pre\s+SET LOCAL search_path = pg_catalog, public;\s+COPY[\s\S]*post[\s\S]*count\(\*\) FROM public.people/),
     });
@@ -70,4 +76,51 @@ it('checks all PostgreSQL tables and refuses incomplete histories before the tar
   }
   tools('pre', changed, 'post', 't', 'restore-checked');
   expect(restorePostgres(archive, target)['public.settings']).toBe(0);
+});
+
+it('accepts the optional held history, requires all its tables and counts their rows', () => {
+  const [held] = HELD_SUPABASE_MIGRATIONS;
+  const history = [...migrations, held];
+  const withRecord = data.replace(migrations.join('\n'), history.join('\n'));
+  const extra = heldTables.map(name => 'COPY ' + name + ' (id) FROM stdin;\n1\n2\n\\.\n').join('');
+  const complete = withRecord + extra;
+  const manifest = { counts: copyCounts(complete), latestMigration: held, snapshot: 'matched' };
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    expect(heldTables).toHaveLength(11);
+    for (const sidecar of [manifest, null]) {
+      const run = tools('pre', complete, 'post', 't', 'restore-checked');
+      const counts = restorePostgres(archive, target, sidecar);
+      for (const name of heldTables) {
+        expect(counts[name]).toBe(2);
+        expect(run.mock.calls[4][2]?.input).toContain('count(*) FROM ' + name + ') <> 2');
+      }
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('held migration 0051'));
+      warning.mockClear();
+    }
+    for (const broken of [data + extra, withRecord, complete.replace(heldTables[3], 'public.unrelated')]) {
+      const run = tools('pre', broken, 'post');
+      expect(() => restorePostgres(archive, target)).toThrow(/history|missing tables/);
+      expect(run).toHaveBeenCalledTimes(3);
+    }
+    tools('pre', withRecord + extra.replace('1\n2\n', '1\n'), 'post');
+    expect(() => restorePostgres(archive, target, manifest)).toThrow(/counts/);
+  } finally { warning.mockRestore(); }
+});
+
+it('allows later migrations on either history without accepting missing or unknown files', () => {
+  const [held] = HELD_SUPABASE_MIGRATIONS;
+  const later = '0052_fixture.sql';
+  const files = [...migrations, later];
+  for (const prefix of [migrations, [...migrations, held]]) {
+    expect(checkHistory('postgres', prefix, files)).toBe(migrations.length);
+    expect(checkHistory('postgres', [...prefix, later], files)).toBe(files.length);
+    for (const bad of [[...prefix, '0051_other.sql', later], [...prefix.slice(1), later], [...prefix, held, held]]) {
+      expect(() => checkHistory('postgres', bad, files)).toThrow(/history/);
+    }
+  }
+  const d1 = readdirSync('migrations').filter(f => f.endsWith('.sql')).sort();
+  const next = [...d1, '9999_fixture.sql'];
+  expect(checkHistory('d1', d1, next)).toBe(d1.length);
+  expect(checkHistory('d1', next, next)).toBe(next.length);
 });

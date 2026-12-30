@@ -118,6 +118,13 @@ generated IDs and sets function lookup only for that transaction. The restoring
 login owns the objects. The expanded SQL of each section must be below 512 MiB.
 A managed database with existing tables or functions will be refused.
 
+If your database ran migration 0051 while it was on main from 27 to 30 December
+2026, keep those tables. Even when this checkout lacks the migration, the command
+warns you, restores all eleven tables and their rows, checks their counts and
+keeps the migration record. The current app cannot use those records. A missing
+table or missing migration record stops the restore. A database that never ran
+0051 requires no extra step.
+
 In the practice `wrangler.jsonc`, set `DB_BACKEND` to `supabase`. Uncomment
 the `hyperdrive` line (remove its leading `//`), keep binding `HYPERDRIVE`
 and use 32 zeros for its local ID. Create the `.church` folder if necessary.
