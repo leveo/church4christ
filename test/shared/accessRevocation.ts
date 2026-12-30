@@ -44,6 +44,24 @@ async function refused(res: Response, status: number) {
 const remove = 'action=remove-member&member_id=6';
 const add = 'action=addNote&body=Followup';
 
+// A worker file shares its seed. Undo writes even when an assertion fails.
+async function cleanup(db: AppDb, end: () => Promise<void>, ...sql: string[]) {
+  try {
+    await db.batch(sql.map(statement => db.prepare(statement)));
+  } finally {
+    await end();
+  }
+}
+
+async function saveProfile(db: AppDb) {
+  const fields = 'first_name, last_name, display_name, phone, birthday, address, avatar_url, updated_at';
+  const row = await db.prepare('SELECT ' + fields + ' FROM people WHERE id=9').first<Record<string, unknown>>();
+  if (!row) throw new Error('Missing profile fixture');
+  const columns = fields.split(', ');
+  return () => db.prepare('UPDATE people SET ' + columns.map(key => key + '=?').join(', ') + ' WHERE id=9')
+    .bind(...columns.map(key => row[key])).run();
+}
+
 async function checkOldLinks(db: AppDb, cookie: string, personStatus = 403) {
   const rows = async () => ({
     members: (await db.prepare('SELECT * FROM group_members WHERE group_id=2 ORDER BY id').all()).results,
@@ -67,6 +85,59 @@ async function checkOldLinks(db: AppDb, cookie: string, personStatus = 403) {
 }
 
 export function accessCases() {
+  for (const loss of ['serve grant', 'campus membership']) {
+    it('scopes serving CSV and refreshes access after losing ' + loss, async () => {
+      const { db, end } = openDb(env as unknown as DbEnv);
+      try {
+        await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (77, 'east', 'East')").run();
+        // Both campuses grant staff access. Only East has this person's assignment.
+        await db.prepare(`INSERT INTO people (id, first_name, last_name, display_name, email, role)
+          VALUES (52, 'Report', 'Staff', 'Report Staff', 'report@example.test', 'admin')`).run();
+        await setPersonFlags(db, 52, { role: 'admin', adminAreas: ['serve', 'people'] });
+        const membership = { campusId: 77, personId: 52, role: 'admin' as const, finance: false };
+        await upsertCampusMembership(db, { ...membership, active: true, adminAreas: ['serve', 'people'] });
+        await db.prepare(`INSERT INTO plans (id, campus_id, service_type_id, plan_date, title)
+          VALUES (77,77,1,date('now','+10 days'),'East Plan')`).run();
+        await db.prepare(`INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status, assigned_by)
+          VALUES (77,77,1,52,'C','report@example.test')`).run();
+        const cookie = await session(db, 52);
+        const east = cookie + '; ' + CAMPUS_COOKIE + '=east';
+        const path = '/admin/reports.csv';
+        const report = async (cookie: string) => {
+          const res = await get(path, { cookie });
+          expect(res.status).toBe(200);
+          expect(res.headers.get('content-type')).toContain('text/csv');
+          return (await res.text()).trim().split(/\r?\n/);
+        };
+        const main = await report(cookie);
+        expect(main.join('\n')).toContain('sarah.johnson@example.com');
+        expect(main.join('\n')).not.toContain('report@example.test');
+        expect(await report(east)).toEqual([
+          'Name,Email,Confirmed,Upcoming,Declines,LastServed',
+          'Report Staff,report@example.test,0,1,0,',
+        ]);
+        const own = '/admin/people/52';
+        await visible(east, own, 'Report Staff');
+        const stillStaff = loss === 'serve grant';
+        await upsertCampusMembership(db, { ...membership, active: stillStaff,
+          adminAreas: stillStaff ? ['people'] : ['serve', 'people'] });
+        const denied = await get(path, { cookie: east });
+        expect(denied.status).toBe(403);
+        expect(await denied.text()).not.toContain('report@example.test');
+        if (stillStaff) await visible(east, own, 'Report Staff');
+        else expect((await get(own, { cookie: east })).status).toBe(403);
+        expect(await report(cookie)).toEqual(main);
+      } finally {
+        await cleanup(db, end,
+          'DELETE FROM roster_assignments WHERE plan_id=77',
+          'DELETE FROM plans WHERE id=77',
+          'DELETE FROM campus_memberships WHERE person_id=52',
+          'DELETE FROM people WHERE id=52',
+          'DELETE FROM campuses WHERE id=77');
+      }
+    });
+  }
+
   for (const change of ['staff demotion', 'campus switch', 'group leader removal']) {
     it('refreshes access after ' + change, async () => {
       const { db, end } = openDb(env as unknown as DbEnv);
@@ -121,7 +192,13 @@ export function accessCases() {
         await visible(cookie, '/en/my/household', leader ? 'Faithful Wang' : 'Test Staff');
         await checkOldLinks(db, cookie);
       } finally {
-        await end();
+        await cleanup(db, end,
+          'UPDATE group_members SET removed_at=NULL WHERE id IN (5,6)',
+          "DELETE FROM person_notes WHERE person_id=9 AND body='Followup'",
+          'DELETE FROM households WHERE id=77',
+          'DELETE FROM campus_memberships WHERE person_id IN (50,51)',
+          'DELETE FROM people WHERE id IN (50,51)',
+          'DELETE FROM campuses WHERE id=77');
       }
     });
   }
@@ -142,7 +219,7 @@ export function accessCases() {
       expect(await db.prepare('SELECT id FROM group_join_requests WHERE group_id=2 AND person_id IN (5,9)').first())
         .toBeNull();
     } finally {
-      await end();
+      await cleanup(db, end, 'DELETE FROM group_join_requests WHERE group_id IN (2,3) AND person_id IN (5,9)');
     }
   });
 
@@ -174,12 +251,13 @@ export function accessCases() {
       expect((await post(path, form, { cookie: await session(db, 9) })).status).toBe(303);
       expect(await db.prepare('SELECT id FROM household_members WHERE id=88').first()).toBeNull();
     } finally {
-      await end();
+      await cleanup(db, end, 'DELETE FROM household_members WHERE id=88');
     }
   });
 
   it('scopes portal edits to the signed-in household owner', async () => {
     const { db, end } = openDb(env as unknown as DbEnv);
+    const restore = await saveProfile(db);
     try {
       const cookie = await session(db, 2);
       const household = '/en/my/household';
@@ -213,7 +291,40 @@ export function accessCases() {
       expect((await rows()).people).toMatchObject([{ display_name: 'New Name' }]);
       expect((await rows()).members).toContainEqual(expect.objectContaining({ id: 5, is_owner: 1 }));
     } finally {
-      await end();
+      try { await restore(); } finally {
+        await cleanup(db, end, 'UPDATE household_members SET is_owner=0 WHERE id IN (4,5)');
+      }
+    }
+  });
+
+  it('allows only self or a household owner to remove a saved avatar', async () => {
+    const { db, end } = openDb(env as unknown as DbEnv);
+    const restore = await saveProfile(db);
+    try {
+      const photo = '/media/profile-fixture.png';
+      const saved = () => db.prepare('SELECT avatar_url FROM people WHERE id=9').first<string>('avatar_url');
+      const removeAvatar = async (actor: number) => {
+        const cookie = await session(db, actor);
+        const res = await post('/en/my/household', '_action=avatar&member_id=5&remove_avatar=1', { cookie });
+        expect(res.status).toBe(303);
+        return res.headers.get('location');
+      };
+      await db.prepare('UPDATE people SET avatar_url=? WHERE id=9').bind(photo).run();
+      // An owner elsewhere and a non-owner in this household must both be refused.
+      for (const actor of [2, 4]) {
+        expect(await removeAvatar(actor)).toBe('/en/my/household?err=generic');
+        expect(await saved()).toBe(photo);
+      }
+      await db.prepare('UPDATE household_members SET is_owner=1 WHERE id=4').run();
+      expect(await removeAvatar(4)).toBe('/en/my/household?ok=avatar');
+      expect(await saved()).toBeNull();
+      await db.prepare('UPDATE people SET avatar_url=? WHERE id=9').bind(photo).run();
+      expect(await removeAvatar(9)).toBe('/en/my/household?ok=avatar');
+      expect(await saved()).toBeNull();
+    } finally {
+      try { await restore(); } finally {
+        await cleanup(db, end, 'UPDATE household_members SET is_owner=0 WHERE id=4');
+      }
     }
   });
 }
