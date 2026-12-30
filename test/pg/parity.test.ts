@@ -106,6 +106,7 @@ describe.skipIf(!hasPg)('cross-backend parity (Postgres)', () => {
   describe('households', () => {
     it('listHouseholds rolls up member_count and filters by name (LOWER LIKE)', async () => {
       const all = await listHouseholds(db);
+      expect(await listHouseholds(scopeDatabase(db, 1))).toEqual(all);
       expect(all).toHaveLength(3);
       const chen = all.find((h) => h.name.startsWith('Chen Family'));
       expect(chen?.member_count).toBe(4); // David + Amy + dependents Ethan & Mia
