@@ -1,7 +1,7 @@
 # v1.9.1 source release process
 
 Church4Christ `v1.9.1` is a maintainer-created source checkpoint for operators who need a
-reviewed revision of 1.9 in which the children's check-in kiosk gives each visit its own pickup code,
+reviewed revision of 1.9 in which the children's check-in kiosk gives each check-in its own pickup code,
 with a fix for two staff pages on Supabase and a stricter Planning Center plugin. Version `v1.0.0`
 remains the historical initial open-source checkpoint. Neither version makes the private package publishable, promises
 managed upgrades, or removes the need to test custom implementations.
@@ -69,8 +69,8 @@ the finance update. Databases that already ran it then skip it. It is not a prec
   the trigger `person_merge_registry_keys_append_only_insert` with its function
   `person_merge_registry_keys_append_only_insert_fn`. Dropping that trigger to add merge keys and creating it again
   unchanged, as earlier migrations do, is fine.
-- **Merge #126 with a merge commit, not a squash or rebase.** Commit `94cad973` removed the feature and has to keep its
-  id. After a squash, undoing it would also undo the setup fix, the check for 0051 and these notes.
+- **#126 was merged with a merge commit, not a squash or rebase,** so commit `94cad973`, which removed the feature, kept
+  its id. Undoing that one commit leaves the setup fix, the check for 0051 and these notes in place.
 
 #### Bringing the finance work back
 

@@ -9,12 +9,12 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
-**Children’s check-in.** Upgrade or roll back on a day without a children’s
-program. Use the same version on every tablet during check-in. After a rollback,
-leave the kiosk closed for the rest of that day. Churches with several campuses
-should copy each campus’s kiosk link again
-from **Children → Kiosk**. Reopen the correct page on every tablet before the
-next program. Existing pickup confirmations need no changes.
+**Children’s check-in, when you upgrade to 1.9.1 or go back from it.** Choose a day
+without a children’s program, and do not change versions while children are checked
+in. After going back, leave the kiosk closed for the rest of that day. Reopen the
+kiosk page on every tablet before the next program. Churches with several campuses
+first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
+confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191).
 
 ## 1. Identify what will change
 
@@ -110,7 +110,7 @@ Back up:
 
 Verify that the database backup can be read by its restore tool and that the R2 copy contains
 expected recent uploads. A backup that has never been restored in a test environment is not
-a recovery plan.
+a recovery plan. Restoring the exports above has known problems; read [Backups](#backups) first.
 
 ## 3. Rehearse the target revision in staging
 
@@ -185,7 +185,8 @@ needs it. Resolve every error and warning before scheduling production. Also tes
 from the pre-upgrade backup with the code revision that would be used for recovery.
 
 The repository rehearsal uses only baseline `b85ad362b9f879408797270929c52dab7ad39d1d`,
-a `git archive` temporary checkout, and disposable targets. It fails closed when full Git
+a `git archive` temporary checkout, and disposable targets. It needs the `git`, `tar` and `sqlite3`
+commands; on Windows, run it from PowerShell, not Git Bash. It fails closed when full Git
 history is absent. PostgreSQL rehearsal requires a local test-marked URL carrying
 `c4c_rehearsal=1`; it uses a random schema and drops only that schema in `finally`.
 
@@ -781,15 +782,24 @@ exports of a made-up 1.9.0 site into empty local databases:
   the dump contains their rows. With `--exit-on-error` or `--single-transaction` it stopped instead.
 - **D1:** importing the SQL export with Wrangler stopped with "no such table".
 
-This also applies to the database restore in [section 5](#5-recovery-boundaries). Until a tested restore
+This also applies to the staging restore in [section 3](#3-rehearse-the-target-revision-in-staging) and the
+database restore in [section 5](#5-recovery-boundaries). Until a tested restore
 command is part of a release, practice on a new, empty database, never on the live
 one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
-original.
+original. Version 1.9.1 has no migration to rehearse, so if a restore into staging fails, you can try this version on
+a staging site with made-up data instead.
 
 ### Planning Center plugin
 
-Update an installed copy of `planning-center-import` to 0.1.4. See
-[Planning Center](planning-center-mcp.md).
+Updating the site does not update the plugin. If you installed `planning-center-import`, update it to 0.1.4
+with the line for your tool:
+
+```sh
+claude plugin marketplace update church4christ && claude plugin update planning-center-import@church4christ
+codex plugin marketplace upgrade && codex plugin add planning-center-import@church4christ
+```
+
+See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
 ## Expenses are held back (main from 27 to 30 December 2026)
 
