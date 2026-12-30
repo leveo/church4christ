@@ -168,6 +168,8 @@ function boundedRequest(
   ) throw failure('invalid_request');
   if (operation.signal.aborted) return Promise.reject(failure('cancelled'));
   const deadline = requestDeadline(operation, dependencies.now);
+  // Called on its own: the runtime's fetch refuses to run as a method of another object.
+  const { fetcher } = dependencies;
   const controller = new AbortController();
   return new Promise<BoundedCanvasResponse>((resolve, reject) => {
     let settled = false;
@@ -187,7 +189,7 @@ function boundedRequest(
     operation.signal.addEventListener('abort', abort, { once: true });
     let pending: Promise<Response>;
     try {
-      pending = Promise.resolve(dependencies.fetcher(url, {
+      pending = Promise.resolve(fetcher(url, {
         method: 'GET',
         headers: { Accept: 'application/json', Authorization: `Bearer ${dependencies.accessToken}` },
         redirect: 'manual',

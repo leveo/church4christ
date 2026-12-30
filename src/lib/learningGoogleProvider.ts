@@ -509,6 +509,8 @@ export function createGoogleClassroomProvider(
 ): LearningProvider {
   const connectionId = learningValidation.integer(dependencies.connectionId, 1);
   const accessToken = learningValidation.boundedString(dependencies.accessToken, 1, 8_192);
+  // Called on its own: the runtime's fetch refuses to run as a method of another object.
+  const { fetcher } = dependencies;
   const policy = dependencies.urlPolicy;
   if (
     policy.connectionId !== connectionId
@@ -547,7 +549,7 @@ export function createGoogleClassroomProvider(
       operation.signal.addEventListener('abort', abort, { once: true });
       let pending: Promise<Response>;
       try {
-        pending = Promise.resolve(dependencies.fetcher(url, {
+        pending = Promise.resolve(fetcher(url, {
           method: 'GET',
           headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
           redirect: 'manual',

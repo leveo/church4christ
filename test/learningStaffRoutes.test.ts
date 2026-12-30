@@ -9,7 +9,7 @@ import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/lear
 import { learningServerReady } from '../src/lib/learningServerReadiness';
 import { ALL as linkOther, POST as linkPost } from '../src/pages/admin/learning/link-participant';
 import { ALL as programOther, POST as programPost } from '../src/pages/admin/learning/save-program';
-import { FakeClassroom } from './support/fakeClassroom';
+import { FakeClassroom, runtimeLikeFetch } from './support/fakeClassroom';
 
 const KEY_SECRET = JSON.stringify({
   currentVersion: 1, keys: { 1: btoa(String.fromCharCode(...new Uint8Array(32).fill(33))) },
@@ -52,7 +52,7 @@ beforeEach(async () => {
       { id: `${courseId}-1`, name: 'One', email: 'one@example.test' }, { id: `${courseId}-2`, name: 'Two', email: 'two@example.test' },
     );
   }
-  vi.stubGlobal('fetch', classroom.fetch);
+  vi.stubGlobal('fetch', runtimeLikeFetch(classroom.fetch));
   Object.assign(bindings, {
     LEARNING_CREDENTIAL_KEYS: KEY_SECRET, GOOGLE_CLASSROOM_CLIENT_ID: 'client.apps.googleusercontent.com',
     GOOGLE_CLASSROOM_CLIENT_SECRET: 'made-up-client-secret',

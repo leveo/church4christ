@@ -2,6 +2,14 @@
 // from in-memory data, and fails loudly on anything else.
 import { GOOGLE_CLASSROOM_SCOPES } from '../../src/lib/learningGoogleAuth';
 
+/** Behaves like the runtime's own fetch, which refuses to be called as a method of another object. */
+export function runtimeLikeFetch(answer: typeof fetch): typeof fetch {
+  return function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return answer(input, init);
+  } as typeof fetch;
+}
+
 export interface FakeAccount {
   readonly id: string;
   name: string | null;

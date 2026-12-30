@@ -59,9 +59,11 @@ async function readJson(
   input: { readonly url: URL; readonly accessToken: string; readonly fetcher: RosterFetcher },
 ): Promise<{ readonly body: unknown; readonly headers: Headers }> {
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  // Called on its own: the runtime's fetch refuses to run as a method of another object.
+  const { fetcher } = input;
   let response: Response;
   try {
-    response = await input.fetcher(input.url.toString(), {
+    response = await fetcher(input.url.toString(), {
       method: 'GET', redirect: 'manual', signal,
       headers: { Accept: 'application/json', Authorization: `Bearer ${input.accessToken}` },
     });
