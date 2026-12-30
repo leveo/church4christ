@@ -291,6 +291,9 @@ Keep this on its **own** port and container, separate from the dev Postgres in
 its files in parallel. Each run migrates a template once and copies it into a separate
 database per file. The login needs `CREATEDB`. Teardown removes only databases from this
 run (`<database>_vitest_<run-id>_*`). An interrupted run can leave copies in the test container.
+`test/pg/restoreRoundTrip.test.ts` also needs `psql`, `pg_dump` and `pg_restore`. When they are
+not installed, set `PG_TOOLS_CONTAINER=c4c-pg-test` to use the ones in that container. Without
+either, the file is skipped locally; CI fails on a skipped test.
 The Postgres end-to-end smoke test (`DATABASE_URL=… npm run test:e2e:pg`) still resets the
 database named in `DATABASE_URL` itself, so never point any of these at a server that holds
 data you care about.

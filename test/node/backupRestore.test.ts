@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { inspectSource } from '../../src/lib/backupManifest.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,6 +7,8 @@ import { join } from 'node:path';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { readD1Migrations } from '@cloudflare/vitest-plugin';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { addNewcomerNote, scheduleNewcomerFollowUp } from '../../src/lib/newcomerDb';
+import type { SessionUser } from '../../src/lib/types';
 import { runBackup } from '../../src/lib/backup';
 import { buildSchemaSnapshot } from '../schemaSnapshot';
 import { restore } from '../../scripts/db/restore.mjs';
@@ -20,11 +23,31 @@ const storage = new Miniflare(convertV4MiniflareOptions({
 }));
 const source = await storage.getD1Database('DB');
 let dump: string;
+const newcomer = '72000000-0000-4000-8000-000000000001';
 const migrationFiles = await readD1Migrations('./migrations');
 afterAll(async () => {
   await storage.dispose();
   rmSync(directory, { recursive: true, force: true });
 });
+
+/** Same export interface and newline framing as wrangler d1 export --local. */
+async function exportSource() {
+  const [statements] = await source.prepare('PRAGMA miniflare_d1_export(?,?,?);').bind(0, 0).raw<string[]>();
+  return statements.join('\n');
+}
+
+/** The scheduled job itself, behind a made-up Cloudflare API over the local source. */
+async function nightly(date: string, media: R2Bucket, download: Response) {
+  const replies = [Response.json({ result: { at_bookmark: 'same', signed_url: 'https://storage.invalid/export' } }), download];
+  const fetcher = async (url: string, init: RequestInit) => {
+    if (replies.length) return replies.shift()!;
+    if (url.endsWith('/bookmark')) return Response.json({ result: { bookmark: 'same' } });
+    const { sql } = JSON.parse(String(init.body));
+    return Response.json({ result: [await source.prepare(sql).all()] });
+  };
+  await runBackup({ DB: source, MEDIA: media, CF_ACCOUNT_ID: 'local', D1_DATABASE_ID: 'local', D1_EXPORT_TOKEN: 'fake' },
+    new Date(date + 'T00:00:00Z'), fetcher as unknown as typeof fetch);
+}
 
 beforeAll(async () => {
   const schema = buildSchemaSnapshot(migrationFiles);
@@ -40,21 +63,22 @@ beforeAll(async () => {
     "INSERT INTO checkins(id,event_id,household_id,household_member_id,child_name,security_code,checkin_date) VALUES(77,76,72,73,'Zoé 林','1234','2030-01-01')",
     "INSERT INTO reg_events(id,starts_at) VALUES(78,'2030-01-01 10:00:00')",
     "INSERT INTO registrations(id,event_id,person_id,name,email,status,submission_key) VALUES(79,78,71,'Zoé 林','zoe@example.test','confirmed','restore-79')",
+    "INSERT INTO service_types(id,sort) VALUES(80,1)",
+    "INSERT INTO service_attendance(service_type_id,attendance_date,adult_count,recorded_by_person_id,updated_by_person_id) VALUES(80,'2030-01-06',120,71,71)",
+    "INSERT INTO service_type_checkin_events(service_type_id,checkin_event_id,starts_on,created_by_person_id) VALUES(80,76,'2030-01-06',71)",
+    `INSERT INTO newcomer_submissions(id,name,locale,visit_date,source) VALUES('${newcomer}','林','zh','2030-01-01','staff')`,
   ];
   await source.batch(records.map(sql => source.prepare(sql)));
-  // Same export interface and newline framing as wrangler d1 export --local.
-  const [statements] = await source.prepare('PRAGMA miniflare_d1_export(?,?,?);').bind(0, 0).raw<string[]>();
-  dump = statements.join('\n');
+  const staff = { id: 71, email: 'zoe@example.test', displayName: 'Zoé 林', role: 'editor', isAdmin: false, isEditor: true, finance: 0,
+    memberTeamIds: [], leaderTeamIds: [], lang: 'en', isSuperAdmin: false, adminAreas: ['newcomers'] } as SessionUser;
+  const operation = (n: number) => '72000000-0000-4000-8000-00000000000' + n;
+  const at = (n: number) => ({ now: () => '2030-01-02 18:00:00', randomUUID: () => operation(n) });
+  await source.prepare("UPDATE people SET admin_areas='newcomers' WHERE id=71").run();
+  await scheduleNewcomerFollowUp(source, staff, { submissionId: newcomer, expectedVersion: 0, followUpDate: '2030-01-09', operationId: operation(2) }, at(3));
+  await addNewcomerNote(source, staff, { submissionId: newcomer, expectedVersion: 1, body: '第一行 note', operationId: operation(4) }, at(5));
+  dump = await exportSource();
   const media = await storage.getR2Bucket('MEDIA');
-  const replies = [Response.json({ result: { at_bookmark: 'same', signed_url: 'https://storage.invalid/export' } }), new Response(dump)];
-  const fetcher = async (url: string, init: RequestInit) => {
-    if (replies.length) return replies.shift()!;
-    if (url.endsWith('/bookmark')) return Response.json({ result: { bookmark: 'same' } });
-    const { sql } = JSON.parse(String(init.body));
-    return Response.json({ result: [await source.prepare(sql).all()] });
-  };
-  await runBackup({ DB: source, MEDIA: media as unknown as R2Bucket, CF_ACCOUNT_ID: 'local', D1_DATABASE_ID: 'local', D1_EXPORT_TOKEN: 'fake' },
-    new Date('2030-01-01T00:00:00Z'), fetcher as unknown as typeof fetch);
+  await nightly('2030-01-01', media as unknown as R2Bucket, new Response(dump));
   const stored = await media.get('backups/2030-01-01.sql');
   const sql = await stored!.text();
   expect(sql).toBe(dump);
@@ -95,8 +119,10 @@ it('recovers linked multilingual records from the scheduled D1 object and refuse
     ]));
     for (let i = 2; i < probes.length; i += 4) expect(probes[i].results).toHaveLength(1);
     for (const table of ['people','campus_memberships','households','household_members','groups','group_members',
-      'checkin_events','checkins','reg_events','registrations']) {
-      const query = 'SELECT * FROM ' + table + ' ORDER BY rowid';
+      'checkin_events','checkins','reg_events','registrations','newcomer_submissions','newcomer_notes','newcomer_activity',
+      'service_attendance','service_type_checkin_events']) {
+      const query = 'SELECT * FROM ' + table + ' ORDER BY 1,2';
+      expect((await source.prepare(query).raw()).length, table).toBeGreaterThan(0);
       expect(await target.prepare(query).raw(), table).toEqual(await source.prepare(query).raw());
     }
     const added = await target.prepare(`INSERT INTO people(first_name,last_name,display_name,email)
@@ -104,6 +130,59 @@ it('recovers linked multilingual records from the scheduled D1 object and refuse
     expect(added).toBeGreaterThan(71);
     expect(await target.prepare("SELECT display_name FROM people WHERE id=71").first('display_name')).toBe('Zoé 林');
   } finally { await restored.dispose(); }
+});
+
+it('restores a nightly file with a stated size through the command line', async () => {
+  // Workers has FixedLengthStream, Node does not. The local bucket proxy needs whole bytes.
+  vi.stubGlobal('FixedLengthStream', class { constructor() { return new TransformStream(); } });
+  const media = await storage.getR2Bucket('MEDIA');
+  const bucket = new Proxy(media, { get(target, key) {
+    if (key === 'put') return async (name: string, body: ReadableStream | string, options: object) =>
+      target.put(name, typeof body === 'string' ? body : await new Response(body).arrayBuffer(), options);
+    const value = Reflect.get(target, key);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } }) as unknown as R2Bucket;
+  // The first night recorded its own success in settings, so this export has one more row.
+  const next = await exportSource();
+  try {
+    await nightly('2030-01-02', bucket, new Response(next, { headers: { 'content-length': String(Buffer.byteLength(next)) } }));
+  } finally { vi.unstubAllGlobals(); }
+  const night = join(directory, 'night.sql');
+  for (const suffix of ['', '.manifest.json']) {
+    const object = await media.get('backups/2030-01-02.sql' + suffix);
+    writeFileSync(night + suffix, Buffer.from(await object!.arrayBuffer()));
+  }
+  expect(JSON.parse(readFileSync(night + '.manifest.json', 'utf8')).checksum.algorithm).toBe('md5');
+  expect(JSON.parse(readFileSync(file + '.manifest.json', 'utf8')).checksum.algorithm).toBe('r2-multipart');
+  const { status, stdout, stderr } = spawnSync(process.execPath,
+    ['scripts/db/restore.mjs', 'd1', night, '--target', 'night', '--local', directory], { encoding: 'utf8' });
+  expect(stderr).toBe('');
+  expect(status).toBe(0);
+  expect(stdout).toContain('all table counts match the backup manifest');
+  expect(stdout).toMatch(/newcomer_activity: 2\b/);
+});
+
+it('never reports success when a D1 table comes back empty', async () => {
+  const open = Miniflare.prototype.getD1Database;
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {});
+  let emptied = 0;
+  const hook = vi.spyOn(Miniflare.prototype, 'getD1Database').mockImplementation(async function (this: Miniflare, name) {
+    const db = await open.call(this, name);
+    return new Proxy(db, { get(target, key) {
+      if (key === 'batch') return async (queries: D1PreparedStatement[]) => {
+        const result = await target.batch(queries);
+        emptied = (await target.prepare('DELETE FROM newcomer_activity').run()).meta.changes;
+        return result;
+      };
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+  });
+  try {
+    await expect(restore(['d1', file, '--target', 'emptied', '--local', directory])).rejects.toThrow(/did not finish or could not be verified.*Do not use it/);
+    expect(emptied).toBeGreaterThan(0);
+    expect(output.mock.calls.flat().join('\n')).not.toMatch(/counts match|Database restored/);
+  } finally { hook.mockRestore(); output.mockRestore(); }
 });
 
 it('rejects missing migration rows or tables even without a manifest', () => {
