@@ -20,6 +20,13 @@ function tools(...results: (string | Error)[]) {
 }
 
 describe('PostgreSQL restore tool boundaries', () => {
+  it('explains the size limit before contacting PostgreSQL', () => {
+    const run = tools('pre');
+    run.mockReturnValueOnce({ status: null, error: Object.assign(new Error(), { code: 'ENOBUFS' }) } as unknown as ReturnType<typeof spawnSync>);
+    expect(() => restorePostgres(archive, target)).toThrow(/512 MiB.*No database was contacted/);
+    expect(run.mock.calls.map(call => call[0])).toEqual(['pg_restore', 'pg_restore']);
+  });
+
   it('stops on a damaged archive before contacting a target', () => {
     const run = tools('pre', new Error('short read'));
     expect(() => restorePostgres(archive, target)).toThrow(/complete Church4Christ/);

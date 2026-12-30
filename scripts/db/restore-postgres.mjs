@@ -36,11 +36,14 @@ export function restorePostgres(bytes, { host, port, user, target, container }) 
     const env = { ...process.env };
     for (const key of ['PGSERVICE', 'PGHOSTADDR', 'PGDATABASE', 'PGOPTIONS']) delete env[key];
     const result = spawnSync(command[0], [...command.slice(1), ...args], {
-      input, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true,
+      input, env, maxBuffer: 512 * 1024 * 1024, windowsHide: true,
     });
     if (result.error?.code === 'ENOENT') throw new Error(`Install ${command[0]} and check your PATH before restoring.`);
+    if (name === 'pg_restore' && result.error?.code === 'ENOBUFS') {
+      throw new Error('Expanded archive output exceeded the 512 MiB limit. No database was contacted. Ask your database administrator for a larger restore workflow.');
+    }
     if (result.status !== 0) throw new Error(error);
-    return result.stdout;
+    return result.stdout.toString('utf8');
   }
   const psql = (sql, error) => tool('psql', [
     '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-',
