@@ -209,8 +209,7 @@ pas de bibliothèque de chants ni de planification des chants de louange (Servic
 répétitions). Les dons en ligne via Stripe (cartes et prélèvements bancaires)
 fonctionnent en mode test tant que vous n'avez pas terminé la liste de contrôle de mise en production ; les inscriptions payantes aux événements
 utilisent le même mode Stripe. Le module de dons enregistre aussi les chèques et les espèces dans un registre
-hors ligne et produit des relevés annuels de dons. Il peut aussi gérer le remboursement des dépenses,
-mais ce n'est pas un logiciel de comptabilité. Church4Christ est une base que votre équipe exploite et maintient, et non un
+hors ligne et produit des relevés annuels de dons. Church4Christ est une base que votre équipe exploite et maintient, et non un
 service hébergé avec support du fournisseur.
 
 Planning Center et les autres noms de produits ci-dessus sont des marques déposées de leurs
@@ -312,7 +311,6 @@ Chaque fonctionnalité a son propre guide en langage simple. Commencez par l'un 
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Formation](docs/features/learning.md)** | Poursuivez l'école du dimanche et le discipulat entre les rencontres avec des vidéos bilingues, des fichiers, des devoirs, des quiz et un statut synchronisé avec le fournisseur. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Éditeur de pages](docs/features/page-builder.md)** | Assemblez vos propres pages personnalisées par glisser-déposer — multilingues, toujours fidèles au thème, et les pages publiées se chargent sans aucun JavaScript. Optionnel ; le désactiver ne casse jamais une page déjà créée. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Dons](docs/features/giving.md)** | Implémenté : dons en ligne via Stripe (mode test par défaut, mode réel après la liste de contrôle de mise en production), registre hors ligne pour les chèques et les espèces, et relevés annuels de dons. |
-|  | **[Dépenses](docs/features/expenses.md)** | Partie facultative de Dons : les membres demandent un remboursement avec leurs reçus, les bonnes personnes approuvent sur cinq niveaux au maximum, et l'équipe des finances paie et compare les dépenses à un budget importé. Les dépenses payées peuvent être envoyées à [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Inscriptions](docs/features/registration.md)** | Implémenté : inscription gratuite aux événements sur D1 ou Supabase, questions personnalisées, liste d'attente, étapes de l'événement et export de la liste des participants, ainsi que paiement Stripe sur Supabase dans le même mode Stripe que Dons (vérifiez avec une petite inscription réelle avant de vous y fier). |
 |  | **[Logistique des événements](docs/features/event-logistics.md)** | Complément facultatif d'Inscriptions : répartissez les participants dans des chambres, placez-les à table avec un aperçu du Placement automatique, répartissez-les en petits groupes et imprimez les listes de chambres, les affichettes de porte et les cartons de table. |
 |  | **[Promesses de don](docs/features/pledges.md)** | Optionnel : menez une campagne de promesses de don par la foi avec un aperçu du plan en direct, un code pour compléter une promesse, des e-mails de confirmation, la saisie des cartes papier, le suivi de l'objectif et un export CSV. Avec Dons activé, reliez un fonds pour suivre ce que chaque foyer a réellement donné. |

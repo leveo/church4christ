@@ -18,7 +18,7 @@
     "activity-score": { "label": "Score d'activité", "description": "Suivez l'activité explicable des membres et l'engagement de l'ensemble de l'église." },
     "page-builder": { "label": "Éditeur de pages", "description": "Créez des pages bilingues personnalisées avec des blocs." },
     "portal": { "label": "Espace membre", "description": "Offrez aux membres des outils pour leur foyer, leurs groupes, leur calendrier, la prière et la découverte d'occasions de servir." },
-    "giving": { "label": "Dons", "description": "Enregistrez les dons, remboursez les dépenses et acceptez éventuellement les paiements Stripe." },
+    "giving": { "label": "Dons", "description": "Enregistrez les dons et acceptez éventuellement les paiements Stripe." },
     "registration": { "label": "Inscriptions", "description": "Gérez des inscriptions gratuites ou payantes aux événements." },
     "learning": { "label": "Formation", "description": "Poursuivez les cours de ministère au-delà du temps de classe." },
     "planning": { "label": "Planification des cultes", "description": "Planifiez les déroulés, les répétitions, les disponibilités et les calendriers des cultes et des événements." },

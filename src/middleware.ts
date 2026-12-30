@@ -31,6 +31,7 @@ import { canAccess, classifyRoute, regEventStaffGate } from './lib/routePolicy';
 import { adminAreaForPath, hasAreaAccess } from './lib/adminAreas';
 import { requireRegRole } from './lib/regAccess';
 import { hasValidMutationProvenance } from './lib/csrf';
+import { assertRowLockSupport } from './lib/appDb';
 import { openDb, type DbEnv } from './lib/dbProvider';
 import {
   CAMPUS_COOKIE,
@@ -353,11 +354,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const requestedCampus = context.url.searchParams.get('campus')
       ?? context.cookies.get(CAMPUS_COOKIE)?.value
       ?? null;
-    const campusContext = await resolveCampusContext(
-      db,
-      requestedCampus,
-      person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null,
-    );
+    const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
+    let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
+    // A kiosk needs a concrete campus, including when an administrator
+    // opens the link or QR code from the all-campus view.
+    const kiosk = pathname.startsWith('/kiosk/') ||
+      (pathname === '/admin/children' && context.url.searchParams.get('tab') === 'kiosk');
+    if (kiosk && campusContext?.mode === 'all') {
+      const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
+        .all<{ slug: string }>();
+      if (!results.length) return finish(forbidden(context.locals.locale));
+      if (results.length === 1) {
+        campusContext = await resolveCampusContext(db, results[0].slug, campusActor);
+      }
+    }
     if (!campusContext) {
       return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
     }
@@ -372,6 +382,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       db,
       campusContext.mode === 'campus' ? campusContext.campus!.id : null,
     );
+    assertRowLockSupport(context.locals.db, backend);
     context.locals.siteShell = createSiteShellReader(context.locals.db);
     // Active theme from the campus's `theme.name` setting, cached per isolate (60s) in
     // ./lib/theme with one entry per campus, so one campus cannot visually rebrand

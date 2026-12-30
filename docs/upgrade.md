@@ -9,6 +9,11 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
+**Children’s check-in.** Schedule both upgrades and rollbacks for a time when no
+children are checked in. The two versions handle confirmations differently and
+should not run side by side during check-in. After either change, reopen the kiosk
+page on every tablet. Existing same-day records need no code changes.
+
 ## 1. Identify what will change
 
 The current dependency refresh raises the minimum Node.js runtime to 26.14.0 (the current
@@ -735,9 +740,61 @@ on the key having been shared or used somewhere else.
 - **Setup doctor** expects the new migration to be recorded. Run it before running doctor.
 - No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.
 
-## Upgrading from 1.9.0
+## Expenses are held back (main from 27 to 30 December 2026)
 
-### Learning: programs, participant links and larger classes
+The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`
+from 27 to 30 December 2026. It was never in a release. It is taken out again and returns with a later finance
+update.
+
+**Nothing to do** if you installed a release, if your site runs on Cloudflare D1, or if your Supabase
+database never ran `migrations-supabase/0051_giving_expenses.sql`. This query shows whether it did:
+
+```sql
+SELECT name FROM _migrations WHERE name = '0051_giving_expenses.sql';
+```
+
+If it returns a row, you installed or updated from `main` in those days:
+
+- **Your data stays.** Updating drops nothing: the expense tables, their rows, the settings and the receipts
+  in the media bucket all remain. Do not delete the tables or the `_migrations` row, because the finance update
+  uses them as they are.
+- **Update as usual.** `npm run db:migrate:supabase` has nothing to undo, and doctor reports
+  `database.held-migration` as information, not as a problem.
+- **The expense pages disappear until then**, for members, approvers and finance. Export the list under
+  **Giving → Expenses** before you update, and finish open requests outside the site. If you already depend
+  on expenses, you can stay on the revision you have, but you then miss the fixes made since.
+- **QuickBooks: decide before you update.** Nothing is sent while expenses are held back, but waiting payments are
+  only postponed.
+  - *If you leave the connection as it is*, waiting payments are sent when the finance update arrives, or once
+    you sign in to QuickBooks again if the sign-in has expired by then. Do not enter them in QuickBooks by hand
+    in the meantime, or they are booked twice. Keep the `QUICKBOOKS_*` secrets.
+  - *If you choose **Disconnect** on the QuickBooks page*, the sign-in, the account chosen for each budget code, and
+    waiting payments that were never tried are deleted. You can enter those by hand. A payment that was tried
+    before stays in the queue, so look in QuickBooks whether it arrived. After connecting again later, you choose the
+    accounts again, and the list of unsent payments includes those you entered by hand; do not send them.
+  - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
+  - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
+- **Some merges of two people records are refused.** This happens when the record to be merged away has expense
+  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The merge page shows only
+  its general message that the operation was not created. To see whether expenses are the reason, run this query, which
+  changes nothing, with the ids of the two records:
+
+  ```sql
+  SELECT p.id, p.display_name,
+    (SELECT COUNT(*) FROM expense_requests r WHERE r.person_id = p.id) AS requests,
+    (SELECT COUNT(*) FROM expense_approvers a WHERE a.person_id = p.id) AS approver_rules,
+    (SELECT COUNT(*) FROM expense_approvals w WHERE w.person_id = p.id AND w.status = 'pending') AS approvals_waiting
+  FROM people p WHERE p.id IN (101, 102);
+  ```
+
+  If only one record has expenses, keep that one and merge the other into it. If both have, wait for the finance
+  update. If the query says that a table does not exist, some expense tables are missing, and every merge is
+  refused until they are restored from a backup.
+
+When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
+with the normal migrate command, even if they already ran a later number.
+
+## Learning: programs, participant links and larger classes (after 1.9.1)
 
 - **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
   (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
@@ -760,20 +817,3 @@ on the key having been shared or used somewhere else.
   secrets that you already set.
 - **Setup doctor** expects the new migration to be recorded.
 - No down migration. The previous version runs with the new trigger.
-
-### Expenses in the Giving module (Supabase only)
-
-- **Apply the migration** `migrations-supabase/0051_giving_expenses.sql`
-  (`npm run db:migrate:supabase`) before deploying. Back up first. It adds eleven empty tables and
-  allows one more action in `giving_audit_events`; no existing row changes. The new tables are closed
-  to Supabase's browser roles. Sites on Cloudflare D1 have no new migration and see no change.
-- **Nothing appears until you turn it on** under **Giving → Expenses → Settings**. Then upload a
-  budget and choose who approves before you tell members about it; see
-  [Expenses](features/expenses.md).
-- **Receipts** are stored in the existing private R2 bucket, so include that bucket in your backups.
-  There is no new binding or cron trigger.
-- **QuickBooks is optional.** Leave `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`,
-  `QUICKBOOKS_TOKEN_KEY` and `QUICKBOOKS_ENVIRONMENT` unset if you do not use it. To connect it, follow
-  [QuickBooks Online](quickbooks.md) and try the sandbox first.
-- **Setup doctor** expects the new tables. Run the migration before running doctor.
-- No down migration. Restore the pre-upgrade backup as in section 5 if you must go back.

@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { groupReads } from './reads.mjs';
-import { missingRequiredTables, qualifiedBaseTableNames } from './checks/database.mjs';
+import { compareSupabaseHistory, missingRequiredTables, qualifiedBaseTableNames } from './checks/database.mjs';
 
 export async function verifyCanonicalDemoSeed(db) {
   try {
@@ -46,6 +46,6 @@ export async function verifyMigrationCompleteness({ db, backend, catalog, root }
     if (missingRequiredTables(catalog, backend, relations).length !== 0) return false;
     const expected = (await readdir(resolve(root, 'migrations-supabase'))).filter((name) => name.endsWith('.sql')).sort();
     const rows = (await db.prepare('SELECT name FROM _migrations ORDER BY name').all()).results;
-    return Array.isArray(rows) && rows.length === expected.length && rows.every((row, index) => row?.name === expected[index]);
+    return Array.isArray(rows) && compareSupabaseHistory(rows.map((row) => row?.name), expected).complete;
   } catch { return false; }
 }

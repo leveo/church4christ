@@ -15,31 +15,13 @@ than published to npm.
 - **Learning can be set up from its own screens.** Staff with the Learning permission create, rename
   and archive programs, see who in a class is not linked yet, and link or unlink each account to a
   church person. A seven-step checklist on the Learning page shows what is left. A person confirms
-  every link; a verified email may be suggested, a name never is. Unlinking asks for confirmation first. Works for Google Classroom and
-  Canvas, on D1 and Supabase. See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
+  every link; a verified email may be suggested, a name never is. Unlinking asks for confirmation first.
+  Works for Google Classroom and Canvas, on D1 and Supabase.
+  See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
   Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
   `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger, no data change). One
   new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
   against a real Google Classroom or Canvas account.
-
-- **Expenses: reimbursements with receipts, approvals and a budget.** Part of Giving, so Supabase
-  only, and off until finance turns it on under **Giving → Expenses → Settings**. Members send
-  reimbursement requests and church card purchases with receipts; approvers sign in up to five
-  levels, chosen by budget area, line and amount; finance uploads the yearly budget as a CSV, records
-  payments, and sees what is paid, approved and left for each line. Requests and the budget export to
-  CSV. See [docs/features/expenses.md](docs/features/expenses.md). Operator impact: apply
-  `migrations-supabase/0051_giving_expenses.sql` before deploying (eleven new tables, one widened
-  check on `giving_audit_events`, no backfill). No new binding or cron trigger; the existing
-  five-minute schedule gets one more job. Receipts are stored in the existing R2 bucket under a
-  prefix that the public media route does not serve. Setup doctor expects the new tables. D1
-  installations see no change.
-- **Optional QuickBooks Online connection for expenses.** Finance connects a company, chooses an
-  account for each budget code, and sends paid expenses by hand or automatically. Operator impact:
-  nothing happens until `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` and `QUICKBOOKS_TOKEN_KEY`
-  are set as Worker secrets; `QUICKBOOKS_ENVIRONMENT` is `sandbox` unless set to `production`. A
-  second plugin for Claude Code and OpenAI Codex, `quickbooks-expenses`, prepares the budget file from
-  QuickBooks and compares paid expenses with the books through Intuit's local MCP server. See
-  [docs/quickbooks.md](docs/quickbooks.md). Not yet exercised against a live QuickBooks company.
 - **The Planning Center import keeps campuses apart.** An import puts everyone into one campus, and
   the converter did not say so when the Planning Center directory had several. The report now lists
   them, and `npm run planning-center:convert -- --campus <id>` writes the files of one campus, so each
@@ -76,6 +58,12 @@ than published to npm.
 
 ### Changed
 
+- **Children’s check-in.** Keep each kiosk confirmation for the children listed on it.
+  A returning child gets a new code. Only a return to the same event replaces the
+  earlier pickup time on the daily roster. Staff can look up codes on **Today**. The kiosk opens directly
+  with one active campus. With several, administrators can choose a campus and return
+  to its kiosk. No database migration is required.
+
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
   responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to
@@ -85,8 +73,19 @@ than published to npm.
   <https://github.com/EquipWorks/church4christ>; the single-feature editions and the Canvas source
   repository moved with it. Old links, clones, and plugin marketplaces keep working because GitHub
   redirects them. To use the new address in an existing clone, run
-  `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin versions
-  0.1.4 (`planning-center-import`) and 0.1.1 (`quickbooks-expenses`) carry the new links.
+  `git remote set-url origin https://github.com/EquipWorks/church4christ.git`. Plugin version
+  0.1.4 (`planning-center-import`) carries the new links.
+
+### Removed
+
+- **Expenses and the QuickBooks connection are held back for a later finance update.** They were on `main`
+  from 27 to 30 December 2026 and never in a release, so nothing changes for sites on a release or on Cloudflare
+  D1. Operator impact: a Supabase site installed or updated from `main` in those days keeps its expense tables and data,
+  but the pages are gone until the finance update; read
+  [Expenses are held back](docs/upgrade.md#expenses-are-held-back-main-from-27-to-30-december-2026) before
+  updating. Doctor and setup accept such a database, and merging two people records is refused while the record to be
+  merged away has expenses. There is no new migration; Supabase number `0051` stays
+  reserved for `0051_giving_expenses.sql`.
 
 ## [1.9.0] - 2026-12-14
 

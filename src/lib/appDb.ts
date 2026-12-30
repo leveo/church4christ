@@ -23,10 +23,17 @@ export interface AppStatement {
   run<T = unknown>(): Promise<AppDbResult<T>>;
 }
 export interface AppDb {
+  readonly supportsRowLocks?: boolean;
   prepare(sql: string): AppStatement;
   batch<T = unknown>(statements: AppStatement[]): Promise<AppDbResult<T>[]>;
   /** Optional stronger read seam. D1's transactional batch is the fallback. */
   snapshotBatch?<T = unknown>(statements: AppStatement[]): Promise<AppDbResult<T>[]>;
+}
+
+export function assertRowLockSupport(db: AppDb, backend: DbBackend): void {
+  if (backend === 'supabase' && db.supportsRowLocks !== true) {
+    throw new Error('row_locks_unavailable');
+  }
 }
 
 export type SnapshotBackend = DbBackend;

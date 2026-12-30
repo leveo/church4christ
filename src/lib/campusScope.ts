@@ -171,17 +171,6 @@ export const POSTGRES_ONLY_CAMPUS_SCOPED_TABLES = [
   'recurring_gifts',
   'giving_statement_outbox',
   'giving_audit_events',
-  'expense_budget_lines',
-  'expense_approvers',
-  'expense_requests',
-  'expense_items',
-  'expense_files',
-  'expense_approvals',
-  'expense_events',
-  'expense_quickbooks',
-  'expense_quickbooks_states',
-  'expense_quickbooks_accounts',
-  'expense_quickbooks_entries',
   'church_private.stripe_webhook_events',
   'church_private.stripe_checkout_requests',
 ] as const;
@@ -530,6 +519,7 @@ export function scopeCampusSql(sql: string, campusId: number): string {
 const DATABASE_CAMPUS_IDS = new WeakMap<AppDb, number>();
 
 class CampusScopedDb implements AppDb {
+  get supportsRowLocks() { return this.source.supportsRowLocks; }
   constructor(private readonly source: AppDb, private readonly campusId: number) {
     DATABASE_CAMPUS_IDS.set(this, campusId);
   }

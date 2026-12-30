@@ -10,7 +10,7 @@ import { hasDeploySecret } from '../../../scripts/setup/secrets.mjs';
 import { verifyCanonicalDemoSeed, verifyMigrationCompleteness } from '../../../scripts/setup/verification.mjs';
 import { verifyMediaPlan } from '../../../scripts/setup/media.mjs';
 import { checkServices } from '../../../scripts/setup/checks/services.mjs';
-import { ALWAYS_REQUIRED_TABLES, TABLES_BY_CAPABILITY } from '../../../scripts/setup/checks/database.mjs';
+import { ALWAYS_REQUIRED_TABLES, PRIVATE_TABLES_BY_CAPABILITY, TABLES_BY_CAPABILITY } from '../../../scripts/setup/checks/database.mjs';
 import { readLocalStripeClassification, readLocalStripeModeOverride, verifyLocalSecretsContent } from '../../../scripts/setup/secrets.mjs';
 import { SETUP_HELP } from '../../../scripts/setup/args.mjs';
 import { redact } from '../../../scripts/setup/redact.mjs';
@@ -171,6 +171,26 @@ describe('runtime setup hardening', () => {
     await expect(verifyMigrationCompleteness({ db: complete as any, backend: 'd1', catalog: raw, root: process.cwd() })).resolves.toBe(true);
     const partial = statementDb({ [sqlTables]: tables, [sqlHistory]: migrations.slice(0, -1).map((name) => ({ name })) });
     await expect(verifyMigrationCompleteness({ db: partial as any, backend: 'd1', catalog: raw, root: process.cwd() })).resolves.toBe(false);
+  });
+
+  it('lets setup run again on a Postgres database that recorded the held migration', async () => {
+    const files = (await readdir('migrations-supabase')).filter((name) => name.endsWith('.sql')).sort();
+    const verify = (recorded: string[]) => {
+      const relations = [
+        ...[...ALWAYS_REQUIRED_TABLES, ...Object.values(TABLES_BY_CAPABILITY).flat()].map((name) => `public.${name}`),
+        ...Object.values(PRIVATE_TABLES_BY_CAPABILITY).flat(),
+      ];
+      const db = statementDb({
+        'SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema IN (?,?) AND table_type=? ORDER BY table_schema, table_name':
+          [...new Set(relations)].map((name) => ({ table_schema: name.split('.')[0], table_name: name.split('.')[1], table_type: 'BASE TABLE' })),
+        'SELECT name FROM _migrations ORDER BY name': recorded.map((name) => ({ name })),
+      });
+      return verifyMigrationCompleteness({ db: db as any, backend: 'supabase', catalog: raw, root: process.cwd() });
+    };
+    await expect(verify(files)).resolves.toBe(true);
+    await expect(verify([...new Set([...files, '0051_giving_expenses.sql'])].sort())).resolves.toBe(true);
+    await expect(verify([...files, '0051_other.sql'].sort())).resolves.toBe(false);
+    await expect(verify(files.slice(1))).resolves.toBe(false);
   });
 
   it('verifies every media DB reference and object, detecting deletion', async () => {
