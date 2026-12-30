@@ -762,7 +762,10 @@ If writes moved the bookmark, those counts are advisory. The Worker uses
 [R2's stored checksum](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#checksums)
 or the [multipart ETag](https://developers.cloudflare.com/r2/objects/upload-objects/)
 without buffering another copy. A missing manifest does not fail the SQL backup.
-The dashboard warns when matching counts are unavailable. [Practice restoring both files](restore.md)
+The dashboard warns when matching counts are unavailable. A bounded check in
+the same table scan flags possible D1 export changes to line breaks and large
+integers. If the inventory times out or cannot run, keep the SQL and treat the
+snapshot as unchecked. [Practice restoring both files](restore.md)
 before relying on them. Uploaded media and Worker secrets need separate recovery plans.
 
 ## 11. (Optional) Put Cloudflare Access in front of `/admin`

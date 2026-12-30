@@ -12,6 +12,8 @@ than published to npm.
 
 ### Added
 
+- **Database recovery drills.** Use `npm run backup` and `npm run restore` for D1 SQL or PostgreSQL custom archives. Keep the matching manifest with the backup, restore only into an empty database and check any warnings about counts or D1 values. Nightly D1 backups keep the SQL even when the manifest fails. See [the restore guide](docs/restore.md) for commands, limits and separate media and secret recovery. No schema change is required.
+
 - **Expenses: reimbursements with receipts, approvals and a budget.** Part of Giving, so Supabase
   only, and off until finance turns it on under **Giving → Expenses → Settings**. Members send
   reimbursement requests and church card purchases with receipts; approvers sign in up to five

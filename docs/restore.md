@@ -65,6 +65,19 @@ remove it. A forced stop or power loss can leave it behind. Rerun
 `npm run restore -- --help` as the same user to clean up abandoned files.
 Check the cleanup message and protect the computer until cleanup succeeds.
 
+The local D1 exporter can change a typed `\n` in text that also contains a real
+line break, or a typed `\r` alongside a carriage return. Older backups cannot
+flag this. We tested local export on Windows, not hosted Cloudflare export,
+managed snapshots, media recovery, macOS or Linux.
+
+Check any listed fields against the original before use. The warning also covers
+embedded NUL characters (which can prevent import) and integers outside the safe
+range of JavaScript. Each location gives the table, source row ID and columns.
+A number starting with # means the row position in primary key order, starting
+at 1. Above ten affected rows only the total is shown. If the check was unavailable,
+review these risks manually. Remote restore refuses a single statement over
+100,000 bytes. Large files must also fit in memory during local verification.
+
 ## PostgreSQL
 
 For these commands install the PostgreSQL client tools (including `psql`,
@@ -124,14 +137,15 @@ deployment's Hyperdrive binding to the restored database using the
 ## Read the result and open the practice site
 
 - **File checksum and all table counts match** means the file and restored rows
-  agree with the independently recorded backup counts. A checksum doesn't
+  agree with the independently recorded backup counts. Individual values were
+  not compared. A checksum doesn't
   authenticate the sender or prove the original data was correct.
 - **Database restored, completeness cannot be confirmed** means the manifest
   was missing or the database changed during export. Compare the printed table
   counts with independent records before use. A complete-looking SQL file can
   still lack rows. For a new backup, repeat during a quiet period.
 - **Restore stopped** means do not use this destination. Check the filename,
-  matching manifest, permissions, available memory and disk space. If loading
+  matching manifest, permissions, available memory and disk space. If the command closed unexpectedly or loading
   started, try again with a **new empty database**. Never clear the original.
 
 For a local check only, on a computer others cannot access, set `APP_ORIGIN`
