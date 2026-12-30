@@ -71,6 +71,24 @@ export function supportOlderServer(script) {
     "SELECT pg_catalog.set_config(name, '0', false) FROM pg_catalog.pg_settings WHERE name = 'transaction_timeout';") + script.slice(end);
 }
 
+// A backup records these counts in its manifest, and the restore must reach the same.
+// NOT NULL is left out: PostgreSQL 18 also lists it as a constraint.
+const own = "n.nspname IN ('public','church_private')";
+export const ruleCounts = `SELECT
+  (SELECT count(*) FROM pg_constraint x JOIN pg_namespace n ON n.oid=x.connamespace WHERE ${own} AND x.contype IN ('c','f','p','u','x'))::int AS constraints,
+  (SELECT count(*) FROM pg_trigger x JOIN pg_class c ON c.oid=x.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE ${own} AND NOT x.tgisinternal)::int AS triggers,
+  (SELECT count(*) FROM pg_policy x JOIN pg_class c ON c.oid=x.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE ${own})::int AS policies,
+  (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE ${own} AND c.relrowsecurity)::int AS row_security`;
+// Without a manifest, expect at least what v1.9.0 has. The application defines no
+// policies: row security without one keeps other roles out.
+export const minimumRules = { constraints: 1562, triggers: 274, policies: 0, row_security: 223 };
+function wrongRules(manifest) {
+  const exact = manifest?.snapshot === 'matched' ? manifest.rules ?? {} : {};
+  if (Object.values(exact).some(n => !Number.isSafeInteger(n))) throw new Error(invalid);
+  return `EXISTS (SELECT FROM (${ruleCounts}) r WHERE ${Object.entries(minimumRules).map(([name, least]) =>
+    `r.${name} < ${least}` + (Object.hasOwn(exact, name) ? ` OR r.${name} <> ${exact[name]}` : '')).join(' OR ')})`;
+}
+
 export function restorePostgres(bytes, { host, port, user, target, container }, manifest) {
   if (bytes.subarray(0, 5).toString() !== 'PGDMP') throw new Error(invalid);
   function tool(name, args, input, error) {
@@ -123,7 +141,7 @@ export function restorePostgres(bytes, { host, port, user, target, container }, 
     SET LOCAL search_path = pg_catalog, public;
     ${repairSequences}
     DO $$ BEGIN IF (SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')
-      AND schemaname NOT LIKE 'pg\\_%') <> ${Object.keys(counts).length} OR ${checks} OR ${brokenLinks} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
+      AND schemaname NOT LIKE 'pg\\_%') <> ${Object.keys(counts).length} OR ${checks} OR ${brokenLinks} OR ${wrongRules(manifest)} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
     COMMIT;
     SELECT 'restore-checked';
   `, interrupted);

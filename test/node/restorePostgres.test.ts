@@ -151,3 +151,10 @@ it('allows later migrations on either history without accepting missing or unkno
   expect(checkHistory('d1', d1, next)).toBe(d1.length);
   expect(checkHistory('d1', next, next)).toBe(next.length);
 });
+
+it('does not trust a load that ends without the final receipt', () => {
+  for (const answer of ['', 'restore-checked-not\n']) {
+    tools('pre', data, 'post', 't', answer);
+    expect(() => restorePostgres(archive, target)).toThrow(/could not be verified/);
+  }
+});

@@ -35,7 +35,7 @@ export async function restore(args) {
     if (remote && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(target)) throw new Error('Use the new D1 database UUID as the target.');
     console.log(`Target: ${local ? 'local D1 in ' + resolve(local) : 'REMOTE D1'} database ${target}`);
   } else if (kind === 'postgres') {
-    if (local || remote || !user || !name.test(user) || Boolean(container) === Boolean(host)
+    if (local || remote || !user || !/^\w[\w.-]*$/.test(user) || Boolean(container) === Boolean(host)
       || (container && !name.test(container)) || (host && !/^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/.test(host))
       || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error(usage);
     console.log(`Target: PostgreSQL database ${target} on ${container ? 'Docker container ' + container : host} port ${port}`);

@@ -256,4 +256,89 @@ describe.skipIf(!hasPg || !hasTools)('PostgreSQL backup and restore with the rea
     expect(outcome.output).toMatch(/WARNING: Check these empty tables first.*: newcomer_activity$/m);
     expect(outcome.output).not.toContain('counts match');
   }, 120_000);
+
+  /** A plain archive of the source as it is now, without a manifest. */
+  function archive(name: string) {
+    const program = container ? ['docker', 'exec', '-i', container, 'pg_dump'] : ['pg_dump', ...server];
+    const result = runTool(program[0], [...program.slice(1), '-U', user, '-Fc', source], { maxBuffer: 64 * 1024 * 1024 });
+    expect(result.status).toBe(0);
+    writeFileSync(join(directory, name), result.stdout);
+    return join(directory, name);
+  }
+
+  it('can add a person and a group after a restore, also when the counters were behind', async () => {
+    // Imported rows bring their own numbers and do not move the counter.
+    await sql`SELECT setval(pg_get_serial_sequence('people','id'), 9801, false)`;
+    const target = await emptyDatabase();
+    expect((await drill(archive('counters.dump'), target)).error).toBeUndefined();
+    await inDatabase(target, async (db) => {
+      const [person] = await db`INSERT INTO people (display_name,email) VALUES ('After Restore','after@example.test') RETURNING id`;
+      const [group] = await db`INSERT INTO groups (name) VALUES ('New group') RETURNING id`;
+      expect(person.id).toBe(9802);
+      await db`INSERT INTO group_members (group_id,person_id,display_name) VALUES (${group.id},${person.id},'After Restore')`;
+    });
+  }, 120_000);
+
+  it.each([
+    ['constraint', /^ALTER TABLE ONLY public\.group_members\r?\n\s+ADD CONSTRAINT \w+ FOREIGN KEY[^;]*;/m],
+    ['trigger', /^CREATE TRIGGER [^;]*;/m],
+    ['row security setting', /^ALTER TABLE public\.people ENABLE ROW LEVEL SECURITY;/m],
+    ['policy', /^CREATE POLICY [^;]*;/m],
+  ])('never reports success when a %s is missing', async (kind, statement) => {
+    const dump = join(directory, kind + '.dump');
+    if (kind === 'policy') {
+      // The application has none, so only the manifest can tell that this one belongs here.
+      await sql`CREATE POLICY sample ON people FOR SELECT USING (true)`;
+      const quiet = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try { await backup(['postgres', dump, ...server, '--user', user, '--source', source]); }
+      finally { quiet.mockRestore(); await sql`DROP POLICY sample ON people`; }
+      const complete = await drill(dump, await emptyDatabase());
+      expect(complete.error).toBeUndefined();
+    } else writeFileSync(dump, readFileSync(file)); // No manifest: the fixed minimum must notice.
+    const target = await emptyDatabase();
+    const finish = changeLoad((input) => input.replace(statement, ''));
+    let changed: boolean;
+    let outcome: Awaited<ReturnType<typeof drill>>;
+    try { outcome = await drill(dump, target); } finally { changed = finish(); }
+    expect(changed).toBe(true);
+    expect(outcome.error?.message).toMatch(/could not be verified/);
+    expect(outcome.output).not.toMatch(claimsSuccess);
+    expect(await publicObjects(target)).toBe(0);
+  }, 120_000);
+
+  it('looks at the target again together with the load', async () => {
+    const target = await emptyDatabase();
+    // A function does not change the number of tables that the last check compares.
+    const program = container ? ['docker', 'exec', '-i', container, 'psql'] : ['psql', ...server];
+    vi.mocked(spawnSync).mockImplementation(((command: string, args: string[], options: { input: string }) => {
+      if (typeof options?.input === 'string' && options.input.includes("SELECT 'restore-checked'")) {
+        const other = runTool(program[0], [...program.slice(1), '-U', user, '-d', target, '-c', 'CREATE FUNCTION other_writer() RETURNS int LANGUAGE sql AS $$SELECT 1$$']);
+        expect(other.status).toBe(0);
+      }
+      return runTool(command, args, options);
+    }) as unknown as typeof spawnSync);
+    let outcome: Awaited<ReturnType<typeof drill>>;
+    try { outcome = await drill(file, target); } finally { vi.mocked(spawnSync).mockImplementation(runTool); }
+    expect(outcome.error?.message).toMatch(/could not be verified/);
+    expect(await publicObjects(target)).toBe(0);
+  }, 120_000);
+
+  it('refuses a check-in that belongs to another household, although every foreign key exists', async () => {
+    await sql.unsafe(`
+      INSERT INTO households (id,name) VALUES (9810,'One'),(9811,'Two');
+      INSERT INTO household_members (id,household_id,person_id,display_name,role) VALUES (9812,9810,9801,'Sample','child');
+      INSERT INTO checkins (id,event_id,household_id,household_member_id,child_name,security_code,checkin_date)
+        VALUES (9813,9803,9811,9812,'Sample','1234','2030-01-06');`);
+    let dump: string;
+    try { dump = archive('links.dump'); }
+    finally {
+      await sql.unsafe(`DELETE FROM checkins WHERE id=9813; DELETE FROM household_members WHERE id=9812;
+        DELETE FROM households WHERE id IN (9810,9811);`);
+    }
+    const target = await emptyDatabase();
+    const { error, output } = await drill(dump, target);
+    expect(error?.message).toMatch(/could not be verified/);
+    expect(output).not.toMatch(claimsSuccess);
+    expect(await publicObjects(target)).toBe(0);
+  }, 120_000);
 });

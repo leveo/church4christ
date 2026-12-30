@@ -94,8 +94,8 @@ export function validateInventory(backend, counts, history, manifest) {
   }
 }
 
-export function saveManifest(file, backend, counts, latestMigration, snapshot = 'matched', review) {
-  const manifest = { format: 1, backend, appVersion: pkg.version, latestMigration, counts, snapshot, review,
+export function saveManifest(file, backend, counts, latestMigration, snapshot = 'matched', review, rules) {
+  const manifest = { format: 1, backend, appVersion: pkg.version, latestMigration, counts, snapshot, review, rules,
     checksum: { algorithm: 'sha256', value: checksum(readFileSync(file)) } };
   manifest.metadataHash = checksum(JSON.stringify(manifest));
   writeFileSync(file + '.manifest.json', JSON.stringify(manifest) + '\n', { mode: 0o600, flag: 'wx' });
