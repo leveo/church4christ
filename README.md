@@ -1,15 +1,29 @@
-# Church4Christ: open-source church management software and church website
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Church4Christ logo: a church with a cross sheltering a person whose raised arm forms a 4" width="280"></p>
+# Church4Christ: open-source church management software and church website
 
 <p align="center"><b>English</b> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+<p align="center">
+  <a href="https://church4christ.org"><b>Website</b></a> ·
+  <a href="https://demo.church4christ.org">Live demo</a> ·
+  <a href="docs/setup.md">Setup guide</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
 
 **An AI-native, open-source church management system (ChMS) and church CMS with a
 multilingual church website in 12 interface languages, including English and Chinese. A self-hosted, modular Planning Center
@@ -20,8 +34,6 @@ People and households, groups, volunteer scheduling, children's check-in, attend
 newcomer follow-up, prayer care, sermons, bulletins, events, and an optional member
 portal, giving ledger, and event registration, in one codebase you can read, change,
 and host yourself.
-
-**Website: [church4christ.org](https://church4christ.org) · Live demo: [demo.church4christ.org](https://demo.church4christ.org).**
 
 [![Watch the Built Around Your Ministry promotional video](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
@@ -641,23 +653,6 @@ Cloudflare R2 for media. Public pages ship no client-side framework.
 
 ---
 
-## License
-
-Church4Christ is free and open-source software under the **[GNU General Public License
-v3](LICENSE)** (GPL-3.0). You may use and study it, modify it privately, share copies, and
-charge for copies, custom development, hosting, support, or other commercial services.
-
-If you distribute a covered modified version, the GPL's conditions apply: recipients must
-receive the applicable GPL freedoms, and corresponding source must be made available under
-the GPL as the license requires. Private modifications do not have to be published. Merely
-running a modified version as a network service, without distributing a copy, does not by
-itself trigger an AGPL-style source-sharing obligation under GPLv3.
-
-[`LICENSE`](LICENSE) is authoritative. This summary is provided for orientation and is
-not legal advice.
-
----
-
 ## Contributing & roadmap
 
 External contributions are welcome: bug reports, feature requests and enhancements,
@@ -675,7 +670,6 @@ and the project's five rules, and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_COND
   [Translation review & update](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
   template. No coding is required. To edit the locale files yourself, follow
   [`docs/i18n.md`](docs/i18n.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- Report a security issue privately, as described in [`SECURITY.md`](SECURITY.md).
 - Engineering work that is known and not done yet — reliability, performance, hardcoded
   values, and build time — is listed in
   [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
@@ -683,6 +677,37 @@ and the project's five rules, and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_COND
 **On the horizon (not built yet):** a between-churches "swap marketplace" for sharing
 themes and content is an idea we are considering, not a promise. If it matters to your
 church, open an issue and let's talk.
+
+---
+
+## Security
+
+Please report a security problem privately, through [GitHub's private report form](https://github.com/EquipWorks/church4christ/security/advisories/new), not in a public issue. [`SECURITY.md`](SECURITY.md) explains the security model and what to check when you deploy.
+
+---
+
+## License
+
+Church4Christ is free and open-source software under the **[GNU General Public License
+v3](LICENSE)** (GPL-3.0). You may use and study it, modify it privately, share copies, and
+charge for copies, custom development, hosting, support, or other commercial services.
+
+If you distribute a covered modified version, the GPL's conditions apply: recipients must
+receive the applicable GPL freedoms, and corresponding source must be made available under
+the GPL as the license requires. Private modifications do not have to be published. Merely
+running a modified version as a network service, without distributing a copy, does not by
+itself trigger an AGPL-style source-sharing obligation under GPLv3.
+
+[`LICENSE`](LICENSE) is authoritative. This summary is provided for orientation and is
+not legal advice.
+
+---
+
+## About EquipWorks
+
+Church4Christ is a project of [EquipWorks](https://equipworks.org), an AI-native Christian technology ministry that equips churches, Christian ministries, and individuals with free and open-source technology to serve God’s Kingdom. EquipWorks is in its organizational formation stage.
+
+[All projects](https://equipworks.org/portfolio) · [How we work](https://equipworks.org/how-we-work) · [Get involved](https://equipworks.org/get-involved)
 
 ---
 

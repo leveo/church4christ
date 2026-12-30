@@ -1,17 +1,31 @@
-# Church4Christ: phần mềm quản lý Hội Thánh mã nguồn mở và website Hội Thánh
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Logo Church4Christ: một ngôi nhà thờ có thập tự giá che chở một người có cánh tay giơ cao tạo thành số 4" width="280"></p>
+# Church4Christ: phần mềm quản lý Hội Thánh mã nguồn mở và website Hội Thánh
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <b>Tiếng Việt</b> · <a href="README.hi.md">हिन्दी</a></p>
 
-*Đây là bản dịch của [README.md](README.md), bản tiếng Anh là bản chính thức. Bản dịch có sự hỗ trợ của AI; rất hoan nghênh những góp ý sửa lỗi từ người bản ngữ.*
+<p align="center">
+  <a href="https://church4christ.org/vi/"><b>Website</b></a> ·
+  <a href="https://demo.church4christ.org">Bản demo trực tuyến</a> ·
+  <a href="docs/setup.md">Hướng dẫn cài đặt</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*Đây là bản dịch của [README.md](README.md), bản tiếng Anh là bản chính thức. Bản dịch có sự hỗ trợ của AI; rất hoan nghênh những góp ý sửa lỗi từ người bản ngữ.*
 
 **Hệ thống quản lý Hội Thánh (ChMS) và CMS cho Hội Thánh mã nguồn mở, ưu tiên AI, với
 website Hội Thánh đa ngôn ngữ có 12 ngôn ngữ giao diện, trong đó có tiếng Anh và tiếng Trung. Một giải pháp thay thế Planning Center
@@ -22,8 +36,6 @@ Danh bạ cá nhân và gia đình, nhóm, xếp lịch tình nguyện viên, đ
 chăm sóc người mới, chăm sóc cầu nguyện, bài giảng, bản tin, sự kiện, cùng cổng thông tin thành viên,
 sổ cái dâng hiến và đăng ký sự kiện (tùy chọn), tất cả trong một mã nguồn mà bạn có thể đọc, chỉnh sửa
 và tự lưu trữ.
-
-**Website: [church4christ.org](https://church4christ.org) · Bản demo trực tuyến: [demo.church4christ.org](https://demo.church4christ.org).**
 
 [![Xem video giới thiệu Built Around Your Ministry](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
@@ -640,23 +652,6 @@ Cloudflare R2 cho phương tiện. Các trang công khai không dùng framework 
 
 ---
 
-## Giấy phép
-
-Church4Christ là phần mềm tự do mã nguồn mở theo **[Giấy phép Công cộng GNU
-phiên bản 3](LICENSE)** (GPL-3.0). Bạn có thể sử dụng và nghiên cứu nó, chỉnh sửa riêng tư, chia sẻ bản sao, và
-thu phí cho bản sao, phát triển theo yêu cầu, lưu trữ, hỗ trợ hoặc các dịch vụ thương mại khác.
-
-Nếu bạn phân phối một phiên bản đã chỉnh sửa thuộc phạm vi áp dụng, các điều kiện của GPL sẽ áp dụng: người nhận phải
-được hưởng các quyền tự do GPL tương ứng, và mã nguồn tương ứng phải được cung cấp theo
-GPL như giấy phép yêu cầu. Các chỉnh sửa riêng tư không bắt buộc phải công bố. Việc chỉ
-chạy một phiên bản đã chỉnh sửa như một dịch vụ mạng, mà không phân phối bản sao, tự nó không
-kích hoạt nghĩa vụ chia sẻ mã nguồn kiểu AGPL theo GPLv3.
-
-[`LICENSE`](LICENSE) là văn bản có giá trị chính thức. Bản tóm tắt này chỉ nhằm giúp định hướng và
-không phải là tư vấn pháp lý.
-
----
-
 ## Đóng góp & lộ trình
 
 Rất hoan nghênh đóng góp từ bên ngoài: báo lỗi, đề xuất tính năng và cải tiến,
@@ -674,7 +669,6 @@ và năm quy tắc của dự án, đồng thời tuân theo [`CODE_OF_CONDUCT.m
   mẫu [Duyệt và cập nhật bản dịch](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md).
   Không cần viết mã. Nếu muốn tự sửa tệp ngôn ngữ, hãy theo [`docs/i18n.md`](docs/i18n.md)
   và [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- Báo cáo vấn đề bảo mật một cách riêng tư, như mô tả trong [`SECURITY.md`](SECURITY.md).
 - Công việc kỹ thuật đã biết nhưng chưa làm — độ tin cậy, hiệu năng, giá trị
   gắn cứng trong mã, và thời gian build — được liệt kê trong
   [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md).
@@ -682,6 +676,37 @@ và năm quy tắc của dự án, đồng thời tuân theo [`CODE_OF_CONDUCT.m
 **Trên đường chân trời (chưa được xây dựng):** một "chợ trao đổi" giữa các Hội Thánh để chia sẻ
 giao diện và nội dung là một ý tưởng chúng tôi đang cân nhắc, không phải lời hứa. Nếu điều đó quan trọng với Hội Thánh
 của bạn, hãy mở một issue và cùng trao đổi.
+
+---
+
+## Bảo mật
+
+Vui lòng báo cáo vấn đề bảo mật một cách riêng tư qua [biểu mẫu báo cáo riêng tư của GitHub](https://github.com/EquipWorks/church4christ/security/advisories/new), không đăng trong issue công khai. [`SECURITY.md`](SECURITY.md) giải thích mô hình bảo mật và những điều cần kiểm tra khi triển khai.
+
+---
+
+## Giấy phép
+
+Church4Christ là phần mềm tự do mã nguồn mở theo **[Giấy phép Công cộng GNU
+phiên bản 3](LICENSE)** (GPL-3.0). Bạn có thể sử dụng và nghiên cứu nó, chỉnh sửa riêng tư, chia sẻ bản sao, và
+thu phí cho bản sao, phát triển theo yêu cầu, lưu trữ, hỗ trợ hoặc các dịch vụ thương mại khác.
+
+Nếu bạn phân phối một phiên bản đã chỉnh sửa thuộc phạm vi áp dụng, các điều kiện của GPL sẽ áp dụng: người nhận phải
+được hưởng các quyền tự do GPL tương ứng, và mã nguồn tương ứng phải được cung cấp theo
+GPL như giấy phép yêu cầu. Các chỉnh sửa riêng tư không bắt buộc phải công bố. Việc chỉ
+chạy một phiên bản đã chỉnh sửa như một dịch vụ mạng, mà không phân phối bản sao, tự nó không
+kích hoạt nghĩa vụ chia sẻ mã nguồn kiểu AGPL theo GPLv3.
+
+[`LICENSE`](LICENSE) là văn bản có giá trị chính thức. Bản tóm tắt này chỉ nhằm giúp định hướng và
+không phải là tư vấn pháp lý.
+
+---
+
+## Về EquipWorks
+
+Church4Christ là một dự án của [EquipWorks](https://equipworks.org), một mục vụ công nghệ Cơ Đốc lấy AI làm nền tảng phát triển, trang bị cho hội thánh, các mục vụ Cơ Đốc và cá nhân bằng công nghệ miễn phí và mã nguồn mở để phục vụ Vương quốc Đức Chúa Trời. EquipWorks đang trong giai đoạn thành lập tổ chức.
+
+[Tất cả dự án](https://equipworks.org/portfolio) · [Cách chúng tôi làm việc](https://equipworks.org/how-we-work) · [Tham gia](https://equipworks.org/get-involved)
 
 ---
 

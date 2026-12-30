@@ -55,4 +55,6 @@ After a release tag exists, render the editions and publish each one:
 
 A new edition repository is created once with `gh repo create EquipWorks/<repo> --public`, then
 published the same way. Turn off its wiki and projects; issues stay on so the contact links
-show, and the template sends people to this repository.
+show, and the template sends people to this repository. Its README banner comes from
+[EquipWorks/.github](https://github.com/EquipWorks/.github/tree/main/banners), so add one there
+first, and turn on private vulnerability reporting in the repository's settings.

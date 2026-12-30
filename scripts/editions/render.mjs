@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+// Every EquipWorks project takes its README banner from one place.
+const BANNERS = 'https://raw.githubusercontent.com/EquipWorks/.github/main/banners';
 
 export async function loadEditionInputs(root = ROOT) {
   const read = (path) => readFile(join(root, path), 'utf8');
@@ -38,16 +40,36 @@ function readme(edition, { config, catalog, version }) {
   const shots = edition.screenshots.map((s) => `![${s.alt}](${raw(s.path)})`).join('\n\n');
   const docs = edition.docs.map((d) => `- [${d.label}](${blob(d.path)})`).join('\n');
   const list = (items) => items.map((item) => `- ${item}`).join('\n');
-  return `# ${edition.title}
+  return `<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="${BANNERS}/${edition.repo}-dark.webp">
+      <img src="${BANNERS}/${edition.repo}-light.webp" width="100%" alt="${edition.title}, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-${edition.tagline}
+# ${edition.title}
+
+<p align="center">
+  <a href="${config.demoUrl}"><b>Live demo</b></a> ·
+  <a href="${main}">Church4Christ</a> ·
+  <a href="${blob('docs/setup.md')}">Setup guide</a> ·
+  <a href="#中文简介">中文简介</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
+
+[![Release](https://img.shields.io/badge/release-${version}-317c67?labelColor=143c35)](${main}/releases/tag/${version})
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](${blob('docs/i18n.md')})
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+**${edition.tagline}**
 
 This repository is the **${label}** edition of [Church4Christ](${main}), an open-source
 church management system and website. It contains no separate code: the quick start below
 installs Church4Christ ${version} with only the ${label} features switched on (${modules}).
 Everything else stays off until you turn it on.
-
-**[Try the live demo](${config.demoUrl})** · [Main repository](${main}) · [Setup guide](${blob('docs/setup.md')})
 
 ## What you get
 
@@ -116,15 +138,31 @@ ${list(edition.zh.features)}
 本仓库是 [Church4Christ](${main}) 的单一功能版本，不包含另外的代码。按上面的快速开始安装后，
 得到的是完整的 Church4Christ ${version}，只预先开启了这一组功能；以后可以在「设置 → 模块」里开启更多功能。
 
-## Questions and issues
+Church4Christ 是 [EquipWorks](https://equipworks.org/cn) 的项目。EquipWorks 是一个以 AI 为原生开发方式的基督教技术事工，目前仍处于组织筹建阶段。
 
-Please open issues and questions in the [main repository](${main}/issues), where all the code
-lives. Report security problems privately through its
-[security advisories](${main}/security/advisories/new).
+## Contributing
+
+All the code lives in the main repository. Please open [issues and questions](${main}/issues)
+there, and read its [contributing guide](${main}/blob/main/CONTRIBUTING.md) before you send a
+pull request.
+
+## Security
+
+Please report a security problem privately, through
+[GitHub's private report form](${main}/security/advisories/new), not in a public issue.
 
 ## License
 
 [GNU GPL v3](LICENSE), the same license as Church4Christ.
+
+## About EquipWorks
+
+Church4Christ and its editions are a project of [EquipWorks](https://equipworks.org), an
+AI-native Christian technology ministry that equips churches, Christian ministries, and
+individuals with free and open-source technology to serve God’s Kingdom. EquipWorks is in its
+organizational formation stage.
+
+[All projects](https://equipworks.org/portfolio) · [How we work](https://equipworks.org/how-we-work) · [Get involved](https://equipworks.org/get-involved)
 `;
 }
 

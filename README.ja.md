@@ -1,27 +1,39 @@
-# Church4Christ：オープンソースの教会管理ソフトウェアと教会ウェブサイト
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Church4Christ のロゴ：十字架のある教会が、4 の形に腕を高く上げた人を覆っている" width="280"></p>
+# Church4Christ：オープンソースの教会管理ソフトウェアと教会ウェブサイト
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-*これは [README.md](README.md) の翻訳です。正式版は英語の README.md です。AI の支援による翻訳です。ネイティブの方からの修正を歓迎します。*
+<p align="center">
+  <a href="https://church4christ.org/ja/"><b>ウェブサイト</b></a> ·
+  <a href="https://demo.church4christ.org">ライブデモ</a> ·
+  <a href="docs/setup.md">セットアップガイド</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*これは [README.md](README.md) の翻訳です。正式版は英語の README.md です。AI の支援による翻訳です。ネイティブの方からの修正を歓迎します。*
 
 **AI ネイティブなオープンソースの教会管理システム（ChMS）兼教会 CMS です。英語と中国語を含む 12 の表示言語に対応した多言語の教会ウェブサイトを備えています。自分たちでホストできるモジュール式の Planning Center 代替として、小規模から中規模の教会、フェローシップ、非営利団体向けに、Astro と Cloudflare Workers の上に構築されています。**
 
 人と家庭、小グループ、奉仕スケジュール、子どものチェックイン、出席、新来者のフォローアップ、祈りのケア、説教、週報、イベント、さらにオプションの教会員ポータル、献金台帳、イベント申込までを、読んで、変更して、自分たちでホストできる 1 つのコードベースにまとめています。
 
-**ウェブサイト：[church4christ.org](https://church4christ.org) · ライブデモ：[demo.church4christ.org](https://demo.church4christ.org)。**
-
 [![プロモーション動画「Built Around Your Ministry」を見る](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
-デモサイトのプロモーション動画 **[Built Around Your Ministry](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)**（MP4）をご覧ください。
+デモサイトのプロモーション動画 [**Built Around Your Ministry**](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)（MP4）をご覧ください。
 
 **まずはこちらから：[人と AI エージェントのためのセットアップ](docs/setup.md)。** `npm run onboard` を実行すると、ローカルのブラウザページで団体の名称、色、ロゴ、最初に使う機能を選べます。保存された設定を既存のインストーラーに渡します。コーディングエージェントは [AGENTS.md](AGENTS.md) から読み始めてください。Claude は [CLAUDE.md](CLAUDE.md) も読み込みます。
 
@@ -244,7 +256,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 |---|---|---|
 | [![英語版の創世記 1 章のコース](docs/images/learning/genesis-1-en.png)](docs/images/learning/genesis-1-en.png) | [![中国語版の創世記 1 章のコース](docs/images/learning/genesis-1-zh.png)](docs/images/learning/genesis-1-zh.png) | [![Google Classroom と Canvas の接続管理](docs/images/learning/admin-overview.png)](docs/images/learning/admin-overview.png) |
 
-プロバイダーの設定、プライバシーの境界、同期の上限、創世記 1 章のデモ、そして別に運用する Canvas の運用と対応するソースの要件については、**[学びの機能ガイド](docs/features/learning.md)**をご覧ください。
+プロバイダーの設定、プライバシーの境界、同期の上限、創世記 1 章のデモ、そして別に運用する Canvas の運用と対応するソースの要件については、[**学びの機能ガイド**](docs/features/learning.md)をご覧ください。
 
 ### 教会員のための居場所
 
@@ -260,7 +272,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 
 ![教会員による機会の発見と、リソースごとに範囲を絞ったリーダー管理のワークフロー](docs/images/diagrams/member-opportunity-workflow.png)
 
-ポータルは、既定の D1 バックエンドでも、オプションの **Supabase（Postgres）**バックエンドでも動作します。家庭、グループ、保護されたグループのファイル、教会・グループ・個人の祈りの承認管理は D1 で動作します。イベント単位の祈り、イベント管理者、「自分の申込」にはイベント申込が必要です。イベント申込は、オンにすれば無料のイベントについては D1 で動作します。詳しくは [**`docs/features/member-portal.md`**](docs/features/member-portal.md) をご覧ください。
+ポータルは、既定の D1 バックエンドでも、オプションの **Supabase**（Postgres）バックエンドでも動作します。家庭、グループ、保護されたグループのファイル、教会・グループ・個人の祈りの承認管理は D1 で動作します。イベント単位の祈り、イベント管理者、「自分の申込」にはイベント申込が必要です。イベント申込は、オンにすれば無料のイベントについては D1 で動作します。詳しくは [**`docs/features/member-portal.md`**](docs/features/member-portal.md) をご覧ください。
 
 ---
 
@@ -349,7 +361,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 興味のある方へ。Church4Christ は、サーバー側でページを描画する **[Astro](https://astro.build/)** で構築され、1 つの **Cloudflare Worker** として動作します。アプリケーションのデータは選んだバックエンド、つまり Cloudflare **D1** または **Supabase/Postgres** に置かれ、アップロードされたメディアは Cloudflare **R2**（オブジェクトストレージ）に置かれます。メールは Cloudflare のメールバインディングから送信されます。訪問者向けのページには**クライアント側の JavaScript フレームワークがなく**、素のままの高速な HTML に、少しのバニラのスクリプトを加えただけです。これが、サイトの読み込みが速く、運用費用がとても小さい大きな理由です。（唯一の例外はスタッフのログインの内側にあります。ドラッグ＆ドロップのページビルダーは小さな React エディターで、ダウンロードするのはあなたのチームだけです。それが公開するページは、やはり素の HTML です。）
 
-見た目はすべて**[デザイントークン](design/README.md)**から生まれます。色と書体の値のセットが、すぐに使える 3 つのテーマ（Sanctuary、Harvest、Midnight）にコンパイルされ、それぞれにライトモードとダークモードがあります。このプロジェクトには、コアのワークフロー全体にわたる**充実した自動テスト**があり、メンテナーはデプロイの前に変更を検証できます。
+見た目はすべて[**デザイントークン**](design/README.md)から生まれます。色と書体の値のセットが、すぐに使える 3 つのテーマ（Sanctuary、Harvest、Midnight）にコンパイルされ、それぞれにライトモードとダークモードがあります。このプロジェクトには、コアのワークフロー全体にわたる**充実した自動テスト**があり、メンテナーはデプロイの前に変更を検証できます。
 
 **なぜこの選択なのか。** Cloudflare に最適化したデプロイ、Astro + Tailwind + TypeScript のスタック、そしてマネージド型のプラットフォームのほうが適した運用モデルになる場合について、その理由を [**`docs/why-this-stack.md`**](docs/why-this-stack.md) にまとめています。技術的な全体像は、[`docs/architecture.md`](docs/architecture.md)、[`docs/design-system.md`](docs/design-system.md)、[`docs/i18n.md`](docs/i18n.md) をご覧ください。
 
@@ -377,9 +389,27 @@ Cloudflare Workers 上の Astro で、データには Cloudflare D1 または Su
 
 ---
 
+## コントリビューションとロードマップ
+
+外部からのコントリビューションを歓迎します。バグ報告、機能リクエストや改善、翻訳、ドキュメント、プルリクエストなどです。とくに、12 のインターフェース言語の既存の翻訳を、正確さ、自然な言い回し、教会や神学の用語の観点から確認してくださる母語話者を歓迎します。fork してプルリクエストを送る流れ、開発環境のセットアップ、プロジェクトの 5 つのルールについては、まず [`CONTRIBUTING.md`](CONTRIBUTING.md) をお読みください。あわせて [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) に従ってください。
+
+- バグ報告や機能の提案は [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) へ。バグ報告または機能リクエストのテンプレートを使ってください。まだ固まっていないアイデアや質問は [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions) へ。
+- 母語話者は [翻訳レビューと更新のテンプレート](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md) で訳文の確認、修正、提案ができます。コードを書く必要はありません。言語ファイルを自分で編集する場合は [`docs/i18n.md`](docs/i18n.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) に従ってください。
+- まだ終わっていない既知のエンジニアリング作業（信頼性、性能、ハードコードされた値、ビルド時間）は [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md) にあります。
+
+**これから（まだ作っていません）：** テーマやコンテンツを共有するための、教会同士の「交換マーケットプレイス」は、検討しているアイデアであって、約束ではありません。あなたの教会にとって大切なものであれば、issue を開いて話し合いましょう。
+
+---
+
+## セキュリティ
+
+セキュリティ上の問題は、公開の issue ではなく、[GitHub の非公開報告フォーム](https://github.com/EquipWorks/church4christ/security/advisories/new)からお知らせください。セキュリティの設計とデプロイ時の確認事項は [`SECURITY.md`](SECURITY.md) にまとめています。
+
+---
+
 ## ライセンス
 
-Church4Christ は、**[GNU 一般公衆利用許諾書第 3 版](LICENSE)**（GPL-3.0）のもとで公開されている、自由でオープンソースのソフトウェアです。使用、研究、個人的な改変、コピーの共有ができ、コピー、カスタム開発、ホスティング、サポート、そのほかの商用サービスに対して料金を請求することもできます。
+Church4Christ は、[**GNU 一般公衆利用許諾書第 3 版**](LICENSE)（GPL-3.0）のもとで公開されている、自由でオープンソースのソフトウェアです。使用、研究、個人的な改変、コピーの共有ができ、コピー、カスタム開発、ホスティング、サポート、そのほかの商用サービスに対して料金を請求することもできます。
 
 対象となる改変版を配布する場合は、GPL の条件が適用されます。受け取った人は GPL で定められた自由を得なければならず、対応するソースを、ライセンスの求めるとおり GPL のもとで利用できるようにしなければなりません。個人的な改変を公開する必要はありません。改変版を、コピーを配布せずにネットワークサービスとして動かすだけでは、それ自体が GPLv3 のもとで AGPL のようなソース共有の義務を生じさせることはありません。
 
@@ -387,16 +417,11 @@ Church4Christ は、**[GNU 一般公衆利用許諾書第 3 版](LICENSE)**（GP
 
 ---
 
-## コントリビューションとロードマップ
+## EquipWorks について
 
-外部からのコントリビューションを歓迎します。バグ報告、機能リクエストや改善、翻訳、ドキュメント、プルリクエストなどです。とくに、12 のインターフェース言語の既存の翻訳を、正確さ、自然な言い回し、教会や神学の用語の観点から確認してくださる母語話者を歓迎します。fork してプルリクエストを送る流れ、開発環境のセットアップ、プロジェクトの 5 つのルールについては、まず [`CONTRIBUTING.md`](CONTRIBUTING.md) をお読みください。あわせて [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) に従ってください。
+Church4Christ は [EquipWorks](https://equipworks.org) のプロジェクトです。EquipWorks は、AI を前提に開発を進めるキリスト教のテクノロジー・ミニストリーです。無料およびオープンソースの技術で教会、キリスト教団体、個人を整え、神の国に仕えます。現在は組織の設立準備中です。
 
-- バグ報告や機能の提案は [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) へ。バグ報告または機能リクエストのテンプレートを使ってください。まだ固まっていないアイデアや質問は [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions) へ。
-- 母語話者は [翻訳レビューと更新のテンプレート](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md) で訳文の確認、修正、提案ができます。コードを書く必要はありません。言語ファイルを自分で編集する場合は [`docs/i18n.md`](docs/i18n.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) に従ってください。
-- セキュリティ上の問題は [`SECURITY.md`](SECURITY.md) の手順で非公開に報告してください。
-- まだ終わっていない既知のエンジニアリング作業（信頼性、性能、ハードコードされた値、ビルド時間）は [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md) にあります。
-
-**これから（まだ作っていません）：** テーマやコンテンツを共有するための、教会同士の「交換マーケットプレイス」は、検討しているアイデアであって、約束ではありません。あなたの教会にとって大切なものであれば、issue を開いて話し合いましょう。
+[すべてのプロジェクト](https://equipworks.org/portfolio) · [私たちの進め方](https://equipworks.org/how-we-work) · [参加する](https://equipworks.org/get-involved)
 
 ---
 

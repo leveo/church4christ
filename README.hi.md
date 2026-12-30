@@ -1,17 +1,31 @@
-# Church4Christ: ओपन-सोर्स कलीसिया प्रबंधन सॉफ़्टवेयर और कलीसिया की वेबसाइट
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Church4Christ लोगो: क्रूस वाला एक चर्च, जो एक ऐसे व्यक्ति को आश्रय देता है जिसकी उठी हुई बाँह से 4 का आकार बनता है" width="280"></p>
+# Church4Christ: ओपन-सोर्स कलीसिया प्रबंधन सॉफ़्टवेयर और कलीसिया की वेबसाइट
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <b>हिन्दी</b></p>
 
-*यह [README.md](README.md) का अनुवाद है, जो अंग्रेज़ी का प्रामाणिक संस्करण है। यह अनुवाद AI की सहायता से किया गया है; मातृभाषा के पाठकों के सुधार का स्वागत है।*
+<p align="center">
+  <a href="https://church4christ.org/hi/"><b>वेबसाइट</b></a> ·
+  <a href="https://demo.church4christ.org">लाइव डेमो</a> ·
+  <a href="docs/setup.md">सेटअप गाइड</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*यह [README.md](README.md) का अनुवाद है, जो अंग्रेज़ी का प्रामाणिक संस्करण है। यह अनुवाद AI की सहायता से किया गया है; मातृभाषा के पाठकों के सुधार का स्वागत है।*
 
 **AI-नेटिव, ओपन-सोर्स कलीसिया प्रबंधन प्रणाली (ChMS) और कलीसिया CMS, जिसमें 12 इंटरफ़ेस भाषाओं
 में बहुभाषी कलीसिया वेबसाइट शामिल है, अंग्रेज़ी और चीनी समेत। छोटी और मध्यम आकार की कलीसियाओं, संगतियों और
@@ -22,8 +36,6 @@
 नए आगंतुकों का फॉलो-अप, प्रार्थना देखभाल, संदेश, साप्ताहिक बुलेटिन, कार्यक्रम, और वैकल्पिक सदस्य
 पोर्टल, दान बही और कार्यक्रम पंजीकरण, सब एक ही कोडबेस में, जिसे आप पढ़ सकते हैं, बदल सकते हैं
 और स्वयं होस्ट कर सकते हैं।
-
-**वेबसाइट: [church4christ.org](https://church4christ.org) · लाइव डेमो: [demo.church4christ.org](https://demo.church4christ.org)।**
 
 [![Built Around Your Ministry प्रचार वीडियो देखें](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
@@ -636,6 +648,37 @@ Cloudflare Workers पर Astro, डेटा के लिए Cloudflare D1 य
 
 ---
 
+## योगदान और रोडमैप
+
+बाहरी योगदान का स्वागत है — बग रिपोर्ट, सुविधा अनुरोध और सुधार, अनुवाद, दस्तावेज़, और पुल रिक्वेस्ट।
+हम विशेष रूप से मातृभाषियों का स्वागत करते हैं जो 12 इंटरफ़ेस भाषाओं के मौजूदा अनुवादों की सटीकता,
+स्वाभाविक भाषा, और कलीसियाई या धर्मवैज्ञानिक शब्दावली जाँचें।
+फ़ॉर्क करके पुल रिक्वेस्ट भेजने की प्रक्रिया, डेव सेटअप और परियोजना के पाँच नियमों के लिए
+[`CONTRIBUTING.md`](CONTRIBUTING.md) से शुरू करें, और [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) का पालन करें।
+
+- बग बताने या सुधार सुझाने के लिए
+  [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) का उपयोग करें। बग रिपोर्ट या
+  सुविधा अनुरोध टेम्पलेट इस्तेमाल करें। खुले विचार और प्रश्न
+  [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions) में रखें।
+- मातृभाषी
+  [अनुवाद समीक्षा और अद्यतन टेम्पलेट](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
+  से अनुवाद जाँच, सुधार, या सुझाव दे सकते हैं। कोड लिखने की आवश्यकता नहीं है। भाषा फ़ाइलें स्वयं संपादित करने के लिए
+  [`docs/i18n.md`](docs/i18n.md) और [`CONTRIBUTING.md`](CONTRIBUTING.md) देखें।
+- ज्ञात लेकिन अभी अधूरा इंजीनियरिंग कार्य — विश्वसनीयता, प्रदर्शन, कोड में लिखे स्थिर मान,
+  और बिल्ड समय — [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md) में सूचीबद्ध है।
+
+**क्षितिज पर (अभी बनी नहीं):** थीम और सामग्री साझा करने के लिए कलीसियाओं के बीच एक "अदला-बदली बाज़ार"
+एक विचार है जिस पर हम विचार कर रहे हैं, कोई वादा नहीं। यदि यह आपकी
+कलीसिया के लिए मायने रखता है, तो एक issue खोलें और बात करें।
+
+---
+
+## सुरक्षा
+
+सुरक्षा समस्या की सूचना सार्वजनिक issue में नहीं, बल्कि [GitHub के निजी रिपोर्ट फ़ॉर्म](https://github.com/EquipWorks/church4christ/security/advisories/new) से निजी तौर पर दें। [`SECURITY.md`](SECURITY.md) में सुरक्षा मॉडल और तैनाती के समय जाँचने वाली बातें समझाई गई हैं।
+
+---
+
 ## लाइसेंस
 
 Church4Christ **[GNU जनरल पब्लिक लाइसेंस
@@ -653,29 +696,11 @@ AGPL-शैली का सोर्स-साझाकरण दायित�
 
 ---
 
-## योगदान और रोडमैप
+## EquipWorks के बारे में
 
-बाहरी योगदान का स्वागत है — बग रिपोर्ट, सुविधा अनुरोध और सुधार, अनुवाद, दस्तावेज़, और पुल रिक्वेस्ट।
-हम विशेष रूप से मातृभाषियों का स्वागत करते हैं जो 12 इंटरफ़ेस भाषाओं के मौजूदा अनुवादों की सटीकता,
-स्वाभाविक भाषा, और कलीसियाई या धर्मवैज्ञानिक शब्दावली जाँचें।
-फ़ॉर्क करके पुल रिक्वेस्ट भेजने की प्रक्रिया, डेव सेटअप और परियोजना के पाँच नियमों के लिए
-[`CONTRIBUTING.md`](CONTRIBUTING.md) से शुरू करें, और [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) का पालन करें।
+Church4Christ, [EquipWorks](https://equipworks.org) की एक परियोजना है। EquipWorks एक AI-नेटिव मसीही प्रौद्योगिकी सेवकाई है, जो कलीसियाओं, मसीही सेवकाइयों और व्यक्तियों को परमेश्वर के राज्य की सेवा के लिए मुफ़्त और ओपन-सोर्स तकनीक से सुसज्जित करती है। EquipWorks अभी संगठन के गठन के चरण में है।
 
-- बग बताने या सुधार सुझाने के लिए
-  [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) का उपयोग करें। बग रिपोर्ट या
-  सुविधा अनुरोध टेम्पलेट इस्तेमाल करें। खुले विचार और प्रश्न
-  [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions) में रखें।
-- मातृभाषी
-  [अनुवाद समीक्षा और अद्यतन टेम्पलेट](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
-  से अनुवाद जाँच, सुधार, या सुझाव दे सकते हैं। कोड लिखने की आवश्यकता नहीं है। भाषा फ़ाइलें स्वयं संपादित करने के लिए
-  [`docs/i18n.md`](docs/i18n.md) और [`CONTRIBUTING.md`](CONTRIBUTING.md) देखें।
-- सुरक्षा समस्या की निजी रिपोर्ट [`SECURITY.md`](SECURITY.md) में बताए अनुसार करें।
-- ज्ञात लेकिन अभी अधूरा इंजीनियरिंग कार्य — विश्वसनीयता, प्रदर्शन, कोड में लिखे स्थिर मान,
-  और बिल्ड समय — [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md) में सूचीबद्ध है।
-
-**क्षितिज पर (अभी बनी नहीं):** थीम और सामग्री साझा करने के लिए कलीसियाओं के बीच एक "अदला-बदली बाज़ार"
-एक विचार है जिस पर हम विचार कर रहे हैं, कोई वादा नहीं। यदि यह आपकी
-कलीसिया के लिए मायने रखता है, तो एक issue खोलें और बात करें।
+[सभी परियोजनाएँ](https://equipworks.org/portfolio) · [हम कैसे काम करते हैं](https://equipworks.org/how-we-work) · [शामिल हों](https://equipworks.org/get-involved)
 
 ---
 

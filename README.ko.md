@@ -1,27 +1,39 @@
-# Church4Christ: 오픈소스 교회 관리 소프트웨어와 교회 웹사이트
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Church4Christ 로고: 십자가가 있는 교회가 4 모양으로 팔을 높이 든 사람을 감싸고 있는 모습" width="280"></p>
+# Church4Christ: 오픈소스 교회 관리 소프트웨어와 교회 웹사이트
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-*이 문서는 [README.md](README.md)의 번역본이며, 공식 기준은 영어 README.md입니다. AI의 도움으로 번역했으며, 원어민의 수정 제안을 환영합니다.*
+<p align="center">
+  <a href="https://church4christ.org/ko/"><b>웹사이트</b></a> ·
+  <a href="https://demo.church4christ.org">라이브 데모</a> ·
+  <a href="docs/setup.md">설치 안내</a> ·
+  <a href="https://equipworks.org">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*이 문서는 [README.md](README.md)의 번역본이며, 공식 기준은 영어 README.md입니다. AI의 도움으로 번역했으며, 원어민의 수정 제안을 환영합니다.*
 
 **AI 네이티브 오픈소스 교회 관리 시스템(ChMS)이자 교회 CMS입니다. 영어와 중국어를 포함한 12개 화면 언어로 제공되는 다국어 교회 웹사이트를 갖추고 있습니다. 직접 호스팅할 수 있는 모듈형 Planning Center 대안으로, 소규모·중규모 교회, 교제 모임, 비영리 단체를 위해 Astro와 Cloudflare Workers 위에 만들었습니다.**
 
 사람과 가정, 소그룹, 봉사 일정, 어린이 체크인, 출석, 새가족 후속 돌봄, 기도 돌봄, 설교, 주보, 행사, 그리고 선택 사항인 교인 포털, 헌금 장부, 행사 등록까지, 직접 읽고 바꾸고 호스팅할 수 있는 하나의 코드베이스에 담았습니다.
 
-**웹사이트: [church4christ.org](https://church4christ.org) · 라이브 데모: [demo.church4christ.org](https://demo.church4christ.org).**
-
 [![홍보 영상 'Built Around Your Ministry' 보기](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
-데모 사이트의 홍보 영상 **[Built Around Your Ministry](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)**(MP4)를 보세요.
+데모 사이트의 홍보 영상 [**Built Around Your Ministry**](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)(MP4)를 보세요.
 
 **여기서 시작하세요: [사람과 AI 에이전트를 위한 설치 안내](docs/setup.md).** `npm run onboard`를 실행하면 로컬 브라우저 페이지에서 단체의 이름, 색상, 로고, 처음 사용할 기능을 고를 수 있습니다. 저장된 설정은 기존 설치 프로그램에 그대로 전달됩니다. 코딩 에이전트는 [AGENTS.md](AGENTS.md)부터 읽고, Claude는 [CLAUDE.md](CLAUDE.md)도 읽습니다.
 
@@ -244,7 +256,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 |---|---|---|
 | [![영어판 창세기 1장 과정](docs/images/learning/genesis-1-en.png)](docs/images/learning/genesis-1-en.png) | [![중국어판 창세기 1장 과정](docs/images/learning/genesis-1-zh.png)](docs/images/learning/genesis-1-zh.png) | [![Google Classroom과 Canvas 연결 관리](docs/images/learning/admin-overview.png)](docs/images/learning/admin-overview.png) |
 
-제공업체 설정, 개인정보 경계, 동기화 한도, 창세기 1장 데모, 그리고 별도로 운영하는 Canvas의 운영 방식과 해당 소스 요건은 **[학습 기능 안내](docs/features/learning.md)**를 참고하세요.
+제공업체 설정, 개인정보 경계, 동기화 한도, 창세기 1장 데모, 그리고 별도로 운영하는 Canvas의 운영 방식과 해당 소스 요건은 [**학습 기능 안내**](docs/features/learning.md)를 참고하세요.
 
 ### 교인을 위한 공간
 
@@ -347,9 +359,9 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 ## 내부 구조
 
-궁금한 분을 위해 설명합니다. Church4Christ는 서버에서 페이지를 렌더링하는 **[Astro](https://astro.build/)**로 만들었고, 하나의 **Cloudflare Worker**로 실행됩니다. 애플리케이션 데이터는 선택한 백엔드, 곧 Cloudflare **D1** 또는 **Supabase/Postgres**에 저장되고, 업로드한 미디어는 Cloudflare **R2**(오브젝트 스토리지)에 저장되며, 이메일은 Cloudflare의 이메일 바인딩을 통해 나갑니다. 방문자에게 보이는 페이지에는 **클라이언트 측 JavaScript 프레임워크가 없습니다**. 가볍고 빠른 HTML에 바닐라 스크립트를 조금 얹었을 뿐인데, 이것이 사이트가 빠르게 로드되고 운영 비용이 아주 적게 드는 큰 이유입니다. (유일한 예외는 교역자 로그인 뒤에 있습니다. 드래그 앤 드롭 페이지 빌더는 작은 React 편집기로, 우리 팀만 내려받습니다. 이 편집기가 게시하는 페이지는 여전히 평범한 HTML입니다.)
+궁금한 분을 위해 설명합니다. Church4Christ는 서버에서 페이지를 렌더링하는 [**Astro**](https://astro.build/)로 만들었고, 하나의 **Cloudflare Worker**로 실행됩니다. 애플리케이션 데이터는 선택한 백엔드, 곧 Cloudflare **D1** 또는 **Supabase/Postgres**에 저장되고, 업로드한 미디어는 Cloudflare **R2**(오브젝트 스토리지)에 저장되며, 이메일은 Cloudflare의 이메일 바인딩을 통해 나갑니다. 방문자에게 보이는 페이지에는 **클라이언트 측 JavaScript 프레임워크가 없습니다**. 가볍고 빠른 HTML에 바닐라 스크립트를 조금 얹었을 뿐인데, 이것이 사이트가 빠르게 로드되고 운영 비용이 아주 적게 드는 큰 이유입니다. (유일한 예외는 교역자 로그인 뒤에 있습니다. 드래그 앤 드롭 페이지 빌더는 작은 React 편집기로, 우리 팀만 내려받습니다. 이 편집기가 게시하는 페이지는 여전히 평범한 HTML입니다.)
 
-모든 외형은 **[디자인 토큰](design/README.md)**에서 나옵니다. 색상과 서체 값의 모음이 바로 쓸 수 있는 세 가지 테마(Sanctuary, Harvest, Midnight)로 컴파일되며, 각각 라이트 모드와 다크 모드가 있습니다. 이 프로젝트는 핵심 업무 흐름 전반에 **폭넓은 자동 테스트**를 갖추고 있어, 유지 관리자가 배포하기 전에 변경 사항을 검증할 수 있습니다.
+모든 외형은 [**디자인 토큰**](design/README.md)에서 나옵니다. 색상과 서체 값의 모음이 바로 쓸 수 있는 세 가지 테마(Sanctuary, Harvest, Midnight)로 컴파일되며, 각각 라이트 모드와 다크 모드가 있습니다. 이 프로젝트는 핵심 업무 흐름 전반에 **폭넓은 자동 테스트**를 갖추고 있어, 유지 관리자가 배포하기 전에 변경 사항을 검증할 수 있습니다.
 
 **왜 이런 선택을 했을까요?** Cloudflare에 최적화한 배포, Astro + Tailwind + TypeScript 스택, 그리고 관리형 플랫폼이 더 나은 운영 방식일 수 있는 경우에 대한 이유는 [**`docs/why-this-stack.md`**](docs/why-this-stack.md)에 정리해 두었습니다. 기술적인 전체 그림은 [`docs/architecture.md`](docs/architecture.md), [`docs/design-system.md`](docs/design-system.md), [`docs/i18n.md`](docs/i18n.md)를 참고하세요.
 
@@ -377,9 +389,27 @@ Cloudflare Workers 위의 Astro이며, 데이터는 Cloudflare D1 또는 Supabas
 
 ---
 
+## 기여와 로드맵
+
+외부 기여를 환영합니다. 버그 제보, 기능 요청과 개선, 번역, 문서, 풀 리퀘스트 모두 좋습니다. 특히 12개 인터페이스 언어의 기존 번역을 정확성, 자연스러운 표현, 교회·신학 용어 면에서 검토하고 확인해 주실 원어민을 환영합니다. fork 후 풀 리퀘스트를 보내는 흐름, 개발 환경 설정, 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)를 따라 주세요.
+
+- 버그 제보나 기능 제안은 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues)에 올려 주세요. 버그 제보 또는 기능 요청 템플릿을 사용하세요. 열린 아이디어와 질문은 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)에 남겨 주세요.
+- 원어민은 [번역 검토 및 업데이트 템플릿](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)으로 번역을 확인하거나 고치거나 제안할 수 있습니다. 코딩은 필요하지 않습니다. 언어 파일을 직접 수정하려면 [`docs/i18n.md`](docs/i18n.md)와 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 따르세요.
+- 아직 끝나지 않은 알려진 엔지니어링 작업(신뢰성, 성능, 하드코딩된 값, 빌드 시간)은 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)에 있습니다.
+
+**앞으로의 계획(아직 만들지 않았습니다):** 교회 사이에서 테마와 콘텐츠를 공유하는 '교환 마켓플레이스'는 검토 중인 아이디어일 뿐, 약속이 아닙니다. 여러분의 교회에 중요하다면 issue를 열어 이야기를 나눠 보세요.
+
+---
+
+## 보안
+
+보안 문제는 공개 이슈가 아니라 [GitHub 비공개 신고 양식](https://github.com/EquipWorks/church4christ/security/advisories/new)으로 알려 주세요. 보안 설계와 배포할 때 확인할 사항은 [`SECURITY.md`](SECURITY.md)에 설명되어 있습니다.
+
+---
+
 ## 라이선스
 
-Church4Christ는 **[GNU 일반 공중 사용 허가서 3판](LICENSE)**(GPL-3.0)에 따른 자유 오픈소스 소프트웨어입니다. 사용하고 연구하고, 비공개로 수정하고, 사본을 공유할 수 있으며, 사본, 맞춤 개발, 호스팅, 지원, 그 밖의 상업적 서비스에 대해 요금을 받을 수도 있습니다.
+Church4Christ는 [**GNU 일반 공중 사용 허가서 3판**](LICENSE)(GPL-3.0)에 따른 자유 오픈소스 소프트웨어입니다. 사용하고 연구하고, 비공개로 수정하고, 사본을 공유할 수 있으며, 사본, 맞춤 개발, 호스팅, 지원, 그 밖의 상업적 서비스에 대해 요금을 받을 수도 있습니다.
 
 적용 대상인 수정 버전을 배포하는 경우에는 GPL의 조건이 적용됩니다. 받는 사람은 해당 GPL의 자유를 누릴 수 있어야 하고, 라이선스가 요구하는 대로 대응하는 소스를 GPL에 따라 공개해야 합니다. 비공개 수정 사항은 공개하지 않아도 됩니다. 수정한 버전을 사본을 배포하지 않고 네트워크 서비스로만 실행하는 것은, 그 자체만으로는 GPLv3에 따라 AGPL 방식의 소스 공유 의무를 발생시키지 않습니다.
 
@@ -387,16 +417,11 @@ Church4Christ는 **[GNU 일반 공중 사용 허가서 3판](LICENSE)**(GPL-3.0)
 
 ---
 
-## 기여와 로드맵
+## EquipWorks 소개
 
-외부 기여를 환영합니다. 버그 제보, 기능 요청과 개선, 번역, 문서, 풀 리퀘스트 모두 좋습니다. 특히 12개 인터페이스 언어의 기존 번역을 정확성, 자연스러운 표현, 교회·신학 용어 면에서 검토하고 확인해 주실 원어민을 환영합니다. fork 후 풀 리퀘스트를 보내는 흐름, 개발 환경 설정, 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)를 따라 주세요.
+Church4Christ는 [EquipWorks](https://equipworks.org)의 프로젝트입니다. EquipWorks는 AI를 기반으로 개발하는 기독교 기술 사역으로, 무료 및 오픈 소스 기술로 교회와 기독교 사역 단체, 개인을 구비시켜 하나님 나라를 섬기도록 돕습니다. 현재 조직을 세우는 준비 단계에 있습니다.
 
-- 버그 제보나 기능 제안은 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues)에 올려 주세요. 버그 제보 또는 기능 요청 템플릿을 사용하세요. 열린 아이디어와 질문은 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)에 남겨 주세요.
-- 원어민은 [번역 검토 및 업데이트 템플릿](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)으로 번역을 확인하거나 고치거나 제안할 수 있습니다. 코딩은 필요하지 않습니다. 언어 파일을 직접 수정하려면 [`docs/i18n.md`](docs/i18n.md)와 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 따르세요.
-- 보안 문제는 [`SECURITY.md`](SECURITY.md)에 안내된 대로 비공개로 알려 주세요.
-- 아직 끝나지 않은 알려진 엔지니어링 작업(신뢰성, 성능, 하드코딩된 값, 빌드 시간)은 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)에 있습니다.
-
-**앞으로의 계획(아직 만들지 않았습니다):** 교회 사이에서 테마와 콘텐츠를 공유하는 '교환 마켓플레이스'는 검토 중인 아이디어일 뿐, 약속이 아닙니다. 여러분의 교회에 중요하다면 issue를 열어 이야기를 나눠 보세요.
+[모든 프로젝트](https://equipworks.org/portfolio) · [일하는 방식](https://equipworks.org/how-we-work) · [참여하기](https://equipworks.org/get-involved)
 
 ---
 

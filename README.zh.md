@@ -1,27 +1,39 @@
-# Church4Christ：开源教会管理软件与教会网站
+<p align="center">
+  <a href="https://equipworks.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-dark.webp">
+      <img src="https://raw.githubusercontent.com/EquipWorks/.github/main/banners/church4christ-light.webp" width="100%" alt="Church4Christ, an EquipWorks project">
+    </picture>
+  </a>
+</p>
 
-<p align="center"><img src="docs/images/brand/church4christ-logo.png" alt="Church4Christ 标志：一座带十字架的教会，护庇着一个高举手臂、手臂构成数字 4 的人" width="280"></p>
+# Church4Christ：开源教会管理软件与教会网站
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
-*本文是 [README.md](README.md) 的译文，README.md 为权威的英文版本。译文由 AI 辅助完成，欢迎母语读者指正。*
+<p align="center">
+  <a href="https://church4christ.org/zh/"><b>网站</b></a> ·
+  <a href="https://demo.church4christ.org">在线演示</a> ·
+  <a href="docs/setup.md">安装指南</a> ·
+  <a href="https://equipworks.org/cn">EquipWorks</a>
+</p>
 
-[![CI](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml/badge.svg)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release)](https://github.com/EquipWorks/church4christ/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-ff5d01.svg)](https://astro.build/)
-[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)](https://workers.cloudflare.com/)
-[![12 languages](https://img.shields.io/badge/i18n-12%20languages-2b7a4b.svg)](docs/i18n.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
+[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
+
+*本文是 [README.md](README.md) 的译文，README.md 为权威的英文版本。译文由 AI 辅助完成，欢迎母语读者指正。*
 
 **一套 AI 原生的开源教会管理系统（ChMS）与教会 CMS，附带支持 12 种界面语言（包括英文和中文）的多语言教会网站。它是可自行托管、模块化的 Planning Center 替代方案，面向中小型教会、团契与非营利组织，基于 Astro 和 Cloudflare Workers 构建。**
 
 会友与家庭、小组、服事排班、儿童报到、出席记录、新朋友跟进、祷告关怀、讲道、周报、活动，以及可选的会友平台、奉献账本和活动报名，全都在同一套你可以阅读、修改并自行托管的代码里。
 
-**网站：[church4christ.org](https://church4christ.org) · 在线演示：[demo.church4christ.org](https://demo.church4christ.org)。**
-
 [![观看《为你的事工量身打造》宣传视频](https://church4christ.yunfei-song.com/C4C-modular-Poster.jpg)](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)
 
-观看 **[为你的事工量身打造（Built Around Your Ministry）](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)**，这是演示站点的宣传视频（MP4）。
+观看 [**为你的事工量身打造（Built Around Your Ministry）**](https://church4christ.yunfei-song.com/C4C-modular-Voice.mp4)，这是演示站点的宣传视频（MP4）。
 
 **从这里开始：[面向人和 AI 代理的安装指南](docs/setup.md)。** 运行 `npm run onboard`，在本地浏览器页面中选择你的机构身份、配色、标志和最初要启用的功能，然后把保存的偏好交给现有的安装程序。编码代理请先阅读 [AGENTS.md](AGENTS.md)；Claude 也会读取 [CLAUDE.md](CLAUDE.md)。
 
@@ -244,7 +256,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 |---|---|---|
 | [![英文版创世记第 1 章课程](docs/images/learning/genesis-1-en.png)](docs/images/learning/genesis-1-en.png) | [![中文版创世记第 1 章课程](docs/images/learning/genesis-1-zh.png)](docs/images/learning/genesis-1-zh.png) | [![Google Classroom 和 Canvas 连接管理](docs/images/learning/admin-overview.png)](docs/images/learning/admin-overview.png) |
 
-服务商设置、隐私边界、同步额度、创世记第 1 章演示，以及另行运营 Canvas 的相关要求和对应源码要求，请参阅**[学习功能指南](docs/features/learning.md)**。
+服务商设置、隐私边界、同步额度、创世记第 1 章演示，以及另行运营 Canvas 的相关要求和对应源码要求，请参阅[**学习功能指南**](docs/features/learning.md)。
 
 ### 会友的家
 
@@ -258,7 +270,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 
 ![会友发现机会，以及限定资源范围的负责人管理流程](docs/images/diagrams/member-opportunity-workflow.png)
 
-会友平台既可以运行在默认的 D1 后端上，也可以运行在可选的 **Supabase（Postgres）**后端上。家庭、小组、受保护的小组文件，以及教会、小组和私人祷告的审核，都可以在 D1 上使用。活动范围的祷告、活动管理员和“我的报名”需要活动报名模块；启用之后，免费活动的报名可以在 D1 上运行。详情请参阅 [**`docs/features/member-portal.md`**](docs/features/member-portal.md)。
+会友平台既可以运行在默认的 D1 后端上，也可以运行在可选的 **Supabase**（Postgres）后端上。家庭、小组、受保护的小组文件，以及教会、小组和私人祷告的审核，都可以在 D1 上使用。活动范围的祷告、活动管理员和“我的报名”需要活动报名模块；启用之后，免费活动的报名可以在 D1 上运行。详情请参阅 [**`docs/features/member-portal.md`**](docs/features/member-portal.md)。
 
 会友还可以使用 `/app` 上的**会众手机应用**：在手机浏览器中打开、可添加到主屏幕的手机版网站，底部有主页（Main）、活动、小组和奉献四个页面，无需应用商店。管理员可在**设置 → 会众手机应用**中选择显示哪些页面。详情请参阅 [**`docs/features/member-app.md`**](docs/features/member-app.md)。
 
@@ -349,7 +361,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 
 给好奇的读者：Church4Christ 使用 **[Astro](https://astro.build/)** 在服务器端渲染页面，作为单一的 **Cloudflare Worker** 运行。应用数据存放在所选的后端，即 Cloudflare **D1** 或 **Supabase/Postgres**；上传的媒体存放在 Cloudflare **R2**（对象存储）；邮件通过 Cloudflare 的邮件绑定发出。面向访客的页面**没有客户端 JavaScript 框架**，只是简洁、快速的 HTML，再加上一点原生脚本，这正是网站加载迅速、运行成本很低的重要原因。（唯一的例外在同工登录之后：拖放式的页面编辑器是一个小型 React 编辑器，只有你的团队才会下载它；它发布出来的页面仍然是纯 HTML。）
 
-整套外观来自**[设计令牌](design/README.md)**：一组颜色和字体的数值，编译成三种现成的主题（Sanctuary、Harvest、Midnight），每种都有浅色和深色模式。项目对核心工作流程有**完善的自动化测试覆盖**，让维护者能在部署之前验证改动。
+整套外观来自[**设计令牌**](design/README.md)：一组颜色和字体的数值，编译成三种现成的主题（Sanctuary、Harvest、Midnight），每种都有浅色和深色模式。项目对核心工作流程有**完善的自动化测试覆盖**，让维护者能在部署之前验证改动。
 
 **为什么这样选择？** 针对 Cloudflare 优化部署的理由、Astro + Tailwind + TypeScript 技术栈的选择，以及托管平台可能是更好的运营模式的情形，都写在 [**`docs/why-this-stack.md`**](docs/why-this-stack.md) 中。技术层面的全貌，请参阅 [`docs/architecture.md`](docs/architecture.md)、[`docs/design-system.md`](docs/design-system.md) 和 [`docs/i18n.md`](docs/i18n.md)。
 
@@ -377,9 +389,27 @@ Astro 运行在 Cloudflare Workers 上，数据使用 Cloudflare D1 或 Supabase
 
 ---
 
+## 参与贡献与路线图
+
+欢迎外部贡献，包括错误报告、功能建议与增强、翻译、文档和拉取请求。我们尤其欢迎母语读者审阅并核对 12 种界面语言的现有译文，确认用词准确、表达自然，以及教会或神学用语是否妥当。请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，了解 fork 与提交拉取请求的流程、开发环境的搭建和项目的五条规则，并遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
+
+- 通过 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) 报告错误或提出增强与新功能，请使用错误报告或功能请求模板。开放的想法和问答请使用 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)。
+- 母语读者可以用[翻译审阅与更新模板](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)核对、改正或建议界面用语，无需编写代码。若要自己修改语言文件，请按 [`docs/i18n.md`](docs/i18n.md) 和 [`CONTRIBUTING.md`](CONTRIBUTING.md) 操作。
+- 已知但尚未完成的工程工作（可靠性、性能、硬编码值和构建时间）列在 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)。
+
+**未来计划（尚未实现）：** 我们正在考虑建立教会之间互相交换主题和内容的“交换市集”，这只是一个想法，并不是承诺。如果这对你的教会很重要，请开一个 issue，我们一起谈谈。
+
+---
+
+## 安全
+
+发现安全问题时，请用 [GitHub 的私密报告表单](https://github.com/EquipWorks/church4christ/security/advisories/new)私下告诉我们，不要发在公开的 issue 里。[`SECURITY.md`](SECURITY.md) 说明了安全设计，以及部署时要检查的事项。
+
+---
+
 ## 许可证
 
-Church4Christ 是依据 **[GNU 通用公共许可证第 3 版](LICENSE)**（GPL-3.0）发布的自由开源软件。你可以使用和研究它、私下修改、分享副本，也可以对副本、定制开发、托管、支持或其他商业服务收费。
+Church4Christ 是依据 [**GNU 通用公共许可证第 3 版**](LICENSE)（GPL-3.0）发布的自由开源软件。你可以使用和研究它、私下修改、分享副本，也可以对副本、定制开发、托管、支持或其他商业服务收费。
 
 如果你分发了受该许可证约束的修改版本，GPL 的条件随之适用：接收者必须获得 GPL 所规定的各项自由，并且必须按许可证的要求，依据 GPL 提供对应的源代码。私下的修改不必公开。仅仅把修改后的版本作为网络服务运行、而不分发副本，本身并不会依 GPLv3 触发类似 AGPL 的源代码共享义务。
 
@@ -387,16 +417,11 @@ Church4Christ 是依据 **[GNU 通用公共许可证第 3 版](LICENSE)**（GPL-
 
 ---
 
-## 参与贡献与路线图
+## 关于 EquipWorks
 
-欢迎外部贡献，包括错误报告、功能建议与增强、翻译、文档和拉取请求。我们尤其欢迎母语读者审阅并核对 12 种界面语言的现有译文，确认用词准确、表达自然，以及教会或神学用语是否妥当。请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，了解 fork 与提交拉取请求的流程、开发环境的搭建和项目的五条规则，并遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
+Church4Christ 是 [EquipWorks](https://equipworks.org/cn) 的项目。EquipWorks 是一个以 AI 为原生开发方式的基督教技术事工，以免费和开源技术装备教会、基督教事工及个人，共同服事神的国度，目前仍处于组织筹建阶段。
 
-- 通过 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues) 报告错误或提出增强与新功能，请使用错误报告或功能请求模板。开放的想法和问答请使用 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)。
-- 母语读者可以用[翻译审阅与更新模板](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)核对、改正或建议界面用语，无需编写代码。若要自己修改语言文件，请按 [`docs/i18n.md`](docs/i18n.md) 和 [`CONTRIBUTING.md`](CONTRIBUTING.md) 操作。
-- 如果发现安全问题，请按 [`SECURITY.md`](SECURITY.md) 私下报告。
-- 已知但尚未完成的工程工作（可靠性、性能、硬编码值和构建时间）列在 [`docs/engineering-roadmap.md`](docs/engineering-roadmap.md)。
-
-**未来计划（尚未实现）：** 我们正在考虑建立教会之间互相交换主题和内容的“交换市集”，这只是一个想法，并不是承诺。如果这对你的教会很重要，请开一个 issue，我们一起谈谈。
+[作品集](https://equipworks.org/cn/portfolio) · [如何工作](https://equipworks.org/cn/how-we-work) · [参与其中](https://equipworks.org/cn/get-involved)
 
 ---
 

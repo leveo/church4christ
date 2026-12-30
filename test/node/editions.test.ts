@@ -46,7 +46,9 @@ describe('edition renderer', () => {
         ['.github/ISSUE_TEMPLATE/config.yml', 'AGENTS.md', 'LICENSE', 'README.md', 'edition.json'],
       );
       const readme = files['README.md'];
-      expect(readme.startsWith(`# ${edition.title}\n`)).toBe(true);
+      expect(readme.match(/^# .+$/m)?.[0]).toBe(`# ${edition.title}`);
+      expect(readme).toContain(`https://raw.githubusercontent.com/EquipWorks/.github/main/banners/${edition.repo}-light.webp`);
+      expect(readme).toContain('https://github.com/EquipWorks/church4christ/security/advisories/new');
       expect(readme).toContain(`--branch ${version} https://github.com/EquipWorks/church4christ.git`);
       expect(readme).toContain(`npm run onboard -- --preset ${edition.preset}`);
       expect(readme).toContain(`https://raw.githubusercontent.com/EquipWorks/church4christ/${version}/docs/images/`);
