@@ -410,6 +410,17 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await suggested()).toBe(0);
     });
 
+    it('suggests nobody for an address that is only written in another person’s record', async () => {
+      const mapped = await mapCourse(await connection(), course(1).id);
+      const address = 'written-elsewhere@example.test';
+      await ownEmail(await person('Owner', 1, 'owner-main@example.test'), address, 'email_link');
+      const suggested = async () => (await suggestLearningPeople(db, { connectionId: mapped.connectionId, emails: [address] })).size;
+      expect(await suggested()).toBe(1);
+      // For example a visitor made from a newcomer card: the record has the address, but no contact link.
+      await person('Visitor', 1, address);
+      expect(await suggested()).toBe(0);
+    });
+
     it('keeps a confirmed link when the provider email changes, even to another member’s address', async () => {
       const target = course(1);
       const mapped = await mapCourse(await connection(), target.id);

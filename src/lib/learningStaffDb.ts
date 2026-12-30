@@ -211,6 +211,8 @@ export async function suggestLearningPeople(
           WHERE shared.contact_point_id=contact.id AND shared.ended_at IS NULL AND shared.person_id<>person.id)
         AND NOT EXISTS (SELECT 1 FROM household_contact_links household
           WHERE household.contact_point_id=contact.id AND household.ended_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM people other
+          WHERE other.email=contact.normalized_value AND other.id<>person.id AND other.deleted_at IS NULL)
         AND contact.normalized_value IN (${placeholders})`)
       .bind(connectionId, ...chunk).all<Record<string, unknown>>()
   ));
