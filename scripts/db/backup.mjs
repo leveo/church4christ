@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, existsSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { inspectSource } from '../../src/lib/backupManifest.mjs';
 import { saveManifest, validateInventory, reportRisks } from './manifest.mjs';
+import { prepareDump } from './restore-d1.mjs';
 import { ruleCounts } from './restore-postgres.mjs';
 
 const usage = `Use npm run backup -- followed by one of:
@@ -98,6 +99,20 @@ SELECT 'migration', name FROM public._migrations ORDER BY name;
   return saveManifest(file, 'postgres', counts, history.at(-1), 'matched', undefined, rules);
 }
 
+/** Say now, and not on the day of a recovery, when a backup cannot be loaded again. */
+function rehearse(file, manifest) {
+  let oversized;
+  try { ({ oversized } = prepareDump(readFileSync(file), manifest)); }
+  catch {
+    console.warn('WARNING: This backup did not pass a practice load in memory. Keep it, but do not rely on it. See docs/restore.md.');
+    return;
+  }
+  if (oversized.length) {
+    console.warn('WARNING: These rows are larger than 2,000,000 bytes. They can be restored on this computer, but not to Cloudflare: '
+      + oversized.slice(0, 10).join(', ') + (oversized.length > 10 ? ` and ${oversized.length - 10} more` : ''));
+  }
+}
+
 export async function backup(args) {
   if (args.length === 1 && args[0] === '--help') return console.log(usage);
   let parsed;
@@ -117,7 +132,10 @@ export async function backup(args) {
   console.log(`Reading ${kind} database ${values.source}. Keep this window open…`);
   const manifest = await (kind === 'd1' ? d1 : postgres)(file, values);
   console.log('Saved the backup and its .manifest.json file. Keep both private.');
-  if (kind === 'd1') reportRisks(manifest);
+  if (kind === 'd1') {
+    reportRisks(manifest);
+    rehearse(file, manifest);
+  }
   if (manifest.snapshot !== 'matched') console.warn('The database may have changed during export. Counts are advisory only. Repeat during a quiet period.');
   return manifest;
 }

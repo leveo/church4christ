@@ -35,6 +35,81 @@ function pack(rows) {
   return result;
 }
 
+const maxStatement = 100_000;
+// D1 stores no larger value or row, so only a local database can hold one.
+const maxRow = 2_000_000;
+
+/** The expressions of each row in VALUES (...),(...). Every second piece between quotes is text. */
+function valueRows(sql) {
+  const rows = [];
+  let depth = 0, value = '';
+  sql.split("'").forEach((text, i) => {
+    if (i % 2) { value += "'" + text + "'"; return; }
+    for (const c of text) {
+      if (c === '(' && !depth++) rows.push([]);
+      else if (depth === 1 && (c === ',' || c === ')')) {
+        rows.at(-1).push(value.trim());
+        value = '';
+        if (c === ')') depth = 0;
+      } else if (depth) {
+        if (c === ')') depth--;
+        value += c;
+      }
+    }
+  });
+  return rows;
+}
+
+// D1 refuses long statements. Join a long value in a private table first, then
+// insert the whole row at once: no constraint ever sees a part of a value.
+// Hexadecimal pieces can cut anywhere, also between the bytes of one character.
+function fitRows(statements, rehearsal) {
+  const oversized = [];
+  const seen = {};
+  const queries = statements.flatMap(sql => {
+    const [, prefix, table] = /^(INSERT INTO\s+["`[]?(\w+)["`\]]?\s*(?:\([^)]*\))?\s*VALUES\s*)\(/i.exec(sql) ?? [];
+    if (!prefix) return [sql];
+    seen[table] = (seen[table] ?? 0) + 1;
+    // SQL text ends at a NUL character. Write such a value as bytes instead.
+    if (sql.includes('\0')) {
+      sql = sql.replace(/'(?:[^']+|'')*'/g, text => text.includes('\0')
+        ? `CAST(X'${Buffer.from(text.slice(1, -1).replaceAll("''", "'")).toString('hex')}' AS TEXT)` : text);
+    }
+    if (Buffer.byteLength(sql) < maxStatement) return [sql];
+    return valueRows(sql.slice(prefix.length)).flatMap(values => {
+      const sizes = values.map(value => Buffer.byteLength(value));
+      const before = [];
+      let total = Buffer.byteLength(prefix) + sizes.reduce((sum, size) => sum + size + 1, 2);
+      let bytesInRow = 0;
+      for (const i of [...sizes.keys()].sort((a, b) => sizes[b] - sizes[a])) {
+        if (total < 90_000) break;
+        const { type, bytes } = rehearsal.prepare(`SELECT typeof(v) type, CAST(v AS BLOB) bytes FROM (SELECT ${values[i]} AS v)`).get();
+        if (type !== 'text' && type !== 'blob') continue;
+        const hex = Buffer.from(bytes).toString('hex');
+        const id = i + 1;
+        before.push(`INSERT INTO c4c_restore_parts VALUES (${id},X'')`);
+        for (let at = 0; at < hex.length; at += 90_000) {
+          before.push(`UPDATE c4c_restore_parts SET v=CAST(v||X'${hex.slice(at, at + 90_000)}' AS BLOB) WHERE id=${id}`);
+        }
+        values[i] = `(SELECT CAST(v AS ${type}) FROM c4c_restore_parts WHERE id=${id})`;
+        total += values[i].length - sizes[i];
+        bytesInRow += bytes.length;
+      }
+      if (bytesInRow > maxRow) oversized.push(`${table} row #${seen[table]}`);
+      return [...before, `${prefix}(${values.join(',')})`, ...before.length ? ['DELETE FROM c4c_restore_parts'] : []];
+    });
+  });
+  if (queries.includes('DELETE FROM c4c_restore_parts')) {
+    queries.unshift('CREATE TABLE c4c_restore_parts (id INTEGER PRIMARY KEY, v BLOB)');
+    queries.push('DROP TABLE c4c_restore_parts');
+  }
+  return { queries, oversized };
+}
+
+// Without this index every new person is compared with all others. It holds only
+// merged people, so it adds almost nothing to the rows D1 counts as written.
+const mergedIndex = 'CREATE INDEX c4c_restore_merged ON people(merged_into_person_id) WHERE merged_into_person_id IS NOT NULL';
+
 export function prepareDump(bytes, manifest = null) {
   const rehearsal = new DatabaseSync(':memory:');
   try {
@@ -50,7 +125,8 @@ export function prepareDump(bytes, manifest = null) {
       else if (/^CREATE (INDEX|VIEW|TRIGGER)\s/i.test(statement)) phases[3].push(statement);
       else throw new Error();
     }
-    phases[2] = pack(phases[2]);
+    const { queries: rows, oversized } = fitRows(phases[2], rehearsal);
+    phases[2] = [mergedIndex, ...pack(rows), 'DROP INDEX c4c_restore_merged'];
     const queries = ['PRAGMA defer_foreign_keys=ON',
       'CREATE TABLE c4c_restore_guard (n INTEGER CHECK (n=1))',
       `INSERT INTO c4c_restore_guard ${inventory}`,
@@ -66,7 +142,7 @@ export function prepareDump(bytes, manifest = null) {
     const expected = Object.assign({}, ...countQueries(names).map(sql => rehearsal.prepare(sql).get()));
     const history = rehearsal.prepare('SELECT name FROM d1_migrations ORDER BY id').all().map(row => row.name);
     validateInventory('d1', expected, history, manifest);
-    return { queries, expected, history };
+    return { queries, expected, history, oversized };
   } catch { throw new Error(invalid); }
   finally { rehearsal.close(); }
 }
@@ -107,16 +183,20 @@ function remoteTarget(id) {
   };
 }
 
-export function checkRemoteSize(queries) {
-  if (queries.some(sql => Buffer.byteLength(sql) + 1 > 100_000)) {
-    throw new Error('A statement exceeds the remote D1 size limit. No changes. Ask an administrator for help.');
+export function checkSize(queries, oversized = []) {
+  if (oversized.length) {
+    throw new Error(`D1 stores at most 2,000,000 bytes in one row. No changes. Shorten these rows in the original and make a new backup: ${oversized.slice(0, 10).join(', ')}`);
+  }
+  if (queries.some(sql => Buffer.byteLength(sql) + 1 > maxStatement)) {
+    throw new Error('A statement exceeds the D1 size limit. No changes. Ask an administrator for help.');
   }
 }
 
 export async function restoreD1(bytes, { local, target }, manifest) {
-  const { queries, expected, history } = prepareDump(bytes, manifest);
+  const { queries, expected, history, oversized } = prepareDump(bytes, manifest);
   console.log(`Checked ${Object.keys(expected).length} tables. Latest migration: ${history.at(-1)}.`);
-  if (!local) checkRemoteSize(queries);
+  // The local emulator has the same statement limit, but accepts larger rows.
+  checkSize(queries, local ? [] : oversized);
   const db = local ? await localTarget(target, local) : remoteTarget(target);
   try {
     let rows;

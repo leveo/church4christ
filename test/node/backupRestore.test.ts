@@ -12,7 +12,7 @@ import type { SessionUser } from '../../src/lib/types';
 import { runBackup } from '../../src/lib/backup';
 import { buildSchemaSnapshot } from '../schemaSnapshot';
 import { restore } from '../../scripts/db/restore.mjs';
-import { prepareDump, checkRemoteSize, inventory } from '../../scripts/db/restore-d1.mjs';
+import { prepareDump, checkSize, inventory } from '../../scripts/db/restore-d1.mjs';
 import { checksum, reportRisks } from '../../scripts/db/manifest.mjs';
 
 const directory = mkdtempSync(join(tmpdir(), 'restore-test-'));
@@ -352,7 +352,9 @@ it('ignores the tables that Cloudflare adds itself, as its exporter does', async
 
 it('checks remote statement limits in UTF-8 bytes after packing', () => {
   const large = dump.replace('restore.sample', '\u6797'.repeat(20_000));
-  expect(() => checkRemoteSize(prepareDump(Buffer.from(large)).queries)).not.toThrow();
+  expect(() => checkSize(prepareDump(Buffer.from(large)).queries)).not.toThrow();
+  // A longer row is split, so only a statement that cannot be split is refused.
   const oversized = dump.replace('restore.sample', '\u6797'.repeat(34_000));
-  expect(() => checkRemoteSize(prepareDump(Buffer.from(oversized)).queries)).toThrow(/size limit/);
+  expect(() => checkSize(prepareDump(Buffer.from(oversized)).queries)).not.toThrow();
+  expect(() => checkSize(['\u6797'.repeat(34_000)])).toThrow(/size limit/);
 });
