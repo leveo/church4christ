@@ -54,6 +54,53 @@ Version 1.8.0 adds D1 forward files `0055` through `0057` (`0055_pledges.sql`,
 Version 1.9.0 adds Supabase forward file `0050_rls_all_tables.sql` and no D1 file; `0057_sms.sql`
 remains the latest D1 forward file.
 
+### The one exception: Supabase 0051
+
+`migrations-supabase/0051_giving_expenses.sql` was merged to `main` on 27 December 2026 (#117) and taken out on
+30 December, although merged migrations are otherwise never removed. This was possible because it was never in
+a tagged release, and it is safe because the file returns unchanged, under the same name and number, with
+the finance update. Databases that already ran it then skip it. It is not a precedent.
+
+- `0051` stays reserved. The next Supabase migration is `0052`. `test/node/heldMigration.test.ts` fails if another
+  file takes the number or if this one returns with different content.
+- Until 0051 returns, other migrations run before it on existing databases and after it on new ones. They must not
+  depend on it, touch its tables, or change what it relies on: the constraint `giving_audit_events_action_check`, and
+  the trigger `person_merge_registry_keys_append_only_insert` with its function
+  `person_merge_registry_keys_append_only_insert_fn`. Dropping that trigger to add merge keys and creating it again
+  unchanged, as earlier migrations do, is fine.
+- **Merge #126 with a merge commit, not a squash or rebase.** Commit `94cad973` removed the feature and has to keep its
+  id. After a squash, undoing it would also undo the setup fix, the check for 0051 and these notes.
+
+#### Bringing the finance work back
+
+The branch `feature/finance-update` holds the last `main` that contained the feature. Git counts its commits as merged,
+so merging the branch brings nothing back.
+
+1. Branch from the current `main` and run `git revert 94cad973`. Get this onto `main` first.
+2. Only then merge new commits from `feature/finance-update`. Merged earlier, they bring back only the files they
+   changed.
+3. Never merge `main` into `feature/finance-update` before step 1 is on `main`. While the branch has no commits of its
+   own, that only moves it to `main`, without the feature; later it deletes the files the branch did not change.
+
+Finish by hand in step 1:
+
+- `CHANGELOG.md`: **move the finance entries to `Unreleased`.** Git puts them into the 1.9.1 section without a conflict,
+  although 1.9.1 does not contain them. Also restore the 1.9.1 sentence about plugin versions, and leave its "Removed"
+  entry as it is.
+- `docs/upgrade.md`: expect a conflict at the end. Keep both sections, rename "Upgrading from 1.9.0" to the version
+  sites then upgrade from, and say in "Expenses are held back" that the feature is available again.
+- `src/lib/identityMergeExecution.ts`: delete the temporary `HELD_EXPENSE_CONFLICT_QUERIES`, the function below it and
+  its use, and delete `test/pg/heldExpenseMerge.test.ts`. The revert restores the permanent checks.
+- `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md` and this section: 0051 is no longer reserved, and the frozen
+  baseline includes it.
+- Lists that `main` may have extended meanwhile: migrations in `test/node/setup/setup-doctor.test.ts` and
+  `test/node/migrationTwins.test.ts`, tables in `test/pg/schema.test.ts`, plugins in `test/node/agentPlugins.test.ts`,
+  the merge registry and its test, and `config/capabilities.json`. A language added meanwhile needs the expense texts.
+- Keep `test/node/heldMigration.test.ts`: it proves that 0051 came back unchanged. Add a Postgres test that applies 0051
+  after the later migrations and compares the schema with the one from the normal order; CI otherwise only tests the
+  normal order.
+- Tell operators that waiting QuickBooks payments are sent again from then on.
+
 ## Prepare the release pull request
 
 1. Confirm that the release target is exactly `v1.9.0` and that the 1.8.0 → 1.9.0 upgrade

@@ -5,6 +5,7 @@ vi.mock('astro:middleware', () => ({
   defineMiddleware: <T>(handler: T): T => handler,
 }));
 
+import * as provider from '../src/lib/dbProvider';
 import type { AppDb } from '../src/lib/appDb';
 import { setCampusModules, upsertCampusMembership } from '../src/lib/campusDb';
 import { clearModuleCache } from '../src/lib/modules';
@@ -86,6 +87,19 @@ beforeEach(async () => {
 });
 
 describe('campus middleware boundary', () => {
+  it('checks database capabilities before rendering a scoped request', async () => {
+    const opened = vi.spyOn(provider, 'openDb').mockReturnValueOnce({
+      db, backend: 'supabase', end: async () => {},
+    });
+    const next = vi.fn(async () => new Response());
+    try {
+      await expect(onRequest(context('/events?campus=south-mw') as never, next)).rejects.toThrow('row_locks_unavailable');
+      expect(next).not.toHaveBeenCalled();
+    } finally {
+      opened.mockRestore();
+    }
+  });
+
   it('scopes an anonymous public request to the campus selected by URL', async () => {
     const ctx = context('/events?campus=south-mw');
     const next = vi.fn(async () => {

@@ -227,11 +227,28 @@ const HARD_CONFLICT_QUERIES: readonly HardConflictQuery[] = [
     ? 'SELECT COUNT(*) n FROM gifts WHERE person_id=?1' : null },
   { referenceKey: 'stripe_customers.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM stripe_customers WHERE person_id=?1' : null },
   { referenceKey: 'recurring_gifts.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM recurring_gifts WHERE person_id=?1' : null },
-  { referenceKey: 'expense_approvers.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM expense_approvers WHERE person_id=?1' : null },
-  { referenceKey: 'expense_requests.person_id', sql: (backend) => backend === 'supabase' ? 'SELECT COUNT(*) n FROM expense_requests WHERE person_id=?1' : null },
-  { referenceKey: 'expense_approvals.person_id', sql: (backend) => backend === 'supabase'
-    ? "SELECT COUNT(*) n FROM expense_approvals WHERE person_id=?1 AND status='pending'" : null },
 ] as const;
+
+// TEMPORARY: delete this block, its use in loadHardConflictBlockers and test/pg/heldExpenseMerge.test.ts when the
+// finance update returns with these checks in HARD_CONFLICT_QUERIES. The expenses feature is held back, but
+// Supabase databases that ran 0051 keep its tables, and a merge must not leave a person's expenses behind on
+// the merged-away record. Kept out of the list above, so the merge registry matches the released schema.
+const HELD_EXPENSE_CONFLICT_QUERIES = [
+  { table: 'expense_requests', sql: 'SELECT COUNT(*) n FROM expense_requests WHERE person_id=?1' },
+  { table: 'expense_approvers', sql: 'SELECT COUNT(*) n FROM expense_approvers WHERE person_id=?1' },
+  { table: 'expense_approvals', sql: "SELECT COUNT(*) n FROM expense_approvals WHERE person_id=?1 AND status='pending'" },
+] as const;
+
+async function heldExpenseConflictQueries(db: AppDb, backend: SnapshotBackend): Promise<{ referenceKey: string; sql: string }[]> {
+  if (backend !== 'supabase') return [];
+  const row = await db.prepare(`SELECT ${HELD_EXPENSE_CONFLICT_QUERIES
+    .map(({ table }) => `(to_regclass('${table}') IS NOT NULL)::int`).join('+')} n`).first<{ n: number }>();
+  const present = resultCount(row?.n);
+  if (present === 0) return [];
+  // Not a schema any version leaves behind, so nobody can say what would be missed.
+  if (present !== HELD_EXPENSE_CONFLICT_QUERIES.length) throw new Error('identity_merge_held_expense_tables_incomplete');
+  return HELD_EXPENSE_CONFLICT_QUERIES.map(({ table, sql }) => ({ referenceKey: `${table}.person_id`, sql }));
+}
 
 function boundedId(value: unknown, label: string): number {
   if (!Number.isSafeInteger(value) || Number(value) < 1 || Number(value) > MAX_ID) throw new Error(`identity_merge_invalid_${label}`);
@@ -392,6 +409,7 @@ async function loadHardConflictBlockers(db: AppDb, backend: SnapshotBackend, los
     const sql = query.sql(backend);
     return sql ? [{ referenceKey: query.referenceKey, sql }] : [];
   });
+  selected.push(...await heldExpenseConflictQueries(db, backend));
   const results = await readSnapshotBatch<{ n: number }>(db, backend,
     selected.map(({ sql }) => db.prepare(sql).bind(loserId)));
   return selected.filter((_, index) => resultCount(results[index].results[0]?.n) > 0)

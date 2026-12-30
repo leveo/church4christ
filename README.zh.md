@@ -122,7 +122,7 @@ codex mcp login planning-center
 
 在 Claude Code 里，`/plugin install planning-center-import --marketplace EquipWorks/church4christ` 也能完成同样的安装。完整步骤、栏位对应和隐私规则请参阅[把会友迁出 Planning Center](docs/planning-center-mcp.md)（英文）。
 
-**目前尚未取代的部分。** 没有原生手机应用（会友可使用[可安装的会友应用](docs/features/member-app.md)），没有双向短信，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。它也能处理支出报销，但不是会计系统。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
+**目前尚未取代的部分。** 没有原生手机应用（会友可使用[可安装的会友应用](docs/features/member-app.md)），没有双向短信，也没有诗歌库或敬拜诗歌规划（服事流程涵盖流程单和排练）。通过 Stripe 的线上奉献（信用卡和银行扣款）在你完成上线清单之前一直处于测试模式；付费活动报名使用同一个 Stripe 模式。奉献模块还会把支票和现金记入线下账本，并生成年度奉献报表。Church4Christ 是由你的团队自行运行和维护的基础框架，而不是附带厂商支持的托管服务。
 
 Planning Center 及上文提到的其他产品名称均为其各自所有者的商标。Church4Christ 是独立项目，与它们没有任何关联。
 
@@ -198,7 +198,6 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[学习](docs/features/learning.md)** | 通过双语视频、文件、作业、测验以及与服务商同步的状态，让主日学和门徒训练在聚会之间延续。 |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[页面编辑器](docs/features/page-builder.md)** | 用拖放方式拼出你自己的自定义页面，支持多语言，始终贴合主题，发布后的页面零 JavaScript。可选功能；关闭它不会破坏你已经建好的页面。 |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[奉献](docs/features/giving.md)** | 已实现：通过 Stripe 的线上奉献（默认为测试模式，完成上线清单后切换为正式模式）、记录支票和现金的线下账本，以及年度奉献报表。 |
-|  | **[支出报销](docs/features/expenses.md)** | 奉献模块的可选功能：会友附上收据申请报销，由相应的负责人审批（最多五级），财务付款，并对照上传的预算跟踪支出。已付款的支出可以发送到 [QuickBooks Online](docs/quickbooks.md)。 |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[活动报名](docs/features/registration.md)** | 已实现：可在 D1 或 Supabase 上运行的免费活动报名、自定义问题、候补名单、活动阶段和名单导出，另有在 Supabase 上运行的 Stripe 付费结账，与奉献使用相同的 Stripe 模式（正式依赖它之前，请先用一笔小额的正式报名验证）。 |
 |  | **[活动后勤](docs/features/event-logistics.md)** | 活动报名的可选附加功能：为参加者分配房间，借助“自动排座”预览安排餐桌座位，把人分进小组，并打印房间名单、门牌和桌卡。 |
 |  | **[认献](docs/features/pledges.md)** | 可选模块：举办信心认献活动，提供实时的计划预览、追加认献用的代码、确认邮件、纸本认献卡录入、目标进度和 CSV 导出。开启奉献后，可以关联一个奉献项目，追踪每个家庭实际奉献了多少。 |

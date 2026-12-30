@@ -94,7 +94,7 @@
       "description": { "en": "Verify connectivity, migrations, and required tables.", "zh": "验证连接、迁移与必要数据表。" },
       "remediation": { "en": "Apply forward migrations and rerun doctor.", "zh": "应用向前迁移后重新运行 doctor。" },
       "adminPath": null, "manualVersion": null,
-      "legacyCodes": ["database.connectivity", "database.exception", "database.tables", "database.migrations", "database.stripe-api-version", "database.d1-migrations-unavailable", "database.ok"]
+      "legacyCodes": ["database.connectivity", "database.exception", "database.tables", "database.migrations", "database.held-migration", "database.stripe-api-version", "database.d1-migrations-unavailable", "database.ok"]
     },
     {
       "id": "backups", "category": "operations", "severity": "warning",

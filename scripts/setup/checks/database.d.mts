@@ -7,3 +7,5 @@ export const FINAL_SHARED_TABLES: readonly string[];
 export const PRIVATE_TABLES_BY_CAPABILITY: Readonly<Record<string, readonly string[]>>;
 export const SUPABASE_TABLES_BY_CAPABILITY: Readonly<Record<string, readonly string[]>>;
 export const TABLES_BY_CAPABILITY: Readonly<Record<string, readonly string[]>>;
+export const HELD_SUPABASE_MIGRATIONS: readonly string[];
+export function compareSupabaseHistory(recorded: readonly unknown[], files: readonly string[]): { complete: boolean; held: string[] };

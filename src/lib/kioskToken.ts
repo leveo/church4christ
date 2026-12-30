@@ -34,3 +34,14 @@ export async function regenerateKioskToken(db: AppDb): Promise<string> {
   await setSetting(db, KIOSK_TOKEN_KEY, token);
   return token;
 }
+
+// Use the existing admin campus switcher. Its return path contains no
+// kiosk token and opens the kiosk belonging to the selected campus.
+export function kioskCampusChoice(message: string): Response {
+  const text = message.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+     <p><a href="/admin/children?tab=kiosk&amp;open=1#workspace-campus">${text}</a></p>`,
+    { status: 409, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8' } },
+  );
+}

@@ -18,7 +18,7 @@
     "activity-score": { "label": "Điểm hoạt động", "description": "Theo dõi hoạt động của thành viên một cách có thể giải thích và mức độ tham gia toàn Hội Thánh." },
     "page-builder": { "label": "Trình tạo trang", "description": "Tạo các trang song ngữ tùy chỉnh bằng các khối." },
     "portal": { "label": "Cổng thông tin thành viên", "description": "Cung cấp cho thành viên các công cụ về gia đình, nhóm, lịch, cầu nguyện và khám phá cơ hội." },
-    "giving": { "label": "Dâng hiến", "description": "Ghi nhận các khoản dâng hiến, hoàn lại chi phí và tùy chọn nhận thanh toán qua Stripe." },
+    "giving": { "label": "Dâng hiến", "description": "Ghi nhận các khoản dâng hiến và tùy chọn nhận thanh toán qua Stripe." },
     "registration": { "label": "Đăng ký", "description": "Vận hành đăng ký sự kiện miễn phí hoặc có phí." },
     "learning": { "label": "Học tập", "description": "Tiếp tục các khóa học mục vụ ngoài giờ lên lớp." },
     "planning": { "label": "Lên kế hoạch thờ phượng", "description": "Lên kế hoạch chương trình chi tiết, tập dượt, thời gian có thể phục vụ và lịch cho các buổi thờ phượng và sự kiện." },

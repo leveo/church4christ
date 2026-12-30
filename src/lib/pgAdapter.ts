@@ -89,6 +89,7 @@ class PgStatement implements AppStatement {
 
 /** AppDb over a postgres.js client. `batch` = one real transaction. */
 export class PgAdapter implements AppDb {
+  readonly supportsRowLocks = true;
   constructor(private readonly sql: postgres.Sql) {}
   prepare(sqlText: string): AppStatement {
     return new PgStatement((q, p) => this.sql.unsafe(q, p as never[]), sqlText);

@@ -208,8 +208,7 @@ tidak ada pustaka lagu atau perencanaan lagu pujian (Perencanaan Ibadah mencakup
 latihan). Pemberian online lewat Stripe (kartu dan debit bank)
 berjalan dalam mode uji sampai Anda menyelesaikan daftar periksa go-live; pendaftaran acara berbayar
 memakai mode Stripe yang sama. Modul pemberian juga mencatat cek dan uang tunai dalam buku besar offline
-serta menghasilkan laporan pemberian tahunan. Modul ini juga dapat menangani penggantian pengeluaran,
-tetapi bukan sistem akuntansi. Church4Christ adalah fondasi yang dijalankan dan dipelihara tim Anda, bukan
+serta menghasilkan laporan pemberian tahunan. Church4Christ adalah fondasi yang dijalankan dan dipelihara tim Anda, bukan
 layanan ter-hosting dengan dukungan vendor.
 
 Planning Center dan nama produk lain di atas adalah merek dagang dari pemiliknya masing-masing.
@@ -311,7 +310,6 @@ Setiap fitur memiliki panduan berbahasa sederhananya sendiri. Mulailah dengan sa
 | [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Pembelajaran](docs/features/learning.md)** | Lanjutkan Sekolah Minggu dan pemuridan di antara pertemuan dengan video dwibahasa, berkas, tugas, kuis, dan status yang disinkronkan penyedia. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Pembuat halaman](docs/features/page-builder.md)** | Susun halaman kustom Anda sendiri dengan seret dan lepas — multibahasa, selalu sesuai tema, dan halaman yang diterbitkan dimuat tanpa JavaScript. Opsional; mematikannya tidak akan merusak halaman yang sudah Anda buat. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Pemberian](docs/features/giving.md)** | Sudah diimplementasikan: pemberian online lewat Stripe (mode uji secara bawaan, mode langsung setelah daftar periksa go-live), buku besar offline untuk cek dan uang tunai, serta laporan pemberian tahunan. |
-|  | **[Pengeluaran](docs/features/expenses.md)** | Bagian opsional dari Pemberian: anggota meminta penggantian dengan melampirkan kuitansi, orang yang tepat menyetujui dalam hingga lima tingkat, dan tim keuangan membayar serta memantau pengeluaran terhadap anggaran yang diunggah. Pengeluaran yang sudah dibayar dapat dikirim ke [QuickBooks Online](docs/quickbooks.md). |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Pendaftaran](docs/features/registration.md)** | Sudah diimplementasikan: pendaftaran acara gratis di D1 atau Supabase, pertanyaan kustom, daftar tunggu, tahapan acara, dan ekspor daftar peserta, plus checkout Stripe berbayar di Supabase dalam mode Stripe yang sama dengan Pemberian (verifikasi dengan pendaftaran langsung kecil sebelum mengandalkannya). |
 |  | **[Logistik acara](docs/features/event-logistics.md)** | Tambahan opsional untuk Pendaftaran: tempatkan orang di kamar, dudukkan mereka di meja dengan pratinjau Atur duduk otomatis, bagi mereka ke dalam kelompok kecil, dan cetak daftar kamar, papan nama pintu, serta kartu meja. |
 |  | **[Janji Iman](docs/features/pledges.md)** | Opsional: jalankan kampanye janji iman dengan pratinjau rencana secara langsung, kode untuk menambah janji iman yang sudah ada, email konfirmasi, pencatatan kartu kertas, kemajuan menuju target, dan ekspor CSV. Dengan Pemberian aktif, tautkan sebuah dana untuk melacak apa yang benar-benar telah diberikan setiap keluarga. |

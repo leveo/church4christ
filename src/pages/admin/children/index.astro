@@ -91,7 +91,7 @@ if (Astro.request.method === 'POST') {
     return to('today');
   }
 
-  if (action === 'regen-token') {
+  if (action === 'regen-token' && Astro.locals.campus) {
     await regenerateKioskToken(db);
     return to('kiosk');
   }
@@ -109,9 +109,10 @@ let kioskToken = '';
 if (tab === 'dashboard') stats = await weeklyStats(db, { today });
 else if (tab === 'today') roster = await todayRoster(db, today);
 else if (tab === 'events') events = await listEventsAdmin(db);
-else if (tab === 'kiosk') kioskToken = await ensureKioskToken(db);
+else if (tab === 'kiosk' && Astro.locals.campus) kioskToken = await ensureKioskToken(db);
 
-const kioskUrl = kioskToken ? `${Astro.url.origin}/kiosk/${kioskToken}` : '';
+const kioskUrl = kioskToken ? `${Astro.url.origin}/kiosk/${kioskToken}?campus=${Astro.locals.campus!.slug}` : '';
+if (kioskUrl && url.searchParams.get('open') === '1') return Astro.redirect(kioskUrl, 303);
 const kioskQr = kioskUrl ? qrSvg(kioskUrl, t(lang, 'admin.children.kiosk.qrLabel')) : '';
 const last4Weeks = stats ? stats.weeks.slice(-4) : [];
 
@@ -367,7 +368,10 @@ const copy = gatheringsCopy(lang);
     }
 
     {
-      tab === 'kiosk' && (
+      tab === 'kiosk' && !kioskUrl && <a href="#workspace-campus">{t(lang, 'kiosk.chooseCampus')}</a>
+    }
+    {
+      tab === 'kiosk' && kioskUrl && (
         <div class="gathering-panel gathering-kiosk-panel"><div>
           <h2 class="font-semibold">{t(lang, 'admin.children.kiosk.heading')}</h2>
           <p class="mt-1 text-sm text-ink-muted">{t(lang, 'admin.children.kiosk.instructions')}</p>

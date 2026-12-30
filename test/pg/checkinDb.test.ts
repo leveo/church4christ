@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
+import { familyVisits, familyBatch, returnVisit } from '../shared/childrenVisits';
+import { scopeDatabase } from '../../src/lib/campusScope';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
-import { hasPg, pgClient } from './helpers';
+import { DATABASE_URL, hasPg, inFlight, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -24,6 +26,7 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
         (3, 10, 1, 2, 'Mia Chen', 'C4D5', '2026-07-05', '2026-07-05 09:00:00', NULL),
         (4, 11, 1, 2, 'Mia Chen', 'E6F7', '2026-07-05', '2026-07-05 09:30:00', '2026-07-05 10:00:00')
     `);
+    await sql.unsafe("SELECT setval(pg_get_serial_sequence('checkins', 'id'), 4)");
   });
 
   afterAll(async () => { await sql?.end(); });
@@ -58,10 +61,57 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
       id: 1, name: 'Chen Family', children: [
         { memberId: 1, name: 'Ethan Chen', checkins: [] },
         { memberId: 2, name: 'Mia Chen', checkins: expect.arrayContaining([
-          { checkinId: 3, eventId: 10, eventName: 'Nursery', securityCode: 'C4D5', checkedOutAt: null },
-          { checkinId: 4, eventId: 11, eventName: 'Blue Room', securityCode: 'E6F7', checkedOutAt: '2026-07-05 10:00:00' },
+          { checkinId: 3, eventId: 10, eventName: 'Nursery', checkedOutAt: null },
+          { checkinId: 4, eventId: 11, eventName: 'Blue Room', checkedOutAt: '2026-07-05 10:00:00' },
         ]) },
       ],
     });
   });
+
+  it.each(['same child', 'siblings', 'two events'])('matches simultaneous admissions to the roster for %s', async scenario => {
+    const date = scenario === 'two events' ? '2026-08-16' : scenario === 'siblings' ? '2026-08-02' : '2026-08-09';
+    const ids = [1, scenario === 'siblings' ? 2 : 1];
+    const url = new URL(DATABASE_URL);
+    url.searchParams.set('default_transaction_isolation', 'repeatable read');
+    const clients = [pgClient(url.href), pgClient(url.href)];
+    try {
+      for (const client of clients) {
+        const [defaults] = await client.unsafe('SHOW default_transaction_isolation');
+        expect(defaults.default_transaction_isolation).toBe('repeatable read');
+      }
+      // Hold both admission locks until the two connections are waiting to write.
+      const pending = await sql.begin(async tx => {
+        await tx.unsafe('LOCK TABLE household_members IN EXCLUSIVE MODE');
+        const requests = clients.map((client, i) => inFlight(
+          checkInChildren(scopeDatabase(new PgAdapter(client), 1), { eventId: scenario === 'two events' && i ? 11 : 10, householdId: 1, memberIds: [ids[i]], date }),
+        ));
+        await vi.waitFor(async () => {
+          const waiting = await tx.unsafe(`
+            SELECT relation = 'household_members'::regclass AS writing
+            FROM pg_locks JOIN pg_stat_activity USING (pid)
+            WHERE NOT granted AND datname = current_database()
+          `);
+          expect(waiting).toHaveLength(2);
+          expect(waiting.filter(lock => lock.writing)).toHaveLength(2);
+        }, { timeout: 3000 });
+        return { requests };
+      });
+      const receipts = await Promise.all(pending.requests);
+      const rows = await todayRoster(db, date);
+      expect(rows).toHaveLength(new Set(ids).size);
+      expect(receipts.filter(r => r.code)).toHaveLength(rows.length);
+      expect(receipts.flatMap(r => r.checkedIn).sort()).toEqual(rows.map(row => row.childName).sort());
+      for (const row of rows) {
+        expect(receipts.find(r => r.checkedIn.includes(row.childName))?.code).toBe(row.securityCode);
+      }
+      for (const row of rows) expect(row.securityCode).toMatch(/^[A-HJKMNP-Z2-9]{4}$/);
+    } finally {
+      await Promise.all(clients.map(client => client.end()));
+    }
+  });
+
+  it.each(['same event', 'another event'])('checks the return confirmation for %s', event =>
+    returnVisit(db, event === 'another event'));
+  it('tracks a family through multiple visits', () => familyVisits(db));
+  it('applies a family submission as one campus batch', () => familyBatch(db));
 });
