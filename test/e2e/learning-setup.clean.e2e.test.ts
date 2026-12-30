@@ -200,6 +200,32 @@ describe('Learning from an empty installation to the member’s page', () => {
     expect((await read('other', '/en/learn')).html).not.toContain('Bible 101');
   });
 
+  it('searches people only for staff who can already open the People list with names and emails', async () => {
+    // The Learning permission alone: no other area, not a super administrator.
+    const directory = await read('teacher', '/admin/people?q=peter');
+    expect(directory.status).toBe(200);
+    expect(directory.html).toContain('Peter Classmate');
+    expect(directory.html).toContain(email('peter'));
+    // What the Learning search shows is within that, and needs the Learning permission as well.
+    const search = `${participants()}&participant=g-visitor&q=owner`;
+    expect((await read('teacher', search)).html).toContain(email('owner'));
+    expect((await read('teacher', '/admin/people?q=owner')).html).toContain(email('owner'));
+    for (const name of ['other', 'grace'] as const) {
+      const refused = await read(name, search);
+      expect(refused.status).not.toBe(200);
+      expect(refused.html).not.toContain(email('owner'));
+    }
+  });
+
+  it('asks once before unlinking, naming the person and what is removed', async () => {
+    await env.DB.prepare("UPDATE people SET display_name='Grace O''Learner' WHERE id=4").run();
+    const { html } = await read('teacher', participants());
+    const messages = [...html.matchAll(/data-confirm="([^"]+)"/gu)].map((match) => match[1].replace(/&#39;/gu, "'"));
+    expect(messages).toHaveLength(2);
+    expect(messages).toContainEqual("Unlink Grace O'Learner? Their access ends at once, and the course progress stored here for this account is deleted. Linking the account again and syncing brings back whatever the provider still has.");
+    await env.DB.prepare("UPDATE people SET display_name='Grace Learner' WHERE id=4").run();
+  });
+
   it('stops access as soon as staff unlink, and a later sync does not bring it back', async () => {
     const { id } = await one('SELECT id FROM learning_identity_links WHERE person_id=4');
     expect((await submit('teacher', '/admin/learning/link-participant', {
