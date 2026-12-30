@@ -194,12 +194,12 @@
     "backups": {
       "title": "Sicherungen",
       "description": "Eingerichtete Zugangsdaten beweisen nicht, dass eine nutzbare Sicherung existiert.",
-      "remediation": "Erstelle eine Sicherung und prüfe ihr geschütztes Ziel."
+      "remediation": "Erstelle eine Sicherung, prüfe ihr geschütztes Ziel und bewahre ihre Datei .manifest.json mit ihr auf. Siehe docs/restore.md."
     },
     "restore-drill": {
       "title": "Wiederherstellungsübung",
       "description": "Eine Wiederherstellungsübung muss alle 90 Tage wiederholt werden.",
-      "remediation": "Stelle eine Sicherung isoliert wieder her, prüfe sie und bestätige dann diese Prüfung."
+      "remediation": "Stelle eine Sicherung mit npm run restore in einer leeren, isolierten Datenbank wieder her (siehe docs/restore.md), prüfe sie und bestätige dann diese Prüfung."
     }
   }
 }

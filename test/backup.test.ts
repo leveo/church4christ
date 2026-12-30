@@ -269,7 +269,7 @@ describe('runBackup — cron wrapper', () => {
       () => new Response('-- wrapper dump'),
     ]);
     await runBackup(backupEnv, new Date('2026-07-03T09:00:00Z'), fetcher);
-    expect(log).toHaveBeenCalledWith('backup complete: backups/2026-07-03.sql');
+    expect(log).toHaveBeenCalledWith('backup SQL stored: backups/2026-07-03.sql');
     expect(await (await env.MEDIA.get('backups/2026-07-03.sql'))?.text()).toBe('-- wrapper dump');
     log.mockRestore();
   });

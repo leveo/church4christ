@@ -69,8 +69,16 @@ record the backup timestamp and the source revision.
 Back up:
 
 1. **Database**
-   - D1: export the remote database to a protected local path, using the configured database
-     name in place of `<database-name>`:
+   - D1: from a checkout newer than 1.9.1, `npm run backup` saves the export together with a
+     `.manifest.json` file that holds the row counts. `DB` is the binding in that checkout's
+     `wrangler.jsonc`, so check that it names the right database:
+
+     ```bash
+     npm run backup -- d1 /secure/backups/church4christ-before-upgrade.sql --source DB --remote
+     ```
+
+     The command stops on a D1 database from before 1.8.0. For those, or without the command, use
+     Wrangler with the configured database name in place of `<database-name>`:
 
      ```bash
      npx wrangler d1 export <database-name> --remote \
@@ -78,7 +86,10 @@ Back up:
      ```
 
    - Supabase/Postgres: prefer the provider's managed backup or snapshot and verify its restore
-     instructions. When a CLI export is required, keep connection metadata and the password in
+     instructions. On Supabase, make [its own three exports](supabase-setup.md#10-what-stays-on-cloudflare):
+     `npm run backup` has not been tried on a live Supabase project. On other PostgreSQL servers, for a database from 1.9.0 or later, use
+     `npm run backup -- postgres` as shown in the [practice restore guide](restore.md#postgresql);
+     it also saves a `.manifest.json` file. Otherwise run `pg_dump`. Keep connection metadata and the password in
      separate libpq files outside the repository. The service file must not contain a password;
      both files must be owned by the operator and restricted to mode `0600`:
 
@@ -108,13 +119,17 @@ Back up:
    do not put secret values in Git, a ticket, a changelog, `wrangler.jsonc`, or the backup
    manifest. Store values only in the approved secret manager.
 
-Verify that the database backup can be read by its restore tool and that the R2 copy contains
-expected recent uploads. A backup that has never been restored in a test environment is not
-a recovery plan. Restoring the exports above has known problems; read [Backups](#backups) first.
+Then practice restoring the backup with `npm run restore`, following the
+[practice restore guide](restore.md), and check that the R2 copy contains expected recent uploads. A
+backup that has never been restored in a test environment is not a recovery plan. Read
+[what the commands prove](#what-the-commands-prove) before you rely on the result. Restoring by hand
+with `pg_restore`, `psql` or Wrangler has known problems; read [Backups](#backups) first.
 
 ## 3. Rehearse the target revision in staging
 
-Restore a recent production backup into an isolated staging database and R2 bucket. Keep
+Restore a recent production backup into an isolated staging database and R2 bucket. Use
+`npm run restore` for the database ([practice restore guide](restore.md)); it needs an empty target
+and refuses backups from [older versions](#backups-you-already-have). Keep
 staging email and payment paths non-production, and point all bindings at staging resources.
 Never run automated tests or seed commands against production data.
 
@@ -304,10 +319,12 @@ Code rollback and data recovery are different operations:
 - **Code rollback:** redeploy the previously recorded immutable revision only when it remains
   compatible with the schema after the forward migrations. Reverting Worker code does not
   undo database or R2 changes.
-- **Database restore:** restore the verified pre-upgrade D1 export, D1 point-in-time state, or
-  Postgres backup when the old code requires the old schema or when data was corrupted. This
+- **Database restore:** restore the verified pre-upgrade backup into a new, empty database with
+  `npm run restore` ([practice restore guide](restore.md)), or use the provider's own recovery, when the
+  old code requires the old schema or when data was corrupted. This
   discards database writes made after the backup/restore point; account for that data loss and
-  communicate it before restoring. Restores have known problems; read [Backups](#backups) first.
+  communicate it before restoring. Hosted backups and D1 Time Travel were not tested; read
+  [Backups](#backups) first.
 - **R2 restore:** recover media independently when objects were changed or deleted. Restoring
   the database alone cannot recover an R2 object.
 - **Configuration and secrets:** restore bindings, routes, schedules, configuration, and
@@ -796,11 +813,12 @@ exports of a made-up 1.9.0 site into empty local databases:
 - **Not tested:** Supabase's managed backups and D1 Time Travel. Time Travel overwrites the database in place,
   so do not practice with it on the live site.
 
-This also applies to the staging restore in [section 3](#3-rehearse-the-target-revision-in-staging) and the
-database restore in [section 5](#5-recovery-boundaries). Until a tested restore
-command is part of a release, practice on a new, empty database, never on the live
+These are problems of restoring by hand, on any version. Versions after 1.9.1 have commands that avoid
+them: see [Backup and restore commands](#backup-and-restore-commands). If you restore by hand anyway, for
+the staging copy in [section 3](#3-rehearse-the-target-revision-in-staging) or a recovery in
+[section 5](#5-recovery-boundaries), use a new, empty database, never the live
 one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
-original.
+original, first of all in the three tables above.
 
 **If a restore into staging fails:** coming from 1.9.0, there is no migration to rehearse, so you can try this
 version on a staging site with made-up data instead. That does not show that your own backup can be restored.
@@ -842,6 +860,49 @@ No database migration, binding, secret, or setting on either backend.
   its pickups there. Its kiosk link stays closed. Reload pages that were open before the campus was switched off
   before you save anything in them.
 - **If you go back to 1.9.1,** reopen the same pages again.
+
+### Backup and restore commands
+
+`npm run backup` saves a database together with a `.manifest.json` file: a checksum, the last migration and the
+number of rows in every table. `npm run restore` loads a backup into a new, empty database and checks it. The
+[practice restore guide](restore.md) has every step. Practice on a private computer, never on the live site.
+
+If the nightly D1 backup is on, it writes the same kind of manifest beside each file, from the first night after you
+deploy. The dashboard shows when the row counts could not be confirmed.
+
+#### What the commands prove
+
+- With a matching manifest, the file is unchanged since the backup, the migration history is complete, every
+  table has the recorded number of rows, and the main links between people, households, groups, check-ins and
+  registrations are intact. On PostgreSQL the numbers of constraints, triggers, access policies and tables with row
+  security match too. If anything came back short, the restore stops and never reports success.
+- They do not compare single values. A D1 export can change some line breaks, NUL characters and very large numbers. With a
+  manifest, the command names up to ten rows to check, or gives the total if there are more. It does not repair them.
+  Without a manifest, it can only say that this was not checked.
+- They do not cover uploaded media or Worker secrets.
+- We tested them with made-up data on local databases: D1 in the local emulator, and PostgreSQL 16 and 18. We
+  did not test a live Cloudflare or Supabase account, Supabase's managed backups, `supabase db dump`, or D1 Time
+  Travel. `npm run restore` refuses a target that is not empty. That includes a new Supabase project, because
+  Supabase puts its own tables in it. Expect a backup taken from a live Supabase database to stop during a practice
+  restore too; see [the limits](restore.md#postgresql).
+
+#### Backups you already have
+
+Keep them all. You do not have to upgrade the live site to test one: use a separate checkout of a version after
+1.9.1 on a private computer.
+
+- **D1 SQL exports and nightly files** from 1.8.0 or later, and **PostgreSQL custom dumps** (`pg_dump
+  --format=custom`) from 1.9.0 or later, unless they come from a live Supabase database: try them with `npm run restore`. They have no manifest, so the command
+  reports that completeness cannot be confirmed. Compare its row counts with your own records. On PostgreSQL it
+  warns if `service_attendance`, `service_type_checkin_events` or `newcomer_activity` is empty; that is normal only
+  if your church never used those features.
+- **Older backups** are refused, because their migration history is too short. Keep each one together with the
+  source version that made it. After you upgrade, make a new backup with `npm run backup`.
+- **Plain SQL files from PostgreSQL**, including those from `supabase db dump`, are refused. Restoring one with
+  `psql` can leave the same three tables empty without a clear error. Make a custom dump as well while the
+  original database still exists.
+- **A database that you restored by hand earlier** may already lack those rows, and so may every backup made from
+  it since. Check the three tables there, and keep the original dump: it can still contain the rows.
 
 ## Expenses are held back (main from 27 to 30 December 2026)
 

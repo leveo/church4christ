@@ -49,16 +49,52 @@ beforeEach(async () => {
 afterEach(() => { for (const key of Object.keys(CONFIG)) delete vars[key]; });
 
 describe('/admin backup status', () => {
+  it('reports a short download without recording a successful backup', async () => {
+    await job(1,
+      () => Response.json({ result: { signed_url: 'https://storage.invalid/dump' } }),
+      () => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('CREATE TAB'));
+          controller.close();
+        },
+      }), { headers: { 'content-length': '100' } }),
+    );
+    expect(await superAdmin()).toMatchObject({ state: 'failed', text: expect.stringContaining('No backup has succeeded yet') });
+    expect(await env.DB.prepare("SELECT key FROM settings WHERE key LIKE 'backup.%'").raw()).toEqual([['backup.last_failure']]);
+    expect((await env.MEDIA.list({ prefix: 'backups/' })).objects).toHaveLength(0);
+  });
+
   it('shows each state to a super admin', async () => {
     expect(await superAdmin()).toMatchObject({ status: 200, state: 'never', text: expect.stringContaining('none has run yet') });
+    const page = async () => (await get('/admin', { cookie: `${SESSION_COOKIE}=${await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 })}` })).text();
+    expect(await page()).not.toContain('docs/restore.md');
     await succeed(72);
     expect(await superAdmin()).toMatchObject({ state: 'stale', text: expect.stringMatching(/more than two days.*\(3 days ago\)/) });
     await succeed(7);
-    expect(await superAdmin()).toMatchObject({ state: 'ok', text: expect.stringMatching(/^Last successful backup: .*\(7 hours ago\)\.$/) });
+    expect(await superAdmin()).toMatchObject({ state: 'ok', text: expect.stringMatching(/^Last export stored: .*\(7 hours ago\)\.$/) });
+    const stored = await page();
+    expect(stored).toContain('No matching row counts were confirmed for this backup');
+    expect(stored).toContain('Practice restoring a backup into an empty database with npm run restore. The steps are in docs/restore.md.');
     await fail(1);
     const failed = await superAdmin();
-    expect(failed).toMatchObject({ state: 'failed', text: expect.stringMatching(/failed\. Cloudflare refused the export token.*Last successful backup/) });
+    expect(failed).toMatchObject({ state: 'failed', text: expect.stringMatching(/failed\. Cloudflare refused the export token.*Last export stored/) });
     expect(failed.text).not.toMatch(/token789|Bearer|https?:|abc123/);
+  });
+
+  it('shows export risks alongside stored backups', async () => {
+    await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('backup.last_success',?)")
+      .bind(JSON.stringify({ at: new Date().toISOString(), key: 'backups/2030-01-01.sql', manifest: 'matched',
+        review: { affected: 1, examples: ['people:7:display_name'] } })).run();
+    const jwt = await mintSession(vars.SESSION_SECRET!, { id: 1, email: 'admin@example.com', sessionEpoch: 0 });
+    const page = await get('/admin', { cookie: SESSION_COOKIE + '=' + jwt });
+    expect(await page.text()).toMatch(/Check line breaks, NUL characters and large numbers in these rows.*people:7:display_name/);
+
+    await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('backup.last_success',?)")
+      .bind(JSON.stringify({ at: new Date().toISOString(), key: 'backups/2030-01-01.sql', manifest: 'matched',
+        review: { affected: 32, examples: [] } })).run();
+    const many = await (await get('/admin', { cookie: SESSION_COOKIE + '=' + jwt })).text();
+    expect(many).toContain('Check line breaks, NUL characters and large numbers before use. 32 rows are affected, too many to list here.');
+    expect(many).not.toContain('in these rows');
   });
 
   it('shows the site-wide record in every campus, never that campus’s own settings', async () => {

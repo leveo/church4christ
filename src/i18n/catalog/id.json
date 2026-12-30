@@ -194,12 +194,12 @@
     "backups": {
       "title": "Cadangan",
       "description": "Kredensial yang terkonfigurasi tidak membuktikan adanya cadangan yang dapat dipakai.",
-      "remediation": "Jalankan pencadangan dan verifikasi tujuan penyimpanannya yang terlindungi."
+      "remediation": "Jalankan pencadangan, verifikasi tujuan penyimpanannya yang terlindungi, dan simpan file .manifest.json bersamanya. Lihat docs/restore.md."
     },
     "restore-drill": {
       "title": "Latihan pemulihan",
       "description": "Latihan pemulihan harus diulang setiap 90 hari.",
-      "remediation": "Pulihkan cadangan secara terisolasi, verifikasi, lalu akui pemeriksaan ini."
+      "remediation": "Pulihkan cadangan dengan npm run restore ke basis data kosong yang terisolasi (lihat docs/restore.md), verifikasi, lalu akui pemeriksaan ini."
     }
   }
 }

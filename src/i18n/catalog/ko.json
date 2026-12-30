@@ -194,12 +194,12 @@
     "backups": {
       "title": "백업",
       "description": "자격 증명이 설정되어 있어도 사용 가능한 백업이 있다는 뜻은 아니에요.",
-      "remediation": "백업을 실행하고 보호된 저장 위치를 확인하세요."
+      "remediation": "백업을 실행하고 보호된 저장 위치를 확인한 뒤 .manifest.json 파일도 함께 보관하세요. docs/restore.md를 참고하세요."
     },
     "restore-drill": {
       "title": "복원 훈련",
       "description": "복원 훈련은 90일마다 반복해야 해요.",
-      "remediation": "백업을 격리된 환경에 복원해 확인한 뒤 이 점검을 확인 완료로 표시하세요."
+      "remediation": "npm run restore로 백업을 격리된 빈 데이터베이스에 복원해(docs/restore.md 참고) 확인한 뒤 이 점검을 확인 완료로 표시하세요."
     }
   }
 }

@@ -559,7 +559,7 @@ SQL. These records are version-bound security evidence and must be created throu
 application workflows. Migration 0033 provides sealed merge preview/approval controls;
 0036 adds the closed-handler execution and separately approved 24-hour rollback path.
 Before enabling operational merges, review the safeguards and irreversible boundaries in the
-[feature guide](features/member-identity.md#0036%E5%90%88%E5%B9%B6%E6%89%A7%E8%A1%8C%E4%B8%8E-24-%E5%B0%8F%E6%97%B6%E5%9B%9E%E6%BB%9A),
+[feature guide](features/member-identity.md#merge-execution-and-24-hour-rollback),
 confirm at least two active super administrators can receive real step-up email, and rehearse
 one non-production merge plus rollback. Never restore credentials, sessions, revocations, or
 privileges from the rollback journal.
@@ -730,7 +730,9 @@ The nightly D1 → R2 backup is off until you configure it. To turn it on:
    bucket (reachable only by you — never through the public `/media` route). If any of the
    three values is missing, the backup logs a line and skips, so nothing breaks.
 
-   The file probably cannot be imported directly; read [Backups](upgrade.md#backups) before you rely on it.
+   Do not import the file directly: with an export of a made-up site, Wrangler stopped with "no such table".
+   Use `npm run restore`, and [practice it](restore.md#d1) before you rely on the backup. We tested this with files
+   from the local emulator, not from a live account.
 
 The Worker waits up to about 4.5 minutes for Cloudflare to prepare the export, then streams it to
 R2, so the dump can be larger than the Worker's memory. Cloudflare notes that D1 cannot answer
@@ -750,12 +752,26 @@ Only super administrators see this, and only while all three values are set: if 
 backups stop and the notice disappears with them. From the checkout you deploy with
 (`church.config.json` in `deploy` mode), `npm run doctor` reads the same record and warns on a
 failed or old backup; a `local` checkout reads the local database, where no backup runs. A run
-that fails stores no file for that night; the full error is in the Worker log as
-`backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
+that fails stores no file for that night; the Worker log has only a short reason, and the HTTP
+status if there was one, as `backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
 routine.
 
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
 token scoped to the minimum and treat the bucket as private — see [`SECURITY.md`](../SECURITY.md).
+The dashboard confirms storage only. Download the matching `.sql.manifest.json`
+beside the SQL if present. The Worker counts every application table on the
+exported database and compares its current [Time Travel bookmark](https://developers.cloudflare.com/api/d1/time-travel/methods/get-bookmark/)
+with the [export bookmark](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/).
+If writes moved the bookmark, those counts are advisory. The Worker uses
+[R2's stored checksum](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#checksums)
+or the [multipart ETag](https://developers.cloudflare.com/r2/objects/upload-objects/)
+without buffering another copy. A missing manifest does not fail the SQL backup.
+The dashboard warns when matching counts are unavailable. A bounded check in
+the same table scan flags possible D1 export changes to line breaks, NUL characters and large
+integers. The dashboard names up to ten of these rows, or gives only
+the total if there are more. If the inventory times out or cannot run, keep the SQL and treat the
+snapshot as unchecked. [Practice restoring both files](restore.md)
+before relying on them. Uploaded media and Worker secrets need separate recovery plans.
 
 ## 11. (Optional) Put Cloudflare Access in front of `/admin`
 
@@ -793,8 +809,9 @@ you enabled:
 - **Backup artifact:** record the location and timestamp of a recent D1 export or Supabase
   backup, plus the separate plan for uploaded R2 media.
 - **Restore drill:** restore that artifact into a non-production environment and verify
-  representative records and media references before depending on it for recovery. Restores have
-  known problems; read [Backups](upgrade.md#backups) first.
+  representative records and media references before depending on it for recovery. Use
+  `npm run restore` as in the [practice restore guide](restore.md), and read
+  [what it proves](upgrade.md#what-the-commands-prove). Never practice on the live site.
 - **Monitoring:** configure a named owner and notifications for Worker, email, scheduled
   job, and backup failures, then confirm a test notification reaches that owner.
 
