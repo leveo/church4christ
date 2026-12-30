@@ -306,7 +306,7 @@ describe('check-in/out, roster, and weekly stats', () => {
       try {
         await checkInChildren(db, input, 'd1');
         const [row] = await todayRoster(db, date);
-        await staffCheckOut(db, row.checkinId);
+        await staffCheckOut(db, row);
         const [closed] = await todayRoster(db, date);
         const result = await checkInChildren(db, { ...input, pickups: new Map([[ethanId, closed.checkedOutAt!]]) }, 'd1');
         expect(result.code).toBeNull();
@@ -409,7 +409,9 @@ describe('check-in/out, roster, and weekly stats', () => {
       await checkInChildren(scopeDatabase(env.DB, 1), { eventId, householdId: chenId, memberIds: [ethanId], date }, 'd1');
       const checkin = await env.DB.prepare(`SELECT id FROM checkins WHERE household_member_id = ?`).bind(ethanId).first<{ id: number }>();
 
-      await staffCheckOut(env.DB, checkin!.id);
+      const [open] = await todayRoster(env.DB, date);
+      expect(open.checkinId).toBe(checkin!.id);
+      expect(await staffCheckOut(env.DB, open)).toBe(true);
 
       const row = await env.DB.prepare(`SELECT checked_out_at FROM checkins WHERE id = ?`).bind(checkin!.id).first<{ checked_out_at: string | null }>();
       expect(row!.checked_out_at).not.toBeNull();

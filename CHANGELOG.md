@@ -37,6 +37,20 @@ than published to npm.
   See the [upgrade notes](docs/upgrade.md) before switching versions. No database
   migration is required.
 
+- **Children’s check-in follow-up.** After ten wrong pickup codes for one family on one
+  connection, the kiosk refers that family to staff for up to ten minutes; other families
+  and staff checkout are unaffected. **Today** checks out only the visit it shows, and under
+  **All campuses** it also lists children at a campus that was switched off. The kiosk’s
+  error page links back to the start. Reload open kiosk, **Today** and household pages after
+  the update. No database migration is required.
+
+- **A switched-off campus no longer blocks its last visitors.** When the campus a browser
+  remembered is deactivated, the next page opens as if no campus had been chosen.
+
+- **Household changes are safer.** A page opened before a family member was removed cannot
+  change the person added afterwards, and changing the primary contact no longer collides
+  with a check-in on PostgreSQL.
+
 - **The `import-people` skill counts before it downloads.** It first tells the operator how many
   adults have no email address and so cannot be imported. It also says how to save small and large
   responses, after a test with a real Planning Center account. Plugin version 0.1.3; update an installed copy to

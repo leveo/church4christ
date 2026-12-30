@@ -14,7 +14,9 @@ program. The two versions handle confirmations differently and should not run
 side by side during check-in. After a rollback, do not use the kiosk again that
 day. Churches with several campuses should copy each campus’s kiosk link again
 from **Children → Kiosk**. Reopen the correct page on every tablet before the
-next program. Existing pickup confirmations need no changes.
+next program. Existing pickup confirmations need no changes. Staff should also reload
+an open **Children → Today** page: a page from the previous version cannot check a
+child out.
 
 ## 1. Identify what will change
 

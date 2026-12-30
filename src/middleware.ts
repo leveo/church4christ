@@ -13,7 +13,7 @@ import {
 } from './lib/locales';
 import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, userLocale, type LocaleSettings } from './lib/localeSettings';
 import { kioskFailure } from './lib/kioskToken';
-import { loadDict, t } from './lib/i18n';
+import { loadDict } from './lib/i18n';
 import { sameOriginTarget } from './lib/safeRedirect';
 import { getActiveTheme, THEME_DEFAULT } from './lib/theme';
 import {
@@ -358,13 +358,25 @@ const handleRequest = (async (context, next) => {
     // their first request. Anonymous visitors may choose an active public campus;
     // authenticated non-masters must hold an active membership. Only a master
     // admin can resolve the explicit aggregate `all` context.
-    const requestedCampus = context.url.searchParams.get('campus')
-      ?? context.cookies.get(CAMPUS_COOKIE)?.value
-      ?? null;
+    const linkedCampus = context.url.searchParams.get('campus');
+    const rememberedCampus = context.cookies.get(CAMPUS_COOKIE)?.value;
+    const requestedCampus = linkedCampus ?? rememberedCampus ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
-    // Keep the children's console and kiosk on the same sole active campus.
-    const children = pathname.startsWith('/kiosk/') || pathname === '/admin/children' || pathname === '/admin/children/';
+    // A remembered campus can be switched off later. Forget it when a page opens and
+    // choose again as if none was remembered. A link that names a campus, a change
+    // sent from an old page, and an active campus without access stay refused.
+    if (!campusContext && linkedCampus === null && rememberedCampus && readsLocale
+      && !await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 1')
+        .bind(rememberedCampus.trim().toLowerCase()).first()) {
+      context.cookies.delete(CAMPUS_COOKIE, { path: '/' });
+      campusContext = await resolveCampusContext(db, null, campusActor);
+    }
+    // The kiosk, its link and its events belong to one campus, so they follow a sole
+    // active campus. The roster and totals keep every campus: a child can still be
+    // present at one that was switched off.
+    const children = pathname.startsWith('/kiosk/')
+      || (/^\/admin\/children\/?$/.test(pathname) && ['events', 'kiosk'].includes(context.url.searchParams.get('tab') ?? ''));
     if (children && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();
@@ -515,7 +527,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!context.url.pathname.startsWith('/kiosk/')) throw error;
     const lang = userLocale(context.url.searchParams.get('lang'), context.locals.locales);
     await loadDict(lang);
-    const response = kioskFailure(error, t(lang, 'kiosk.askStaff'));
+    const response = kioskFailure(error, lang, context.url);
     applySecurityHeaders(response.headers);
     return response;
   }
