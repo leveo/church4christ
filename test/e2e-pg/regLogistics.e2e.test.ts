@@ -72,5 +72,5 @@ describe('Postgres-backed worker: event logistics', () => {
     const html = await signs.text();
     expect(html).toContain('Ben Lopez');
     expect(html).not.toContain('pg-lopez@example.com');
-  });
+  }, 12_000); // The full worker round trip sequence took ~8s alone on Windows Docker.
 });
