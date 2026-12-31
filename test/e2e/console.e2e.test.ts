@@ -89,7 +89,11 @@ describe('email template test send', () => {
     expect(failed).toContain('Send test: Failed');
   });
 
-  it('says the test failed when the email service refuses it', async () => {
+  it('says the test failed when the email service refuses it, and does not count it as sent', async () => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const sentCount = async () => /\d+ emails sent in the last 7 days\./.exec(await (await get('/admin/ministries?tab=overview', { cookie })).text())?.[0];
+    const before = await sentCount();
+    expect(before).toBeDefined();
     const bindings = env as unknown as Record<string, unknown>;
     const { EMAIL_E2E_SINK, EMAIL } = bindings;
     let attempts = 0;
@@ -101,6 +105,9 @@ describe('email template test send', () => {
       Object.assign(bindings, { EMAIL_E2E_SINK, EMAIL });
     }
     expect(attempts).toBe(1);
+    const row = await env.DB.prepare(`SELECT status FROM email_log ORDER BY id DESC LIMIT 1`).first();
+    expect(row).toEqual({ status: 'failed' });
+    expect(await sentCount()).toBe(before);
     expect(page).not.toContain('Test sent');
     expect(page).toContain('Send test: Failed');
   });
