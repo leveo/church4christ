@@ -54,6 +54,17 @@ describe('product texts', () => {
   });
 });
 
+describe('feature guides', () => {
+  it('do not bring back corrected statements', () => {
+    const guide = (name: string) => readFileSync(`docs/features/${name}.md`, 'utf8');
+    expect(guide('children-checkin')).not.toMatch(/live[\s-]+roster/i);
+    expect(guide('public-site-and-themes')).not.toMatch(/events? calendar/i);
+    expect(guide('groups')).not.toMatch(/magic[\s-]+link/i);
+    expect(guide('member-portal')).not.toMatch(/`registration` \| Supabase-only/);
+    expect(catalog.presets.checkin.descriptions.zh).not.toContain('报到机');
+  });
+});
+
 describe('edition renderer', () => {
   it('renders a pinned, self-describing repository for every edition', async () => {
     const inputs = await loadEditionInputs();
@@ -98,6 +109,9 @@ describe('edition renderer', () => {
     expect(checkin).toContain('儿童事工 → 签到台 → 接送登记');
     expect(checkin).toContain('名单还会显示接送码和签退时间；家长遗失接送码时，同工可以直接办理签退');
     expect(checkin).not.toContain('报到机');
+    expect(checkin).toContain('近四周平均');
+    expect(checkin).toContain('只有登记在家庭里的孩子才能签到');
+    expect(checkin).toContain('「崇拜出席」');
     const groups = readmes['church-small-groups'];
     expect(groups).toContain('only paid events need Supabase and Stripe');
     expect(groups).toContain('只有收费活动才需要 Supabase 和 Stripe');

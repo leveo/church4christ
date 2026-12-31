@@ -1,7 +1,7 @@
 {
   "capabilities": {
     "bulletins": { "label": "Boletines", "description": "Crea y publica los boletines semanales del culto." },
-    "sermons": { "label": "Sermones", "description": "Publica un archivo de sermones por año." },
+    "sermons": { "label": "Sermones", "description": "Publica un archivo de sermones ordenado por año." },
     "prayer-sheets": { "label": "Hojas de oración", "description": "Prepara y publica hojas de oración." },
     "prayer-wall": { "label": "Muro de oración", "description": "Recibe y cuida las peticiones de oración." },
     "events": { "label": "Eventos", "description": "Publica eventos y anuncios." },
