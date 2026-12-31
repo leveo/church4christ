@@ -37,14 +37,16 @@ than published to npm.
   events, files and attendance entered under **All campuses**; the attendance links in emails did not open for such a
   group. Records now take the campus of their group, and the links open. A file also stays in the list when the person who
   uploaded it is not a member of that campus, and **Link an existing event** offers only events of the group's campus. Adding or
-  approving somebody whose entry is still stored under the main campus shows that entry. Operator impact: no database migration. Churches with
+  approving somebody whose entry is still stored under the main campus shows that entry. If it is marked as a group admin, the
+  person is a group admin again, and the member list shows it. Operator impact: no database migration. Churches with
   several campuses should find and correct the records from before with the
   [upgrade notes](docs/upgrade.md#members-and-events-of-groups-in-another-campus). Churches with one campus have nothing to do.
 - **Activating a profile activates it in its own campus.** For a profile that a group or the newcomer form of another
   campus created, **Update flags** made the person active in the main campus instead, so the staff and group leaders of their
   campus did not find them. The person is now active in the campus where the profile was created, and joins the main
   campus only with a role or grant there. A membership that another campus ended stays ended, also in the main campus for
-  somebody without a role there. As before, this form sets the role in the main campus. Operator impact: no database migration.
+  somebody without a role there. Somebody of another campus who also belonged to the main campus and was switched off stays switched off
+  there when they are activated again; an administrator can turn it on under **Admin → Campuses**. As before, this form sets the role in the main campus. Operator impact: no database migration.
   If somebody was activated before and is missing in their campus, open the profile under **All campuses** and choose **Update flags** again.
 - **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
   churches on Supabase to practice with `npm run restore`, which refuses Supabase's own exports and managed backups. They now

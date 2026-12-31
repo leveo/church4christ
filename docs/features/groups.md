@@ -82,12 +82,14 @@ form added:
 
 The person is now active in the campus where the profile was created, and is added to no other. If **Active** is already
 ticked, but the person is missing in that campus, an earlier version activated them in the main campus only: choose
-**Update flags** again. The admins of a group in that campus can find the person by name. Activating a profile with a
+**Update flags** again. They also stay a member of the main campus; if they do not belong there, end that membership under
+**Admin → Campuses**. The admins of a group in that campus can find the person by name. Activating a profile with a
 placeholder address does not let the person sign in.
 
 *The person belongs to another campus only.* A super administrator opens **Admin → Campuses**, chooses the campus of the
 group, and saves the person under **Campus roles** with the role **Member** and **Active membership** ticked. Do this only for
 somebody who is not listed there yet, because saving replaces an existing role. The person then belongs to both campuses.
+An inactive profile of another campus needs both: activate it first, then add it to the campus of the group.
 
 If there is no profile to add, for example because the contact belongs to a household or to a deleted profile, or if
 none of this fits, add the person by name only.

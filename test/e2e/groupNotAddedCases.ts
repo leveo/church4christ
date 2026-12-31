@@ -171,6 +171,33 @@ export function groupNotAddedCases() {
       await expectSaved(await add(1, await ben(), { ...entry, phone: '+1 202-555-0149' }));
     });
 
+    it('does not let a leader decide a request of another group', async () => {
+      const personId = await newPerson('Other Request', 'other.request@example.test');
+      const request = await withDb(async (db) => (await db
+        .prepare('INSERT INTO group_join_requests (group_id, person_id) VALUES (2, ?1) RETURNING id').bind(personId).first<number>('id'))!);
+      const status = () => withDb((db) => db.prepare('SELECT status FROM group_join_requests WHERE id = ?1').bind(request).first<string>('status'));
+      try {
+        for (const decision of ['approve', 'reject']) {
+          // Ben leads group 1 only.
+          const response = await post(manage(1), `action=decide&request_id=${request}&decision=${decision}`, await ben());
+          expect(response.status).toBe(200);
+          expect(await response.text()).toContain('This request was already decided');
+          expect(await status()).toBe('pending');
+        }
+        for (const groupId of [1, 2]) expect((await roster(groupId)).map((member) => Number(member.person_id))).not.toContain(Number(personId));
+      } finally {
+        await withDb((db) => db.prepare('DELETE FROM group_join_requests WHERE id = ?1').bind(request).run());
+      }
+    });
+
+    it('does not say Saved on the admin page of a group when nobody was added', async () => {
+      const office = await session(1, 'admin@example.com');
+      expect(await (await get('/admin/groups/1?saved=1', office)).text()).toContain('Saved.');
+      const response = await post('/admin/groups/1?saved=1', 'action=addAdmin&person_id=987654', office);
+      expect(response.status).toBe(200);
+      expect(await response.text()).not.toContain('Saved.');
+    });
+
     it('names the cause of a refused extension or name', async () => {
       const cases: Array<[Entry, RegExp]> = [
         [{ first: 'Lee', last: 'Local', phone: '+1 202 555 0149 ext 5' }, /Phone[^:<]*: Check the phone number\./],
