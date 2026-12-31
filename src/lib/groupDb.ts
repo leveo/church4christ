@@ -6,6 +6,8 @@
 // (route policy / in-page checks); this module assumes the caller is allowed and
 // only maps the pre-check ↔ INSERT race to a clean result via isUniqueViolation.
 import type { AppDb, AppStatement } from './appDb';
+import { campusIdForDatabase } from './campusScope';
+import { todayInTz } from './dates';
 import { isUniqueViolation } from './dbErrors';
 
 /** Fellowship (open small group) vs Sunday-school class (term-scoped). Mirrors
@@ -396,29 +398,55 @@ export async function decideJoinRequest(
 export interface GroupPersonHit {
   id: number;
   display_name: string;
+  /** Shortened by shortEmail, never the whole address. */
   email: string;
 }
 
+/** A shortened address: enough to tell two people with one name apart. Masks with *** as sms.ts does. */
+export function shortEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  const name = at < 0 ? '' : email.slice(0, at);
+  const shown = name.length >= 8 ? 2 : name.length >= 2 ? 1 : 0;
+  const tail = name.length >= 4 ? name.slice(-shown) : '';
+  return `${name.slice(0, shown)}***${tail}${at < 0 ? '' : email.slice(at)}`;
+}
+
+/** Two letters or digits, or one Chinese, Japanese or Korean character. */
+function isNameQuery(query: string): boolean {
+  return /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(query)
+    || (query.match(/[\p{L}\p{N}]/gu) ?? []).length >= 2;
+}
+
 /**
- * Search active (non-deleted) people for the group add-member picker — a scoped
- * projection (id, display_name, email only). Case-insensitive on display_name or
- * email, with LIKE wildcards in the query escaped (a literal % / _ / \ searches
- * for itself), same as adminDb.listPeople. Empty query → no rows. Capped at 20.
+ * Search active (non-deleted) people for the group add-member picker, by part of the
+ * name (LIKE wildcards in the query are escaped) or by one complete email address,
+ * both case-insensitive. Capped at 20; a query that is too short finds nobody.
+ *
+ * Profiles of children are left out: people with the household role 'child', or with a
+ * birthday less than 18 years ago (the age limit of the Planning Center converter). A person
+ * can belong to several campuses but to one household only, so the household is read from
+ * `rawDb`, the unscoped database; `db` decides the campus whose people are searched.
  */
-export async function searchPeopleForGroup(db: AppDb, q: string): Promise<GroupPersonHit[]> {
+export async function searchPeopleForGroup(db: AppDb, q: string, rawDb: AppDb): Promise<GroupPersonHit[]> {
   const query = q.trim();
-  if (!query) return [];
-  const like = `%${query.replace(/[%_\\]/g, '\\$&')}%`;
-  const { results } = await db
+  const byEmail = query.includes('@');
+  if (!byEmail && !isNameQuery(query)) return [];
+  const [year, ...monthDay] = todayInTz().split('-');
+  const adultBirthday = [Number(year) - 18, ...monthDay].join('-');
+  const { results } = await rawDb
     .prepare(
-      `SELECT id, display_name, email FROM people
-       WHERE deleted_at IS NULL AND active = 1
-         AND (LOWER(display_name) LIKE LOWER(?1) ESCAPE '\\' OR LOWER(email) LIKE LOWER(?1) ESCAPE '\\')
-       ORDER BY display_name, id LIMIT 20`,
+      `SELECT p.id AS id, p.display_name AS display_name, p.email AS email FROM people p
+       WHERE p.deleted_at IS NULL AND p.active = 1
+         AND ${byEmail ? 'LOWER(p.email) = LOWER(?1)' : "LOWER(p.display_name) LIKE LOWER(?1) ESCAPE '\\'"}
+         AND (p.birthday IS NULL OR p.birthday <= ?2)
+         AND NOT EXISTS (SELECT 1 FROM household_members hm WHERE hm.person_id = p.id AND hm.role = 'child')
+         AND (?3 = 0 OR EXISTS (SELECT 1 FROM campus_memberships cm
+           WHERE cm.person_id = p.id AND cm.campus_id = ?3 AND cm.active = 1))
+       ORDER BY p.display_name, p.id LIMIT 20`,
     )
-    .bind(like)
+    .bind(byEmail ? query : `%${query.replace(/[%_\\]/g, '\\$&')}%`, adultBirthday, campusIdForDatabase(db) ?? 0)
     .all<GroupPersonHit>();
-  return results;
+  return results.map((p) => ({ ...p, email: shortEmail(p.email) }));
 }
 
 // ── Profile / person activity ──────────────────────────────────────────────

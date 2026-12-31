@@ -84,7 +84,7 @@ const members = await listMembers(db, id);
 const joinRequestCount = (await listJoinRequests(db, id)).length;
 
 const q = Astro.url.searchParams.get('q')?.trim() ?? '';
-const searchResults = q ? await searchPeopleForGroup(db, q) : [];
+const searchResults = q ? await searchPeopleForGroup(db, q, Astro.locals.rawDb) : [];
 
 const saved = Astro.url.searchParams.get('saved') === '1';
 const manageHref = localePath(lang, `/groups/${id}/manage`);

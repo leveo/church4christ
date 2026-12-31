@@ -297,7 +297,7 @@ const saved = Astro.url.searchParams.has('saved');
 
 // People search (add-member picker): GET ?q=.
 const q = (Astro.url.searchParams.get('q') ?? '').trim();
-const searchHits = q ? await searchPeopleForGroup(db, q) : [];
+const searchHits = q ? await searchPeopleForGroup(db, q, Astro.locals.rawDb) : [];
 
 // Event editor prefill: ?edit=<id>, or the echoed values when a save failed.
 const editParam = Astro.url.searchParams.get('edit');
