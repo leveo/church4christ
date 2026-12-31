@@ -153,11 +153,11 @@ members never see half a course. Only the status of the assignments may take sev
 class needs too many requests, the people who did not fit keep the status they had, and the next
 synchronization starts with them. The Learning page says how many people are waiting. Press **Sync now** to
 continue at once. Each run starts where the last one stopped and goes around the class, so in a class that never
-fits in one run the page always shows some people waiting, but not always the same ones. Members who are
-waiting read on their course pages that some statuses are older than the last synchronization. The schedule
-synchronizes one class per hour, in turn, and a large class does not come sooner: with 10 classes, one that needs
-3 runs takes about 30 hours unless staff press **Sync now**. This also happens when a provider sends fewer records per page than were asked for: a class
-of 40 linked people with 60 assignments takes two synchronizations on Canvas with 50 records per page.
+fits in one run the page always shows some people waiting, but not always the same ones. This also
+happens when a provider sends fewer records per page than were asked for: a class of 40 linked people with 60 assignments takes two synchronizations on Canvas with 50 records per page.
+Waiting members who already have a status read on their course pages that some statuses are older than the last
+synchronization. The schedule synchronizes one class per hour, in turn, and a large class does not come sooner:
+with 10 classes, one that needs 3 runs takes about 30 hours unless staff press **Sync now**.
 A weekly class that runs for a school year fits: assignments, materials, and attachments are read as
 lists, and course work is asked for linked participants only, where the provider allows it.
 

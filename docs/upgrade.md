@@ -1037,17 +1037,18 @@ with the normal migrate command, even if they already ran a later number.
   branch `stable/2024-03-27` does and `stable/2024-03-13` does not. With an older server the assignments are left
   out, and the Learning page says why.
 - **Going back to v1.9.1.** There is no down migration. v1.9.1 starts with the changed trigger and the extra columns,
-  but Learning works only in part. This was read in its code and tried with made-up data:
+  but Learning works only in part. This was read in the code of v1.9.1:
   - It does not accept work that was returned or graded without an online hand-in. As soon as this version has
     stored such work for a member, v1.9.1 shows that member an error instead of **all** their Learning courses,
     and its own synchronization of a class with such work stops.
   - It accepts only its own list of permissions. Canvas connections that were authorized for this version, and Google
     Classroom connections with the optional email permission, do not synchronize until you authorize them again after
-    going back. The Canvas developer key must still have the permissions of v1.9.1, so do not remove any when you upgrade.
+    going back. The Canvas developer key must still have the permissions of v1.9.1, so remove none until
+    you are sure that you will not go back.
   - A connection with more than 50 linked participants does not synchronize.
-  - Its limits for one class are much smaller: 50 linked participants, activities, resources, and submissions together, and
-    fewer requests. Classes that synchronize now may stop.
+  - Its limits for one class are much smaller: 50 participants (also those who are not linked), activities, resources, and
+    submissions together, and fewer requests. Classes that synchronize now may stop.
 
-  Nothing is lost by this, and the courses return when you deploy this version again; connections that you authorized
-  again for v1.9.1 must then be authorized once more. Back up the database before you upgrade, and prefer a fix in
-  this version to going back.
+  Nothing is lost by this, and the courses return when you deploy this version again; Canvas connections that you
+  authorized again for v1.9.1 must then be authorized once more, and Google Classroom connections only if you want
+  the email suggestions. Back up the database before you upgrade, and prefer a fix in this version to going back.
