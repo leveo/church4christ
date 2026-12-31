@@ -93,7 +93,7 @@ const searchResults = q
   ? await limitedGroupSearch(Astro.locals.rawDb, { groupId: id, searcherId: user.id, q })
   : [];
 
-const saved = Astro.url.searchParams.get('saved') === '1';
+const saved = Astro.request.method !== 'POST' && Astro.url.searchParams.get('saved') === '1';
 const manageHref = localePath(lang, `/groups/${id}/manage`);
 const h2 = 'font-display text-heading-sm font-bold';
 ---

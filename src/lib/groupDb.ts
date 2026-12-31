@@ -4,7 +4,7 @@
 // person activity sections. Soft deletes throughout (groups.deleted_at,
 // group_members.removed_at). No authorization lives here — pages gate the route
 // (route policy / in-page checks); this module assumes the caller is allowed and
-// only maps the pre-check ↔ INSERT race to a clean result via isUniqueViolation.
+// only maps insert races to a clean result.
 import type { AppDb, AppStatement } from './appDb';
 import { todayInTz } from './dates';
 import { isUniqueViolation } from './dbErrors';
@@ -190,9 +190,10 @@ export async function isGroupAdmin(db: AppDb, groupId: number, personId: number)
 
 /**
  * Add a real person to a group (display_name copied from the people row).
- * Idempotent: an already-active membership returns its existing id. Maps the
- * partial UNIQUE(group_id, person_id) race to the same idempotent result.
+ * Idempotent: an already-active membership returns its existing id.
  * Returns the member id; throws 'person_not_found' for a missing/deleted person.
+ * The row takes the group's campus: callers may hold an unscoped database (All campuses,
+ * the identity gateway), where the column default would file it under the main campus.
  */
 export async function addMemberByPerson(
   db: AppDb,
@@ -200,30 +201,29 @@ export async function addMemberByPerson(
   personId: number,
   isAdmin = false,
 ): Promise<number> {
-  const active = await activeMemberId(db, groupId, personId);
-  if (active !== null) return active;
   const person = await db
     .prepare(`SELECT display_name FROM people WHERE id = ?1 AND deleted_at IS NULL`)
     .bind(personId)
     .first<{ display_name: string }>();
   if (!person) throw new Error('person_not_found');
-  try {
-    const created = await db
-      .prepare(
-        `INSERT INTO group_members (group_id, person_id, display_name, is_admin) VALUES (?1, ?2, ?3, ?4) RETURNING id`,
-      )
-      .bind(groupId, personId, person.display_name, isAdmin ? 1 : 0)
-      .first<{ id: number }>();
-    return created!.id;
-  } catch (e) {
-    // Pre-check ↔ INSERT race on the partial UNIQUE index: someone added the same
-    // person concurrently — return that active row instead of a raw 500.
-    if (isUniqueViolation(e)) {
-      const raced = await activeMemberId(db, groupId, personId);
-      if (raced !== null) return raced;
-    }
-    throw e;
-  }
+  const row = await addMemberStatement(db, groupId, personId, person.display_name, isAdmin).first<{ id: number }>();
+  return row!.id;
+}
+
+/**
+ * One active entry per person and group. An entry that is already there keeps its name and
+ * flags and only takes the campus of the group: stored under another campus, the group page
+ * would not list it. Two adds at the same time also end in that one entry.
+ */
+function addMemberStatement(db: AppDb, groupId: number, personId: number, displayName: string, isAdmin: boolean): AppStatement {
+  return db
+    .prepare(
+      `INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin)
+       VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2, ?3, ?4)
+       ON CONFLICT (group_id, person_id) WHERE person_id IS NOT NULL AND removed_at IS NULL
+       DO UPDATE SET campus_id = excluded.campus_id RETURNING id`,
+    )
+    .bind(groupId, personId, displayName, isAdmin ? 1 : 0);
 }
 
 async function activeMemberId(db: AppDb, groupId: number, personId: number): Promise<number | null> {
@@ -251,7 +251,8 @@ export async function addMemberInline(db: AppDb, groupId: number, input: InlineM
   const email = input.email?.trim().toLowerCase() || null;
   if (email || input.phone) throw new Error('group_identity_gateway_required');
   const created = await db
-    .prepare(`INSERT INTO group_members (group_id, person_id, display_name, phone) VALUES (?1, NULL, ?2, ?3) RETURNING id`)
+    .prepare(`INSERT INTO group_members (group_id, campus_id, person_id, display_name, phone)
+      VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), NULL, ?2, ?3) RETURNING id`)
     .bind(groupId, displayName, input.phone)
     .first<{ id: number }>();
   return created!.id;
@@ -289,7 +290,8 @@ export async function createJoinRequest(db: AppDb, groupId: number, personId: nu
   if ((await activeMemberId(db, groupId, personId)) !== null) return 'already_member';
   try {
     await db
-      .prepare(`INSERT INTO group_join_requests (group_id, person_id) VALUES (?1, ?2)`)
+      .prepare(`INSERT INTO group_join_requests (group_id, campus_id, person_id)
+        VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2)`)
       .bind(groupId, personId)
       .run();
     return 'created';
@@ -341,7 +343,8 @@ export async function listJoinRequests(db: AppDb, groupId: number): Promise<Join
 /**
  * Decide a pending join request. Approve → add the member and mark the request
  * approved in ONE db.batch (atomic); reject → mark it rejected. Returns false
- * when the request is missing or already decided. `decidedBy` is the deciding
+ * when the request is missing or already decided, and throws 'person_not_found' when
+ * there is no profile to add. `decidedBy` is the deciding
  * person's id (audit).
  */
 export async function decideJoinRequest(
@@ -367,28 +370,21 @@ export async function decideJoinRequest(
     return true;
   }
 
-  const already = (await activeMemberId(db, req.group_id, req.person_id)) !== null;
   const person = await db
     .prepare(`SELECT display_name FROM people WHERE id = ?1 AND deleted_at IS NULL`)
     .bind(req.person_id)
     .first<{ display_name: string }>();
-  const stmts: AppStatement[] = [];
-  if (!already && person) {
-    stmts.push(
-      db
-        .prepare(`INSERT INTO group_members (group_id, person_id, display_name) VALUES (?1, ?2, ?3)`)
-        .bind(req.group_id, req.person_id, person.display_name),
-    );
-  }
-  stmts.push(
+  // The request stays open, so that nobody is approved without being in the group.
+  if (!person) throw new Error('person_not_found');
+  await db.batch([
+    addMemberStatement(db, req.group_id, req.person_id, person.display_name, false),
     db
       .prepare(
         `UPDATE group_join_requests SET status = 'approved', decided_at = datetime('now'), decided_by = ?2
          WHERE id = ?1 AND status = 'pending'`,
       )
       .bind(requestId, decidedBy),
-  );
-  await db.batch(stmts);
+  ]);
   return true;
 }
 

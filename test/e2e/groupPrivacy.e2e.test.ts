@@ -37,22 +37,21 @@ it.each([
 
 // Esther's profile is changed for each case; the answer must stay the same.
 it.each([
-  ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com', 'add-person', 0],
-  ['admin page', '/admin/groups/1', 1, 'admin@example.com', 'addAdmin', 1],
-])('adds only people the search can list on the %s', async (_name, path, id, email, action, isAdmin) => {
+  ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com', 'add-person', 0, 'Nobody was added.'],
+  ['admin page', '/admin/groups/1', 1, 'admin@example.com', 'addAdmin', 1, 'That person could not be added.'],
+])('adds only people the search can list on the %s', async (_name, path, id, email, action, isAdmin, refusal) => {
   const who = await session(id, email);
   const { db, end } = openDb(env);
   const add = async (person: string) => {
     const res = await post(path, `action=${action}&person_id=${person}`, who);
-    const refusedOnManage = res.status === 303 && res.headers.get('location') === '/en/groups/1/manage?added=0';
-    return { status: res.status, body: refusedOnManage ? await (await get(`${path}?added=0`, who)).text() : await res.text(), location: res.headers.get('location') };
+    return { status: res.status, body: await res.text(), location: res.headers.get('location') };
   };
   const rows = async () => (await db.prepare('SELECT is_admin FROM group_members WHERE group_id=1 AND person_id=9 AND removed_at IS NULL').all()).results;
   const clean = () => db.prepare('DELETE FROM group_members WHERE group_id=1 AND person_id=9').run();
   try {
     await clean();
     const nobody = await add('99999');
-    expect(nobody.body).toContain('That person could not be added.');
+    expect(nobody.body).toContain(refusal);
     for (const [change, undo] of [
       ["birthday='2020-01-01'", 'birthday=NULL'], ['active=0', 'active=1'], ["deleted_at=datetime('now')", 'deleted_at=NULL'],
     ]) {

@@ -7,12 +7,13 @@
 // file (rather than validate.ts) to stay collision-free with the concurrently
 // authored group form parsers.
 import { isValidDateStr } from './dates';
+import { hasIdentityControlCharacters, normalizeEmail, normalizeName, normalizePhone } from './identityNormalize';
 import { isEmail, type FormResult } from './validate';
 import { RECURRENCES, type GroupEventInput, type Recurrence } from './groupEventDb';
 import type { InlineMemberInput } from './groupDb';
 
 // Error dictionary keys. The generic ones live in the shared errors.* namespace
-// (parity-enforced); the three group-specific ones live under groups.manage.*.
+// (parity-enforced); the four group-specific ones live under groups.manage.*.
 const ERR = {
   required: 'errors.required',
   date: 'errors.dateFormat',
@@ -22,6 +23,9 @@ const ERR = {
   time: 'groups.manage.errTime',
   duration: 'groups.manage.errDuration',
   endsBeforeStart: 'groups.manage.errEndsBeforeStart',
+  phone: 'groups.manage.members.errPhone',
+  phoneFormat: 'groups.manage.members.errPhoneFormat',
+  name: 'groups.manage.members.errName',
 } as const;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/; // strict HH:MM 24h
@@ -84,8 +88,9 @@ export function parseGroupEventForm(fd: FormData): FormResult<GroupEventInput> {
 /**
  * Parse the inline "add a new person" member form. first + last are required,
  * trimmed non-empty and ≤100 chars; email is optional but must be a valid address
- * when supplied (lowercased, matching people.email storage); phone is optional and
- * ≤40 chars. Mirrors groupDb.InlineMemberInput so the result feeds addMemberInline.
+ * when supplied (lowercased, matching people.email storage); phone is optional, ≤40
+ * chars and needs its country code. What the identity gateway would refuse is an
+ * error here, so the form can show it. Mirrors groupDb.InlineMemberInput.
  */
 export function parseInlineMemberForm(fd: FormData): FormResult<InlineMemberInput> {
   const errors: Record<string, string> = {};
@@ -93,21 +98,27 @@ export function parseInlineMemberForm(fd: FormData): FormResult<InlineMemberInpu
   const firstName = str(fd, 'first_name');
   if (!firstName) errors.first_name = ERR.required;
   else if (firstName.length > 100) errors.first_name = ERR.tooLong;
+  else if (hasIdentityControlCharacters(firstName)) errors.first_name = ERR.name;
 
   const lastName = str(fd, 'last_name');
   if (!lastName) errors.last_name = ERR.required;
   else if (lastName.length > 100) errors.last_name = ERR.tooLong;
+  else if (hasIdentityControlCharacters(lastName)) errors.last_name = ERR.name;
 
   const emailRaw = str(fd, 'email').toLowerCase();
   let email: string | null = null;
   if (emailRaw !== '') {
-    if (!isEmail(emailRaw)) errors.email = ERR.email;
+    if (!isEmail(emailRaw) || !normalizeEmail(emailRaw)) errors.email = ERR.email;
     else email = emailRaw;
   }
 
   const phoneRaw = str(fd, 'phone');
   if (phoneRaw.length > 40) errors.phone = ERR.tooLong;
+  else if (phoneRaw && !normalizePhone(phoneRaw)) errors.phone = phoneRaw.startsWith('+') ? ERR.phoneFormat : ERR.phone;
   const phone = phoneRaw || null;
+
+  // A profile needs a name with at least one letter or digit.
+  if ((email || phone) && firstName && lastName && !normalizeName(`${firstName} ${lastName}`) && !errors.last_name) errors.first_name ??= ERR.name;
 
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, data: { firstName, lastName, email, phone } };

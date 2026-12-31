@@ -15,6 +15,7 @@
 import type { AppDb } from './appDb';
 import type { Locale } from './db';
 import { saveEvent } from './regDb';
+import { recordCampusDb } from './staffCampus';
 
 /** A linked special event as the manage console lists it: localized title, start,
  *  active flag, whether it is currently open for sign-ups, and its confirmed
@@ -62,7 +63,8 @@ const IS_OPEN = `CASE WHEN e.active = 1
  */
 export async function linkSpecialEvent(db: AppDb, groupId: number, regEventId: number): Promise<void> {
   await db
-    .prepare(`INSERT INTO group_reg_events (group_id, reg_event_id) VALUES (?1, ?2) ON CONFLICT DO NOTHING`)
+    .prepare(`INSERT INTO group_reg_events (group_id, campus_id, reg_event_id)
+      VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2) ON CONFLICT DO NOTHING`)
     .bind(groupId, regEventId)
     .run();
 }
@@ -84,13 +86,15 @@ export async function unlinkSpecialEvent(db: AppDb, groupId: number, regEventId:
  * group-facing form only needs one language), mirroring the members-entered
  * proper-noun convention.
  *
+ * The event belongs to the group's campus, also when staff create it under All campuses.
+ *
  * Compensation: regDb offers no hard event delete (deactivation is its "remove"),
  * so if the link INSERT fails after the event was created we deactivate the just-
  * created event (active = 0) — it then never shows in the public open list or the
  * registration-admin active view, leaving no reachable orphan.
  */
 export async function createSpecialEvent(
-  db: AppDb,
+  requestDb: AppDb,
   groupId: number,
   input: {
     title_en: string;
@@ -104,6 +108,7 @@ export async function createSpecialEvent(
     price_cents?: number | null;
   },
 ): Promise<number> {
+  const db = await recordCampusDb(requestDb, 'groups', groupId);
   const titleZh = input.title_zh && input.title_zh.trim() ? input.title_zh.trim() : input.title_en;
   const eventId = await saveEvent(db, {
     title_en: input.title_en,
@@ -187,7 +192,7 @@ export async function listLinkableEvents(db: AppDb, groupId: number): Promise<Li
        FROM reg_events e
        LEFT JOIN reg_event_i18n een ON een.event_id = e.id AND een.locale = 'en'
        LEFT JOIN reg_event_i18n ezh ON ezh.event_id = e.id AND ezh.locale = 'zh'
-       WHERE e.active = 1 AND e.is_template = 0
+       WHERE e.active = 1 AND e.is_template = 0 AND e.campus_id = (SELECT campus_id FROM groups WHERE id = ?1)
          AND NOT EXISTS (SELECT 1 FROM group_reg_events g WHERE g.reg_event_id = e.id AND g.group_id = ?1)
        ORDER BY e.starts_at DESC, e.id DESC`,
     )
