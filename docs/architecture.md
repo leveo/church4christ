@@ -242,7 +242,8 @@ Database-dependent `pg` suites self-skip when `DATABASE_URL` is unset, while the
 database-independent logic still runs. `npm run test:unit` runs only the Node and Workers
 projects for a fast local loop.
 
-The built-Worker suites are separate. `npm run test:e2e` exercises the D1 build;
+The built-Worker suites are separate. `npm run test:e2e` exercises the D1 build
+and then opens it in an installed Chrome (`npm run test:browser` runs only that part);
 `npm run test:e2e:pg` uses `vitest.e2e.pg.config.ts` for the Supabase-backed smoke path and
 **requires** `DATABASE_URL` (it fails before running if the variable is absent).
 `scripts/smoke.sh` also boots the production build and checks routing, i18n, the health

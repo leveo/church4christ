@@ -874,9 +874,24 @@ choice, for the children's check-in. Learning has a migration: see
 - **Look at People once after upgrading.** Households without an adult, also from before the upgrade, are listed
   there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
-  its pickups there. Its kiosk link stays closed. Reload pages that were open before the campus was switched off
-  before you save anything in them.
+  its pickups there. Its kiosk link stays closed.
 - **If you go back to 1.9.1,** reopen the same pages again.
+
+### Staff pages keep to their campus
+
+- **Save or finish open work before the upgrade, then reload every open staff page.** This applies to the admin
+  area, service planning, team and group management, and group attendance. A page opened before the upgrade does
+  not know its campus, so saving from it is refused once and nothing is saved. A form then shows what was typed,
+  ready to copy. The page builder, the registration form builder, the event check-in desk, imports and the prayer
+  wall opened before the upgrade may show only a general error.
+- **Choosing another campus applies to every tab of the browser.** A page opened for the earlier campus no longer
+  saves. It shows what was typed and asks the person to open the page again and check the campus. A single record,
+  such as a sermon, is found only after switching back to its campus. Before, the page could save under the new campus.
+- **Back after such a refusal opens the page empty of what was typed,** for the campus that is selected now. After
+  switching back to the earlier campus, Back can bring the text back. This needs JavaScript in the browser; see
+  [what depends on the browser](features/multi-campus.md#what-depends-on-the-browser).
+- **Your own scripts** that send changes to staff pages must add `page_campus` to the address: the number of the
+  selected campus, or `all` for **All campuses**. Every staff page names it in `<meta name="page_campus">`.
 
 ### Backup and restore commands
 

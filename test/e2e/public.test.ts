@@ -4,9 +4,9 @@
 // draft + future-publish visibility rules, the announcement ticker, per-locale
 // <html> attributes + hreflang, the baseline security headers (on a page AND on
 // the redirect), the health probe, and the public prayer-request API + CSRF.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get, post, ORIGIN } from './helpers';
+import { get, post, ORIGIN, send } from './helpers';
 import { LEGACY_ENABLED_LOCALES as LOCALES } from '../../src/lib/locales';
 
 // Seeded slugs (content collections + DB) referenced by the §6 route map.
@@ -246,7 +246,7 @@ describe('prayer-request API (same-origin)', () => {
 
 describe('CSRF', () => {
   it('rejects a cross-origin POST to /api/prayer-request with 403', async () => {
-    const res = await SELF.fetch(`${ORIGIN}/api/prayer-request`, {
+    const res = await send(`${ORIGIN}/api/prayer-request`, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',

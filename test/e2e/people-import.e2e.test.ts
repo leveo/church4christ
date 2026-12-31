@@ -2,13 +2,13 @@
 // exercise the real middleware, admin grant/module gates, multipart boundary,
 // parser/preflight, and atomic D1 batch. Uploaded values stay fictional and are
 // never printed so a failed assertion cannot put migration data into CI logs.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PEOPLE_IMPORT_HEADERS, type PeopleImportHeader } from '../../src/lib/peopleImport';
 import { PEOPLE_IMPORT_MULTIPART_MAX_BYTES } from '../../src/lib/peopleImportHttp';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { get, ORIGIN, post } from './helpers';
+import { get, ORIGIN, post, send } from './helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const PAGE = '/admin/people/import';
@@ -107,7 +107,7 @@ async function upload(
   const form = new FormData();
   form.set('csv', new File([contents], 'people.csv', { type: options.type ?? 'text/csv' }));
   if (options.acknowledge) form.set('acknowledge_warnings', 'true');
-  return SELF.fetch(`${ORIGIN}${path}`, {
+  return send(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { cookie, origin: options.origin ?? ORIGIN },
     body: form,
@@ -265,7 +265,7 @@ describe('people import request and privacy boundary', () => {
     expect(nonMultipart.status).toBe(415);
     expect(await nonMultipart.json()).toEqual({ ok: false, code: 'multipart_required' });
 
-    const malformed = await SELF.fetch(`${ORIGIN}${PREVIEW}`, {
+    const malformed = await send(`${ORIGIN}${PREVIEW}`, {
       method: 'POST',
       headers: {
         cookie: admin,
@@ -278,7 +278,7 @@ describe('people import request and privacy boundary', () => {
     expect(malformed.status).toBe(400);
     expect(await malformed.json()).toEqual({ ok: false, code: 'multipart_invalid' });
 
-    const oversized = await SELF.fetch(`${ORIGIN}${PREVIEW}`, {
+    const oversized = await send(`${ORIGIN}${PREVIEW}`, {
       method: 'POST',
       headers: {
         cookie: admin,

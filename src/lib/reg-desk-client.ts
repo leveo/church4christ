@@ -4,6 +4,8 @@
 // marker and refreshes when another desk changed something; and "Scan code" reads the QR from the confirmation
 // email with the camera (BarcodeDetector where the browser has it, otherwise jsQR, loaded only on demand).
 
+import { PAGE_CAMPUS, staffFetch } from './pageCampusClient';
+
 interface DeskCopy { scanHint: string; scanDenied: string; scanStop: string; error: string; confirm: string }
 
 const POLL_MS = 10_000;
@@ -34,6 +36,9 @@ export function initDesk(doc: Document = document): void {
     // The markup comes only from this same page on our own origin, server-rendered by Astro, which escapes every
     // user value (names, confirmation numbers); scripts in parsed or innerHTML-assigned markup never run.
     const html = new DOMParser().parseFromString(await res.text(), 'text/html');
+    // Another campus is selected by now: keep the page as it was opened.
+    const campusOf = (page: Document) => page.querySelector<HTMLMetaElement>(`meta[name="${PAGE_CAMPUS}"]`)?.content;
+    if (campusOf(html) !== campusOf(doc)) return;
     for (const sel of ['[data-desk-results]', '[data-desk-counts]', ...(swapNotice ? ['[data-desk-notice]'] : [])]) {
       const next = html.querySelector(sel);
       const current = root!.querySelector(sel);
@@ -51,7 +56,7 @@ export function initDesk(doc: Document = document): void {
     if (busy) return;
     busy = true;
     try {
-      const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { accept: 'application/json' }, credentials: 'same-origin' });
+      const res = await staffFetch(form.action, { method: 'POST', body: new FormData(form), headers: { accept: 'application/json' }, credentials: 'same-origin' });
       const outcome = (await res.json().catch(() => null)) as { ok: boolean; done?: string; count?: number; code?: string } | null;
       if (outcome?.ok && outcome.done) {
         await refresh({ done: outcome.done, ...(outcome.count !== undefined ? { count: String(outcome.count) } : {}) }, true);

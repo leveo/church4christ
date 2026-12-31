@@ -575,3 +575,13 @@ describe('people import mapping page contract', () => {
     expect(peoplePageSource).toMatch(/hasPeople\s*&&\s*canManagePeople/);
   });
 });
+
+it('says that nothing was saved when the campus of the page is no longer selected', () => {
+  const refused = { ok: false, error: 'Nothing was saved.', code: 'campus_changed' };
+  const decision = { messageKey: 'admin.pageCampus.title', clearPreview: true, clearProfile: false, checkPeople: false };
+  expect(classifyPeopleImportMappingCommitResponse(409, refused)).toEqual({ ok: false, decision });
+  for (const kind of ['create', 'preview', 'commit'] as const) {
+    expect(decidePeopleImportMappingFailure(kind, parsePeopleImportMappingResultCode(409, refused), false)).toEqual(decision);
+  }
+  expect(mappingPageSource).toContain("'admin.pageCampus.title'");
+});

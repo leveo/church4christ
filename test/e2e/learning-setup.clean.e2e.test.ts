@@ -580,6 +580,55 @@ describe('Learning with one campus, several campuses, and all campuses at once',
     } finally { course.alter = (_list, row) => row; }
   });
 
+  it('saves no form of a page that was opened for another campus', async () => {
+    const google = Number((await one("SELECT id FROM learning_provider_connections WHERE display_name='Our Classroom'")).id);
+    const tables = ['learning_programs', 'learning_provider_connections', 'learning_courses', 'learning_identity_links',
+      'learning_sync_runs', 'learning_google_oauth_states', 'learning_canvas_oauth_states'];
+    const stored = async () => Promise.all(tables.map(async (table) => (await env.DB.prepare(`SELECT * FROM ${table}`).all()).results));
+    const sent = new Set<string>();
+    const pick = `${participants(north.course)}&participant=g-north-teacher&q=staff`;
+    for (const [campus, id, others, pages] of [
+      ['main', 1, ['north', 'all'], ['/admin/learning', '/admin/learning/programs', `/admin/learning/google/courses?connection_id=${google}`,
+        '/admin/learning/canvas/courses?connection_id=700', participants(main.course)]],
+      ['north', 2, ['main', 'all'], ['/admin/learning', '/admin/learning/programs', participants(north.course), pick]],
+    ] as const) {
+      for (const path of pages) {
+        const opened = await page(`${cookies.owner}; c4c_campus=${campus}`, path);
+        expect(opened.status, path).toBe(200);
+        const forms = [...opened.html.matchAll(/<form\b[^>]*method="post"[\s\S]*?<\/form>/gu)].map(([form]) => form)
+          .filter((form) => !/action="\/(?:signout|campus\/switch)"/u.test(form));
+        expect(forms.length, path).toBeGreaterThan(0);
+        const before = await stored();
+        for (const form of forms) {
+          const action = /action="([^"]*)"/u.exec(form)![1].replaceAll('&amp;', '&');
+          expect(action, path).toMatch(new RegExp(`^/admin/learning/[a-z/-]+\\?page_campus=${id}$`, 'u'));
+          // As filled in: the values of the page, and a text where one is typed.
+          const fields = new URLSearchParams([...form.matchAll(/<input\b[^>]*>/gu)].flatMap(([tag]) => {
+            const name = /\bname="([^"]*)"/u.exec(tag)?.[1];
+            return name ? [[name, /\bvalue="([^"]*)"/u.exec(tag)?.[1] ?? 'Typed']] : [];
+          })).toString();
+          for (const other of others) {
+            const refused = await post(action, fields, { cookie: `${cookies.owner}; c4c_campus=${other}` });
+            expect(refused.status, `${action} ${other}`).toBe(409);
+            const html = await refused.text();
+            expect(html).toContain('Nothing was saved.');
+            if (fields.includes('=Typed')) expect(html).toContain('Typed</textarea>');
+          }
+          sent.add(action.split('?')[0]);
+        }
+        expect(await stored(), path).toEqual(before);
+      }
+    }
+    expect([...sent].sort()).toEqual(['/admin/learning/canvas/map-course', '/admin/learning/canvas/start', '/admin/learning/connections',
+      '/admin/learning/google/map-course', '/admin/learning/google/start', '/admin/learning/link-participant',
+      '/admin/learning/save-program', '/admin/learning/sync']);
+    // The same form saves under its own campus.
+    const own = await page(chosen.cookie, '/admin/learning/programs');
+    const create = /action="(\/admin\/learning\/save-program\?page_campus=2)"/u.exec(own.html)![1];
+    expect(await ownerSubmits(create, { action: 'create', display_name: 'North Again' }, chosen.cookie)).toBe('/admin/learning/programs?saved=program');
+    expect(await campusOf('learning_programs', 'display_name', 'North Again')).toBe(2);
+  });
+
   it('forgets a switched-off campus when a page opens, then asks for a campus or uses the only one', async () => {
     await env.DB.prepare("INSERT INTO campuses (id,slug,name,active) VALUES (3,'closed','Closed',0)").run();
     const open = (path: string, slug: string) => get(path, { cookie: `${cookies.owner}; c4c_campus=${slug}` });

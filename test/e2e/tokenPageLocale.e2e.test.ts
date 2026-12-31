@@ -1,13 +1,13 @@
 // Token pages and sign-out have no language in their URL. For a person with no saved language they
 // follow the site default, not English. The sign-in link's own page is in signinLandingLocale.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createRespondToken } from '../../src/lib/auth';
 import { createAttendanceToken } from '../../src/lib/groupAttendance';
 import { loadDict, t } from '../../src/lib/i18n';
 import type { SupportedLocale } from '../../src/lib/locales';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { get, ORIGIN, post } from './helpers';
+import { get, ORIGIN, post, send } from './helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const HTML_LANG: Partial<Record<SupportedLocale, string>> = { zh: 'zh-Hans' };
@@ -26,7 +26,7 @@ async function saveLanguages(enabled: string[], defaultLocale: string): Promise<
   for (const code of enabled) form.append('locale.enabled', code);
   form.set('locale.default', defaultLocale);
   const cookie = await cookieFor(1, 'admin@example.com');
-  const res = await SELF.fetch(`${ORIGIN}/admin/settings`, { method: 'POST', headers: { origin: ORIGIN, cookie }, body: form, redirect: 'manual' });
+  const res = await send(`${ORIGIN}/admin/settings`, { method: 'POST', headers: { origin: ORIGIN, cookie }, body: form, redirect: 'manual' });
   expect(res.status).toBe(303);
 }
 

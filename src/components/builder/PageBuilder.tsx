@@ -7,6 +7,7 @@ import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import type { AnyNode, PageLayout } from '../../lib/pageLayout';
 import type { SupportedLocale } from '../../lib/locales';
+import { staffFetch } from '../../lib/pageCampusClient';
 import { builderReducer, canDrop, findNode, initialState, type BuilderEvent, type ContainerRef } from './model';
 import { newBlock } from './newBlock';
 import Canvas from './Canvas';
@@ -104,7 +105,7 @@ export default function PageBuilder(props: PageBuilderProps) {
     setError(null);
     const published = publish ? true : meta.published;
     try {
-      const res = await fetch(window.location.pathname, {
+      const res = await staffFetch(window.location.pathname, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -125,7 +126,7 @@ export default function PageBuilder(props: PageBuilderProps) {
       setMeta(newMeta);
       if (body.id && !pageId) {
         setPageId(body.id);
-        window.history.replaceState(null, '', `/admin/pages/builder/${body.id}`);
+        window.history.replaceState(window.history.state, '', `/admin/pages/builder/${body.id}`);
       }
       savedSnapshot.current = JSON.stringify({ layout: state.layout, meta: newMeta });
       setSavedFlash(true);
@@ -142,7 +143,7 @@ export default function PageBuilder(props: PageBuilderProps) {
       const fd = new FormData();
       fd.append('action', 'upload');
       fd.append('file', file);
-      const res = await fetch(window.location.pathname, { method: 'POST', body: fd });
+      const res = await staffFetch(window.location.pathname, { method: 'POST', body: fd });
       const body = (await res.json()) as { ok: boolean; path?: string };
       if (!body.ok || !body.path) {
         setError(props.strings['err.uploadFailed']);

@@ -3,9 +3,9 @@
 // the next one lands on the waitlist, the admin roster with confirmation numbers, and
 // the admin event actions (lifecycle, duplicate, the D1 price rule, same-origin guard).
 // Uses the seeded D1 events: 920 (open, capacity 3, two questions) and 930 (preview).
-import { SELF, env } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { get, post, ORIGIN } from './helpers';
+import { get, post, ORIGIN, send } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { MODULE_KEYS } from '../../src/lib/modules';
 
@@ -192,11 +192,11 @@ describe('Registration on D1: filling an event', () => {
 
     // The QR image is public, immutable, and cacheable even for a signed-in viewer.
     const first = await env.DB.prepare(`SELECT id, confirmation_no FROM registrations WHERE event_id = 920 ORDER BY id`).first<{ id: number; confirmation_no: string }>();
-    const png = await SELF.fetch(`${ORIGIN}/register/qr/920/${first!.confirmation_no}.png`, { headers: { cookie: await sessionCookie(...MEMBERS[0]) } });
+    const png = await send(`${ORIGIN}/register/qr/920/${first!.confirmation_no}.png`, { headers: { cookie: await sessionCookie(...MEMBERS[0]) } });
     expect(png.status).toBe(200);
     expect(png.headers.get('content-type')).toBe('image/png');
     expect(png.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
-    expect((await SELF.fetch(`${ORIGIN}/register/qr/920/R99-9999.png`)).status).toBe(404);
+    expect((await send(`${ORIGIN}/register/qr/920/R99-9999.png`)).status).toBe(404);
 
     // Admin cancel frees a seat: the waitlisted member is promoted and both are emailed.
     await env.DB.prepare(`DELETE FROM email_log`).run();
@@ -227,7 +227,7 @@ describe('Registration on D1: admin event actions', () => {
 
   it('rejects an admin POST that is not same-origin', async () => {
     await enableRegistration();
-    const res = await SELF.fetch(`${ORIGIN}/admin/registration`, {
+    const res = await send(`${ORIGIN}/admin/registration`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: await ADMIN() },
       body: 'action=event&id=920&op=hide',
@@ -348,7 +348,7 @@ const formBody = (entries: Array<[string, string]>) => new URLSearchParams(entri
 type Reply = Omit<Response, 'json'> & { json(): Promise<any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 async function manage(token: string, action: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = { origin: ORIGIN }): Promise<Reply> {
-  return SELF.fetch(`${ORIGIN}/api/register/manage`, {
+  return send(`${ORIGIN}/api/register/manage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({ token, locale: 'en', action, ...extra }),
@@ -598,7 +598,7 @@ describe('Registration on D1: a family signs up, reviews, manages and cancels on
 
 describe('Registration on D1: the form builder and templates', () => {
   const jsonPost = async (path: string, payload: unknown, cookie: string, origin: string = ORIGIN): Promise<Response> =>
-    SELF.fetch(`${ORIGIN}${path}`, {
+    send(`${ORIGIN}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin, cookie },
       body: JSON.stringify(payload),
@@ -666,7 +666,7 @@ describe('Registration on D1: the form builder and templates', () => {
     await enableRegistration();
     const id = await newEvent('Builder Guard');
     expect((await jsonPost(`/admin/registration/${id}`, PAYLOAD, await ADMIN(), 'https://evil.example')).status).toBe(403);
-    const anon = await SELF.fetch(`${ORIGIN}/admin/registration/${id}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify(PAYLOAD), redirect: 'manual' });
+    const anon = await send(`${ORIGIN}/admin/registration/${id}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify(PAYLOAD), redirect: 'manual' });
     expect([302, 303, 401, 403]).toContain(anon.status);
     const member = await jsonPost(`/admin/registration/${id}`, PAYLOAD, await sessionCookie(3, 'sarah.johnson@example.com'));
     expect([302, 303, 403, 404]).toContain(member.status);
@@ -716,7 +716,7 @@ describe('Registration on D1: ticket types, per-person questions and show-if', (
   const SARAH = MEMBERS[0];
   const GRACE = MEMBERS[1];
   const jsonPost = async (path: string, payload: unknown, cookie: string): Promise<Response> =>
-    SELF.fetch(`${ORIGIN}${path}`, {
+    send(`${ORIGIN}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: ORIGIN, cookie },
       body: JSON.stringify(payload),

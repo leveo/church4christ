@@ -3,6 +3,7 @@
 // aria-live status. Admin only: public pages never ship React. Everything stateful lives in model.ts.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from 'react';
 import { btn, btnSecondary } from '../../lib/adminUi';
+import { staffFetch } from '../../lib/pageCampusClient';
 import QuestionCard from './QuestionCard';
 import TicketCard from './TicketCard';
 import {
@@ -196,7 +197,7 @@ export default function RegFormBuilder(props: RegFormBuilderProps) {
     }
     setStatus('saving');
     try {
-      const res = await fetch(window.location.pathname, {
+      const res = await staffFetch(window.location.pathname, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(buildPayload(state, localeCodes)),

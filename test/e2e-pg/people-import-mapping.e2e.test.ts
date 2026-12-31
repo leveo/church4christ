@@ -1,6 +1,6 @@
 // Create-only source-column mapping against the BUILT PostgreSQL/Hyperdrive
 // worker. The disposable schema is migrated through 0012 by global setup.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseUtf8CsvWithPhysicalRowNumbers } from '../../src/lib/csvParse';
@@ -8,7 +8,7 @@ import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS, type PeopleImportHeader } from '../../src/lib/peopleImport';
 import type { PeopleImportMappingContract } from '../../src/lib/peopleImportMapping';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { get, ORIGIN, post } from '../e2e/helpers';
+import { get, ORIGIN, post, send } from '../e2e/helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const PAGE = '/admin/people/import/map';
@@ -107,7 +107,7 @@ async function mappingUpload(
   const form = new FormData();
   form.set('csv', new File([csv], 'source.csv', { type: 'text/csv' }));
   for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  return SELF.fetch(`${ORIGIN}${path}`, {
+  return send(`${ORIGIN}${path}`, {
     method: 'POST', headers: { cookie, origin }, body: form, redirect: 'manual',
   });
 }
@@ -202,7 +202,7 @@ describe('PostgreSQL mapping access and profile privacy', () => {
       expect(response.status).toBe(405);
       expect(response.headers.get('allow')).toBe('POST');
     }
-    const immutable = await SELF.fetch(`${ORIGIN}${PROFILES}`, {
+    const immutable = await send(`${ORIGIN}${PROFILES}`, {
       method: 'PATCH', headers: { cookie: admin, origin: ORIGIN }, body: 'ignored', redirect: 'manual',
     });
     expect(immutable.status).toBe(405);
