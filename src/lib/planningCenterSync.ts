@@ -433,7 +433,7 @@ function fetchPage(target: SyncTarget, path: string): Promise<PlanningCenterPage
   return fetchPlanningCenterPage({ baseUrl: target.base_url, path, clientId, secret, userAgent });
 }
 
-/** With a token of another organization everybody would look deleted, and strangers would be read in. */
+/** With a token of another organization everybody would look deleted, and strangers and their merged profiles would be read in. */
 async function requireOrganization(target: SyncTarget): Promise<void> {
   const { clientId, secret, userAgent } = target.credentials;
   const { id } = await fetchPlanningCenterOrganization({ baseUrl: target.base_url, clientId, secret, userAgent });
@@ -483,7 +483,6 @@ async function peopleMissingFromList(db: AppDb, connectionId: number): Promise<s
 
 /** Up to a page of people by id, then one page of the list. Returns the next cursor; `keep` is what a failure leaves waiting. */
 async function syncPeopleStream(db: AppDb, target: SyncTarget, jobCursor: string | null, listPosition: string | null, keep: (cursor: string) => void): Promise<{ next: string | null; list: string | null }> {
-  await requireOrganization(target);
   const queue = queuedPeople(jobCursor);
   const failed: string[] = [];
   let failure: unknown; let outages = 0; let asked = 0;
@@ -553,6 +552,7 @@ export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv
           .bind(connection.id, stream).first<{ next_url: string | null }>();
         const jobCursor = await db.prepare(`SELECT cursor FROM planning_center_sync_jobs WHERE id=?1 AND state='running'`).bind(lease.jobId).first<{ cursor: string | null }>();
         const target = { env, credentials, ...connection };
+        await requireOrganization(target); // every stream, before its first request
         let result: { next: string | null; list: string | null };
         if (stream === 'people') result = await syncPeopleStream(db, target, jobCursor?.cursor ?? null, cursor?.next_url ?? null, (waiting) => { keep = waiting; });
         else {

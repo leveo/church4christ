@@ -318,6 +318,30 @@ export function planningCenterWeek(db: AppDb) {
       expect(await status(church)).toBeNull();
     });
 
+    it('reads no merged profiles with a token of another organization, also when its person ids match', async () => {
+      const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const [first, second] = [await churchPerson(church, 'person81@example.test'), await churchPerson(church, 'person82@example.test')];
+      pco.set('81', {}); pco.set('82', {}); await hour(church);
+      const evidence = async () => (await db.prepare('SELECT external_event_id FROM planning_center_external_evidence WHERE connection_id=?1').bind(church).all()).results;
+      const mergerJob = () => db.prepare("SELECT state,last_error_code FROM planning_center_sync_jobs WHERE connection_id=?1 AND stream='person_mergers'").bind(church).first();
+      expect(await states(church)).toEqual({ matched: 2 });
+      // The other organization has people with the same ids, and merged them.
+      pco.organization = '999999'; pco.mergers.push({ id: `${church}1`, keep: 81, remove: 82 }); pco.requests = [];
+      expect(await hour(church)).toMatchObject({ claimed: 2, completed: 0 });
+      expect(new Set(pco.requests)).toEqual(new Set(['/people/v2']));
+      expect(await evidence()).toEqual([]);
+      expect(await cases(church)).toEqual([]);
+      expect(await mergerJob()).toEqual({ state: 'failed', last_error_code: 'sync_failed' });
+      expect(await status(church)).toBe('sync_failed');
+      // With the right token again the stream goes on by itself.
+      pco.organization = String(church); pco.mergers = [{ id: `${church}2`, keep: 81, remove: 82 }];
+      await hour(church);
+      expect(await evidence()).toEqual([{ external_event_id: `${church}2` }]);
+      expect(await cases(church)).toEqual([pair(first, second)]);
+      expect(await mergerJob()).toEqual({ state: 'succeeded', last_error_code: null });
+      expect(await status(church)).toBeNull();
+    });
+
     it('goes on with the others, the list and the missing people while some always fail', async () => {
       const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
       for (const id of ['92', '93', '94', '95']) pco.set(id, {});
