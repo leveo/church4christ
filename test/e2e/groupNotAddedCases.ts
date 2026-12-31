@@ -2,7 +2,7 @@
 // nobody was added, and each way out that it names must work. Run against the built worker on
 // D1 (test/e2e) and PostgreSQL (test/e2e-pg).
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { sha256Hex } from '../../src/lib/auth';
 import { todayInTz } from '../../src/lib/dates';
@@ -47,9 +47,9 @@ const add = (groupId: number, who: Record<string, string>, entry: Entry, query =
   who,
 );
 
-async function expectSaved(response: Response) {
+async function expectSaved(response: Response, saved = 'saved=1') {
   expect(response.status).toBe(303);
-  expect(response.headers.get('location')).toContain('saved=1');
+  expect(response.headers.get('location')).toContain(saved);
 }
 
 /** The page after a refused add. It must not claim a save, and must keep the form filled in. */
@@ -57,6 +57,7 @@ async function expectNotAdded(response: Response, entry: Entry): Promise<string>
   expect(response.status).toBe(200);
   const body = await response.text();
   expect(body).toContain(NOT_ADDED);
+  expect(body).toContain('data-not-added');
   expect(body).toContain('The church office has not been told about this.');
   expect(body).not.toContain('Saved.');
   for (const [name, value] of [['first_name', entry.first], ['last_name', entry.last], ['email', entry.email], ['phone', entry.phone]]) {
@@ -162,7 +163,9 @@ export function groupNotAddedCases() {
       expect(body).toContain('Start the phone number with + and the country code');
       expect(body).toContain(`name="phone" value="${entry.phone}"`);
       expect(body).toContain('name="first_name" value="Lee"');
-      expect(body).not.toContain(NOT_ADDED);
+      // Also at the top of the page, where it is in view.
+      expect(/<div[^>]*data-form-errors[^>]*>[\s\S]*?<\/div>/.exec(body)?.[0]).toMatch(/Phone[^:<]*:\s*Start the phone number with \+/);
+      expect(body).not.toContain('data-not-added');
       expect(body).not.toContain('Saved.');
       expect(await roster(1)).toEqual(before);
       await expectSaved(await add(1, await ben(), { ...entry, phone: '+1 202-555-0149' }));
@@ -224,6 +227,10 @@ export function groupNotAddedCases() {
           expect((await get('/en/groups')).status).toBe(404);
           expect((await get(`/attendance/${raw}`)).status).toBe(200);
           await reset();
+          await withDb((db) => db.prepare('UPDATE campuses SET active = 0 WHERE id = 7').run());
+          expect((await get(`/attendance/${raw}`)).status).toBe(404); // a closed campus
+          await withDb((db) => db.prepare('UPDATE campuses SET active = 1 WHERE id = 7').run());
+          expect((await get(`/attendance/${raw}`)).status).toBe(200);
           await groupsOff(7);
           expect((await get(`/attendance/${raw}`)).status).toBe(404);
           expect((await post(`/attendance/${raw}`, `token=${raw}&member=${member}`)).status).toBe(404);
@@ -237,6 +244,101 @@ export function groupNotAddedCases() {
           await db.prepare('UPDATE campuses SET active = 0 WHERE id = 7').run();
         });
       }
+    });
+
+    describe('in a second campus', () => {
+      const GROUPS = [811, 812] as const;
+      const campuses = (personId: number) => withDb(async (db) => (await db
+        .prepare('SELECT campus_id, active FROM campus_memberships WHERE person_id = ?1 ORDER BY campus_id').bind(personId)
+        .all<{ campus_id: number; active: number }>()).results.map((row) => [Number(row.campus_id), Number(row.active)]));
+      const north = async (id: number, email: string, justSignedIn = false, campus = 'uptown') =>
+        ({ cookie: `${(await session(id, email, justSignedIn)).cookie}; c4c_campus=${campus}` });
+      const northPerson = (name: string, email: string) => withDb(async (db) => (await db
+        .prepare('INSERT INTO people (display_name, email, home_campus_id) VALUES (?1, ?2, 8) RETURNING id').bind(name, email).first<number>('id'))!);
+      const EMAILS = ['uptown.leader@example.test', 'robin.uptown@example.test', 'gone.uptown@example.test'];
+      let leader: Record<string, string>;
+
+      beforeEach(async () => {
+        await withDb((db) => db.prepare("INSERT INTO campuses (id, slug, name) VALUES (8, 'uptown', 'Uptown') ON CONFLICT DO NOTHING").run());
+        await withDb((db) => db.prepare('UPDATE campuses SET active = 1 WHERE id = 8').run());
+        const leaderId = await northPerson('Uptown Leader', EMAILS[0]);
+        for (const id of GROUPS) {
+          await withDb((db) => db.prepare("INSERT INTO groups (id, campus_id, name, description, is_public) VALUES (?1, 8, 'Uptown group', '', 1) ON CONFLICT DO NOTHING").bind(id).run());
+          await withDb((db) => db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin) VALUES (?1, 8, ?2, 'Uptown Leader', 1)").bind(id, leaderId).run());
+        }
+        leader = await north(leaderId, EMAILS[0]);
+      });
+      // The files share one PostgreSQL database, and others expect a single open campus.
+      afterEach(async () => {
+        await withDb(async (db) => {
+          for (const id of GROUPS) {
+            await db.prepare('DELETE FROM group_join_requests WHERE group_id = ?1').bind(id).run();
+            await db.prepare('DELETE FROM group_members WHERE group_id = ?1').bind(id).run();
+          }
+          for (const email of EMAILS) await db.prepare('DELETE FROM people WHERE email = ?1').bind(email).run();
+          await db.prepare('UPDATE campuses SET active = 0 WHERE id = 8').run();
+        });
+      });
+
+      it('the steps of the guide for the office lead to the member list', async () => {
+        const entry = { first: 'Noor', last: 'Uptown', email: 'noor.uptown@example.test' };
+        await expectSaved(await add(GROUPS[0], leader, entry));
+        const personId = (await roster(GROUPS[0])).find((member) => member.display_name === 'noor uptown')!.person_id!;
+        await expectNotAdded(await add(GROUPS[1], leader, entry), entry);
+        expect(await search(GROUPS[1], leader, 'noor')).toContain(NOBODY_FOUND);
+
+        // With one campus selected People leaves the profile out, so the guide says All campuses.
+        const inUptown = await north(1, 'admin@example.com', true);
+        expect(await (await get('/admin/people?q=noor', inUptown)).text()).not.toContain(`/admin/people/${personId}`);
+        const office = await north(1, 'admin@example.com', true, 'all');
+        expect(await (await get('/admin/people?q=noor', office)).text()).toContain(`/admin/people/${personId}`);
+        expect(await (await get(`/admin/people/${personId}`, office)).text()).toMatch(/provisional\+[^"<]*@identity\.invalid/);
+        await expectSaved(await post(`/admin/people/${personId}`, 'action=flags&role=member&active=on', office));
+        expect(await campuses(personId)).toEqual([[8, 1]]);
+
+        expect(await search(GROUPS[1], leader, 'noor')).toContain(addButton(personId));
+        await expectSaved(await addFound(GROUPS[1], leader, personId));
+        expect(await (await get(manage(GROUPS[1]), leader)).text()).toContain('noor uptown');
+      });
+
+      it('a super administrator can add somebody of another campus to this one, as the guide says', async () => {
+        const personId = await newPerson('Robin Uptown', EMAILS[1]);
+        expect(await search(GROUPS[0], leader, 'robin')).toContain(NOBODY_FOUND);
+        const office = await north(1, 'admin@example.com', true, 'all');
+        await expectSaved(await post('/admin/campuses', `action=membership&campusId=8&personId=${personId}&role=member&active=on`, office), 'saved=membership');
+        expect(await campuses(personId)).toEqual([[1, 1], [8, 1]]);
+        expect(await search(GROUPS[0], leader, 'robin')).toContain(addButton(personId));
+      });
+
+      it('shows a member whose entry was stored under the main campus once they are added or approved again', async () => {
+        const personId = await northPerson('Robin Uptown', EMAILS[1]);
+        for (const id of GROUPS) {
+          await withDb((db) => db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name) VALUES (?1, 1, ?2, 'Robin Uptown')").bind(id, personId).run());
+          expect(await (await get(manage(id), leader)).text()).not.toContain('Robin Uptown');
+        }
+        await expectSaved(await addFound(GROUPS[0], leader, personId));
+        const request = await withDb(async (db) => (await db
+          .prepare('INSERT INTO group_join_requests (group_id, campus_id, person_id) VALUES (?1, 8, ?2) RETURNING id').bind(GROUPS[1], personId).first<number>('id'))!);
+        await expectSaved(await post(manage(GROUPS[1]), `action=decide&request_id=${request}&decision=approve`, leader));
+        for (const id of GROUPS) {
+          expect(await (await get(manage(id), leader)).text()).toContain('Robin Uptown');
+          expect((await roster(id)).filter((member) => Number(member.person_id) === Number(personId))).toHaveLength(1);
+        }
+      });
+
+      it('says that nobody was added when the profile is gone', async () => {
+        const personId = await northPerson('Gone Uptown', EMAILS[2]);
+        const request = await withDb(async (db) => (await db
+          .prepare('INSERT INTO group_join_requests (group_id, campus_id, person_id) VALUES (?1, 8, ?2) RETURNING id').bind(GROUPS[0], personId).first<number>('id'))!);
+        await withDb((db) => db.prepare("UPDATE people SET deleted_at = datetime('now') WHERE id = ?1").bind(personId).run());
+        for (const body of [`action=add-person&person_id=${personId}`, 'action=add-person', `action=decide&request_id=${request}&decision=approve`]) {
+          const response = await post(manage(GROUPS[0], '?saved=1'), body, leader);
+          expect(response.status).toBe(200);
+          const page = await response.text();
+          expect([body, page.includes('Nobody was added.'), page.includes('Saved.')]).toEqual([body, true, false]);
+        }
+        expect(await roster(GROUPS[0])).toHaveLength(1);
+      });
     });
 
     it('shows the notice in Chinese on the Chinese page', async () => {

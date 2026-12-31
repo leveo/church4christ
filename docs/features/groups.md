@@ -65,19 +65,30 @@ why or show anything about anybody else, and staff are not notified. The group a
 A phone number without its country code is not accepted. The form says so next to the number and keeps what was
 typed.
 
-**What the office can do.** Somebody whom a group (also this one, earlier) or the newcomer form added has a profile
-that is still **inactive**, and the search on the group page leaves inactive profiles out.
+**What the office can do.** The search on the group page finds only people who are **active** in the campus of the
+group. Two kinds of profile are therefore left out.
 
-1. A super administrator signs out and signs in again. The form in step 3 is shown only for ten minutes after that.
-2. Open **Admin → People**, find the person by one part of the name, and check that it is the same person. Go on
+*The profile is still inactive.* That is the case for somebody whom a group (also this one, earlier) or the newcomer
+form added:
+
+1. A super administrator signs out and signs in again. The form in step 4 is shown only for ten minutes after that.
+2. On a site with several campuses, choose **All campuses**. With one campus selected, People leaves out every
+   inactive profile, also those of that campus.
+3. Open **Admin → People**, find the person by one part of the name, and check that it is the same person. Go on
    only if the email of the profile is a placeholder that starts with `provisional+` and ends with
    `@identity.invalid`. A profile with a real address was deactivated by somebody, and activating it lets that
    person sign in again.
-3. Tick **Active** under **Access & status** and choose **Update flags**.
+4. Tick **Active** under **Access & status** and choose **Update flags**.
 
-The group admin can now find the person by name. Activating a profile with a placeholder address does not let the
-person sign in. If there is no profile to add, for example because the contact belongs to a household or to a deleted
-profile, add the person by name only.
+The person is now active in the campus where the profile was created, and in no other. The admins of a group in that
+campus can find the person by name. Activating a profile with a placeholder address does not let the person sign in.
+
+*The person belongs to another campus only.* A super administrator opens **Admin → Campuses**, chooses the campus of the
+group, and saves the person under **Campus roles** with the role **Member** and **Active membership** ticked. Do this only for
+somebody who is not listed there yet, because saving replaces an existing role. The person then belongs to both campuses.
+
+If there is no profile to add, for example because the contact belongs to a household or to a deleted profile, or if
+none of this fits, add the person by name only.
 
 **Joining a group (member or visitor).** The **Groups** link in the site navigation lists
 every public group. Opening one shows its description, its upcoming gatherings, and who leads

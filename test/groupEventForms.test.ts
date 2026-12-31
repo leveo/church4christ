@@ -121,9 +121,26 @@ describe('parseInlineMemberForm', () => {
     }
   });
 
+  it('names another cause when the number already starts with +', () => {
+    for (const phone of ['+1 202 555 0147 ext 5', '+1 202', '+12025550147\u0000']) {
+      expect(parseInlineMemberForm(fdOf({ first_name: 'Ada', last_name: 'L', phone })))
+        .toEqual({ ok: false, errors: { phone: 'groups.manage.members.errPhoneFormat' } });
+    }
+  });
+
+  it('refuses a control character in a name, also without contact details', () => {
+    expect(parseInlineMemberForm(fdOf({ first_name: 'A\u0000da', last_name: 'L\u0000ee' })))
+      .toEqual({ ok: false, errors: { first_name: 'groups.manage.members.errName', last_name: 'groups.manage.members.errName' } });
+  });
+
+  it('refuses an address that the identity check would refuse later', () => {
+    expect(parseInlineMemberForm(fdOf({ first_name: 'Ada', last_name: 'L', email: 'a@b.c.' })))
+      .toEqual({ ok: false, errors: { email: 'errors.emailInvalid' } });
+  });
+
   it('needs a letter or digit in the name once there are contact details', () => {
     const r = parseInlineMemberForm(fdOf({ first_name: '-', last_name: '.', email: 'ada@example.com' }));
-    expect(r).toEqual({ ok: false, errors: { first_name: 'errors.required' } });
+    expect(r).toEqual({ ok: false, errors: { first_name: 'groups.manage.members.errName' } });
     expect(parseInlineMemberForm(fdOf({ first_name: '-', last_name: '.' })).ok).toBe(true);
   });
 

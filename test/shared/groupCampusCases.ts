@@ -3,7 +3,9 @@
 // docs/upgrade.md correct the ones stored under the main campus before. D1 and PostgreSQL.
 // Made-up data.
 import { beforeEach, describe, expect, it } from 'vitest';
+import { setPersonFlags } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
+import { upsertCampusMembership } from '../../src/lib/campusDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { addDays, todayInTz } from '../../src/lib/dates';
 import { createAttendanceToken, getAttendanceMap, saveAttendance, verifyAttendanceToken } from '../../src/lib/groupAttendance';
@@ -53,6 +55,9 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
           .bind(id, `Person ${id}`, `person${id}@example.test`).run();
       }
     });
+
+    const joinNorth = (personId: number, active = true) =>
+      upsertCampusMembership(open(), { campusId: 2, personId, role: 'member', finance: false, adminAreas: [], active });
 
     /** One record of every kind, all written without a selected campus. */
     async function writeAll() {
@@ -133,6 +138,15 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       expect(await campuses('group_attendance')).toEqual([2]);
     });
 
+    it('leave a join request open when the profile is not in this campus, instead of approving nobody', async () => {
+      await open().prepare('DELETE FROM campus_memberships WHERE campus_id = 2 AND person_id = ?1').bind(PEOPLE[1]).run();
+      await createJoinRequest(open(), GROUP, PEOPLE[1]);
+      const { id } = await open().prepare('SELECT id FROM group_join_requests').first<{ id: number }>() ?? { id: 0 };
+      await expect(decideJoinRequest(north(), id, true, PEOPLE[0])).rejects.toThrow('person_not_found');
+      expect(await open().prepare('SELECT status FROM group_join_requests WHERE id = ?1').bind(id).first('status')).toBe('pending');
+      expect(await listMembers(open(), GROUP)).toEqual([]);
+    });
+
     it('do not offer a registration event of another campus, and the guide finds one linked before', async () => {
       const db = open();
       const id = (await db.prepare(`INSERT INTO reg_events (campus_id, starts_at, active) VALUES (1, '2099-02-01 18:00:00', 1) RETURNING id`)
@@ -140,6 +154,7 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       try {
         expect((await listLinkableEvents(db, GROUP)).map((e) => Number(e.id))).not.toContain(Number(id));
         await linkSpecialEvent(db, GROUP, id);
+        expect(await campuses('group_reg_events')).toEqual([2]);
         expect((await findRegistrations()).map((row) => [Number(row.group_id), Number(row.event_id)])).toEqual([[GROUP, Number(id)]]);
       } finally {
         await db.prepare('DELETE FROM group_reg_events WHERE reg_event_id = ?1').bind(id).run();
@@ -149,10 +164,22 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
 
     it('keep one entry when the same person is already in the group in the right campus', async () => {
       const db = open();
-      const hidden = await addMemberByPerson(db, GROUP, PEOPLE[0]);
-      await db.prepare('UPDATE group_members SET campus_id = 1 WHERE id = ?1').bind(hidden).run();
-      // Two active entries of one profile are impossible, whatever campus they carry.
-      await expect(addMemberByPerson(north(), GROUP, PEOPLE[0])).rejects.toThrow();
+      const hidden = await addMemberByPerson(db, GROUP, PEOPLE[0], true);
+      const hide = () => db.prepare('UPDATE group_members SET campus_id = 1 WHERE id = ?1').bind(hidden).run();
+      await joinNorth(PEOPLE[0]);
+      // Adding the person again shows the entry that was hidden, from the search or by a join request.
+      const request = async () => {
+        await createJoinRequest(north(), GROUP, PEOPLE[0]);
+        await decideJoinRequest(north(), (await listJoinRequests(north(), GROUP))[0].id, true, PEOPLE[1]);
+      };
+      for (const again of [() => addMemberByPerson(north(), GROUP, PEOPLE[0]), () => addMemberByPerson(db, GROUP, PEOPLE[0]), request]) {
+        await hide();
+        expect(await listMembers(north(), GROUP)).toEqual([]);
+        await again();
+        expect((await listMembers(north(), GROUP)).map((m) => [Number(m.id), m.is_admin])).toEqual([[Number(hidden), 1]]);
+      }
+      expect(await listJoinRequests(north(), GROUP)).toEqual([]);
+      await hide();
       // An entry removed earlier stays removed, and one typed by name stays a separate entry.
       const earlier = await db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name, removed_at) VALUES (?1, 2, ?2, 'Person 7701', '2026-01-01 00:00:00') RETURNING id")
         .bind(GROUP, PEOPLE[0]).first<number>('id');
@@ -163,6 +190,64 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       expect(entries.map((m) => Number(m.id))).not.toContain(Number(earlier));
       await removeMember(north(), typed);
       expect((await listMembers(north(), GROUP)).map((m) => Number(m.id))).toEqual([Number(hidden)]);
+    });
+  });
+
+  describe('activating a profile', () => {
+    const PERSON = 7710;
+    const memberships = async () => (await open().prepare('SELECT campus_id, role, active FROM campus_memberships WHERE person_id = ?1 ORDER BY campus_id')
+      .bind(PERSON).all<{ campus_id: number; role: string; active: number }>()).results.map((row) => [Number(row.campus_id), row.role, Number(row.active)]);
+    /** A profile as a group or the newcomer form of that campus creates it. */
+    const create = (campus: number, active = 0) => open()
+      .prepare("INSERT INTO people (id, display_name, email, active, home_campus_id) VALUES (?1, 'robin sample', 'provisional+robin@identity.invalid', ?2, ?3)")
+      .bind(PERSON, active, campus).run();
+
+    beforeEach(async () => {
+      await open().prepare('DELETE FROM people WHERE id = ?1').bind(PERSON).run();
+      for (const [id, slug] of [[2, 'north'], [3, 'south']] as const) {
+        await open().prepare('INSERT INTO campuses (id, slug, name) VALUES (?1, ?2, ?2) ON CONFLICT DO NOTHING').bind(id, slug).run();
+      }
+      return async () => { await open().prepare('DELETE FROM people WHERE id = ?1').bind(PERSON).run(); };
+    });
+
+    it('activates the campus of the profile and adds no other', async () => {
+      for (const campus of [2, 1]) {
+        await open().prepare('DELETE FROM people WHERE id = ?1').bind(PERSON).run();
+        await create(campus);
+        expect(await memberships()).toEqual([[campus, 'member', 0]]);
+        await setPersonFlags(open(), PERSON, { role: 'member', active: true, superAdmin: false, adminAreas: [] });
+        expect(await memberships()).toEqual([[campus, 'member', 1]]);
+      }
+    });
+
+    it('leaves a membership alone that a campus ended or keeps', async () => {
+      const save = (active: boolean) => setPersonFlags(open(), PERSON, { role: 'member', active, superAdmin: false, adminAreas: [] });
+      const member = (campusId: number, active: boolean) =>
+        upsertCampusMembership(open(), { campusId, personId: PERSON, role: 'admin', finance: false, adminAreas: ['groups'], active });
+      await create(2);
+      await member(3, true);
+      await open().prepare("UPDATE campus_memberships SET created_at = '2030-01-01 00:00:00' WHERE campus_id = 3 AND person_id = ?1").bind(PERSON).run();
+      await member(3, false); // South ended it
+      await save(true);
+      expect(await memberships()).toEqual([[2, 'member', 1], [3, 'admin', 0]]);
+      await save(false);
+      await save(true);
+      expect(await memberships()).toEqual([[2, 'member', 1], [3, 'admin', 0]]);
+      // Saved as inactive from the start, so nothing was changed since.
+      await open().prepare('DELETE FROM campus_memberships WHERE campus_id = 3 AND person_id = ?1').bind(PERSON).run();
+      await member(3, false);
+      await save(true);
+      expect(await memberships()).toEqual([[2, 'member', 1], [3, 'admin', 0]]);
+    });
+
+    it('adds the main campus only with a role or grant for it', async () => {
+      await create(2, 1);
+      await setPersonFlags(open(), PERSON, { role: 'member', active: false });
+      expect(await memberships()).toEqual([[2, 'member', 1]]);
+      await setPersonFlags(open(), PERSON, { role: 'editor', active: true });
+      expect(await memberships()).toEqual([[1, 'editor', 1], [2, 'member', 1]]);
+      await setPersonFlags(open(), PERSON, { role: 'member' });
+      expect(await memberships()).toEqual([[1, 'member', 1], [2, 'member', 1]]);
     });
   });
 }
