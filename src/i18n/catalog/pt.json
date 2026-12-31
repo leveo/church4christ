@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "Mensagens",
-      "description": "Publique um arquivo de mensagens com busca."
+      "description": "Publique um arquivo de mensagens por ano."
     },
     "prayer-sheets": {
       "label": "Folhas de oração",

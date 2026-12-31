@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "説教",
-      "description": "検索できる説教のアーカイブを公開します。"
+      "description": "年ごとに見られる説教のアーカイブを公開します。"
     },
     "prayer-sheets": {
       "label": "祈り会シート",

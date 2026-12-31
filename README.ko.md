@@ -183,7 +183,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 | [![](docs/images/admin/person-permissions.png)](docs/features/admin-permissions.md) | **[관리자 권한](docs/features/admin-permissions.md)** | 각 관리자에게 필요한 영역만 부여합니다. 기도 게시판과 교인 명부는 기본으로 쓸 수 있고, 나머지는 선택해서 부여합니다. |
 | [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[다중 캠퍼스](docs/features/multi-campus.md)** | 하나의 백엔드에서 여러 캠퍼스를 운영하며, 데이터, 설정, 기능, 캠퍼스 내 역할이 분리됩니다. 모든 캠퍼스를 볼 수 있는 것은 마스터 관리자뿐입니다. |
 | [![](docs/images/admin/bulletin-editor.png)](docs/features/bulletins.md) | **[주간 주보](docs/features/bulletins.md)** | 주일 예배 주보를 만들고, 알아서 게시되도록 예약합니다. |
-| [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[설교 아카이브](docs/features/sermons.md)** | YouTube 링크를 붙여 넣으면, 검색할 수 있고 빠르게 열리는 지난 설교 라이브러리가 만들어집니다. |
+| [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[설교 아카이브](docs/features/sermons.md)** | YouTube 링크를 붙여 넣으면, 연도별로 볼 수 있고 빠르게 열리는 지난 설교 라이브러리가 만들어집니다. |
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[기도 게시판](docs/features/prayer-wall.md)** | 기도 제목을 받아 간단한 보드에서 비공개로 다룹니다. |
 | [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[봉사 일정](docs/features/volunteer-serve.md)** | 한 달 치 봉사를 한눈에 계획합니다. 봉사자는 로그인 없이 이메일로 확인합니다. |
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[사람과 가정](docs/features/people-households.md)** | 프로필과 가정에 더해, 이전을 위한 표준 생성 전용 CSV 내보내기와 재사용 가능한 원본 열 매핑을 제공합니다. |

@@ -183,7 +183,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 | [![](docs/images/admin/person-permissions.png)](docs/features/admin-permissions.md) | **[管理员权限](docs/features/admin-permissions.md)** | 只授予每位管理员所需的范围，祷告墙和会友名录默认开放，其余按需选择。 |
 | [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[多堂点](docs/features/multi-campus.md)** | 在同一个后端运行多个堂点，数据、设置、功能和堂点内角色相互隔离；只有总管理员能看到所有堂点。 |
 | [![](docs/images/admin/bulletin-editor.png)](docs/features/bulletins.md) | **[每周周报](docs/features/bulletins.md)** | 编排主日崇拜单张，并安排它自动发布。 |
-| [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[讲道库](docs/features/sermons.md)** | 贴上 YouTube 链接，就能得到可搜索、加载迅速的往期讲道库。 |
+| [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[讲道库](docs/features/sermons.md)** | 贴上 YouTube 链接，就能得到按年份浏览、加载迅速的往期讲道库。 |
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[祷告墙](docs/features/prayer-wall.md)** | 接收祷告事项，并在简单的看板上私下跟进处理。 |
 | [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[服事排班](docs/features/volunteer-serve.md)** | 一眼看完整个月的服事安排；义工通过邮件确认，无需登录。 |
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[会友与家庭](docs/features/people-households.md)** | 个人档案和家庭，加上规范的仅创建式 CSV 导出，以及可重复使用的来源栏位映射，方便迁移。 |

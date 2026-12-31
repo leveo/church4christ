@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "Khotbah",
-      "description": "Terbitkan arsip khotbah yang dapat dicari."
+      "description": "Terbitkan arsip khotbah per tahun."
     },
     "prayer-sheets": {
       "label": "Lembar Doa",

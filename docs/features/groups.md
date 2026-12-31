@@ -12,8 +12,8 @@ over.
   hidden from everyone but its own members. A private group's page behaves exactly like a page
   that does not exist, so nobody can discover it by guessing addresses.
 - **Joining is a request, not a free-for-all.** A visitor who finds a public group signs in (or
-  creates an account with just a name and an email — the same magic-link sign-in the rest of the
-  site uses) and taps **Request to join**. The group admin approves or declines each request.
+  creates an account with just a name and an email, confirmed with a six-digit code sent by email)
+  and taps **Request to join**. The group admin approves or declines each request.
 - **Members without accounts still count.** A group admin adds members by searching the
   church's existing profiles, or by typing just a first and last name — email and phone
   optional. With an email, the person gets a real profile they can later sign in with; without
@@ -52,8 +52,8 @@ group admin is an ordinary member with extra rights over their own group only.
 **Joining a group (member or visitor).** The **Groups** link in the site navigation lists
 every public group. Opening one shows its description, its upcoming gatherings, and who leads
 it. A signed-in visitor can request to join on the spot; a signed-out one is invited to sign
-in or create an account first — a name and an email is all it takes, and the confirmation
-link arrives by email as usual. Members see their own groups — including private ones — at
+in or create an account first — a name and an email is all it takes, and a six-digit
+code arrives by email to confirm it. Members see their own groups — including private ones — at
 the top of the directory.
 
 ![The public groups directory, listing every public group](../images/groups/directory.png)

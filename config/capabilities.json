@@ -24,7 +24,7 @@
     },
     "checkin": {
       "labels": { "en": "Children Check-in", "zh": "儿童报到" },
-      "descriptions": { "en": "Households, a self-service check-in kiosk, and a children's ministry console.", "zh": "家庭资料、自助报到机与儿童事工管理台。" },
+      "descriptions": { "en": "Households, a self-service check-in kiosk, and a children's ministry console.", "zh": "家庭资料、自助签到台与儿童事工管理台。" },
       "modules": ["people", "children"]
     },
     "volunteer-scheduling": {
@@ -46,7 +46,7 @@
   "order": ["bulletins", "sermons", "prayer-sheets", "prayer-wall", "events", "serve", "gifts", "testimonies", "articles", "fellowships", "groups", "people", "children", "attendance", "newcomers", "activity-score", "page-builder", "portal", "giving", "registration", "learning", "planning", "event-logistics", "pledges", "missions", "announcements"],
   "capabilities": {
     "bulletins": { "order": 1, "labels": { "en": "Bulletins", "zh": "周报" }, "descriptions": { "en": "Build and publish weekly service bulletins.", "zh": "建立并发布每周崇拜周报。" }, "group": "content", "publicPrefixes": ["/bulletin"], "adminPrefixes": ["/admin/bulletins", "/admin/revisions/bulletin"], "navKeys": ["nav.bulletin"], "uses": [], "dependsOn": [], "requiredServices": [], "optionalServices": ["cron"], "seedProfiles": ["demo"], "readinessChecks": [] },
-    "sermons": { "order": 2, "labels": { "en": "Sermons", "zh": "讲道" }, "descriptions": { "en": "Publish a searchable sermon archive.", "zh": "发布可搜索的讲道资料库。" }, "group": "content", "publicPrefixes": ["/sermons"], "adminPrefixes": ["/admin/sermons", "/admin/revisions/sermon"], "navKeys": ["nav.sermons"], "uses": [], "dependsOn": [], "requiredServices": [], "optionalServices": [], "seedProfiles": ["demo"], "readinessChecks": [] },
+    "sermons": { "order": 2, "labels": { "en": "Sermons", "zh": "讲道" }, "descriptions": { "en": "Publish a sermon archive by year.", "zh": "发布按年份浏览的讲道资料库。" }, "group": "content", "publicPrefixes": ["/sermons"], "adminPrefixes": ["/admin/sermons", "/admin/revisions/sermon"], "navKeys": ["nav.sermons"], "uses": [], "dependsOn": [], "requiredServices": [], "optionalServices": [], "seedProfiles": ["demo"], "readinessChecks": [] },
     "prayer-sheets": { "order": 3, "labels": { "en": "Prayer Sheets", "zh": "祷告单" }, "descriptions": { "en": "Prepare and publish prayer sheets.", "zh": "预备并发布祷告单。" }, "group": "content", "publicPrefixes": ["/prayer"], "adminPrefixes": ["/admin/prayer-sheets", "/admin/revisions/prayer_sheet"], "navKeys": ["nav.prayer"], "uses": [], "dependsOn": [], "requiredServices": [], "optionalServices": [], "seedProfiles": ["demo"], "readinessChecks": [] },
     "prayer-wall": { "order": 4, "labels": { "en": "Prayer Wall", "zh": "祷告墙" }, "descriptions": { "en": "Receive and care for prayer requests.", "zh": "接收并关怀祷告事项。" }, "group": "community", "publicPrefixes": ["/api/prayer-request"], "adminPrefixes": ["/admin/prayer-wall"], "navKeys": [], "uses": [], "dependsOn": [], "requiredServices": [], "optionalServices": ["email"], "seedProfiles": ["demo"], "readinessChecks": [] },
     "events": { "order": 5, "labels": { "en": "Events", "zh": "活动" }, "descriptions": { "en": "Publish events and announcements.", "zh": "发布活动与公告。" }, "group": "community", "publicPrefixes": ["/events"], "adminPrefixes": ["/admin/events", "/admin/announcements", "/admin/revisions/event", "/admin/revisions/announcement"], "navKeys": ["nav.events"], "uses": [], "dependsOn": [], "requiredServices": [], "optionalServices": [], "seedProfiles": ["demo"], "readinessChecks": [] },

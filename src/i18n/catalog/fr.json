@@ -1,7 +1,7 @@
 {
   "capabilities": {
     "bulletins": { "label": "Bulletins", "description": "Créez et publiez les bulletins hebdomadaires des cultes." },
-    "sermons": { "label": "Prédications", "description": "Publiez des archives de prédications où l'on peut effectuer des recherches." },
+    "sermons": { "label": "Prédications", "description": "Publiez des archives de prédications classées par année." },
     "prayer-sheets": { "label": "Feuilles de prière", "description": "Préparez et publiez des feuilles de prière." },
     "prayer-wall": { "label": "Mur de prière", "description": "Recevez les sujets de prière et prenez-en soin." },
     "events": { "label": "Événements", "description": "Publiez des événements et des annonces." },

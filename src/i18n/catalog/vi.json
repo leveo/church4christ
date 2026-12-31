@@ -1,7 +1,7 @@
 {
   "capabilities": {
     "bulletins": { "label": "Bản tin", "description": "Soạn và đăng bản tin thờ phượng hằng tuần." },
-    "sermons": { "label": "Bài giảng", "description": "Đăng kho bài giảng có thể tìm kiếm." },
+    "sermons": { "label": "Bài giảng", "description": "Đăng kho bài giảng theo năm." },
     "prayer-sheets": { "label": "Phiếu cầu nguyện", "description": "Chuẩn bị và đăng các phiếu cầu nguyện." },
     "prayer-wall": { "label": "Bảng cầu nguyện", "description": "Tiếp nhận và chăm sóc các nhu cầu cầu nguyện." },
     "events": { "label": "Sự kiện", "description": "Đăng sự kiện và thông báo." },

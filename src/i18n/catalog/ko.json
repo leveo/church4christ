@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "설교",
-      "description": "검색할 수 있는 설교 보관함을 게시해요."
+      "description": "연도별 설교 보관함을 게시해요."
     },
     "prayer-sheets": {
       "label": "기도 자료",
