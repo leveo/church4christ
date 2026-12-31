@@ -135,6 +135,9 @@ async function cleanSignupPerson(db: AppDb, input: {
 }): Promise<number | null> {
   // A new account says nothing about a record that is older than itself. Only a record that came later, or the
   // one this sign-up was made for, may be attached with the sign-up as proof; an older one goes to review.
+  // To settle before a first page calls completeSourceClaim: the age is that of the source record, not of an older
+  // observation that the record was made from. And a claim that starts when the address already has an account does
+  // not come here at all: it is attached as 'claim_owner', with a code of its own and without a rule about age.
   return db.prepare(`SELECT signup.result_person_id FROM identity_account_operations signup
     JOIN identity_challenges c ON c.id=signup.challenge_id
     JOIN identity_account_proof_uses proof ON proof.operation_id=signup.operation_id AND proof.challenge_id=signup.challenge_id

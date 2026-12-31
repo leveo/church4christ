@@ -15,7 +15,7 @@ import { findVerifiedContactOwner, normalizeIdentityContact, type ContactPoint, 
 import { hasIdentityControlCharacters, normalizeName } from './identityNormalize';
 import { hasRecentStepUp, RECENT_STEP_UP_SECONDS, type SessionAssurance } from './sessionAssurance';
 import { databaseErrorMentions } from './dbErrors';
-import { exactIdentityPersonCanonicalKeyStatement, reindexIdentityPersonCanonicalKeysWithin, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
+import { exactIdentityPersonCanonicalKeyStatement, identityIndexHolds, reindexIdentityPersonCanonicalKeysWithin, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
 import type { IdentityRecoveryKeyEnv } from './identityRecoveryKey';
 import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
 import type { Locale } from './locales';
@@ -195,7 +195,7 @@ async function ambiguity(db: AppDb, op: OperationRow, contact: ContactPoint): Pr
   if ((links ?? 0) > 0) reasons.push('linked_contact');
   if ((households ?? 0) > 0) reasons.push('household_contact');
   if ((external ?? 0) > 0) reasons.push('external_collision');
-  if (legacy === 1) reasons.push('legacy_contact_collision');
+  if (legacy === 1 || !identityIndexHolds(emailNfc)) reasons.push('legacy_contact_collision');
   return reasons.length > 1 ? 'multiple_signals' : reasons[0] ?? null;
 }
 

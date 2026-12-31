@@ -13,6 +13,16 @@ const CONTACT_IN_USE = `(EXISTS (SELECT 1 FROM person_contact_links l WHERE l.co
     OR EXISTS (SELECT 1 FROM verified_contact_owners o WHERE o.contact_point_id=c.id))`;
 
 /**
+ * Makes the next statement of the batch see a link to the address that another request was still saving. Every link
+ * takes this lock in PostgreSQL (0031). Use it after the insert into people, as a sign-up does, so that two requests
+ * for one address wait in the same order. D1 runs one batch at a time and needs no lock.
+ */
+export function staffContactLockStatements(db: AppDb, normalized: string): AppStatement[] {
+  return db.supportsRowLocks ? [db.prepare(`SELECT pg_advisory_xact_lock(id) FROM contact_points
+    WHERE kind='email' AND normalized_value=?1`).bind(normalized)] : [];
+}
+
+/**
  * Stores the address of a person that staff add. It leaves an address that nobody uses as it is. For one in use,
  * the plain insert meets the unique index and rolls the whole batch back, also when the link appeared after the
  * collision check.

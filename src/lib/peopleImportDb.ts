@@ -1,6 +1,6 @@
 import type { AppDb, AppStatement } from './appDb';
 import { newIdentityPersonCanonicalKeyStatement } from './identityCanonical';
-import { emailIdentityCollisionMask, staffContactPointStatement } from './identityCollision';
+import { emailIdentityCollisionMask, staffContactLockStatements, staffContactPointStatement } from './identityCollision';
 import { normalizeEmail } from './identityNormalize';
 import type { DbBackend } from './dbProvider';
 import {
@@ -253,10 +253,11 @@ function personInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
   );
 }
 
-function contactPointInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
+function contactPointInsert(db: AppDb, person: PeopleImportPerson): AppStatement[] {
   const email = normalizeEmail(person.email);
   if (email === null) throw new PeopleImportPersistenceError();
-  return staffContactPointStatement(db, { normalized: email, display: person.email.trim() });
+  return [...staffContactLockStatements(db, email),
+    staffContactPointStatement(db, { normalized: email, display: person.email.trim() })];
 }
 
 function notificationContactLinkInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
@@ -280,7 +281,7 @@ function personStatements(db: AppDb, person: PeopleImportPerson): AppStatement[]
   // uses since preflight aborts the whole batch instead of auto-linking.
   // The last statement completes the name and email index. Sign-up waits until
   // it is up to date, so an import must not leave its rows to the next visitors.
-  return [contactPointInsert(db, person), personInsert(db, person), notificationContactLinkInsert(db, person),
+  return [personInsert(db, person), ...contactPointInsert(db, person), notificationContactLinkInsert(db, person),
     canonicalKeyUpdate(db, person)];
 }
 

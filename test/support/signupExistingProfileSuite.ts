@@ -9,7 +9,7 @@ import {
 } from '../../src/lib/identityAccount';
 import { refreshIdentityPersonCanonicalKeys } from '../../src/lib/identityCanonical';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
-import { beginTeamApplicationIntent, completeTeamApplicationIntent } from '../../src/lib/identityBusinessIntent';
+import { beginTeamApplicationIntent, completeTeamApplicationIntent, createNewcomerObservationIntent } from '../../src/lib/identityBusinessIntent';
 import { beginSourceClaim, completeSourceClaim } from '../../src/lib/identityClaim';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { registerIdentitySource } from '../../src/lib/identityGateway';
@@ -40,6 +40,8 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
   const address = (label: string) => `${label}-${next()}@example.test`;
   const context = () => identityTrustedRequestContext(
     new Headers({ 'CF-Connecting-IP': `198.51.${100 + Math.floor(next() / 240) % 100}.${sequence % 240 + 1}` }), `signup-suite-${sequence}`);
+  const visitorCard = (email: string, name = 'Maria Muster') => createNewcomerObservationIntent(db, vars, { campusId: 1, intentId: crypto.randomUUID(), backend,
+    intake: { name, email, phone: null, locale: 'en', visitDate: '2026-12-27', serviceTypeId: null, contactConsent: true, answers: [] } });
   const count = async (sql: string, ...values: unknown[]) => db.prepare(sql).bind(...values).first<number>('n');
 
   async function begin(email: string, displayName = 'Maria Muster', campusId = 1) {
@@ -326,6 +328,26 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
         .toEqual({ is_current: 1, normalized_name_key: null });
     });
 
+    it('is brought up to date by the next sign-up after a release that left it unfinished', async () => {
+      const id = await profile(address('earlier-release'), '张'.repeat(200)); const tag = String(next());
+      expect(await visitorCard(address('earlier-card'), '\uFDFA'.repeat(20))).toMatchObject({ status: 'consumed' });
+      await db.prepare(`INSERT INTO people(display_name,email)
+        WITH RECURSIVE rows_to_add(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM rows_to_add WHERE i<300)
+        SELECT 'Later ' || i, 'later-' || CAST(?1 AS TEXT) || '-' || i || '@example.test' FROM rows_to_add`).bind(tag).run();
+      expect(await outdated()).toBeGreaterThan(300);
+      const email = address('after-update');
+      expect(await signUp(email)).toMatchObject({ status: 'authenticated', created: true });
+      expect(await outdated()).toBe(0); expect(await casesFor(email)).toBe(0);
+      expect(await db.prepare('SELECT display_name FROM people WHERE id=?1').bind(id).first('display_name')).toBe('张'.repeat(200));
+    });
+
+    it('sends an address that it cannot hold to review', async () => {
+      // 190 letters of three bytes each: a valid address of fewer than 254 characters and more than 512 bytes.
+      const email = `${'張'.repeat(190)}${next()}@example.test`; await profile(email.replace('@example', '@EXAMPLE'));
+      expect(await signUp(email)).toMatchObject({ status: 'review' });
+      expect(await accountsFor(email)).toBe(0);
+    });
+
     it('is finished by the import itself, and an imported person still goes to review with the imported address', async () => {
       await signUp(address('settle-index')); expect(await outdated()).toBe(0);
       const emails = [address('import-Ä'), address('import'), address('import')];
@@ -362,6 +384,12 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
       for (const email of [form, file]) expect(await count(`SELECT count(*) n FROM person_contact_links l JOIN contact_points c ON c.id=l.contact_point_id
         WHERE c.normalized_value=?1`, email)).toBe(1);
       expect(await completeVerifiedSignup(db, vars, pending)).toMatchObject({ status: 'review' });
+    });
+
+    it('cannot use an address from a visitor card, and neither can a sign-up', async () => {
+      const email = address('visitor-card'); expect(await visitorCard(email)).toMatchObject({ status: 'consumed' });
+      expect(await savePerson(db, person(email), 'staff')).toMatchObject({ ok: false, code: 'identity_review_required' });
+      expect(await signUp(email)).toMatchObject({ status: 'review' });
     });
 
     it('still cannot use an address that belongs to a person or a household', async () => {
