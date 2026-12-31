@@ -255,7 +255,8 @@ parallel jobs; see `.github/workflows/ci.yml`):
 | `npm run check` | TypeScript / Astro type checking. In a fresh checkout run `npm run cf-typegen` once first: it generates the Git-ignored Worker types, and without them the check reports thousands of errors |
 | `npm run build` | Production build (also rebuilds tokens) |
 | `bash scripts/smoke.sh` | Boots the built worker; checks routing, i18n, health, security headers |
-| `npm run test:e2e` | End-to-end tests against the actual built worker |
+| `npm run test:e2e` | End-to-end tests against the actual built worker, then the browser tests below |
+| `npm run test:browser` | The built worker in a real Chrome, for what only a browser does. Needs Chrome or Chromium (`CHROME_PATH` for another location). Without it they are skipped with a message, and fail in CI |
 | `npm run screenshots -- --only public/events.png,public/ministries.png` | (Optional) regenerates one precise, environment-compatible screenshot pass from the seeded dev server |
 
 On native Windows `npm run test:unit` runs as it does elsewhere, with one difference: the

@@ -24,6 +24,17 @@ import {
   type PeopleImportUiSummary,
 } from '../src/lib/peopleImportUi';
 
+it('says that nothing was imported when the campus of the page is no longer selected', () => {
+  const refused = { ok: false, error: 'Nothing was saved.', code: 'campus_changed' };
+  expect(parsePeopleImportResultCode(refused)).toBe('campus_changed');
+  for (const kind of ['preview', 'commit'] as const) {
+    expect(decidePeopleImportFailure(kind, 'campus_changed', false)).toEqual({
+      failure: 'generic', messageKey: 'admin.pageCampus.title', requiresFreshPreview: true,
+    });
+  }
+  expect(importPageSource).toContain("'admin.pageCampus.title'");
+});
+
 const summary: PeopleImportUiSummary = {
   dataRows: 3,
   people: 2,

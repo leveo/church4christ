@@ -1,7 +1,7 @@
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { ORIGIN } from './helpers';
+import { ORIGIN, send } from './helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 
@@ -29,7 +29,7 @@ export function attendanceRequest(
   body?: string,
   origin = ORIGIN,
 ): Promise<Response> {
-  return SELF.fetch(`${ORIGIN}${path}`, {
+  return send(`${ORIGIN}${path}`, {
     method,
     headers: {
       ...(cookie ? { cookie } : {}),

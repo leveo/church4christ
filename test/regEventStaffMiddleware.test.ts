@@ -92,7 +92,7 @@ describe('per-event registration roles at the middleware', () => {
     await grantEventRole(env.DB, viewEvent, 980, 'viewer');
     expect(await status(`/admin/registration/${deskEvent}/checkin`, token)).toEqual({ status: 200, reached: true });
     // The same-origin POST passes provenance, so the 403s above for POST come from the role gate.
-    expect(await status(`/admin/registration/${deskEvent}/checkin`, token, 'POST')).toEqual({ status: 200, reached: true });
+    expect(await status(`/admin/registration/${deskEvent}/checkin?page_campus=1`, token, 'POST')).toEqual({ status: 200, reached: true });
     expect(await status(`/admin/registration/${deskEvent}`, token)).toEqual({ status: 403, reached: false });
     expect(await status(`/admin/registration/${viewEvent}`, token)).toEqual({ status: 200, reached: true });
     expect(await status(`/admin/registration/${viewEvent}/checkin`, token)).toEqual({ status: 403, reached: false });

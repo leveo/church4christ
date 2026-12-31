@@ -79,6 +79,15 @@ than published to npm.
   after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 - **A campus that was switched off no longer blocks its last visitors.** When the campus a browser
   remembered is switched off, the next page opens as if no campus had been chosen.
+- **Staff pages save only under the campus they were opened for.** When another campus was chosen in
+  another tab, or the page's campus was switched off, nothing is saved. The person is asked to open
+  the page again and check the campus, and sees what they had typed. Pressing Back afterwards does not carry
+  the old input into the other campus (needs JavaScript; tested in Chrome). This covers every form, upload,
+  import, bulk action and drag and drop in the staff area. Permissions are unchanged. Operator impact:
+  no database migration and no new setting; reload open staff pages after the update. See the
+  [upgrade notes](docs/upgrade.md#staff-pages-keep-to-their-campus).
+- **Signing out while All campuses is chosen no longer hides the site.** Every page, also the sign-in
+  page, answered "not found" in that browser. Operator impact: none.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
   for another look instead of saving, and "Saved" appears only when something was saved. When the last
   adult leaves, the household closes in one step, also while a child is being checked in; earlier

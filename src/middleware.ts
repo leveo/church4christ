@@ -43,6 +43,16 @@ import {
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
 import { createSiteShellReader } from './lib/siteShell';
+import {
+  carryPageCampus,
+  followsSoleCampus,
+  isLearningSetup,
+  isRead,
+  isStaffRoute,
+  pageCampusChanged,
+  pageCampusOf,
+  sentPageCampus,
+} from './lib/pageCampus';
 
 // Baseline security headers (spec §14) live in ./lib/securityHeaders; the route
 // authorization policy lives in ./lib/routePolicy (both dependency-free +
@@ -363,31 +373,46 @@ const handleRequest = (async (context, next) => {
     const requestedCampus = linkedCampus ?? rememberedCampus ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
-    // A remembered campus can be switched off later. Forget it when a page opens and
-    // choose again as if none was remembered. A link that names a campus, a change
+    // A remembered campus can be switched off later, and `all` outlives the session of the
+    // master admin who chose it. Forget it when a page opens and choose again as if none
+    // was remembered. A link that names a campus, a change
     // sent with the old choice, an active campus without access, and a value that is
     // not a campus stay refused.
-    if (!campusContext && linkedCampus === null && rememberedCampus && readsLocale
-      && await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 0')
-        .bind(rememberedCampus.trim().toLowerCase()).first()) {
+    const remembered = rememberedCampus?.trim().toLowerCase();
+    if (!campusContext && linkedCampus === null && remembered && readsLocale
+      && ((remembered === 'all' && !person)
+        || await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 0').bind(remembered).first())) {
       context.cookies.delete(CAMPUS_COOKIE, { path: '/' });
       campusContext = await resolveCampusContext(db, null, campusActor);
     }
     // The kiosk, its link and its events belong to one campus, so they follow a sole
     // active campus. The roster and totals keep every campus: a child can still be
     // present at one that was switched off.
-    const children = pathname.startsWith('/kiosk/')
-      || (/^\/admin\/children\/?$/.test(pathname) && ['events', 'kiosk'].includes(context.url.searchParams.get('tab') ?? ''));
-    // Setting Learning up also belongs to one campus; the return from a provider's sign-in
-    // finds its own.
-    const learningSetup = /^\/admin\/learning(?:\/|$)/u.test(pathname) && !/\/callback\/?$/u.test(pathname);
-    if ((children || learningSetup) && campusContext?.mode === 'all') {
+    // Setting Learning up also belongs to one campus.
+    if (followsSoleCampus(context.url) && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();
       if (!results.length) return finish(forbidden(context.locals.locale));
       if (results.length === 1) {
         campusContext = await resolveCampusContext(db, results[0].slug, campusActor);
       }
+    }
+    // A staff page saves under the campus it was opened for, or not at all (lib/pageCampus).
+    const staffRoute = isStaffRoute(rest);
+    const staffChange = person !== null && staffRoute && !isRead(context.request.method);
+    const sentCampus = staffChange ? sentPageCampus(context.url) : null;
+    const campusChanged = async (): Promise<Response> => {
+      const res = await pageCampusChanged(context.request, person?.lang ?? context.locals.locale, campusContext);
+      applySecurityHeaders(res.headers);
+      return finish(res);
+    };
+    if (sentCampus !== null) {
+      // The page's own campus may have been switched off since, which leaves no context.
+      const outdated = campusContext
+        ? sentCampus !== pageCampusOf(campusContext)
+        : await db.prepare('SELECT 1 AS found FROM campuses WHERE slug = ? AND active = 0')
+          .bind(requestedCampus?.trim().toLowerCase() ?? '').first() !== null;
+      if (outdated) return await campusChanged();
     }
     if (!campusContext) {
       return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
@@ -478,16 +503,6 @@ const handleRequest = (async (context, next) => {
       }
     }
 
-    // With several campuses, whoever sets Learning up first says for which one: the overview page
-    // asks, and nothing else opens or saves before that.
-    const overview = /^\/admin\/learning\/?$/u.test(pathname)
-      && (context.request.method === 'GET' || context.request.method === 'HEAD');
-    if (learningSetup && !overview && campusContext.mode === 'all') {
-      const redirect = context.redirect('/admin/learning', 303);
-      applySecurityHeaders(redirect.headers);
-      return finish(redirect);
-    }
-
     // regEventStaff only requires a session in canAccess, so fail closed HERE: the person must hold the
     // capability for the event in the URL (view for the event page, checkin for the desk) before the page runs.
     // Pages still check each action's own need; this gate means a page that forgets cannot leak to every member.
@@ -499,7 +514,22 @@ const handleRequest = (async (context, next) => {
       if (!check.ok) return finish(check.status === 404 ? opaqueNotFound() : forbidden(context.locals.locale));
     }
 
-    const res = await next();
+    // Without the value the page is older than this check, so its campus is unknown.
+    if (staffChange && sentCampus === null) return await campusChanged();
+
+    // With several campuses, whoever sets Learning up first says for which one: the overview page
+    // asks, and nothing else opens or saves before that. This comes after the check above, so that
+    // an old page answers with what was typed and not with the overview.
+    const overview = /^\/admin\/learning\/?$/u.test(pathname)
+      && (context.request.method === 'GET' || context.request.method === 'HEAD');
+    if (isLearningSetup(pathname) && !overview && campusContext.mode === 'all') {
+      const redirect = context.redirect('/admin/learning', 303);
+      applySecurityHeaders(redirect.headers);
+      return finish(redirect);
+    }
+
+    let res = await next();
+    if (staffRoute && context.locals.user) res = carryPageCampus(res, context.url, pageCampusOf(campusContext));
 
     const isAsset =
       pathname.startsWith('/_astro/') ||

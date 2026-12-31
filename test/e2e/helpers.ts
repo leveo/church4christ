@@ -3,7 +3,14 @@
 // as same-origin by the middleware's CSRF guard (which compares the Origin
 // header to the request URL's origin). `redirect: 'manual'` keeps 302/303
 // visible instead of being followed.
-import { SELF } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
+import { CAMPUS_COOKIE, resolveCampusContext } from '../../src/lib/campusDb';
+import { loadSessionPerson } from '../../src/lib/currentUser';
+import { openDb, type DbEnv } from '../../src/lib/dbProvider';
+import { pathWithoutLocale } from '../../src/lib/locales';
+import { followsSoleCampus, isRead, isStaffRoute, pageCampusOf } from '../../src/lib/pageCampus';
+import { PAGE_CAMPUS } from '../../src/lib/pageCampusClient';
+import { SESSION_COOKIE, verifySession } from '../../src/lib/session';
 
 export const ORIGIN = 'https://church.example';
 
@@ -11,12 +18,44 @@ export function get(path: string, headers: Record<string, string> = {}): Promise
   return SELF.fetch(`${ORIGIN}${path}`, { headers, redirect: 'manual' });
 }
 
+/**
+ * Send a request the way a page opened just before would. A staff page adds its campus to
+ * every change, so add the one this session has selected, unless the URL already says.
+ */
+export async function send(target: string, init: RequestInit = {}): Promise<Response> {
+  const url = new URL(target);
+  if (isRead(init.method ?? 'GET') || url.searchParams.has(PAGE_CAMPUS) || !isStaffRoute(pathWithoutLocale(url.pathname).rest)) {
+    return SELF.fetch(target, init);
+  }
+  const cookies = new Map((new Headers(init.headers).get('cookie') ?? '').split(/;\s*/).map((pair) => {
+    const at = pair.indexOf('=');
+    return [pair.slice(0, at), pair.slice(at + 1)] as const;
+  }));
+  const claims = await verifySession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET, cookies.get(SESSION_COOKIE) ?? '');
+  if (!claims) return SELF.fetch(target, init);
+  const { db, end } = openDb(env as unknown as DbEnv);
+  try {
+    const person = await loadSessionPerson(db, claims.personId, claims.epoch);
+    const actor = person && { personId: person.id, isMasterAdmin: person.isSuperAdmin };
+    const selected = url.searchParams.get('campus') ?? cookies.get(CAMPUS_COOKIE) ?? null;
+    let context = actor && await resolveCampusContext(db, selected, actor);
+    if (context?.mode === 'all' && followsSoleCampus(url)) {
+      const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2').all<{ slug: string }>();
+      if (results.length === 1) context = await resolveCampusContext(db, results[0].slug, actor);
+    }
+    if (context) url.searchParams.set(PAGE_CAMPUS, pageCampusOf(context));
+  } finally {
+    await end();
+  }
+  return SELF.fetch(url.toString(), init);
+}
+
 export function post(
   path: string,
   body: string,
   headers: Record<string, string> = {},
 ): Promise<Response> {
-  return SELF.fetch(`${ORIGIN}${path}`, {
+  return send(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',

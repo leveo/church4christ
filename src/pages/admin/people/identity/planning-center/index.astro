@@ -52,6 +52,7 @@ const campuses = (await Astro.locals.rawDb.prepare(`SELECT id,name FROM campuses
     </table></div>
   </section>
   <script>
+    import { staffFetch } from '../../../../../lib/pageCampusClient';
     const button = document.querySelector<HTMLButtonElement>('#planning-center-sync');
     const result = document.querySelector<HTMLElement>('#planning-center-result');
     const connectionResult = document.querySelector<HTMLElement>('#planning-center-connection-result');
@@ -59,19 +60,19 @@ const campuses = (await Astro.locals.rawDb.prepare(`SELECT id,name FROM campuses
     connectionForm?.addEventListener('submit', async (event) => {
       event.preventDefault();
       try {
-        const response = await fetch('/api/planning-center/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(connectionForm))) });
+        const response = await staffFetch('/api/planning-center/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(connectionForm))) });
         connectionResult!.textContent = response.ok ? 'Saved' : ((await response.json() as { error?: string }).error ?? 'Unable to save');
         if (response.ok) window.location.reload();
       } catch { connectionResult!.textContent = 'Unable to save'; }
     });
     document.querySelectorAll<HTMLElement>('[data-connection-action]').forEach((element) => element.addEventListener('click', async () => {
       const action = element.dataset.connectionAction; const connectionId = element.dataset.connectionId;
-      try { const response = await fetch('/api/planning-center/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, connectionId }) }); if (response.ok) window.location.reload(); else connectionResult!.textContent = 'Unable to update'; } catch { connectionResult!.textContent = 'Unable to update'; }
+      try { const response = await staffFetch('/api/planning-center/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, connectionId }) }); if (response.ok) window.location.reload(); else connectionResult!.textContent = 'Unable to update'; } catch { connectionResult!.textContent = 'Unable to update'; }
     }));
     button?.addEventListener('click', async () => {
       button.disabled = true;
       try {
-        const response = await fetch('/api/planning-center/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const response = await staffFetch('/api/planning-center/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         const body = await response.json() as { error?: string; completed?: number; retried?: number };
         result!.textContent = response.ok ? `Completed: ${body.completed ?? 0}; retried: ${body.retried ?? 0}` : (body.error ?? 'Unable to sync');
       } catch { result!.textContent = 'Unable to sync'; }

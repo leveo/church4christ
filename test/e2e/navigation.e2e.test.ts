@@ -5,9 +5,9 @@
 // customPages.e2e.test.ts uses for its Task 4 route. No seed row sets nav.items,
 // so every test starts from the DEFAULT_NAV baseline (isolated storage rolls
 // back per-test writes).
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get, post, ORIGIN } from './helpers';
+import { get, post, ORIGIN, send } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { BUILTIN_NAV, DEFAULT_NAV, NAV_SETTING_KEY, parseNavItems, type NavItem } from '../../src/lib/nav';
 import { saveCustomPage } from '../../src/lib/pagesDb';
@@ -207,7 +207,7 @@ describe('/admin/navigation (admin session)', () => {
 
   it('a garbage multipart body re-renders with the bad-request banner, not a 5xx', async () => {
     const cookie = await sessionCookie(1, 'admin@example.com');
-    const res = await SELF.fetch(`${ORIGIN}/admin/navigation`, {
+    const res = await send(`${ORIGIN}/admin/navigation`, {
       method: 'POST',
       headers: { origin: ORIGIN, cookie, 'content-type': 'multipart/form-data; boundary=----broken' },
       body: 'not a valid multipart payload',

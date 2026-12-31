@@ -1,13 +1,13 @@
 // Create-only source-column mapping against the BUILT D1 worker. Fixtures are
 // fictional example.com records; response assertions never print uploaded cells.
-import { env, SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseUtf8CsvWithPhysicalRowNumbers } from '../../src/lib/csvParse';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS, type PeopleImportHeader } from '../../src/lib/peopleImport';
 import type { PeopleImportMappingContract } from '../../src/lib/peopleImportMapping';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { get, ORIGIN, post } from './helpers';
+import { get, ORIGIN, post, send } from './helpers';
 
 const SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
 const PAGE = '/admin/people/import/map';
@@ -95,7 +95,7 @@ async function mappingUpload(
   const form = new FormData();
   form.set('csv', new File([csv], 'source.csv', { type: 'text/csv' }));
   for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  return SELF.fetch(`${ORIGIN}${path}`, {
+  return send(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { cookie, origin },
     body: form,
@@ -194,7 +194,7 @@ describe('mapping access, methods, and private inspection', () => {
       expect(response.status).toBe(405);
       expect(response.headers.get('allow')).toBe('POST');
     }
-    const profilesPut = await SELF.fetch(`${ORIGIN}${PROFILES}`, {
+    const profilesPut = await send(`${ORIGIN}${PROFILES}`, {
       method: 'PUT', headers: { cookie: admin, origin: ORIGIN }, body: 'ignored', redirect: 'manual',
     });
     expect(profilesPut.status).toBe(405);
