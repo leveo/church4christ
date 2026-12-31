@@ -423,6 +423,9 @@ export async function approveIdentityRecovery(db: AppDb, env: IdentityRecoveryEn
       VALUES(?1,NULL,?2,'revoked',?3,NULL)`).bind(owner.contact_point_id, target.id, input.actorPersonId));
   }
   statements.push(
+    // A request that has ended does not reserve its new address.
+    db.prepare(`UPDATE identity_recovery_cases SET state='expired',resolved_at=?1,version=version+1
+      WHERE contact_point_id=?2 AND id<>?3 AND state='open' AND expires_at<=?1`).bind(input.now, recovery.contact_point_id, recovery.id),
     db.prepare(`INSERT INTO person_contact_links(person_id,contact_point_id,kind,source,is_primary,notification_enabled)
       VALUES(?1,?2,'email','recovery_review',1,1)`).bind(target.id, recovery.contact_point_id),
     db.prepare(`INSERT INTO contact_owner_mutation_claims(contact_point_id,generation,expected_person_id,resulting_person_id,operation)
