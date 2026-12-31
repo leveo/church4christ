@@ -4,13 +4,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { unstable_startWorker } from 'wrangler';
+import { getPlatformProxy, unstable_startWorker } from 'wrangler';
 import { connect, launchChrome } from '../../scripts/lib/chrome.mjs';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 
 const CONFIG = 'test/e2e/wrangler.e2e.jsonc';
 
-export async function startSite(sql: string) {
+/** `prepare` gets the bindings of the site before it starts, to make what SQL alone cannot, such as an emailed link. */
+export async function startSite(sql: string, prepare?: (env: Record<string, any>) => Promise<void>) {
   const state = mkdtempSync(join(tmpdir(), 'c4c-browser-'));
   const d1 = (...args: string[]) => execFileSync(process.execPath, [
     'node_modules/wrangler/bin/wrangler.js', 'd1', ...args, '--local', '--config', CONFIG, '--persist-to', state,
@@ -19,6 +20,10 @@ export async function startSite(sql: string) {
   const seed = join(state, 'seed.sql');
   writeFileSync(seed, `${readFileSync('seed/dev-seed.sql', 'utf8')}\n${sql}\n`);
   d1('execute', 'DB', '--yes', '--file', seed);
+  if (prepare) {
+    const proxy = await getPlatformProxy<Record<string, any>>({ configPath: CONFIG, persist: { path: join(state, 'v3') } });
+    try { await prepare(proxy.env); } finally { await proxy.dispose(); }
+  }
   const worker = await unstable_startWorker({
     config: CONFIG,
     dev: { persist: state, server: { hostname: 'localhost', port: 0 }, inspector: false, watch: false, logLevel: 'error' },
@@ -65,6 +70,9 @@ async function openTab(cdp: Awaited<ReturnType<typeof connect>>, origin: string,
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method: string, params = {}) => cdp.send(method, params, sessionId);
   await send('Page.enable');
+  // English pages, whatever language the browser of this computer asks for.
+  await send('Network.enable');
+  await send('Network.setExtraHTTPHeaders', { headers: { 'Accept-Language': 'en' } });
 
   const read = async <T>(expression: string): Promise<T> => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, userGesture: true });
@@ -87,7 +95,8 @@ async function openTab(cdp: Awaited<ReturnType<typeof connect>>, origin: string,
   };
   return {
     read,
-    open: (path: string) => leave(() => send('Page.navigate', { url: origin + path })),
+    /** Open a path of the site, or a full address of another one. */
+    open: (path: string) => leave(() => send('Page.navigate', { url: new URL(path, origin).href })),
     back: () => leave(() => read('history.back()')),
     reload: () => leave(() => send('Page.reload')),
     /** Run a script first in every page that this tab opens from now on. */

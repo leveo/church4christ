@@ -43,9 +43,9 @@ describe('identity route boundaries', () => {
     expect(teamApplyPage).toContain('Astro.locals.cfContext');
     expect(teamApplyPage).not.toContain('await sendIdentitySignupOtp');
     expect(teamApplyPage).toContain("headers.set('Cache-Control', 'no-store')");
-    expect(teamApplyPage).toContain("headers.set('Referrer-Policy', 'no-referrer')");
+    expect(teamApplyPage).toContain("headers.set('Referrer-Policy', 'strict-origin')");
     expect(teamApplyPage).toContain("'cache-control': 'no-store'");
-    expect(teamApplyPage).toContain("'referrer-policy': 'no-referrer'");
+    expect(teamApplyPage).toContain("'referrer-policy': 'strict-origin'");
     expect(teamApplyPage).not.toContain('return Astro.redirect');
   });
 

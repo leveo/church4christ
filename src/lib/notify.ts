@@ -7,7 +7,7 @@
 // bilingually (zh then en stacked); every interpolated variable is HTML-escaped
 // by `t()` before it reaches the message.
 import type { AppDb } from './appDb';
-import { createLoginToken, createRespondToken } from './auth';
+import { createLoginToken, createRespondToken, LOGIN_TTL_MIN } from './auth';
 import { i18nJoin } from './db';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
 import { t } from './i18n';
@@ -42,8 +42,8 @@ export async function sendMagicLink(
   const langs: Locale[] = await emailLanguagesFor(db, person.lang, locale);
 
   const subject = langs.map((l) => t(l, 'auth.email.subject', { site: t(l, 'site.name') })).join(' · ');
-  const text = `${langs.map((l) => t(l, 'auth.email.body')).join('\n\n')}\n\n${link}\n`;
-  const html = `${langs.map((l) => `<p>${t(l, 'auth.email.body')}</p>`).join('')}<p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`;
+  const text = `${langs.map((l) => t(l, 'auth.email.body', { minutes: LOGIN_TTL_MIN })).join('\n\n')}\n\n${link}\n`;
+  const html = `${langs.map((l) => `<p>${t(l, 'auth.email.body', { minutes: LOGIN_TTL_MIN })}</p>`).join('')}<p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`;
 
   return sendEmail(env, db, {
     to: person.email,

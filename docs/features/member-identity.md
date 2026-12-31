@@ -59,7 +59,7 @@ name are the same person.
 
 ## Fraud safeguards
 
-- OTPs expire after 10 minutes by default and allow at most five attempts. Issuance is limited
+- Emailed codes (OTPs) and sign-in links expire after 10 minutes; a code allows at most five attempts. Issuance is limited
   over a 15-minute window by contact, trusted IP, and opaque device bucket. Unknown IPs share
   a stricter budget. Rate-limit buckets and codes are stored only as HMAC results.
 - A new code supersedes unconsumed challenges for the same purpose. Consumption checks purpose,
