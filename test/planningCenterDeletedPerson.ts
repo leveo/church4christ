@@ -16,12 +16,17 @@ const BASE = 'https://api.planningcenteronline.com';
 /** The cursor the webhook endpoint queues for an event about one person. */
 const exactCursor = (id: string) => `/people/v2/people/${id}?include=emails,phone_numbers`;
 
+/** The organization of the connection under test. */
+let connected = '';
+
 /** A made-up Planning Center: people it still has by id, everyone else is a 404. */
 function stubProvider(present: Record<string, string> = {}) {
   const requests: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     requests.push(url.pathname);
+    const organization = /^\/people\/v2$/u.test(url.pathname) ? connected : null;
+    if (organization) return Response.json({ data: { type: 'Organization', id: organization, attributes: {} } });
     const person = (id: string) => ({ type: 'Person', id, attributes: { name: `Test ${id}`, email: present[id] } });
     const exact = /^\/people\/v2\/people\/([0-9]+)$/u.exec(url.pathname)?.[1];
     if (exact) return present[exact] ? Response.json({ data: person(exact), included: [], links: {} }) : new Response(null, { status: 404 });
@@ -53,11 +58,13 @@ function failingDb(db: AppDb, matches: (sql: string, values: unknown[]) => boole
 
 export function planningCenterDeletedPerson(db: AppDb) {
   afterEach(async () => {
+    connected = '';
     vi.unstubAllGlobals();
     await db.prepare("UPDATE planning_center_connections SET state='disabled'").run();
   });
 
   const connect = async (id: number, campusId = 1) => {
+    connected ||= String(id);
     if (campusId !== 1) await db.prepare('INSERT INTO campuses(id,slug,name) VALUES(?1,?2,?3)').bind(campusId, `pco-deleted-${campusId}`, `Test ${campusId}`).run();
     await db.prepare("INSERT INTO planning_center_connections(id,campus_id,base_url,organization_id,state) VALUES(?1,?2,?3,?4,'active')")
       .bind(id, campusId, BASE, String(id)).run();

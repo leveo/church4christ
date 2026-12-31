@@ -28,7 +28,7 @@ class Provider {
   hidden = new Set<string>();
   private clock = Date.parse('2031-01-01T00:00:00Z');
 
-  constructor() { vi.stubGlobal('fetch', async (input: RequestInfo | URL) => this.answer(new URL(input instanceof Request ? input.url : String(input)))); }
+  constructor(public organization: string) { vi.stubGlobal('fetch', async (input: RequestInfo | URL) => this.answer(new URL(input instanceof Request ? input.url : String(input)))); }
 
   set(id: string, change: Partial<Person>) {
     this.clock += 60_000;
@@ -48,6 +48,7 @@ class Provider {
     const fault = this.fault(url);
     if (fault instanceof Error) throw fault;
     if (fault) return fault;
+    if (url.pathname === '/people/v2') return Response.json({ data: { type: 'Organization', id: this.organization, attributes: {} } });
     if (url.pathname.endsWith('/person_mergers')) {
       const removed = url.searchParams.get('where[person_to_remove_id]');
       return Response.json({ data: this.mergers.filter((item) => !removed || String(item.remove) === removed)
@@ -114,7 +115,7 @@ export function planningCenterWeek(db: AppDb) {
   const pair = (left: number, right: number) => ({ person_a_id: Math.min(left, right), person_b_id: Math.max(left, right), state: 'open' });
 
   it('goes through a realistic week without changing a church record', { timeout: 60_000 }, async () => {
-    const church = await connect(); const pco = new Provider();
+    const church = await connect(); const pco = new Provider(String(church));
     const [ana, ben, cai] = [await churchPerson(church, 'person1@example.test'), await churchPerson(church, 'person2@example.test'), await churchPerson(church, 'person3@example.test')];
     const before = await churchRecords();
 
@@ -172,25 +173,29 @@ export function planningCenterWeek(db: AppDb) {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await hour(church); await hour(church);
     for (const id of ['11', '12', '13']) { pco.set(id, { name: `Sunday ${id}` }); await event(church, id); }
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => new AbortController().signal);
+    let request = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => (request = new AbortController()).signal);
     pco.fault = (url) => {
       if (!url.pathname.endsWith('/12')) return undefined;
-      const expired = AbortSignal.abort(); vi.mocked(AbortSignal.timeout).mockReturnValue(expired);
+      request.abort();
       return new Error('made-up connection loss');
     };
     await hour(church);
     vi.mocked(AbortSignal.timeout).mockRestore();
     expect(await known(church, '11')).toMatchObject({ name: 'sunday 11' });
-    expect(queued(await job(church))).toEqual(['12', '13']);
+    expect(queued(await job(church))).toEqual(['12']);
+    expect(await known(church, '13')).toMatchObject({ name: 'sunday 13' });
+    pco.set('13', { name: 'Sunday again 13' }); await event(church, '13');
     pco.fault = () => new Response(null, { status: 401 });
     pco.requests.length = 0;
     await hour(church);
     expect(pco.requests.filter((path) => path.includes('/people/v2/people/'))).toHaveLength(1);
-    expect(queued(await job(church))).toEqual(['12', '13']);
+    expect(new Set(queued(await job(church)))).toEqual(new Set(['12', '13']));
     expect(await status(church)).toBe('sync_failed');
     pco.fault = () => undefined;
     await hour(church);
-    for (const id of ['12', '13']) expect(await known(church, id)).toMatchObject({ name: `sunday ${id}` });
+    expect(await known(church, '12')).toMatchObject({ name: 'sunday 12' });
+    expect(await known(church, '13')).toMatchObject({ name: 'sunday again 13' });
     expect(await status(church)).toBeNull();
 
     expect(await churchRecords()).toEqual(before);
@@ -200,7 +205,7 @@ export function planningCenterWeek(db: AppDb) {
 
   describe('changes', () => {
     it('recovers a connection that already failed on a changed person', async () => {
-      const church = await connect(); const pco = new Provider(); const person = await churchPerson(church, 'person41@example.test');
+      const church = await connect(); const pco = new Provider(String(church)); const person = await churchPerson(church, 'person41@example.test');
       pco.set('41', {}); await hour(church);
       pco.set('41', { name: 'Changed' });
       // The state the old version left behind.
@@ -217,7 +222,7 @@ export function planningCenterWeek(db: AppDb) {
     });
 
     it('does not take older details back', async () => {
-      const church = await connect(); const pco = new Provider();
+      const church = await connect(); const pco = new Provider(String(church));
       pco.set('42', {}); const old = pco.people.get('42')!; pco.set('42', { name: 'Newest' });
       await hour(church);
       pco.people.set('42', old); await event(church, '42'); await hour(church);
@@ -226,7 +231,7 @@ export function planningCenterWeek(db: AppDb) {
     });
 
     it('never moves a link to somebody else while people have not decided', async () => {
-      const church = await connect(); const pco = new Provider();
+      const church = await connect(); const pco = new Provider(String(church));
       const [first, second] = [await churchPerson(church, 'person43@example.test'), await churchPerson(church, 'other43@example.test')];
       const before = await churchRecords();
       pco.set('43', {}); await hour(church);
@@ -243,9 +248,96 @@ export function planningCenterWeek(db: AppDb) {
     });
   });
 
+  describe('undecided links', () => {
+    const undecided = async () => {
+      const church = await connect(); const pco = new Provider(String(church));
+      const [first, second] = [await churchPerson(church, `a${church}@example.test`), await churchPerson(church, `b${church}@example.test`)];
+      pco.set('81', { email: `a${church}@example.test` }); await hour(church);
+      pco.set('81', { email: `b${church}@example.test` }); await hour(church);
+      expect(await link(church, '81')).toEqual({ person_id: null, match_state: 'review' });
+      return { church, pco, first, second };
+    };
+
+    it('links the same person again when Planning Center is corrected', async () => {
+      const { church, pco, first } = await undecided();
+      pco.set('81', { email: `a${church}@example.test` }); await hour(church);
+      expect(await link(church, '81')).toEqual({ person_id: first, match_state: 'matched' });
+    });
+
+    it('stays undecided through a deletion, a restore and a dismissed case', async () => {
+      const { church, pco } = await undecided();
+      const saved = pco.people.get('81')!;
+      pco.people.delete('81'); await event(church, '81'); await hour(church);
+      expect(await link(church, '81')).toMatchObject({ match_state: 'deleted' });
+      pco.people.set('81', saved); await hour(church);
+      expect(await link(church, '81')).toEqual({ person_id: null, match_state: 'review' });
+      await db.prepare("UPDATE identity_resolution_cases SET state='dismissed',version=version+1 WHERE campus_id=?1").bind(church).run();
+      await hour(church);
+      expect(await link(church, '81')).toEqual({ person_id: null, match_state: 'review' });
+    });
+
+    it('opens a case for a merge although an older question about the two was decided', async () => {
+      const { church, pco, first, second } = await undecided();
+      await db.prepare("UPDATE identity_resolution_cases SET state='different_people',version=version+1 WHERE campus_id=?1").bind(church).run();
+      pco.set('81', { email: `a${church}@example.test` }); pco.set('82', { email: `b${church}@example.test` }); await hour(church);
+      expect(await states(church)).toEqual({ matched: 2 });
+      pco.merge('82', '81'); await event(church, '82'); await hour(church);
+      expect((await cases(church)).at(-1)).toEqual(pair(first, second));
+      await db.prepare("UPDATE identity_resolution_cases SET state='different_people',version=version+1 WHERE campus_id=?1 AND state='open'").bind(church).run();
+      await hour(church);
+      expect((await cases(church)).filter((row) => (row as { state: string }).state === 'open')).toEqual([]);
+    });
+  });
+
+  describe('trouble', () => {
+    it('deletes nobody with a token of another organization', async () => {
+      const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const person = await churchPerson(church, 'person91@example.test');
+      pco.set('91', {}); pco.set('92', {}); await hour(church); await later(church);
+      const saved = new Map(pco.people); pco.people.clear(); pco.organization = '999999';
+      for (let count = 0; count < 4; count += 1) await hour(church);
+      expect(await link(church, '91')).toEqual({ person_id: person, match_state: 'matched' });
+      expect(await states(church)).toEqual({ matched: 1, review: 1 });
+      expect(await status(church)).toBe('sync_failed');
+      pco.organization = String(church); pco.people = saved;
+      await hour(church); await hour(church);
+      expect(await states(church)).toEqual({ matched: 1, review: 1 });
+      expect(await status(church)).toBeNull();
+    });
+
+    it('goes on with the others, the list and the missing people while one person always fails', async () => {
+      const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      for (const id of ['93', '94', '95']) pco.set(id, {});
+      await hour(church); await later(church);
+      pco.fault = (url) => (url.pathname.endsWith('/93') ? new Response(null, { status: 500 }) : undefined);
+      pco.set('94', { name: 'Behind' }); pco.people.delete('95');
+      await event(church, '93'); await event(church, '94');
+      await hour(church);
+      expect(await known(church, '94')).toMatchObject({ name: 'behind' });
+      expect(queued(await job(church))).toEqual(['93', '95']);
+      await hour(church);
+      expect(await link(church, '95')).toMatchObject({ match_state: 'deleted' });
+      expect(queued(await job(church))).toEqual(['93']);
+    });
+
+    it('reads on in the list while many people wait, and takes somebody without a usable name', async () => {
+      const church = await connect(); const pco = new Provider(String(church));
+      for (let id = 1000; id < 1060; id += 1) pco.set(String(id), {});
+      pco.set('1000', { name: '.', email: '' });
+      for (let id = 1000; id < 1060; id += 1) await event(church, String(id));
+      const listed = () => pco.requests.filter((path) => /\/people\?/u.test(path)).length;
+      await hour(church);
+      expect(listed()).toBe(1);
+      await hour(church); await hour(church);
+      expect(listed()).toBe(3);
+      expect(await states(church)).toEqual({ review: 59, unmatched: 1 });
+      expect(await status(church)).toBeNull();
+    });
+  });
+
   describe('waiting people', () => {
     it('keeps every event of an hour, also while a job runs or failed', async () => {
-      const church = await connect(); new Provider();
+      const church = await connect(); new Provider(String(church));
       const add = async (...ids: string[]) => { for (const id of ids) await event(church, id); };
       await add('51', '52', '51');
       expect(queued(await job(church))).toEqual(['51', '52']);
@@ -265,7 +357,7 @@ export function planningCenterWeek(db: AppDb) {
     });
 
     it('stays within the column when very many people wait, and works through them', { timeout: 60_000 }, async () => {
-      const church = await connect(); const pco = new Provider();
+      const church = await connect(); const pco = new Provider(String(church));
       const ids = Array.from({ length: 100 }, (_, index) => `1${String(index).padStart(30, '0')}`);
       const [first, whileRunning] = [ids.slice(0, 80), ids.slice(80)];
       for (const id of first) await event(church, id);
@@ -298,7 +390,7 @@ export function planningCenterWeek(db: AppDb) {
 
   describe('people who are gone', () => {
     it('does not delete somebody a list left out', async () => {
-      const church = await connect(); const pco = new Provider();
+      const church = await connect(); const pco = new Provider(String(church));
       pco.set('71', {}); pco.set('72', {}); await hour(church);
       await later(church); pco.hidden.add('72');
       await hour(church);
@@ -310,7 +402,7 @@ export function planningCenterWeek(db: AppDb) {
     });
 
     it('waits with the deletion while the merger cannot be read', async () => {
-      const church = await connect(); const pco = new Provider(); vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const [keep, removed] = [await churchPerson(church, 'person73@example.test'), await churchPerson(church, 'person74@example.test')];
       pco.set('73', {}); pco.set('74', {}); await hour(church);
       pco.merge('74', '73'); await event(church, '74');
@@ -324,7 +416,7 @@ export function planningCenterWeek(db: AppDb) {
     });
 
     it('also understands an answer with the profile that was kept', async () => {
-      const church = await connect(); const pco = new Provider(); vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const [keep, removed] = [await churchPerson(church, 'person75@example.test'), await churchPerson(church, 'person76@example.test')];
       pco.set('75', {}); pco.set('76', {}); await hour(church);
       const answerWithKept = (url: URL) => (url.pathname.endsWith('/76') ? Response.json({ data: { type: 'Person', id: '75', attributes: {} }, links: {} }) : undefined);

@@ -132,12 +132,13 @@ than published to npm.
   look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
   `sync_failed`, and **Last success** should be recent. A stopped connection continues by itself. There is no database
   migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
-- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they all wait
-  in line. People whose webhook never arrived are found when the whole list has been read, and nobody counts as
-  deleted only because a list left them out.
+- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
+  in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
+  read. Nobody counts as deleted only because a list left them out.
 - **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
   case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
-  for review instead of moving. Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
+  in review instead of moving; there is no page yet to decide such a case, see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
