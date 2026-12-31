@@ -1941,6 +1941,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'auth.error.title': '이 링크는 더 이상 유효하지 않아요',
   'auth.error.body': '로그인 링크는 15분 후에 만료되며 한 번만 사용할 수 있어요.',
   'auth.error.retry': '새 링크 요청',
+  'requestBlocked.title': '요청이 중단되었습니다',
+  'requestBlocked.body': '브라우저에서 이 요청이 이 웹사이트에서 온 것인지 확인되지 않아 아무것도 변경되지 않았습니다. 뒤로 가서 페이지를 새로 고친 후 다시 시도해 주세요. 같은 문제가 계속되면 다른 브라우저에서 열어 주세요.',
   'auth.email.subject': '{site} 로그인 링크',
   'auth.email.body': '아래 링크를 클릭해 로그인해 주세요. 링크는 15분 후에 만료되며 한 번만 사용할 수 있어요. 직접 요청하지 않으셨다면 이 이메일을 무시하셔도 돼요.',
   'identity.email.signupOtp.subject': '{site} 인증 코드',

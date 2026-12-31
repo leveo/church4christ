@@ -1942,6 +1942,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "auth.error.title": "Ce lien n'est plus valide",
   "auth.error.body": "Les liens de connexion expirent après 15 minutes et ne peuvent être utilisés qu'une seule fois.",
   "auth.error.retry": "Demander un nouveau lien",
+  "requestBlocked.title": "Cette demande a été arrêtée",
+  "requestBlocked.body": "Votre navigateur n’a pas confirmé que cette demande venait de ce site, donc rien n’a été modifié. Revenez en arrière, rechargez la page et réessayez. Si cela se reproduit, ouvrez la page dans un autre navigateur.",
   "auth.email.subject": "Votre lien de connexion pour {site}",
   "auth.email.body": "Cliquez sur le lien ci-dessous pour vous connecter. Il expire dans 15 minutes et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail.",
   "identity.email.signupOtp.subject": "Votre code de vérification pour {site}",

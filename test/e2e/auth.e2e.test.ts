@@ -6,7 +6,7 @@
 // test's writes, so every `it` starts from the clean seed.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { get, post } from './helpers';
+import { get, post, submitFrom } from './helpers';
 import { createLoginToken, createRespondToken, peekToken, sha256Hex } from '../../src/lib/auth';
 import { revokeIdentitySessions } from '../../src/lib/identitySessionRevocation';
 import { SESSION_COOKIE } from '../../src/lib/session';
@@ -25,16 +25,16 @@ describe('/auth/[token] magic-link consume', () => {
     const page = await get(`/auth/${raw}`);
     expect(page.status).toBe(200);
     expect(page.headers.get('cache-control')).toBe('no-store');
-    expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(page.headers.get('referrer-policy')).toBe('strict-origin');
     expect(page.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await page.clone().text()).not.toContain(raw);
     expect(await peekToken(env.DB, raw, 'login')).not.toBeNull();
 
     // POST consumes and establishes the session.
-    const consumed = await post(`/auth/${raw}`, '');
+    const consumed = await submitFrom(page, `/auth/${raw}`);
     expect(consumed.status).toBe(303);
     expect(consumed.headers.get('cache-control')).toBe('no-store');
-    expect(consumed.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(consumed.headers.get('referrer-policy')).toBe('strict-origin');
     expect(consumed.headers.get('x-content-type-options')).toBe('nosniff');
     expect(consumed.headers.get('location')).toBe('/en/my/opportunities');
     expect(consumed.headers.get('set-cookie') ?? '').toContain(`${SESSION_COOKIE}=`);
@@ -43,6 +43,21 @@ describe('/auth/[token] magic-link consume', () => {
     const replay = await post(`/auth/${raw}`, '');
     expect(replay.status).toBe(200); // renders the error page, not a redirect
     expect(replay.headers.get('set-cookie') ?? '').not.toContain(`${SESSION_COOKIE}=`);
+  });
+
+  it('keeps the link usable and explains itself when the browser hides where the form came from', async () => {
+    const raw = rawOf(await createLoginToken(env.DB, 3));
+    for (const origin of ['null', 'https://elsewhere.example']) {
+      const refused = await post(`/auth/${raw}`, '', { origin, accept: 'text/html', 'accept-language': 'zh', 'sec-fetch-site': 'same-origin' });
+      expect(refused.status).toBe(403);
+      expect(refused.headers.get('set-cookie')).toBeNull();
+      expect(refused.headers.get('content-type')).toContain('text/html');
+      const html = await refused.text();
+      expect(html).toContain('请换一个浏览器打开');
+      expect(html).toContain('href="/zh/signin"');
+      expect(html).not.toContain(raw);
+    }
+    expect(await peekToken(env.DB, raw, 'login')).not.toBeNull();
   });
 
   it('redirects a zh-preferring person to /zh/my', async () => {

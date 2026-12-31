@@ -5,7 +5,7 @@ import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
 import type { IdentityRecoveryKeyEnv } from '../../src/lib/identityRecoveryKey';
 import { mintSession, verifySession, SESSION_COOKIE } from '../../src/lib/session';
-import { cookiePair, get, post } from './helpers';
+import { cookiePair, get, post, submitFrom } from './helpers';
 
 const IDENTITY_ENV = env as unknown as { IDENTITY_VERIFICATION_SECRET?: string } & IdentityRecoveryKeyEnv;
 const SESSION_SECRET = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -202,7 +202,7 @@ describe('verified-owner signin route', () => {
     const peek = await get(path);
     expect(peek.status).toBe(200);
     expect(peek.headers.get('cache-control')).toBe('no-store');
-    expect(peek.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(peek.headers.get('referrer-policy')).toBe('strict-origin');
     expect(peek.headers.get('x-content-type-options')).toBe('nosniff');
     const html = await peek.text();
     expect(html).not.toContain(delivery.publicId);
@@ -211,10 +211,10 @@ describe('verified-owner signin route', () => {
     expect(await env.DB.prepare('SELECT consumed_at FROM identity_challenges WHERE public_id=?1')
       .bind(delivery.publicId).first<string>('consumed_at')).toBeNull();
 
-    const consumed = await post(path, '');
+    const consumed = await submitFrom(peek, path);
     expect(consumed.status).toBe(303);
     expect(consumed.headers.get('cache-control')).toBe('no-store');
-    expect(consumed.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(consumed.headers.get('referrer-policy')).toBe('strict-origin');
     expect(consumed.headers.get('x-content-type-options')).toBe('nosniff');
     expect(consumed.headers.get('set-cookie') ?? '').toContain(`${SESSION_COOKIE}=`);
     const replay = await post(path, '');
@@ -344,14 +344,14 @@ describe('high-risk recovery route', () => {
     const peek = await get(path);
     expect(peek.status).toBe(200);
     expect(peek.headers.get('cache-control')).toBe('no-store');
-    expect(peek.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(peek.headers.get('referrer-policy')).toBe('strict-origin');
     expect(await peek.text()).not.toContain(first.vetoToken);
     expect(await env.DB.prepare("SELECT count(*) n FROM identity_recovery_decisions WHERE case_id=?1 AND decision='veto'")
       .bind(completed.recoveryCaseId).first<number>('n')).toBe(0);
     expect(await env.DB.prepare('SELECT state FROM identity_recovery_cases WHERE id=?1')
       .bind(completed.recoveryCaseId).first<string>('state')).toBe('open');
 
-    const vetoed = await post(path, '');
+    const vetoed = await submitFrom(peek, path);
     expect(vetoed.status).toBe(200);
     expect(await vetoed.text()).toContain('The recovery request is blocked.');
     const replay = await post(path, '');

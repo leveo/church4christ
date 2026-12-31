@@ -2040,6 +2040,8 @@ export default {
   'auth.error.title': '此链接已失效',
   'auth.error.body': '登录链接在 15 分钟后失效，且仅可使用一次。',
   'auth.error.retry': '重新获取链接',
+  'requestBlocked.title': '这个请求被拦下了',
+  'requestBlocked.body': '你的浏览器没有确认这个请求来自本网站，所以没有做任何更改。请返回上一页，刷新后再试一次。如果还是这样，请换一个浏览器打开。',
 
   'auth.email.subject': '你在 {site} 的登录链接',
   'auth.email.body': '请点击下方链接登录。链接将在 15 分钟后失效，且仅可使用一次。如果这不是你本人的操作，可忽略此邮件。',

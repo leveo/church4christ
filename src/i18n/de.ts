@@ -1941,6 +1941,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'auth.error.title': 'Dieser Link ist nicht mehr gültig',
   'auth.error.body': 'Anmelde-Links laufen nach 15 Minuten ab und können nur einmal verwendet werden.',
   'auth.error.retry': 'Neuen Link anfordern',
+  'requestBlocked.title': 'Diese Anfrage wurde gestoppt',
+  'requestBlocked.body': 'Dein Browser hat nicht bestätigt, dass diese Anfrage von dieser Website kommt. Es wurde nichts geändert. Geh zurück, lade die Seite neu und versuche es noch einmal. Wenn es wieder passiert, öffne die Seite in einem anderen Browser.',
   'auth.email.subject': 'Dein Anmelde-Link für {site}',
   'auth.email.body': 'Klicke auf den Link unten, um dich anzumelden. Er läuft in 15 Minuten ab und kann einmal verwendet werden. Wenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren.',
   'identity.email.signupOtp.subject': 'Dein Bestätigungscode für {site}',

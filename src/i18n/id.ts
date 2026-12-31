@@ -1942,6 +1942,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "auth.error.title": "Tautan ini sudah tidak valid",
   "auth.error.body": "Tautan masuk kedaluwarsa setelah 15 menit dan hanya dapat digunakan sekali.",
   "auth.error.retry": "Minta tautan baru",
+  "requestBlocked.title": "Permintaan ini dihentikan",
+  "requestBlocked.body": "Browser Anda tidak memastikan bahwa permintaan ini berasal dari situs ini, jadi tidak ada yang diubah. Kembali, muat ulang halaman, lalu coba lagi. Jika terjadi lagi, buka halaman ini di browser lain.",
   "auth.email.subject": "Tautan masuk Anda untuk {site}",
   "auth.email.body": "Klik tautan di bawah untuk masuk. Tautan kedaluwarsa dalam 15 menit dan hanya dapat digunakan sekali. Jika Anda tidak memintanya, abaikan email ini.",
   "identity.email.signupOtp.subject": "Kode verifikasi Anda untuk {site}",

@@ -2044,6 +2044,8 @@ export default {
   'auth.error.title': 'This link is no longer valid',
   'auth.error.body': 'Sign-in links expire after 15 minutes and can be used only once.',
   'auth.error.retry': 'Request a new link',
+  'requestBlocked.title': 'This request was stopped',
+  'requestBlocked.body': 'Your browser did not confirm that this request came from this website, so nothing was changed. Go back, reload the page and try again. If it happens again, open the page in another browser.',
 
   'auth.email.subject': 'Your sign-in link for {site}',
   'auth.email.body': 'Click the link below to sign in. It expires in 15 minutes and can be used once. If you didn’t request this, you can ignore this email.',

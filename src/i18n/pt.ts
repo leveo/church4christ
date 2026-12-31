@@ -1941,6 +1941,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "auth.error.title": "Este link não é mais válido",
   "auth.error.body": "Os links de acesso expiram após 15 minutos e só podem ser usados uma vez.",
   "auth.error.retry": "Solicitar um novo link",
+  "requestBlocked.title": "Este pedido foi interrompido",
+  "requestBlocked.body": "O seu navegador não confirmou que este pedido veio deste site, por isso nada foi alterado. Volte atrás, recarregue a página e tente novamente. Se acontecer de novo, abra a página noutro navegador.",
   "auth.email.subject": "Seu link de acesso a {site}",
   "auth.email.body": "Clique no link abaixo para entrar. Ele expira em 15 minutos e só pode ser usado uma vez. Se você não fez esta solicitação, pode ignorar este e-mail.",
   "identity.email.signupOtp.subject": "Seu código de verificação para {site}",

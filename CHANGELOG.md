@@ -102,6 +102,15 @@ than published to npm.
 
 ### Fixed
 
+- **Signing in with the emailed link works again.** After opening the link, the **Sign in** button answered
+  "Forbidden" in the browser tested, Chrome, even for a new and valid link. The same happened with the button that
+  stops an account recovery and with the volunteer application form. The page asked the browser to hide where the form
+  came from, and the site's own protection against forged forms then refused it. This affects every release since
+  1.2.0. That protection is unchanged, and the link is still never passed on to other sites. No migration and no new
+  setting; update as soon as you can.
+- **When a browser hides where a form came from, the site explains what to do.** The form is still refused, but
+  instead of the bare word "Forbidden" the page says that nothing was changed and how to try again, in all 12 languages. The ten other than English and Chinese were
+  translated with AI help.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a

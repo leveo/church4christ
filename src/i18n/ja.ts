@@ -1941,6 +1941,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "auth.error.title": "このリンクは無効になっています",
   "auth.error.body": "ログインリンクは、15分で有効期限が切れ、1回のみ使用できます。",
   "auth.error.retry": "新しいリンクをリクエスト",
+  "requestBlocked.title": "この操作は中断されました",
+  "requestBlocked.body": "この操作がこのサイトから送られたことをブラウザーで確認できなかったため、何も変更されていません。前のページに戻り、再読み込みしてからもう一度お試しください。また同じことが起きる場合は、別のブラウザーで開いてください。",
   "auth.email.subject": "{site}のログインリンク",
   "auth.email.body": "以下のリンクをクリックしてログインしてください。リンクの有効期限は15分で、1回のみ使用できます。お心当たりがない場合は、このメールを無視してください。",
   "identity.email.signupOtp.subject": "{site}の確認コード",

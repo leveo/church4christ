@@ -1940,6 +1940,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "auth.error.title": "Liên kết này không còn hợp lệ",
   "auth.error.body": "Liên kết đăng nhập hết hạn sau 15 phút và chỉ dùng được một lần.",
   "auth.error.retry": "Yêu cầu liên kết mới",
+  "requestBlocked.title": "Yêu cầu này đã bị dừng",
+  "requestBlocked.body": "Trình duyệt của bạn không xác nhận rằng yêu cầu này đến từ trang web này, nên không có gì thay đổi. Hãy quay lại, tải lại trang rồi thử lại. Nếu vẫn gặp lỗi, hãy mở trang bằng trình duyệt khác.",
   "auth.email.subject": "Liên kết đăng nhập của bạn cho {site}",
   "auth.email.body": "Hãy nhấp vào liên kết bên dưới để đăng nhập. Liên kết hết hạn sau 15 phút và chỉ dùng được một lần. Nếu bạn không yêu cầu việc này, bạn có thể bỏ qua email này.",
   "identity.email.signupOtp.subject": "Mã xác minh của bạn cho {site}",

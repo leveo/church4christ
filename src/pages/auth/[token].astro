@@ -16,7 +16,7 @@ import { mintSession, sessionCookie } from '../../lib/session';
 
 const raw = Astro.params.token ?? '';
 Astro.response.headers.set('cache-control', 'no-store');
-Astro.response.headers.set('referrer-policy', 'no-referrer');
+Astro.response.headers.set('referrer-policy', 'strict-origin');
 Astro.response.headers.set('x-content-type-options', 'nosniff');
 const requestedCampus = Astro.url.searchParams.get('campus');
 const match = raw.match(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([A-Za-z0-9_-]{20,200})$/u);

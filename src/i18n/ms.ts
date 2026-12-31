@@ -1941,6 +1941,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'auth.error.title': 'Pautan ini tidak sah lagi',
   'auth.error.body': 'Pautan log masuk tamat tempoh selepas 15 minit dan hanya boleh digunakan sekali.',
   'auth.error.retry': 'Minta pautan baharu',
+  'requestBlocked.title': 'Permintaan ini dihentikan',
+  'requestBlocked.body': 'Pelayar anda tidak mengesahkan bahawa permintaan ini datang daripada laman web ini, jadi tiada apa-apa yang diubah. Kembali, muat semula halaman dan cuba lagi. Jika ia berlaku lagi, buka halaman ini dalam pelayar lain.',
   'auth.email.subject': 'Pautan log masuk anda untuk {site}',
   'auth.email.body': 'Klik pautan di bawah untuk log masuk. Pautan tamat tempoh dalam 15 minit dan boleh digunakan sekali. Jika anda tidak memintanya, anda boleh mengabaikan e-mel ini.',
   'identity.email.signupOtp.subject': 'Kod pengesahan anda untuk {site}',
