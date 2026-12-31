@@ -119,6 +119,6 @@ describe('Learning module introduction documentation', () => {
 
   it('says what happens to returned work after going back to the previous version', () => {
     const upgrade = read('docs/upgrade.md').replace(/\s+/gu, ' ');
-    expect(upgrade).toMatch(/Going back to the previous version\.[^#]*returned or graded without an online hand-in[^#]*error instead of \*\*all\*\* their Learning courses/u);
+    expect(upgrade).toMatch(/Going back to v1\.9\.1\.[^#]*returned or graded without an online hand-in[^#]*error instead of \*\*all\*\* their Learning courses[^#]*authorize them again[^#]*more than 50 linked participants/u);
   });
 });

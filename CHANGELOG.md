@@ -69,10 +69,11 @@ than published to npm.
   many are missing and that a student who left may keep access until then.
 - **Large classes continue in the next synchronization.** When the assignment status of everyone does not fit in
   one run, for example because a provider sends 50 records per page, the others keep their last status and
-  the next run starts with them. Before, such a class failed the same way every time.
+  the next run starts with them. Their course pages say that some statuses are older. Before, such a class failed the same way every time.
 - **Every class can be synchronized by hand.** The Learning page lists 50 classes at a time with links to the others; it
-  used to stop after the first 50. The last synchronization is shown in local time. A Google Classroom course
-  can be unmapped without an active program, and **My follow-up tasks** is translated.
+  used to stop after the first 50. The last synchronization is shown in Chicago time, as on the
+  other pages. A Google Classroom course can be unmapped without an active program, and **My follow-up tasks**
+  is translated.
 - **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
   offer only programs of the connection's campus.
 - **The Learning setup pages are available in all twelve languages.**

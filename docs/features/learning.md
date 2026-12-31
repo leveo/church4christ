@@ -122,7 +122,8 @@ A link decides who can read a person's course work, so the rules are strict:
   be linked.
 - **Unlink** asks for one confirmation that names the person and says what is removed. It then stops
   access at once in every class of the connection and deletes the progress stored for that account. If the
-  list changed after the page was opened, nothing is unlinked and the page asks staff to look again. Nothing
+  list changed after the page was opened, nothing is unlinked and the page asks staff to look again. This cannot
+  be relied on across a restore: close all open admin pages before you restore an older backup. Nothing
   changes in the classroom, and the account and the person can be linked again. After a mistake, link the
   account again and sync: everything the provider still has comes back. Records of assignments that
   were deleted at the provider in the meantime do not. The audit log keeps an entry for
@@ -152,7 +153,10 @@ members never see half a course. Only the status of the assignments may take sev
 class needs too many requests, the people who did not fit keep the status they had, and the next
 synchronization starts with them. The Learning page says how many people are waiting. Press **Sync now** to
 continue at once. Each run starts where the last one stopped and goes around the class, so in a class that never
-fits in one run the page always shows some people waiting, but not always the same ones. This also happens when a provider sends fewer records per page than were asked for: a class
+fits in one run the page always shows some people waiting, but not always the same ones. Members who are
+waiting read on their course pages that some statuses are older than the last synchronization. The schedule
+synchronizes one class per hour, in turn, and a large class does not come sooner: with 10 classes, one that needs
+3 runs takes about 30 hours unless staff press **Sync now**. This also happens when a provider sends fewer records per page than were asked for: a class
 of 40 linked people with 60 assignments takes two synchronizations on Canvas with 50 records per page.
 A weekly class that runs for a school year fits: assignments, materials, and attachments are read as
 lists, and course work is asked for linked participants only, where the provider allows it.
@@ -183,7 +187,9 @@ the Workers Free plan was not measured.
 
 The rest follows in the next runs. A course stops completely when its participants, assignments, and materials do
 not fit in one run, or when the assignments of the person who comes next do not, even if others would fit. The Learning page then names it and says that
-the last sync stopped, and members keep the previous result. Start a new class for the next term, or link fewer people. A member's own pages show
+the last sync stopped, and members keep the previous result. **While a class is stopped, a student who left it keeps access**; unlink the
+student to end it at once. If one person does not fit, unlinking that person lets the class continue for the others. Otherwise start a
+new class for the next term, or link fewer people. A member's own pages show
 up to 4,000 activities and 4,000 attachments across all of their courses.
 
 A link attached in Google Classroom opens directly when it leads to Google Forms, and otherwise opens its
