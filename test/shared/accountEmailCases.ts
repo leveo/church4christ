@@ -512,6 +512,28 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       expect(await deliver(caseId, `${y}-01-01 01:00:00`)).toMatchObject({ sent: 1 });
     });
 
+    it('makes one attempt when several pages open together', async () => {
+      const { caseId } = await recovery(++year);
+      const refusing = mailer(async () => { throw new Error('refused'); });
+      const db = getDb();
+      // This page has read the waiting notices; another page then makes the attempt.
+      const slow: AppDb = {
+        supportsRowLocks: db.supportsRowLocks,
+        batch: (statements) => db.batch(statements),
+        prepare: (sql) => (sql.includes('ORDER BY o.attempt_count') ? {
+          bind: (...values: unknown[]) => ({
+            all: async () => {
+              const read = await db.prepare(sql).bind(...values).all();
+              expect(await deliverNewIdentityRecoveryNotifications(db, refusing.env, caseId)).toMatchObject({ failed: 1 });
+              return read;
+            },
+          }),
+        } as unknown as AppStatement : db.prepare(sql)),
+      };
+      expect(await deliverNewIdentityRecoveryNotifications(slow, refusing.env, caseId)).toEqual({ attempted: 0, sent: 0, failed: 0 });
+      expect(refusing.to).toHaveLength(1);
+    });
+
     it('needs the block link of its own approval in the notice', async () => {
       const y = ++year;
       const { caseId, email } = await recovery(y);

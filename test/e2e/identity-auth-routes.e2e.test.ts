@@ -314,6 +314,7 @@ describe('high-risk recovery route', () => {
     expect(response.status).toBe(200);
     const completedHtml = await response.text();
     expect(completedHtml).toContain('Recovery completed');
+    expect(completedHtml).not.toContain('data-second-approval');
     expect(completedHtml).toContain('Admin Route Target');
     expect(completedHtml).toContain('Verified contact categories');
     expect(await env.DB.prepare('SELECT state FROM identity_recovery_cases WHERE id=?1').bind(completed.recoveryCaseId).first<string>('state')).toBe('approved');
