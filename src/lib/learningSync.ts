@@ -351,7 +351,9 @@ async function readSubmissions(input: {
       if (room === 0 && !first) return;
       group = group.slice(0, Math.max(1, room));
     }
-    const forced = first && !fits(group);
+    // How many pages somebody needs is only an estimate, and a first page can be short or empty. Nobody can
+    // read fewer than one person, so then only the real limits of the run count.
+    const forced = first && (!fits(group) || group?.length === 1);
     const items = itemsFor(group);
     let pages = pagesFor(group);
     let pagesRead = 0;

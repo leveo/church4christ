@@ -37,6 +37,7 @@ import {
 import {
   LEARNING_SYNC_RUN_LIMITS, listLearningAdminSyncCourses, listLearningSyncTargets, reconcileLearningProviderCourse, type LearningSynchronizationEnv,
 } from '../../src/lib/learningSyncOrchestration';
+import { hasOlderLearningStatus } from '../../src/lib/learningLearnerUi';
 import { encodeCanvasCredential } from '../../src/lib/learningCanvasAuth';
 import { CANVAS_EARLIER_SCOPES, CANVAS_REQUIRED_SCOPES } from '../../src/lib/learningCanvasProvider';
 import { reconcileCanvasCourse } from '../../src/lib/learningCanvasReconcile';
@@ -1424,7 +1425,14 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(postponed).toBeGreaterThan(0);
       expect(postponed).toBeLessThan(LINKED / 2);
       expect(await returned()).toBe(postponed);
-      for (const learner of year.learners) expect(await sees(learner)).toHaveLength(WORK + 1);
+      let told = 0;
+      for (const personId of year.learners) {
+        expect(await sees(personId)).toHaveLength(WORK + 1);
+        const [shown] = await listLearningCoursesForLearner(db, { personId, nowEpochMs: Date.now() });
+        if (hasOlderLearningStatus(shown)) told += 1;
+      }
+      // Exactly the people who wait are told that their status is older.
+      expect(told).toBe(postponed);
       await year.run();
       expect(await returned()).toBe(0);
     });
@@ -1605,6 +1613,65 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect((await leftOut(courseId))?.postponed).toBeGreaterThan(400);
       expect(await count('SELECT COUNT(*) AS n FROM learning_submission_snapshots WHERE course_id=?1', courseId)).toBe(500 * WORK);
     }, 60_000);
+
+    it.each([[0, 1], [1, 1], [0, 10], [1, 10]])('reads a Google class whose first page of submissions has %i rows, with %i linked', async (firstRows, people) => {
+      const target = course(people, WORK);
+      const mapped = await mapCourse(await connection(), target.id);
+      const learners: number[] = [];
+      for (let index = 1; index <= people; index += 1) {
+        learners.push(await person('Short Page'));
+        await link(mapped, `${target.id}-s${index}`, learners.at(-1)!);
+      }
+      const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (!url.pathname.endsWith('/studentSubmissions')) return classroom.fetch(input, init);
+        const token = url.searchParams.get('pageToken');
+        url.searchParams.delete('pageToken');
+        const { studentSubmissions: list } = await (await classroom.fetch(url, init)).json() as { studentSubmissions: unknown[] };
+        return new Response(JSON.stringify(token === null
+          ? { ...(firstRows === 0 ? {} : { studentSubmissions: list.slice(0, firstRows) }), nextPageToken: 'rest' }
+          : { studentSubmissions: list.slice(firstRows) }), { headers: { 'content-type': 'application/json' } });
+      };
+      const waiting = await untilComplete(mapped.courseId, () => sync(mapped, answer), people);
+      expect(waiting.length).toBeLessThanOrEqual(people);
+      for (const learner of learners) expect(await sees(learner)).toHaveLength(WORK + 1);
+    });
+
+    it('reads a small class with much work for selected students at 20 rows per page', async () => {
+      const target = course(2, 800);
+      for (let work = WORK + 1; work <= 800; work += 1) target.individually.set(`w${work}`, [`${target.id}-s2`]);
+      const mapped = await mapCourse(await connection(), target.id);
+      await link(mapped, `${target.id}-s1`, await person('Selected Work'));
+      const small = async (input: RequestInfo | URL, init?: RequestInit) => {
+        classroom.pageLimit = String(input).includes('studentSubmissions') ? 20 : 100;
+        try { return await classroom.fetch(input, init); } finally { classroom.pageLimit = 100; }
+      };
+      expect(await untilComplete(mapped.courseId, () => sync(mapped, small), 1)).toEqual([0]);
+    });
+
+    it.each(['requests', 'bytes', 'time'])('ends at the limit of %s when the pages of one person never end', async (limit) => {
+      const target = course(1, WORK);
+      const mapped = await mapCourse(await connection(), target.id);
+      await link(mapped, `${target.id}-s1`, await person('Endless'));
+      let pages = 0;
+      const started = Date.now();
+      const clock = vi.spyOn(Date, 'now');
+      const endless = async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes('/studentSubmissions')) return classroom.fetch(input, init);
+        pages += 1;
+        if (limit === 'time') clock.mockReturnValue(started + pages * 5_000);
+        return new Response(JSON.stringify({
+          studentSubmissions: [], nextPageToken: `page-${pages}`,
+        }).padEnd(limit === 'bytes' ? 1_000_000 : 0), { headers: { 'content-type': 'application/json' } });
+      };
+      try {
+        await expect(sync(mapped, endless)).rejects.toMatchObject({ code: limit === 'time' ? 'timeout' : 'pagination_limit' });
+      } finally { clock.mockRestore(); }
+      if (limit === 'time') expect(pages).toBeLessThanOrEqual(6);
+      else if (limit === 'bytes') expect(pages).toBe(11);
+      else expect(pages).toBeGreaterThan(30);
+      expect(pages).toBeLessThanOrEqual(PAGES);
+    });
 
     it('still says so when not even one person fits', async () => {
       const target = course(2, 1_000);
