@@ -537,7 +537,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.teams.potentialHint": "Personas que mostraron interés en este ministerio o a quienes el cuestionario de dones se lo recomendó.",
   "serve.teams.viaGift": "Cuestionario de dones",
   "serve.teams.viaInterest": "Interesado",
-  "serve.teams.contact": "Contacto",
   "serve.teams.viewProfile": "Perfil",
   "serve.teams.addMember": "Añadir miembro",
   "serve.teams.makeLeader": "Nombrar líder",

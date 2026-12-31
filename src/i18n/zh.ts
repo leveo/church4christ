@@ -567,7 +567,6 @@ export default {
   'serve.teams.potentialHint': '曾对这项事工表达兴趣，或恩赐测验推荐参与的弟兄姊妹。',
   'serve.teams.viaGift': '恩赐测验',
   'serve.teams.viaInterest': '有兴趣',
-  'serve.teams.contact': '联系',
   'serve.teams.viewProfile': '个人页',
   'serve.teams.addMember': '添加成员',
   'serve.teams.makeLeader': '设为负责人',

@@ -537,7 +537,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.teams.potentialHint': '이 사역에 관심을 표현했거나 은사 테스트에서 추천된 사람들이에요.',
   'serve.teams.viaGift': '은사 테스트',
   'serve.teams.viaInterest': '관심 있음',
-  'serve.teams.contact': '연락처',
   'serve.teams.viewProfile': '프로필',
   'serve.teams.addMember': '구성원 추가',
   'serve.teams.makeLeader': '리더로 지정',

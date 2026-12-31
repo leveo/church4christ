@@ -569,7 +569,6 @@ export default {
   'serve.teams.potentialHint': 'People who expressed interest in this ministry, or whose gifts quiz recommended it.',
   'serve.teams.viaGift': 'Gifts quiz',
   'serve.teams.viaInterest': 'Interested',
-  'serve.teams.contact': 'Contact',
   'serve.teams.viewProfile': 'Profile',
   'serve.teams.addMember': 'Add member',
   'serve.teams.makeLeader': 'Make leader',
