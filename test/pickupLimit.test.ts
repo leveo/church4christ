@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 import { scopeDatabase } from '../src/lib/campusScope';
-import { PICKUP_TRIES, takePickupTry } from '../src/lib/pickupLimit';
+import { HOUSEHOLD_TRIES, PICKUP_TRIES, takePickupTry } from '../src/lib/pickupLimit';
 
 const db = scopeDatabase(env.DB, 1);
 const now = '2027-04-11 15:04:00';
@@ -22,8 +22,8 @@ it('stops after the limit until the next ten minutes', async () => {
   expect(await use(1, { secret: 'other-token' })).toBe(1);
   expect(await takePickupTry(scopeDatabase(env.DB, 2), input)).not.toBeNull();
   const { results } = await env.DB.prepare('SELECT bucket_hash, attempts FROM newcomer_rate_limits').all();
-  // Rows hold one more than the tries in use.
-  expect(Math.max(...results.map(row => Number(row.attempts)))).toBe(PICKUP_TRIES + 1);
+  // Rows hold one more than the tries in use: a full connection, and this family's two connections.
+  expect(results.map(row => Number(row.attempts)).sort((a, b) => b - a).slice(0, 2)).toEqual([PICKUP_TRIES + 2, PICKUP_TRIES + 1]);
   expect(JSON.stringify(results)).not.toContain('192.0.2');
 });
 
@@ -43,6 +43,34 @@ it('gives a try back after a correct code and clears old counts', async () => {
   }
   await use(1, { householdId: 8, now: '2027-04-14 16:00:00' });
   expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM newcomer_rate_limits WHERE campus_id = 1 AND window_start < '2027-04-12'").first('n')).toBe(0);
+});
+
+it('stops a household over all connections, which one connection cannot reach alone', async () => {
+  const change = { householdId: 20, now: '2027-04-11 18:00:00' };
+  const connections = HOUSEHOLD_TRIES / PICKUP_TRIES;
+  expect(connections).toBeGreaterThanOrEqual(5);
+  // One connection that never stops uses its own tries only.
+  expect(await use(HOUSEHOLD_TRIES + 20, change)).toBe(PICKUP_TRIES);
+  for (let i = 1; i < connections; i++) {
+    // A correct code between the wrong ones gives back both tries.
+    await (await takePickupTry(db, { ...input, ...change, address: `198.51.100.${i}` }))!();
+    expect(await use(PICKUP_TRIES, { ...change, address: `198.51.100.${i}` })).toBe(PICKUP_TRIES);
+  }
+  for (const address of ['198.51.100.200', '2001:db8:9::1', null]) expect(await use(1, { ...change, address })).toBe(0);
+  // Another family, another campus and the next ten minutes are unaffected.
+  expect(await use(1, { ...change, householdId: 21, address: '198.51.100.200' })).toBe(1);
+  expect(await takePickupTry(scopeDatabase(env.DB, 2), { ...input, ...change })).not.toBeNull();
+});
+
+it('gives the connection its try back when the household has none left', async () => {
+  const change = { householdId: 22, now: '2027-04-11 19:00:00' };
+  const first = await takePickupTry(db, { ...input, ...change });
+  for (let i = 0; i < HOUSEHOLD_TRIES / PICKUP_TRIES; i++) await use(PICKUP_TRIES, { ...change, address: `198.51.100.${i}` });
+  const waiting = { ...change, address: '198.51.100.200' };
+  expect(await use(PICKUP_TRIES + 1, waiting)).toBe(0);
+  // One correct code frees a try, which the refused connection can use.
+  await first!();
+  expect(await use(2, waiting)).toBe(1);
 });
 
 it.each([

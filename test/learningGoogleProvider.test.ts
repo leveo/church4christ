@@ -18,7 +18,7 @@ const POLICY: LearningConnectionUrlPolicy = Object.freeze({
   baseUrl: null,
   providerLaunchOrigins: Object.freeze(['https://classroom.google.com']),
   providerFileOrigins: Object.freeze(['https://drive.google.com', 'https://docs.google.com']),
-  externalLinkOrigins: Object.freeze(['https://forms.gle', 'https://resources.example.test']),
+  externalLinkOrigins: Object.freeze(['https://forms.gle', 'https://classroom.google.com']),
 });
 
 function operation(
@@ -156,13 +156,13 @@ describe('Google Classroom provider adapter', () => {
       const url = new URL(String(input));
       if (url.pathname.endsWith('/courseWorkMaterials')) return json({
         courseWorkMaterial: [{
-          id: 'mat-1', title: 'Creation video', state: 'PUBLISHED',
+          id: 'mat-1', title: 'Creation video', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS',
           alternateLink: 'https://classroom.google.com/c/123/m/mat-1/details',
           creationTime: '2026-08-16T12:00:00.000Z', updateTime: '2026-08-17T10:00:00.000Z',
         }],
       });
       return json({ courseWork: [{
-        id: 'quiz-1', title: 'Genesis quiz', state: 'PUBLISHED', workType: 'MULTIPLE_CHOICE_QUESTION',
+        id: 'quiz-1', title: 'Genesis quiz', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS', workType: 'MULTIPLE_CHOICE_QUESTION',
         alternateLink: 'https://classroom.google.com/c/123/a/quiz-1/details',
         dueDate: { year: 2026, month: 8, day: 18 }, dueTime: { hours: 15, minutes: 30 },
         creationTime: '2026-08-16T13:00:00.000Z', updateTime: '2026-08-17T11:00:00.000Z',
@@ -186,21 +186,40 @@ describe('Google Classroom provider adapter', () => {
     expect(second.items[0]).toMatchObject({
       externalActivityId: 'coursework:quiz-1', kind: 'quiz', dueAt: '2026-08-18T15:30:00.000Z',
     });
-    expect(JSON.stringify([...first.items, ...second.items])).not.toMatch(/description|materials|grade|answer|rubric/iu);
+    expect(JSON.stringify([...first.items, ...second.items])).not.toMatch(/description|materials"|grade|answer|rubric/iu);
   });
 
+  /** Reads the activity lists first, as a synchronization does. */
+  async function readActivities(adapter: ReturnType<typeof provider>, pages: number) {
+    let pageToken: string | null = null;
+    for (let pageNumber = 1; pageNumber <= pages; pageNumber += 1) {
+      pageToken = (await invokeLearningProvider(adapter, {
+        method: 'syncActivities', request: {
+          subject: { connectionId: CONNECTION_ID, provider: 'google_classroom', externalCourseId: '123' },
+          page: { pageSize: 100, pageNumber, pageToken }, operation: operation('123'),
+        }, urlPolicy: POLICY, now: () => NOW + 1,
+      })).nextPageToken;
+    }
+  }
+  const QUIZ = { courseWork: [{ id: 'quiz-1', title: 'Quiz', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS', workType: 'SHORT_ANSWER_QUESTION' }] };
+
   it('normalizes YouTube, Drive, and ordinary resources to exact launch roles without file bytes', async () => {
-    const fetcher = vi.fn(async () => json({
-      id: 'mat-1', title: 'Resources', state: 'PUBLISHED',
+    const fetcher = vi.fn(async () => json({ courseWorkMaterial: [{
+      id: 'mat-1', title: 'Resources', state: 'PUBLISHED', assigneeMode: 'ALL_STUDENTS',
       alternateLink: 'https://classroom.google.com/c/123/m/mat-1/details',
       creationTime: '2026-08-16T12:00:00.000Z', updateTime: '2026-08-17T10:00:00.000Z',
       materials: [
         { youtubeVideo: { id: 'dQw4w9WgXcQ', title: 'Creation video', alternateLink: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } },
         { driveFile: { driveFile: { id: 'drive-1', title: 'Worksheet', alternateLink: 'https://drive.google.com/file/d/drive-1/view' }, shareMode: 'VIEW' } },
         { link: { url: 'https://resources.example.test/genesis', title: 'Reading' } },
+        { link: { url: 'https://forms.gle/a1', title: '' } },
+        { driveFile: { driveFile: { id: 'site-1', alternateLink: 'https://sites.google.com/view/genesis' } } },
+        {}, // An attachment kind that was not asked for, such as a notebook.
       ],
-    }));
-    const result = await invokeLearningProvider(provider(fetcher), {
+    }] }));
+    const adapter = provider(fetcher);
+    await readActivities(adapter, 1);
+    const result = await invokeLearningProvider(adapter, {
       method: 'syncResources', request: {
         subject: {
           connectionId: CONNECTION_ID, provider: 'google_classroom', externalCourseId: '123',
@@ -210,7 +229,14 @@ describe('Google Classroom provider adapter', () => {
         operation: operation('123', 'material:mat-1'),
       }, urlPolicy: POLICY, now: () => NOW + 1,
     });
-    expect(result.items.map((item) => item.kind).sort()).toEqual(['link', 'provider_file', 'youtube']);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result.items.map((item) => item.kind).sort()).toEqual(['link', 'link', 'link', 'provider_file', 'youtube']);
+    // An ordinary website is opened through its Classroom item; only approved addresses open directly.
+    expect(result.items.filter((item) => item.kind === 'link').map((item) => [item.title, item.launchUrl]).sort()).toEqual([
+      ['Reading', 'https://classroom.google.com/c/123/m/mat-1/details'],
+      ['Resources', 'https://classroom.google.com/c/123/m/mat-1/details'],
+      ['Resources', 'https://forms.gle/a1'],
+    ]);
     expect(result.items.find((item) => item.kind === 'youtube')).toMatchObject({
       youtubeVideoId: 'dQw4w9WgXcQ', launchUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
     });
@@ -220,7 +246,10 @@ describe('Google Classroom provider adapter', () => {
   it('normalizes submission histories without grade, answer, comment, or attachment carriers', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      expect(url.pathname).toBe('/v1/courses/123/courseWork/quiz-1/studentSubmissions');
+      if (url.pathname.endsWith('/courseWorkMaterials')) return json({});
+      if (url.pathname.endsWith('/courseWork')) return json(QUIZ);
+      expect(url.pathname).toBe('/v1/courses/123/courseWork/-/studentSubmissions');
+      expect(url.searchParams.get('userId')).toBe('student-1');
       expect(url.searchParams.get('fields')).not.toMatch(/grade|answer|attachment|comment/iu);
       return json({ studentSubmissions: [{
         id: 'submission-1', courseId: '123', courseWorkId: 'quiz-1', userId: 'student-1',
@@ -229,8 +258,11 @@ describe('Google Classroom provider adapter', () => {
           {
             stateHistory: {
               state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z', actorUserId: 'student-1',
+              laterField: 'private-answer',
             },
+            laterField: 'private-answer',
           },
+          { laterHistory: { note: 'private-answer' } },
           {
             stateHistory: {
               state: 'STUDENT_EDITED_AFTER_TURN_IN',
@@ -247,54 +279,66 @@ describe('Google Classroom provider adapter', () => {
             },
           },
         ],
+      }, {
+        // Deleted work is still in the course-wide list, but not in the activity list.
+        courseId: '123', courseWorkId: 'deleted-1', userId: 'student-1', state: 'NEW',
       }] });
     });
-    const result = await invokeLearningProvider(provider(fetcher), {
+    const adapter = provider(fetcher);
+    await readActivities(adapter, 2);
+    const result = await invokeLearningProvider(adapter, {
       method: 'syncSubmissions', request: {
         subject: {
           connectionId: CONNECTION_ID, provider: 'google_classroom', externalCourseId: '123',
-          externalActivityId: 'coursework:quiz-1', externalEnrollmentId: null,
+          externalActivityId: null, externalEnrollmentId: null,
         },
+        externalUserIds: ['student-1'],
         page: { pageSize: 100, pageNumber: 1, pageToken: null },
-        operation: operation('123', 'coursework:quiz-1'),
+        operation: operation('123'),
       }, now: () => NOW + 1,
     });
+    expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
-      externalUserId: 'student-1', status: 'returned', late: 1, attemptNumber: 1,
+      externalActivityId: 'coursework:quiz-1', externalUserId: 'student-1', status: 'returned', late: 1, attemptNumber: 1,
       submittedAt: '2026-08-17T10:00:00.000Z', returnedAt: '2026-08-17T11:00:00.000Z',
     });
     expect(JSON.stringify(result)).not.toMatch(/submission-1|grade|answer|comment|attachment/iu);
   });
 
-  it('rejects malformed documented submission-history unions and unknown history fields', async () => {
+  it('skips and counts a submission whose state history cannot be read', async () => {
     const malformedHistories = [
-      {
-        stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z' },
-        gradeHistory: {
-          pointsEarned: 8, maxPoints: 10, gradeTimestamp: '2026-08-17T10:30:00.000Z',
-          actorUserId: 'teacher-1', gradeChangeType: 'ASSIGNED_GRADE_POINTS_EARNED_CHANGE',
-        },
-      },
-      { stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z', answer: 'private' } },
-      { gradeHistory: { pointsEarned: 8, maxPoints: 10,
-        gradeTimestamp: '2026-08-17T10:30:00.000Z', actorUserId: 'teacher-1',
-        gradeChangeType: 'ASSIGNED_GRADE_POINTS_EARNED_CHANGE' } },
-      { unexpectedHistory: {} },
+      { stateHistory: { state: 'TURNED_IN' } },
+      { stateHistory: { stateTimestamp: '2026-08-17T10:00:00.000Z' } },
+      { stateHistory: { state: 'LATER_STATE', stateTimestamp: '2026-08-17T10:00:00.000Z' } },
+      { stateHistory: { state: 'TURNED_IN', stateTimestamp: 'yesterday' } },
+      { stateHistory: { state: 'TURNED_IN', stateTimestamp: '2026-08-17T10:00:00.000Z', actorUserId: {} } },
+      { stateHistory: null },
+      'TURNED_IN',
     ];
     for (const submissionHistory of malformedHistories) {
-      await expect(invokeLearningProvider(provider(async () => json({ studentSubmissions: [{
+      const adapter = provider(async (input: RequestInfo | URL) => json(String(input).includes('courseWorkMaterials') ? {} : String(input).includes('studentSubmissions') ? { studentSubmissions: [{
         courseId: '123', courseWorkId: 'quiz-1', userId: 'student-1', state: 'TURNED_IN',
         updateTime: '2026-08-17T11:30:00.000Z', submissionHistory: [submissionHistory],
-      }] })), {
+      }] } : QUIZ));
+      await readActivities(adapter, 2);
+      const page = await invokeLearningProvider(adapter, {
         method: 'syncSubmissions', request: {
           subject: {
             connectionId: CONNECTION_ID, provider: 'google_classroom', externalCourseId: '123',
-            externalActivityId: 'coursework:quiz-1', externalEnrollmentId: null,
+            externalActivityId: null, externalEnrollmentId: null,
           },
+          externalUserIds: ['student-1'],
           page: { pageSize: 100, pageNumber: 1, pageToken: null },
-          operation: operation('123', 'coursework:quiz-1'),
+          operation: operation('123'),
         }, now: () => NOW + 1,
-      })).rejects.toMatchObject({ code: 'malformed_response' });
+      });
+      expect(page.items).toEqual([]);
+      expect(adapter.leftOut?.summary('123')).toEqual({
+        skippedCount: 1, withheldCount: 0,
+        kept: [['submission', 'coursework:quiz-1', learningSyntheticEnrollmentId({
+          provider: 'google_classroom', externalCourseId: '123', externalUserId: 'student-1',
+        })]],
+      });
     }
   });
 

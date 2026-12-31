@@ -74,6 +74,7 @@ const SUPABASE_MIGRATIONS = [
   '0048_missions.sql',
   '0049_sms.sql',
   '0050_rls_all_tables.sql',
+  '0052_learning_unlink.sql',
 ];
 
 const rowResult = (rows: Record<string, unknown>[]) => ({ results: rows, meta: { changes: 0 }, success: true });
@@ -168,7 +169,8 @@ describe('doctor nightly backup record', () => {
     expect(await run([])).toMatchObject([{ code: 'database.ok' }]);
     expect(await run([success(7)])).toMatchObject([
       { code: 'database.ok' },
-      { checkId: 'backups', code: 'database.backup-recent', severity: 'info', message: expect.stringContaining('backups/2026-07-01.sql, 7 bytes') },
+      { checkId: 'backups', code: 'database.backup-recent', severity: 'info', message: expect.stringContaining('backups/2026-07-01.sql, 7 bytes'),
+        remediation: expect.stringContaining('npm run restore; see docs/restore.md') },
     ]);
     expect(await run([success(72)])).toMatchObject([{ code: 'database.ok' }, { code: 'database.backup-stale', severity: 'warning' }]);
     expect(await run([success(25), failure])).toMatchObject([
@@ -638,6 +640,9 @@ describe('doctor capability services check', () => {
     const complete = await checkServices({ catalog, manifest: full, presence: { worker: true, r2: true, hyperdrive: true, email: true, emailDevLog: false, identityVerificationSecretStatus: 'valid', identitySourceKeyStatus: 'valid', identityRecoveryKeyStatus: 'valid', stripeSecretKey: true, stripeWebhookSecret: true, backup: false } });
     expect(complete.find((entry) => entry.code === 'services.stripe-unverifiable')?.severity).toBe('warning');
     expect(complete.find((entry) => entry.code === 'services.backup-absent')?.severity).toBe('info');
+    // Neither credentials nor a recent export is a tested backup.
+    expect(partial.find((entry) => entry.code === 'services.backup-ok')?.remediation).toContain('npm run restore; see docs/restore.md');
+    expect(complete.find((entry) => entry.code === 'services.backup-absent')?.remediation).toContain('npm run backup; see docs/restore.md');
     const local = await checkServices({ catalog, manifest: baseManifest, presence: { worker: true, r2: true, hyperdrive: false, email: false, emailDevLog: true, identityVerificationSecretStatus: 'valid', identitySourceKeyStatus: 'valid', identityRecoveryKeyStatus: 'valid', stripeSecretKey: false, stripeWebhookSecret: false, backup: false } });
     expect(local.map((entry) => entry.code)).toEqual(['services.worker-ok', 'services.r2-ok', 'services.email-dev', 'services.identity-verification-secret-ok', 'services.identity-source-key-ok', 'services.identity-recovery-key-ok', 'services.backup-absent']);
   });

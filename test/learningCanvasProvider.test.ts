@@ -159,14 +159,9 @@ describe('Canvas provider adapter', () => {
       'url:GET|/api/v1/courses',
       'url:GET|/api/v1/courses/:id',
       'url:GET|/api/v1/courses/:course_id/enrollments',
-      'url:GET|/api/v1/courses/:course_id/modules',
-      'url:GET|/api/v1/courses/:course_id/modules/:module_id/items',
-      'url:GET|/api/v1/courses/:course_id/modules/:module_id/items/:id',
-      'url:GET|/api/v1/courses/:course_id/pages/:url_or_id',
-      'url:GET|/api/v1/files/:id',
       'url:GET|/api/v1/courses/:course_id/assignments',
       'url:GET|/api/v1/courses/:course_id/quizzes',
-      'url:GET|/api/v1/courses/:course_id/assignments/:assignment_id/submissions',
+      'url:GET|/api/v1/courses/:course_id/students/submissions',
     ]);
   });
 
@@ -264,6 +259,25 @@ describe('Canvas provider adapter', () => {
       state: 'active',
     }]);
     expect(JSON.stringify(result)).not.toMatch(/name|email|grades|scores|avatar/iu);
+  });
+
+  it('leaves the Test Student of Student View out without counting it, and counts an unknown kind', async () => {
+    const adapter = provider(async () => json([
+      { id: 501, user_id: 1, course_id: 42, type: 'StudentEnrollment', enrollment_state: 'active' },
+      { id: 502, user_id: 2, course_id: 42, type: 'StudentViewEnrollment', enrollment_state: 'active' },
+      { id: 503, user_id: 3, course_id: 42, type: 'GuestEnrollment', enrollment_state: 'active' },
+    ]));
+    const result = await invokeLearningProvider(adapter, {
+      method: 'syncEnrollments',
+      request: {
+        subject: { connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42' },
+        page: { pageSize: 100, pageNumber: 1, pageToken: null },
+        operation: operation('42'),
+      },
+      now: () => NOW + 1,
+    });
+    expect(result.items.map((row) => row.externalUserId)).toEqual(['1']);
+    expect(adapter.leftOut?.skippedCount).toBe(1);
   });
 
   it('aggregates coherent Canvas enrollment tuples across distant provider pages before emitting a user', async () => {
@@ -374,63 +388,14 @@ describe('Canvas provider adapter', () => {
     })).rejects.toMatchObject({ code: 'pagination_limit' });
   });
 
-  it('resumes omitted module items through the bounded module-items phase before assignments', async () => {
+  it('never reads modules, and paginates assignments then quizzes with metadata only', async () => {
     const paths: string[] = [];
     const adapter = provider(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
       paths.push(url.pathname);
-      if (url.pathname.endsWith('/modules')) return json([{ id: 7, name: 'Creation' }]);
-      if (url.pathname.endsWith('/modules/7/items')) return json([{
-        id: 8,
-        title: 'Read Genesis 1',
-        type: 'Page',
-        html_url: `${BASE_URL}/courses/42/pages/genesis-1`,
-        published: true,
-      }]);
-      if (url.pathname.endsWith('/assignments')) return json([]);
-      if (url.pathname.endsWith('/quizzes')) return json([]);
-      throw new Error(`unexpected Canvas path ${url.pathname}`);
-    });
-    const activities: LearningActivity[] = [];
-    let pageToken: string | null = null;
-    for (let pageNumber = 1; pageNumber <= 4; pageNumber += 1) {
-      const page: LearningProviderPage<LearningActivity> = await invokeLearningProvider(adapter, {
-        method: 'syncActivities',
-        request: {
-          subject: { connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42' },
-          page: { pageSize: 100, pageNumber, pageToken },
-          operation: operation('42'),
-        },
-        urlPolicy: POLICY,
-        now: () => NOW + 1,
-      });
-      activities.push(...page.items);
-      pageToken = page.nextPageToken;
-      if (pageToken === null) break;
-    }
-    expect(paths).toEqual([
-      '/api/v1/courses/42/modules',
-      '/api/v1/courses/42/modules/7/items',
-      '/api/v1/courses/42/assignments',
-      '/api/v1/courses/42/quizzes',
-    ]);
-    expect(activities.map((item) => item.externalActivityId)).toEqual(['module:7:item:8']);
-    expect(pageToken).toBeNull();
-  });
-
-  it('paginates modules, assignments, then quizzes and retains metadata only', async () => {
-    const paths: string[] = [];
-    const adapter = provider(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input));
-      paths.push(url.pathname);
-      if (url.pathname.endsWith('/modules')) return json([{
-        id: 7,
-        name: 'Creation',
-        workflow_state: 'active',
-        items: [{ id: 8, title: 'Read Genesis 1', type: 'Page', html_url: `${BASE_URL}/courses/42/pages/genesis-1`, published: true }],
-      }]);
       if (url.pathname.endsWith('/assignments')) return json([{
         id: 10,
+        visible_to_everyone: true,
         name: 'Reflection',
         html_url: `${BASE_URL}/courses/42/assignments/10`,
         due_at: '2026-08-19T12:00:00.000Z',
@@ -440,6 +405,7 @@ describe('Canvas provider adapter', () => {
       return json([{
         id: 11,
         assignment_id: 12,
+        visible_to_everyone: true,
         title: 'Genesis 1 Quiz',
         html_url: `${BASE_URL}/courses/42/quizzes/11`,
         due_at: '2026-08-20T12:00:00.000Z',
@@ -449,7 +415,7 @@ describe('Canvas provider adapter', () => {
     });
     const all = [];
     let pageToken: string | null = null;
-    for (let pageNumber = 1; pageNumber <= 3; pageNumber += 1) {
+    for (let pageNumber = 1; pageNumber <= 2; pageNumber += 1) {
       const page: LearningProviderPage<LearningActivity> = await invokeLearningProvider(adapter, {
         method: 'syncActivities',
         request: {
@@ -464,120 +430,81 @@ describe('Canvas provider adapter', () => {
       pageToken = page.nextPageToken;
     }
     expect(all.map((item) => [item.externalActivityId, item.kind])).toEqual([
-      ['module:7:item:8', 'material'],
       ['assignment:10', 'assignment'],
       ['quiz:11:assignment:12', 'quiz'],
     ]);
     expect(paths).toEqual([
-      '/api/v1/courses/42/modules',
       '/api/v1/courses/42/assignments',
       '/api/v1/courses/42/quizzes',
     ]);
     expect(JSON.stringify(all)).not.toMatch(/description|quiz_data|question|answer|grade|rubric/iu);
   });
 
-  it('loads page/link/file module resources as launch metadata without content or file bytes', async () => {
-    const resources = [
-      {
-        activityId: 'module:7:item:8',
-        item: { id: 8, title: 'Genesis page', type: 'Page', page_url: 'genesis-1', html_url: `${BASE_URL}/courses/42/pages/genesis-1` },
-        detail: { url: 'genesis-1', title: 'Genesis page', html_url: `${BASE_URL}/courses/42/pages/genesis-1`, updated_at: '2026-08-17T10:00:00.000Z' },
-        kind: 'link',
-      },
-      {
-        activityId: 'module:7:item:9',
-        item: { id: 9, title: 'Worksheet', type: 'File', content_id: 55, html_url: `${BASE_URL}/courses/42/modules/items/9` },
-        detail: { id: 55, display_name: 'Worksheet.pdf', 'content-type': 'application/pdf', size: 1234, updated_at: '2026-08-17T10:00:00.000Z', url: `${BASE_URL}/files/55/download` },
-        kind: 'provider_file',
-      },
-      {
-        activityId: 'module:7:item:10',
-        item: { id: 10, title: 'Reading', type: 'ExternalUrl', external_url: 'https://resources.church.example/genesis', html_url: `${BASE_URL}/courses/42/modules/items/10` },
-        detail: null,
-        kind: 'link',
-        launchUrl: `${BASE_URL}/courses/42/modules/items/10`,
-      },
-      {
-        activityId: 'module:7:item:11',
-        item: { id: 11, title: 'Video', type: 'ExternalUrl', external_url: 'https://youtu.be/dQw4w9WgXcQ', html_url: `${BASE_URL}/courses/42/modules/items/11` },
-        detail: null,
-        kind: 'youtube',
-        launchUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
-      },
-    ] as const;
-    for (const fixture of resources) {
-      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input));
-        if (url.pathname.endsWith(`/items/${fixture.item.id}`)) return json(fixture.item);
-        if (fixture.detail === null) throw new Error('unexpected detail fetch');
-        return json(fixture.detail);
-      });
-      const result = await invokeLearningProvider(provider(fetcher), {
-        method: 'syncResources',
+  /** Reads every activity page, as a synchronization does before it asks for anything else. */
+  async function readActivities(adapter: ReturnType<typeof provider>) {
+    let pageToken: string | null = null;
+    for (let pageNumber = 1; pageNumber === 1 || pageToken !== null; pageNumber += 1) {
+      const page: LearningProviderPage<LearningActivity> = await invokeLearningProvider(adapter, {
+        method: 'syncActivities',
         request: {
-          subject: {
-            connectionId: CONNECTION_ID,
-            provider: 'canvas',
-            externalCourseId: '42',
-            externalActivityId: fixture.activityId,
-          },
-          page: { pageSize: 100, pageNumber: 1, pageToken: null },
-          operation: operation('42', fixture.activityId),
+          subject: { connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42' },
+          page: { pageSize: 100, pageNumber, pageToken }, operation: operation('42'),
         },
-        urlPolicy: POLICY,
-        now: () => NOW + 1,
+        urlPolicy: POLICY, now: () => NOW + 1,
       });
-      expect(result.items).toHaveLength(1);
-      expect(result.items[0]?.kind).toBe(fixture.kind);
-      if ('launchUrl' in fixture) expect(result.items[0]?.launchUrl).toBe(fixture.launchUrl);
-      expect(JSON.stringify(result)).not.toMatch(/body|description|lock_info|file_bytes|verifier/iu);
+      pageToken = page.nextPageToken;
     }
-  });
+  }
 
-  it('normalizes assignment-backed quiz submissions without grades, comments, answers, or attachments', async () => {
+  it('reads the submissions of the named learners for the whole course, without grades or answers', async () => {
+    const row = {
+      user_id: 99, workflow_state: 'graded', late: true, attempt: 2, submitted_at: '2026-08-17T10:00:00.000Z',
+      graded_at: '2026-08-17T11:00:00.000Z', updated_at: '2026-08-17T11:00:00.000Z', score: 9, body: 'answer',
+    };
+    let rows: unknown[] = [];
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      expect(url.pathname).toBe('/api/v1/courses/42/assignments/12/submissions');
-      expect(url.searchParams.has('include[]')).toBe(false);
-      return json([{
-        user_id: 99,
-        workflow_state: 'graded',
-        late: true,
-        attempt: 2,
-        submitted_at: '2026-08-17T10:00:00.000Z',
-        graded_at: '2026-08-17T11:00:00.000Z',
-        updated_at: '2026-08-17T11:00:00.000Z',
+      if (url.pathname.endsWith('/quizzes')) return json([{
+        id: 11, assignment_id: 12, title: 'Quiz', published: true, visible_to_everyone: true, html_url: `${BASE_URL}/courses/42/quizzes/11`,
       }]);
+      if (!url.pathname.endsWith('/submissions')) return json([]);
+      expect(url.pathname).toBe('/api/v1/courses/42/students/submissions');
+      expect(url.searchParams.getAll('student_ids[]')).toEqual(['99', '100']);
+      expect(url.searchParams.has('include[]')).toBe(false);
+      return json(rows);
     });
-    const result = await invokeLearningProvider(provider(fetcher), {
+    const adapter = provider(fetcher);
+    await readActivities(adapter);
+    const submissions = (externalUserIds: readonly string[] | null) => invokeLearningProvider(adapter, {
       method: 'syncSubmissions',
       request: {
         subject: {
-          connectionId: CONNECTION_ID,
-          provider: 'canvas',
-          externalCourseId: '42',
-          externalActivityId: 'quiz:11:assignment:12',
-          externalEnrollmentId: null,
+          connectionId: CONNECTION_ID, provider: 'canvas', externalCourseId: '42',
+          externalActivityId: null, externalEnrollmentId: null,
         },
-        page: { pageSize: 100, pageNumber: 1, pageToken: null },
-        operation: operation('42', 'quiz:11:assignment:12'),
+        externalUserIds, page: { pageSize: 100, pageNumber: 1, pageToken: null }, operation: operation('42'),
       },
       now: () => NOW + 1,
     });
+    // The second row belongs to an assignment that did not exist when the lists were read.
+    rows = [{ ...row, assignment_id: 12 }, { ...row, assignment_id: 13 }];
+    const result = await submissions(['99', '100']);
+    expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
-      externalUserId: '99',
-      status: 'returned',
-      late: 1,
-      attemptNumber: 2,
-      submittedAt: '2026-08-17T10:00:00.000Z',
-      returnedAt: '2026-08-17T11:00:00.000Z',
+      externalActivityId: 'quiz:11:assignment:12', externalUserId: '99', status: 'returned', late: 1, attemptNumber: 2,
+      submittedAt: '2026-08-17T10:00:00.000Z', returnedAt: '2026-08-17T11:00:00.000Z',
     });
     expect(JSON.stringify(result)).not.toMatch(/grade|score|comment|answer|attachment/iu);
+    rows = [{ ...row, user_id: 7, assignment_id: 12 }];
+    await expect(submissions(['99', '100'])).rejects.toMatchObject({ code: 'malformed_response' });
+    await expect(submissions(null)).rejects.toMatchObject({ code: 'provider_unavailable' });
   });
 
   it('classifies auth, throttle, retry-after, transient, oversized, timeout, and redirect failures safely', async () => {
     const cases = [
-      [401, {}, 'authentication_required', null],
+      [401, { 'www-authenticate': 'Bearer realm="canvas-lms"' }, 'authentication_required', null],
+      // Canvas documents this difference: without the header the sign-in is good.
+      [401, {}, 'permission_denied', null],
       [403, {}, 'permission_denied', null],
       [429, { 'retry-after': '45' }, 'rate_limited', 45],
       [503, {}, 'provider_unavailable', null],

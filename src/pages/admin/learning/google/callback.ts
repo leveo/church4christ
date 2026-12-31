@@ -13,6 +13,7 @@ import {
   importLearningCredentialKeyRing,
   type LearningCredentialKeyRing,
 } from '../../../../lib/learningCredentials';
+import { readLearningOAuthAnswer } from '../../../../lib/learningOAuthCallback';
 import { SESSION_COOKIE } from '../../../../lib/session';
 import { SAFE_HEADERS } from '../../../../lib/http';
 
@@ -87,22 +88,6 @@ function redirect(kind: 'saved' | 'error', code: string): Response {
   });
 }
 
-function callbackQuery(url: URL): { code: string; state: string } {
-  const entries = [...url.searchParams.entries()];
-  if (
-    entries.length !== 2
-    || entries[0]?.[0] === entries[1]?.[0]
-    || !entries.every(([key]) => key === 'code' || key === 'state')
-  ) throw new Error('query');
-  const code = url.searchParams.get('code');
-  const state = url.searchParams.get('state');
-  if (
-    code === null || code.length < 1 || code.length > 2_048 || !/^[\x21-\x7e]+$/u.test(code)
-    || state === null || !/^[A-Za-z0-9_-]{43,128}$/u.test(state)
-  ) throw new Error('query');
-  return { code, state };
-}
-
 export function createGoogleOAuthCallbackHandler(
   dependencies: GoogleOAuthCallbackDeps = defaultDeps,
 ): APIRoute {
@@ -113,8 +98,8 @@ export function createGoogleOAuthCallbackHandler(
     if (request.method !== 'GET') return new Response(null, {
       status: 405, headers: { ...SAFE_HEADERS, Allow: 'GET' },
     });
-    let query: { code: string; state: string };
-    try { query = callbackQuery(new URL(request.url)); } catch { return redirect('error', 'google_authorization_failed'); }
+    let query: ReturnType<typeof readLearningOAuthAnswer>;
+    try { query = readLearningOAuthAnswer(new URL(request.url), 2_048); } catch { return redirect('error', 'google_authorization_failed'); }
     try {
       const sessionBinding = cookies.get(SESSION_COOKIE)?.value;
       if (typeof sessionBinding !== 'string' || sessionBinding.length < 1 || sessionBinding.length > 4_096) throw new Error('session');

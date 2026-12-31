@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { LearningSyncPausedError } from '../src/lib/learningSync';
 import { hasValidMutationProvenance } from '../src/lib/csrf';
 import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/learningGoogleAuth';
 import {
@@ -196,6 +197,22 @@ describe('Google Pub/Sub HTTP push boundary', () => {
     expect(injected.reconcileCourse).toHaveBeenCalledTimes(1);
   });
 
+  it('finishes a notification for an archived program quietly', async () => {
+    const injected = deps();
+    injected.reconcileCourse.mockRejectedValueOnce(new LearningSyncPausedError('google_classroom'));
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      let background: Promise<unknown> | undefined;
+      const request = new Request('https://church.test/api/learning/google/pubsub', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer token' }, body: body(),
+      });
+      expect((await createGooglePubSubPushHandler(injected)(context(request, ['learning'], {}, (promise) => { background = promise; }))).status).toBe(204);
+      await background;
+      expect(injected.finishDelivery).toHaveBeenCalledWith({ background: true }, expect.objectContaining({ outcome: 'succeeded' }));
+      expect(warned).not.toHaveBeenCalled();
+    } finally { warned.mockRestore(); }
+  });
+
   it('does not acknowledge claimed work when waitUntil registration fails', async () => {
     const injected = deps();
     const ended = vi.fn(async () => undefined);
@@ -280,11 +297,8 @@ describe('Google Pub/Sub HTTP push boundary', () => {
         return env.DB.batch<T>(statements.map((statement) => (statement as TrackedStatement).inner));
       },
     };
-    const activities = Array.from({ length: 10 }, (_, index) => ({
-      id: `material-${index + 1}`, title: `Material ${index + 1}`, state: 'PUBLISHED',
-      alternateLink: `https://classroom.google.com/c/course-1/m/material-${index + 1}/details`,
-      updateTime: '2026-08-17T11:30:00.000Z',
-    }));
+    // More pages than one notification may read, so synchronization is rejected.
+    let materialPages = 0;
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       if (url.toString() === 'https://oauth2.googleapis.com/token') {
@@ -303,16 +317,13 @@ describe('Google Pub/Sub HTTP push boundary', () => {
       if (url.pathname.endsWith('/teachers')) return new Response('{}');
       if (url.pathname.endsWith('/students')) return new Response('{}');
       if (url.pathname.endsWith('/courseWorkMaterials')) {
-        return new Response(JSON.stringify({ courseWorkMaterial: activities }));
+        materialPages += 1;
+        return new Response(JSON.stringify({
+          courseWorkMaterial: [{ id: `material-${materialPages}`, title: 'Material', state: 'PUBLISHED' }],
+          nextPageToken: `page-${materialPages + 1}`,
+        }));
       }
       if (url.pathname.endsWith('/courseWork')) return new Response('{}');
-      const material = /\/courseWorkMaterials\/(material-\d+)$/u.exec(url.pathname)?.[1];
-      if (material) return new Response(JSON.stringify({
-        id: material, title: material, state: 'PUBLISHED',
-        materials: material === 'material-1'
-          ? [{ link: { url: 'https://forms.google.com/budget', title: 'Budget resource' } }]
-          : [],
-      }));
       throw new Error(`unexpected ${init?.method ?? 'GET'} ${url.pathname}`);
     });
     const productionDeps = {

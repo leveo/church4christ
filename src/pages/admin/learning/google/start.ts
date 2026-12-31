@@ -32,6 +32,7 @@ interface GoogleOAuthStartDeps {
     readonly redirectUri: string;
     readonly keyRing: unknown;
     readonly nowEpochMs: number;
+    readonly requestEmailScope: boolean;
   }) => Promise<BegunGoogleOAuthState>;
   readonly now: () => number;
 }
@@ -68,7 +69,14 @@ function redirectError(): Response {
   });
 }
 
-async function readStartForm(request: Request): Promise<{ connectionId: number; revision: number }> {
+interface GoogleStartForm {
+  readonly connectionId: number;
+  readonly revision: number;
+  /** Staff opted in to the optional email permission used only for match suggestions. */
+  readonly requestEmailScope: boolean;
+}
+
+async function readStartForm(request: Request): Promise<GoogleStartForm> {
   const contentType = request.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (contentType !== 'application/x-www-form-urlencoded') throw new Error('form');
   const rawLength = request.headers.get('Content-Length');
@@ -100,10 +108,13 @@ async function readStartForm(request: Request): Promise<{ connectionId: number; 
   let params: URLSearchParams;
   try { params = new URLSearchParams(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new Error('form'); }
   const entries = [...params.entries()];
+  const requestEmailScope = params.get('email_suggestions') === '1';
   if (
-    entries.length !== 2
-    || entries[0]?.[0] === entries[1]?.[0]
-    || !entries.every(([key]) => key === 'connection_id' || key === 'revision')
+    entries.length !== (requestEmailScope ? 3 : 2)
+    || new Set(entries.map(([key]) => key)).size !== entries.length
+    || !entries.every(([key]) => (
+      key === 'connection_id' || key === 'revision' || (requestEmailScope && key === 'email_suggestions')
+    ))
   ) throw new Error('form');
   const connection = params.get('connection_id');
   const revision = params.get('revision');
@@ -117,7 +128,7 @@ async function readStartForm(request: Request): Promise<{ connectionId: number; 
     !Number.isInteger(connectionId) || connectionId > 2_147_483_647
     || !Number.isInteger(expectedRevision) || expectedRevision > 2_147_483_647
   ) throw new Error('form');
-  return { connectionId, revision: expectedRevision };
+  return { connectionId, revision: expectedRevision, requestEmailScope };
 }
 
 export function createGoogleOAuthStartHandler(
@@ -131,7 +142,7 @@ export function createGoogleOAuthStartHandler(
       status: 405, headers: { ...SAFE_HEADERS, Allow: 'POST' },
     });
     if (!hasSameOriginProvenance(request)) return new Response(null, { status: 403, headers: SAFE_HEADERS });
-    let form: { connectionId: number; revision: number };
+    let form: GoogleStartForm;
     try { form = await readStartForm(request); } catch { return redirectError(); }
     try {
       const sessionBinding = cookies.get(SESSION_COOKIE)?.value;
@@ -149,6 +160,7 @@ export function createGoogleOAuthStartHandler(
         redirectUri,
         keyRing,
         nowEpochMs: dependencies.now(),
+        requestEmailScope: form.requestEmailScope,
       });
       const authorization = new URL(begun.authorizationUrl);
       if (

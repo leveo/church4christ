@@ -58,6 +58,7 @@ export function translatePlaceholders(sql: string): string {
 
 /** One prepared statement: holds SQL + bound values; executes lazily. */
 class PgStatement implements AppStatement {
+  readonly dialect = 'postgres' as const;
   constructor(
     private readonly exec: (sql: string, params: unknown[]) => Promise<postgres.RowList<postgres.Row[]>>,
     readonly sqlText: string,

@@ -69,8 +69,16 @@ record the backup timestamp and the source revision.
 Back up:
 
 1. **Database**
-   - D1: export the remote database to a protected local path, using the configured database
-     name in place of `<database-name>`:
+   - D1: from a checkout newer than 1.9.1, `npm run backup` saves the export together with a
+     `.manifest.json` file that holds the row counts. `DB` is the binding in that checkout's
+     `wrangler.jsonc`, so check that it names the right database:
+
+     ```bash
+     npm run backup -- d1 /secure/backups/church4christ-before-upgrade.sql --source DB --remote
+     ```
+
+     The command stops on a D1 database from before 1.8.0. For those, or without the command, use
+     Wrangler with the configured database name in place of `<database-name>`:
 
      ```bash
      npx wrangler d1 export <database-name> --remote \
@@ -78,7 +86,10 @@ Back up:
      ```
 
    - Supabase/Postgres: prefer the provider's managed backup or snapshot and verify its restore
-     instructions. When a CLI export is required, keep connection metadata and the password in
+     instructions. On Supabase, make [its own three exports](supabase-setup.md#10-what-stays-on-cloudflare):
+     `npm run backup` has not been tried on a live Supabase project. On other PostgreSQL servers, for a database from 1.9.0 or later, use
+     `npm run backup -- postgres` as shown in the [practice restore guide](restore.md#postgresql);
+     it also saves a `.manifest.json` file. Otherwise run `pg_dump`. Keep connection metadata and the password in
      separate libpq files outside the repository. The service file must not contain a password;
      both files must be owned by the operator and restricted to mode `0600`:
 
@@ -108,13 +119,17 @@ Back up:
    do not put secret values in Git, a ticket, a changelog, `wrangler.jsonc`, or the backup
    manifest. Store values only in the approved secret manager.
 
-Verify that the database backup can be read by its restore tool and that the R2 copy contains
-expected recent uploads. A backup that has never been restored in a test environment is not
-a recovery plan. Restoring the exports above has known problems; read [Backups](#backups) first.
+Then practice restoring the backup with `npm run restore`, following the
+[practice restore guide](restore.md), and check that the R2 copy contains expected recent uploads. A
+backup that has never been restored in a test environment is not a recovery plan. Read
+[what the commands prove](#what-the-commands-prove) before you rely on the result. Restoring by hand
+with `pg_restore`, `psql` or Wrangler has known problems; read [Backups](#backups) first.
 
 ## 3. Rehearse the target revision in staging
 
-Restore a recent production backup into an isolated staging database and R2 bucket. Keep
+Restore a recent production backup into an isolated staging database and R2 bucket. Use
+`npm run restore` for the database ([practice restore guide](restore.md)); it needs an empty target
+and refuses backups from [older versions](#backups-you-already-have). Keep
 staging email and payment paths non-production, and point all bindings at staging resources.
 Never run automated tests or seed commands against production data.
 
@@ -304,10 +319,12 @@ Code rollback and data recovery are different operations:
 - **Code rollback:** redeploy the previously recorded immutable revision only when it remains
   compatible with the schema after the forward migrations. Reverting Worker code does not
   undo database or R2 changes.
-- **Database restore:** restore the verified pre-upgrade D1 export, D1 point-in-time state, or
-  Postgres backup when the old code requires the old schema or when data was corrupted. This
+- **Database restore:** restore the verified pre-upgrade backup into a new, empty database with
+  `npm run restore` ([practice restore guide](restore.md)), or use the provider's own recovery, when the
+  old code requires the old schema or when data was corrupted. This
   discards database writes made after the backup/restore point; account for that data loss and
-  communicate it before restoring. Restores have known problems; read [Backups](#backups) first.
+  communicate it before restoring. Hosted backups and D1 Time Travel were not tested; read
+  [Backups](#backups) first.
 - **R2 restore:** recover media independently when objects were changed or deleted. Restoring
   the database alone cannot recover an R2 object.
 - **Configuration and secrets:** restore bindings, routes, schedules, configuration, and
@@ -796,11 +813,12 @@ exports of a made-up 1.9.0 site into empty local databases:
 - **Not tested:** Supabase's managed backups and D1 Time Travel. Time Travel overwrites the database in place,
   so do not practice with it on the live site.
 
-This also applies to the staging restore in [section 3](#3-rehearse-the-target-revision-in-staging) and the
-database restore in [section 5](#5-recovery-boundaries). Until a tested restore
-command is part of a release, practice on a new, empty database, never on the live
+These are problems of restoring by hand, on any version. Versions after 1.9.1 have commands that avoid
+them: see [Backup and restore commands](#backup-and-restore-commands). If you restore by hand anyway, for
+the staging copy in [section 3](#3-rehearse-the-target-revision-in-staging) or a recovery in
+[section 5](#5-recovery-boundaries), use a new, empty database, never the live
 one. Treat any error as an incomplete restore, and compare the number of rows in every table with the
-original.
+original, first of all in the three tables above.
 
 **If a restore into staging fails:** coming from 1.9.0, there is no migration to rehearse, so you can try this
 version on a staging site with made-up data instead. That does not show that your own backup can be restored.
@@ -829,15 +847,32 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
 ## Unreleased changes after 1.9.1
 
-No database migration, binding, secret, or setting on either backend.
+The changes in this section need no database migration, binding, or secret on either backend. There is one new
+choice, for the children's check-in. Learning has a migration: see
+[its own section](#learning-programs-participant-links-and-larger-classes-after-191).
 
 ### Children's check-in follow-up
 
+- **If your church never checks children out, choose Children → Kiosk → Pickup → Check-in only right after
+  upgrading.** Pickup stays recorded until you do. A visit that nobody closes then keeps the child from
+  checking in to another event, as before, and now also after midnight, for twelve hours after check-in. That
+  event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
+- **If you record pickup,** the kiosk accepts the code for twelve hours after check-in, also after midnight,
+  and **Today** lists a visit left open until the end of the next day.
 - **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open
   **Children → Today** and household pages. A page opened before the upgrade cannot check a child in, check a child
-  out from **Today**, or change a family member; it asks for another look or shows a general error.
-- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes. The
-  kiosk then asks them to see a staff member, who can check the child out under **Children → Today**.
+  out from **Today**, or change a family member; it asks for another look.
+- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes, and
+  fifty from all connections together pause it everywhere. The kiosk then asks the family to see a staff member,
+  who can check the child out under **Children → Today**.
+- **When the last adult leaves a household on their own profile page,** it closes, also if a child has earlier
+  check-ins. A child who is still checked in is then finished under **Children → Today**, because the kiosk no
+  longer shows the family.
+- **Staff can no longer remove the last adult or make them a child** while the household has other members. They
+  add or link another adult first, or remove the children one by one. Deleting a person's profile stays possible
+  and keeps the household and its children.
+- **Look at People once after upgrading.** Households without an adult, also from before the upgrade, are listed
+  there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
   its pickups there. Its kiosk link stays closed.
 - **If you go back to 1.9.1,** reopen the same pages again.
@@ -853,6 +888,49 @@ No database migration, binding, secret, or setting on either backend.
   saves. It asks the person to open it again and choose the campus. Before, it could save under the new campus.
 - **Your own scripts** that send changes to staff pages must add `page_campus` to the address: the number of the
   selected campus, or `all` for **All campuses**. Every staff page names it in `<meta name="page_campus">`.
+
+### Backup and restore commands
+
+`npm run backup` saves a database together with a `.manifest.json` file: a checksum, the last migration and the
+number of rows in every table. `npm run restore` loads a backup into a new, empty database and checks it. The
+[practice restore guide](restore.md) has every step. Practice on a private computer, never on the live site.
+
+If the nightly D1 backup is on, it writes the same kind of manifest beside each file, from the first night after you
+deploy. The dashboard shows when the row counts could not be confirmed.
+
+#### What the commands prove
+
+- With a matching manifest, the file is unchanged since the backup, the migration history is complete, every
+  table has the recorded number of rows, and the main links between people, households, groups, check-ins and
+  registrations are intact. On PostgreSQL the numbers of constraints, triggers, access policies and tables with row
+  security match too. If anything came back short, the restore stops and never reports success.
+- They do not compare single values. A D1 export can change some line breaks, NUL characters and very large numbers. With a
+  manifest, the command names up to ten rows to check, or gives the total if there are more. It does not repair them.
+  Without a manifest, it can only say that this was not checked.
+- They do not cover uploaded media or Worker secrets.
+- We tested them with made-up data on local databases: D1 in the local emulator, and PostgreSQL 16 and 18. We
+  did not test a live Cloudflare or Supabase account, Supabase's managed backups, `supabase db dump`, or D1 Time
+  Travel. `npm run restore` refuses a target that is not empty. That includes a new Supabase project, because
+  Supabase puts its own tables in it. Expect a backup taken from a live Supabase database to stop during a practice
+  restore too; see [the limits](restore.md#postgresql).
+
+#### Backups you already have
+
+Keep them all. You do not have to upgrade the live site to test one: use a separate checkout of a version after
+1.9.1 on a private computer.
+
+- **D1 SQL exports and nightly files** from 1.8.0 or later, and **PostgreSQL custom dumps** (`pg_dump
+  --format=custom`) from 1.9.0 or later, unless they come from a live Supabase database: try them with `npm run restore`. They have no manifest, so the command
+  reports that completeness cannot be confirmed. Compare its row counts with your own records. On PostgreSQL it
+  warns if `service_attendance`, `service_type_checkin_events` or `newcomer_activity` is empty; that is normal only
+  if your church never used those features.
+- **Older backups** are refused, because their migration history is too short. Keep each one together with the
+  source version that made it. After you upgrade, make a new backup with `npm run backup`.
+- **Plain SQL files from PostgreSQL**, including those from `supabase db dump`, are refused. Restoring one with
+  `psql` can leave the same three tables empty without a clear error. Make a custom dump as well while the
+  original database still exists.
+- **A database that you restored by hand earlier** may already lack those rows, and so may every backup made from
+  it since. Check the three tables there, and keep the original dump: it can still contain the rows.
 
 ## Expenses are held back (main from 27 to 30 December 2026)
 
@@ -921,3 +999,33 @@ If it returns a row, you installed or updated from `main` in those days:
 
 When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
 with the normal migrate command, even if they already ran a later number.
+
+## Learning: programs, participant links and larger classes (after 1.9.1)
+
+- **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
+  (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
+  (`npm run db:migrate:supabase`). It replaces one trigger so that staff can remove a participant
+  link, and adds two counters to `learning_sync_runs` for the items a synchronization left out. They
+  start at 0. No stored record changes.
+- **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
+  whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
+  is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
+  class at a time, so press **Sync now** for each class after you deploy. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
+- **Members see courses only through a link that staff confirmed.** Links that already exist keep
+  working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
+  beside each course to link everyone else.
+- **People who are inactive, deleted, merged, or no longer in the connection's campus** stop seeing
+  Learning courses.
+- **Google Classroom email permission is optional.** Existing connections keep working without it.
+  To get suggestions, add the scope to your consent screen and authorize again with the box ticked;
+  see the [deployment runbook](deploy.md#google-classroom-oauth-and-optional-pubsub).
+- **Canvas needs one new API permission.** Add
+  `url:GET|/api/v1/courses/:course_id/students/submissions` to the Canvas developer key before you
+  deploy, then authorize each Canvas connection again. Until then its synchronization may stop and ask
+  staff to authorize; members keep the last result. See the
+  [deployment runbook](deploy.md#canvas-oauth-and-signed-live-events).
+- **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
+  secrets that you already set.
+- **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
+- **Setup doctor** expects the new migration to be recorded.
+- No down migration. The previous version runs with the changed trigger and the two extra columns.

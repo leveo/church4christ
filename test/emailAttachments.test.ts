@@ -15,7 +15,7 @@ describe('buildMime without attachments', () => {
     expect(mime).not.toContain('Content-Disposition');
     expect(mime.endsWith('--\r\n')).toBe(true);
     // An empty list is the same as none.
-    const normalize = (m: string) => m.replace(/b_[0-9a-f]{32}/g, 'B');
+    const normalize = (m: string) => m.replace(/b_[0-9a-f]{32}/g, 'B').replace(/^(Date|Message-ID): .*$/gm, '$1');
     expect(normalize(buildMime('from@example.com', { ...base, attachments: [] }))).toBe(normalize(mime));
   });
 });

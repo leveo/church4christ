@@ -49,6 +49,8 @@
     "onboard": "node scripts/onboard/index.mjs",
     "setup": "node scripts/setup/index.mjs",
     "doctor": "node scripts/setup/index.mjs --doctor",
+    "restore": "node scripts/db/restore.mjs",
+    "backup": "node scripts/db/backup.mjs",
     "release:rehearse": "node scripts/release/rehearse-upgrade.mjs --d1",
     "planning-center:convert": "node scripts/planning-center/index.mjs",
     "docs:generate": "node scripts/docs/generate-capabilities.mjs",

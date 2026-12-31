@@ -102,8 +102,9 @@ export function accessCases() {
         await setPersonFlags(db, 52, { role: 'admin', adminAreas: ['serve', 'people'] });
         const membership = { campusId: 77, personId: 52, role: 'admin' as const, finance: false };
         await upsertCampusMembership(db, { ...membership, active: true, adminAreas: ['serve', 'people'] });
+        // The seeded plans of this service type are all on Sundays, so a Wednesday is always free.
         await db.prepare(`INSERT INTO plans (id, campus_id, service_type_id, plan_date, title)
-          VALUES (77,77,1,date('now','+10 days'),'East Plan')`).run();
+          VALUES (77,77,1,date('now','weekday 3','+7 days'),'East Plan')`).run();
         await db.prepare(`INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status, assigned_by)
           VALUES (77,77,1,52,'C','report@example.test')`).run();
         const cookie = await session(db, 52);
@@ -245,8 +246,14 @@ export function accessCases() {
       const edit = await post(path, '_action=removeDependent' + await memberFields(db, 8), { cookie });
       expect(edit.status).toBe(200);
       const body = await edit.text();
-      expect(body).toContain('Only adult members of a household can change it.');
+      expect(body).toContain('Nothing was saved because this household has changed');
       expect(body).not.toContain('Noah Lin');
+      // The answer is the same for a child or adult of another household and for nobody.
+      for (const other of ['&member_id=99999&member_created=', await memberFields(db, 4)]) {
+        const same = await post(path, '_action=removeDependent' + other, { cookie });
+        expect(same.status).toBe(200);
+        expect(await same.text()).toBe(body);
+      }
       expect(await db.prepare('SELECT display_name FROM household_members WHERE id=8 AND household_id=2').first())
         .toEqual({ display_name: 'Noah Lin' });
       // The seeded child has check-in history and cannot be deleted even by family.
@@ -288,16 +295,18 @@ export function accessCases() {
       const member = await memberFields(db, 5);
       const forms = ['updateProfile', 'setOwner'].map(action => '_action=' + action +
         '&household_id=2' + member + '&first_name=New&last_name=Name&display_name=New+Name');
-      for (const form of forms) {
+      // The answer is the same for a member of another household and for nobody.
+      const nobody = forms.map(form => form.replace('member_id=5', 'member_id=99999'));
+      for (const form of [...forms, ...nobody]) {
         const edit = await post(household, form, { cookie });
         expect(edit.status).toBe(303);
-        expect(edit.headers.get('location')).toBe('/en/my/household?err=generic');
+        expect(edit.headers.get('location')).toBe('/en/my/household?err=changed');
       }
       expect(await rows()).toEqual(before);
       // A page that showed the previous holder of this id changes nothing.
       for (const form of forms) {
         const old = form.replace(/member_created=[^&]*/, 'member_created=2001-01-01+00:00:00');
-        expect((await post(household, old, { cookie: owner })).headers.get('location')).toBe('/en/my/household?err=generic');
+        expect((await post(household, old, { cookie: owner })).headers.get('location')).toBe('/en/my/household?err=changed');
       }
       expect(await rows()).toEqual(before);
       for (const form of forms) expect((await post(household, form, { cookie: owner })).status).toBe(303);
@@ -325,11 +334,11 @@ export function accessCases() {
       await db.prepare('UPDATE people SET avatar_url=? WHERE id=9').bind(photo).run();
       // An owner elsewhere and a non-owner in this household must both be refused.
       for (const actor of [2, 4]) {
-        expect(await removeAvatar(actor)).toBe('/en/my/household?err=generic');
+        expect(await removeAvatar(actor)).toBe('/en/my/household?err=' + (actor === 2 ? 'changed' : 'generic'));
         expect(await saved()).toBe(photo);
       }
       await db.prepare('UPDATE household_members SET is_owner=1 WHERE id=4').run();
-      expect(await removeAvatar(4, '&member_id=5&member_created=2001-01-01+00:00:00')).toBe('/en/my/household?err=generic');
+      expect(await removeAvatar(4, '&member_id=5&member_created=2001-01-01+00:00:00')).toBe('/en/my/household?err=changed');
       expect(await saved()).toBe(photo);
       expect(await removeAvatar(4)).toBe('/en/my/household?ok=avatar');
       expect(await saved()).toBeNull();

@@ -1,0 +1,112 @@
+---
+// The check-in list on the Today tab: cards on a phone, a table from the small
+// breakpoint up. `checkin` shows who checked in and nothing about pickup, `codes`
+// adds the pickup code to compare, and `pickup` adds the times and staff checkout.
+import AvatarInitials from '../../AvatarInitials.astro';
+import { t } from '../../../lib/i18n';
+import type { Locale } from '../../../lib/locales';
+import { utcToDatetimeLocal } from '../../../lib/dates';
+import type { RosterRow } from '../../../lib/checkinDb';
+import { card, th, td, btnSecondary } from '../../../lib/adminUi';
+
+interface Props {
+  rows: RosterRow[];
+  lang: Locale;
+  show: 'checkin' | 'codes' | 'pickup';
+  /** The rows can come from several campuses. */
+  campus: boolean;
+}
+const { rows, lang, show, campus } = Astro.props;
+const withCode = show !== 'checkin';
+const withPickup = show === 'pickup';
+const columns = 4 + (campus ? 1 : 0) + (withCode ? 1 : 0) + (withPickup ? 2 : 0);
+
+/** UTC 'YYYY-MM-DD HH:MM:SS' -> local 'HH:MM' (each list covers one day, so
+ * the date portion is redundant on screen). */
+function timeOf(utcSql: string | null): string {
+  if (!utcSql) return '—';
+  const local = utcToDatetimeLocal(utcSql);
+  return local ? local.split('T')[1] : '—';
+}
+/** A visit admitted without a code never needs checkout. */
+const canCheckOut = (row: RosterRow) => withPickup && row.checkedOutAt === null && row.securityCode !== '';
+---
+
+<ul class="grid gap-3 sm:hidden" data-roster-cards>
+  {rows.length === 0 ? (
+    <li class={`${card} text-sm text-ink-muted`}>{t(lang, 'admin.children.today.empty')}</li>
+  ) : (
+    rows.map((row) => (
+      <li class="rounded-lg border border-border bg-surface-raised p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="gathering-identity min-w-0 font-semibold"><AvatarInitials name={row.childName} sizeClass="h-10 w-10 text-sm" /><span class="break-words">{row.childName}</span></div>
+          {withCode && row.securityCode && <p class="shrink-0 rounded-md bg-primary-soft px-3 py-1 font-mono text-2xl font-bold tabular-nums text-on-primary-soft" aria-label={t(lang, 'admin.children.today.code')}>{row.securityCode}</p>}
+        </div>
+        <p class="mt-2 text-sm text-ink-muted">{row.householdName} · {row.eventName}{campus && ` · ${row.campusName}`}</p>
+        <dl class="mt-3 flex gap-6 text-sm">
+          <div><dt class="text-xs text-ink-muted">{t(lang, 'admin.children.today.in')}</dt><dd class="tabular-nums">{timeOf(row.checkedInAt)}</dd></div>
+          {withPickup && <div><dt class="text-xs text-ink-muted">{t(lang, 'admin.children.today.out')}</dt><dd class="tabular-nums">{timeOf(row.checkedOutAt)}</dd></div>}
+        </dl>
+        {canCheckOut(row) && (
+          <form method="post" class="mt-3">
+            <input type="hidden" name="action" value="checkout" />
+            <input type="hidden" name="checkinId" value={row.checkinId} />
+            <input type="hidden" name="visitCode" value={row.securityCode} />
+            <input type="hidden" name="visitTime" value={row.checkedInAt} />
+            <button type="submit" class={`${btnSecondary} w-full`}>{t(lang, 'admin.children.today.checkout')}</button>
+          </form>
+        )}
+      </li>
+    ))
+  )}
+</ul>
+<div class="gathering-table-wrap hidden sm:block">
+  <table class="gathering-table">
+    <thead class="bg-surface-sunken">
+      <tr>
+        <th class={th}>{t(lang, 'admin.children.today.child')}</th>
+        <th class={th}>{t(lang, 'admin.children.today.household')}</th>
+        <th class={th}>{t(lang, 'admin.children.today.event')}</th>
+        {campus && <th class={th}>{t(lang, 'admin.campuses.campus')}</th>}
+        {withCode && <th class={th}>{t(lang, 'admin.children.today.code')}</th>}
+        <th class={th}>{t(lang, 'admin.children.today.in')}</th>
+        {withPickup && <th class={th}>{t(lang, 'admin.children.today.out')}</th>}
+        {withPickup && <th class={th}></th>}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.length === 0 ? (
+        <tr>
+          <td colspan={columns} class={`${td} text-ink-muted`}>{t(lang, 'admin.children.today.empty')}</td>
+        </tr>
+      ) : (
+        rows.map((row) => (
+          <tr class="border-t border-border">
+            <td class={`${td} font-medium`}><div class="gathering-identity"><AvatarInitials name={row.childName} sizeClass="h-8 w-8 text-xs" />{row.childName}</div></td>
+            <td class={td}>{row.householdName}</td>
+            <td class={td}>{row.eventName}</td>
+            {campus && <td class={td}>{row.campusName}</td>}
+            {withCode && <td class={`${td} tabular-nums`}>{row.securityCode || '—'}</td>}
+            <td class={`${td} tabular-nums`}>{timeOf(row.checkedInAt)}</td>
+            {withPickup && <td class={`${td} tabular-nums`}>{timeOf(row.checkedOutAt)}</td>}
+            {withPickup && (
+              <td class={td}>
+                {canCheckOut(row) && (
+                  <form method="post">
+                    <input type="hidden" name="action" value="checkout" />
+                    <input type="hidden" name="checkinId" value={row.checkinId} />
+                    <input type="hidden" name="visitCode" value={row.securityCode} />
+                    <input type="hidden" name="visitTime" value={row.checkedInAt} />
+                    <button type="submit" class={btnSecondary}>
+                      {t(lang, 'admin.children.today.checkout')}
+                    </button>
+                  </form>
+                )}
+              </td>
+            )}
+          </tr>
+        ))
+      )}
+    </tbody>
+  </table>
+</div>

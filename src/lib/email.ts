@@ -120,6 +120,17 @@ function dispositionFilename(raw: string): string {
   return `filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
+/** Labels of letters, digits and inner hyphens, joined by single dots. */
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+
+/** A new, globally unique Message-ID (RFC 5322) under the sender's domain, or under a
+ *  reserved one when the sender setting has no plain host name. Cloudflare documents that
+ *  its email service refuses a raw message without a Message-ID. */
+function messageId(from: string): string {
+  const domain = /@([^@]*)$/.exec(from)?.[1] ?? '';
+  return `<${crypto.randomUUID()}@${HOST_NAME.test(domain) ? domain : 'church4christ.invalid'}>`;
+}
+
 /** Build the MIME message: multipart/alternative (base64 text + html parts), wrapped
  *  in multipart/mixed when there are attachments. */
 export function buildMime(from: string, msg: SendEmailInput): string {
@@ -130,6 +141,8 @@ export function buildMime(from: string, msg: SendEmailInput): string {
     `From: ${PRODUCT_NAME} <${headerSafe(from)}>`,
     `To: ${headerSafe(msg.to)}`,
     `Subject: ${encodeHeader(headerSafe(msg.subject))}`,
+    `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+    `Message-ID: ${messageId(from)}`,
     'MIME-Version: 1.0',
     ...(mixed
       ? [`Content-Type: multipart/mixed; boundary="${mixed}"`, '', `--${mixed}`]

@@ -25,7 +25,9 @@ describe('Google Classroom registration API and renewal persistence', () => {
       });
       return new Response(JSON.stringify({
         registrationId: 'registration-new', expiryTime: '2026-08-24T12:00:00.000Z',
-      }), { headers: { 'content-type': 'application/json', 'content-length': '77' } });
+        // Google answers with the whole registration, and may add to it.
+        feed: { feedType: 'COURSE_WORK_CHANGES' }, laterField: true,
+      }), { headers: { 'content-type': 'application/json' } });
     });
     await expect(createGoogleClassroomRegistration({
       accessToken: 'private-access', externalCourseId: 'course-1', feedType: 'COURSE_WORK_CHANGES',

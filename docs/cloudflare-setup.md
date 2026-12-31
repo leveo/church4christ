@@ -166,7 +166,8 @@ schedule.
 - **Keep control of your code and data.** Data lives in the Cloudflare D1 or Supabase
   account you select. Export it periodically; D1's optional nightly export is described in
   `deploy.md`, and Supabase needs the backup plan described in `supabase-setup.md`.
-  Restoring an export has known problems; read [Backups](upgrade.md#backups) first.
+  [Practice restoring a backup](restore.md) with `npm run restore` before you rely on it, never on the
+  live site. Restoring by hand has [known problems](upgrade.md#backups).
 - **Operate it deliberately.** Read [`SECURITY.md`](../SECURITY.md), never share secret
   keys or commit `.dev.vars`, and keep up with dependency updates, backups, restore tests,
   and monitoring.

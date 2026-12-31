@@ -10,7 +10,7 @@ import {
   cleanupGoogleClassroomRegistrationTask,
   type GoogleCleanupClock,
 } from './learningGoogleCleanup';
-import type { LearningMappedCourseRecord } from './learningDb';
+import { endUnmappedLearningEnrollments, type LearningMappedCourseRecord } from './learningDb';
 import {
   LEARNING_LIMITS,
   learningValidation,
@@ -275,7 +275,8 @@ export async function commitGoogleClassroomCourseMapping(
       WHERE id=?4 AND provider='google_classroom' AND status='active' AND revision=?5
         AND deleted_at IS NULL AND operation_marker IS NULL
         AND EXISTS (SELECT 1 FROM learning_programs p
-          WHERE p.id=?6 AND p.status='active' AND p.deleted_at IS NULL)
+          WHERE p.id=?6 AND p.status='active' AND p.deleted_at IS NULL
+            AND p.campus_id=learning_provider_connections.campus_id)
         AND (SELECT COUNT(*) FROM learning_google_registrations r
           WHERE r.connection_id=?4 AND r.external_course_id=?7)=?8
         AND (SELECT COUNT(*) FROM learning_google_registrations r
@@ -286,10 +287,13 @@ export async function commitGoogleClassroomCourseMapping(
         course.externalCourseId, expectedRegistrationIds.length,
         expectedRegistrationIds[0] ?? null, expectedRegistrationIds[1] ?? null,
       ),
+    endUnmappedLearningEnrollments(db, {
+      connectionId, externalCourseId: course.externalCourseId, revision: claimedRevision, marker,
+    }),
     db.prepare(`INSERT INTO learning_courses
-      (program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
+      (campus_id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
        provider_updated_at,last_synced_at,created_at,updated_at,deleted_at)
-      SELECT ?1,c.id,'google_classroom',?2,?3,?4,'active',?5,?6,datetime('now'),datetime('now'),NULL
+      SELECT c.campus_id,?1,c.id,'google_classroom',?2,?3,?4,'active',?5,?6,datetime('now'),datetime('now'),NULL
       FROM learning_provider_connections c
       WHERE c.id=?7 AND c.revision=?8 AND c.operation_marker=?9
       ON CONFLICT(connection_id,external_course_id) DO UPDATE SET
@@ -302,8 +306,8 @@ export async function commitGoogleClassroomCourseMapping(
         programId, course.externalCourseId, course.displayName, course.launchUrl,
         course.providerUpdatedAt, course.lastSyncedAt, connectionId, claimedRevision, marker,
       ),
-    db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-      SELECT r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
+    db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+      SELECT r.campus_id,r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
       WHERE r.connection_id=?1 AND r.external_course_id=?2
         AND EXISTS (SELECT 1 FROM learning_provider_connections c
           WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)
@@ -316,8 +320,8 @@ export async function commitGoogleClassroomCourseMapping(
   ];
   for (const registration of registrations) {
     statements.push(db.prepare(`INSERT INTO learning_google_registrations
-      (connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time,updated_at)
-      SELECT c.id,?1,?2,?3,?4,?5,datetime('now') FROM learning_provider_connections c
+      (campus_id,connection_id,external_course_id,feed_type,registration_id,topic_name,expiry_time,updated_at)
+      SELECT c.campus_id,c.id,?1,?2,?3,?4,?5,datetime('now') FROM learning_provider_connections c
       JOIN learning_courses lc ON lc.connection_id=c.id AND lc.external_course_id=?1
       WHERE c.id=?6 AND c.revision=?7 AND c.operation_marker=?8
         AND lc.provider='google_classroom' AND lc.lifecycle_state='active' AND lc.deleted_at IS NULL`)
@@ -343,7 +347,7 @@ export async function commitGoogleClassroomCourseMapping(
     const results = await db.batch(statements);
     if (!Array.isArray(results) || results.length !== statements.length) invalid();
     if (affected(results[0]) !== 1) throw new LearningGoogleRegistrationLifecycleConflictError();
-    const courseRows = resultRows(results[1], 1);
+    const courseRows = resultRows(results[2], 1);
     const finalRows = resultRows(results.at(-1), 1);
     if (courseRows.length !== 1 || finalRows.length !== 1) throw new LearningGoogleRegistrationLifecycleConflictError();
     if (integer(finalRows[0].connection_id) !== connectionId || integer(finalRows[0].revision) !== claimedRevision) invalid();
@@ -409,8 +413,8 @@ export async function commitGoogleClassroomCourseUnmap(
           connectionId, expectedRevision, courseId, expectedRegistrationIds.length,
           expectedRegistrationIds[0] ?? null, expectedRegistrationIds[1] ?? null,
         ),
-      db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-        SELECT r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
+      db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+        SELECT r.campus_id,r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
         WHERE r.connection_id=?1 AND r.external_course_id=?2
           AND EXISTS (SELECT 1 FROM learning_provider_connections c
             WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)
@@ -425,6 +429,9 @@ export async function commitGoogleClassroomCourseUnmap(
         AND EXISTS (SELECT 1 FROM learning_provider_connections c
           WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)`)
         .bind(connectionId, courseId, claimedRevision, marker),
+      endUnmappedLearningEnrollments(db, {
+        connectionId, externalCourseId: courseId, revision: claimedRevision, marker,
+      }),
       db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,operation_expires_at=NULL,
         updated_by_person_id=?1,updated_at=datetime('now')
         WHERE id=?2 AND revision=?3 AND operation_marker=?4
@@ -436,9 +443,9 @@ export async function commitGoogleClassroomCourseUnmap(
         RETURNING id AS connection_id,revision`)
         .bind(actor, connectionId, claimedRevision, marker, courseId),
     ]);
-    if (!Array.isArray(results) || results.length !== 5) invalid();
+    if (!Array.isArray(results) || results.length !== 6) invalid();
     if (affected(results[0]) !== 1) throw new LearningGoogleRegistrationLifecycleConflictError();
-    const rows = resultRows(results[4], 1);
+    const rows = resultRows(results[5], 1);
     if (rows.length !== 1 || integer(rows[0].revision) !== claimedRevision) {
       throw new LearningGoogleRegistrationLifecycleConflictError();
     }

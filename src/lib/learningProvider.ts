@@ -1,3 +1,4 @@
+import type { LearningLeftOut } from './learningLeftOut';
 import {
   LEARNING_ERROR_CODES,
   LEARNING_LIMITS,
@@ -195,12 +196,16 @@ export interface LearningSyncResourcesRequest {
   readonly operation: LearningOperationContext;
 }
 
-export interface LearningSubmissionReadSubject extends LearningActivitySubject {
+export interface LearningSubmissionReadSubject extends LearningCourseSubject {
+  /** Null reads every assignment of the course in one paged list. */
+  readonly externalActivityId: string | null;
   readonly externalEnrollmentId: string | null;
 }
 
 export interface LearningSyncSubmissionsRequest {
   readonly subject: LearningSubmissionReadSubject;
+  /** Learners to read in a course-wide list; null reads the whole class. */
+  readonly externalUserIds: readonly string[] | null;
   readonly page: LearningPageRequest;
   readonly operation: LearningOperationContext;
 }
@@ -245,6 +250,8 @@ export interface LearningProviderNotification extends LearningProviderSubject {
  */
 export interface LearningProvider {
   readonly provider: LearningProviderKind;
+  /** What the reads of this adapter left out so far. One adapter serves one synchronization. */
+  readonly leftOut?: LearningLeftOut;
   healthCheck(request: LearningHealthRequest): Promise<LearningProviderHealth>;
   listCourses(request: LearningListCoursesRequest): Promise<LearningProviderPage<LearningCourse>>;
   syncCourse(request: LearningSyncCourseRequest): Promise<LearningCourse>;
@@ -583,7 +590,7 @@ function expectedPageProof(
       || scope.externalActivityId === null
       || scope.externalEnrollmentId !== null
     ) learningValidation.invalid();
-  } else if (scope.externalCourseId === null || scope.externalActivityId === null) {
+  } else if (scope.externalCourseId === null) {
     learningValidation.invalid();
   }
   return Object.freeze({
@@ -784,7 +791,9 @@ function normalizeSubmissionReadSubject(value: unknown): LearningSubmissionReadS
     provider: learningValidation.oneOf(row.provider, LEARNING_PROVIDERS),
     connectionId: learningValidation.integer(row.connectionId, 1),
     externalCourseId: learningValidation.externalId(row.externalCourseId),
-    externalActivityId: learningValidation.externalId(row.externalActivityId),
+    externalActivityId: row.externalActivityId === null
+      ? null
+      : learningValidation.externalId(row.externalActivityId),
     externalEnrollmentId: row.externalEnrollmentId === null
       ? null
       : learningValidation.externalId(row.externalEnrollmentId),
@@ -896,8 +905,15 @@ export function normalizeLearningSyncSubmissionsRequest(
   value: unknown,
   now: number,
 ): LearningSyncSubmissionsRequest {
-  const row = learningValidation.exactRecord(value, ['subject', 'page', 'operation']);
+  const row = learningValidation.exactRecord(value, ['subject', 'externalUserIds', 'page', 'operation']);
   const subject = normalizeSubmissionReadSubject(row.subject);
+  const externalUserIds = row.externalUserIds === null ? null : Object.freeze(
+    learningValidation.dataArray(row.externalUserIds, LEARNING_LIMITS.maxPageItems)
+      .map((item) => learningValidation.externalId(item)),
+  );
+  if (externalUserIds !== null && (
+    externalUserIds.length === 0 || new Set(externalUserIds).size !== externalUserIds.length
+  )) learningValidation.invalid();
   const page = normalizeLearningPageRequest(row.page);
   const operation = operationBoundToScope(
     row.operation,
@@ -909,7 +925,7 @@ export function normalizeLearningSyncSubmissionsRequest(
     ),
     now,
   );
-  return Object.freeze({ subject, page, operation });
+  return Object.freeze({ subject, externalUserIds, page, operation });
 }
 
 export function normalizeLearningBuildLaunchRequest(

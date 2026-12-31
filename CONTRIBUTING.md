@@ -197,9 +197,9 @@ Once a migration is merged into `main` or applied to a persistent, shared, or de
 installation, never edit, rename, delete, or reorder it. Before merge, a disposable local or
 CI database may be reset and rebuilt while its proposed migration remains under review; that
 does not establish a permanent freeze boundary. Merge to `main` does. The current `main`
-baseline is already frozen: D1 files `0001` through `0057` in `migrations/`, and Supabase
-files `0001` through `0050` in `migrations-supabase/`. Add a new numbered forward migration
-for every correction. Supabase number `0051` is reserved, so the next one is `0052`; see
+baseline is already frozen: D1 files `0001` through `0058` in `migrations/`, and Supabase
+files `0001` through `0050` and `0052` in `migrations-supabase/`. Add a new numbered forward migration
+for every correction. Supabase number `0051` is reserved, so the next one is `0053`; see
 [the one exception](docs/release-process.md#the-one-exception-supabase-0051). A change to both
 backends is a pair of files, and the opening comment of each names the other
 (`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);
@@ -291,6 +291,9 @@ Keep this on its **own** port and container, separate from the dev Postgres in
 its files in parallel. Each run migrates a template once and copies it into a separate
 database per file. The login needs `CREATEDB`. Teardown removes only databases from this
 run (`<database>_vitest_<run-id>_*`). An interrupted run can leave copies in the test container.
+`test/pg/restoreRoundTrip.test.ts` also needs `psql`, `pg_dump` and `pg_restore`. When they are
+not installed, set `PG_TOOLS_CONTAINER=c4c-pg-test` to use the ones in that container. Without
+either, the file is skipped locally; CI fails on a skipped test.
 The Postgres end-to-end smoke test (`DATABASE_URL=… npm run test:e2e:pg`) still resets the
 database named in `DATABASE_URL` itself, so never point any of these at a server that holds
 data you care about.

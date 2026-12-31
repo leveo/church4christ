@@ -4,8 +4,10 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { todayInTz } from '../../src/lib/dates';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
+import { HOUSEHOLD_TRIES, PICKUP_TRIES, takePickupTry } from '../../src/lib/pickupLimit';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get, post } from './helpers';
 
@@ -14,6 +16,7 @@ const TODAY = '/admin/children?tab=today';
 const RECORDED = 'This pickup has already been recorded.';
 const WRONG = 'That code does not match';
 const STAFF = 'Please ask a staff member for help';
+const CHANGED = 'Nothing was saved because this household has changed';
 
 async function withDb(run: (db: AppDb) => Promise<void>) {
   const opened = openDb(env as unknown as DbEnv);
@@ -78,8 +81,12 @@ const visit = (db: AppDb, member: number) => db
 export function childrenFollowupCases() {
   describe('pickup code entry', () => {
     const from = (address: string) => ({ 'cf-connecting-ip': address });
-    const pickup = async (url: string, id: number, code: string, address: string) =>
-      (await post(url, `action=checkout&checkinId=${id}&code=${code}`, from(address))).text();
+    /** The page after a checkout. An error page asks for staff too, so the status counts. */
+    const pickup = async (url: string, id: number, code: string, address: string) => {
+      const response = await post(url, `action=checkout&checkinId=${id}&code=${code}`, from(address));
+      expect(response.status).toBe(200);
+      return response.text();
+    };
 
     /** Tries are counted per ten-minute window. Start over if a run crossed into the next one. */
     const inOneWindow = async (run: (db: AppDb) => Promise<void>) => {
@@ -130,6 +137,57 @@ export function childrenFollowupCases() {
       expect((await visit(db, oak.members[1]))!.checked_out_at).toBeTruthy();
     }));
 
+    it('pauses one household for everybody after wrong codes from many connections', () => inOneWindow(async db => {
+      const event = await room(db);
+      const oak = await family(db, 'Larch', 1);
+      const elm = await family(db, 'Linden', 1);
+      const [code, elmCode] = [await admit(oak.url, event, oak.members), await admit(elm.url, event, elm.members)];
+      const { id } = (await visit(db, oak.members[0]))!;
+      // All but the last try are taken directly, the way the page takes them.
+      for (let i = 0; i < HOUSEHOLD_TRIES - 1; i++) {
+        const address = `192.0.2.${100 + Math.floor(i / PICKUP_TRIES)}`;
+        expect(await takePickupTry(scopeDatabase(db, 1), { secret: KIOSK.split('/').at(-1)!, householdId: oak.household, address })).not.toBeNull();
+      }
+      expect(await pickup(oak.url, id, other(code), '192.0.2.119')).toContain(WRONG);
+      expect(await pickup(oak.url, id, code, '192.0.2.120')).toContain(STAFF);
+      expect((await visit(db, oak.members[0]))!.checked_out_at).toBeNull();
+      await pickup(elm.url, (await visit(db, elm.members[0]))!.id, elmCode, '192.0.2.120');
+      expect((await visit(db, elm.members[0]))!.checked_out_at).toBeTruthy();
+      const cookie = await admin();
+      const fields = form(await (await get(TODAY, { cookie })).text(), `name="checkinId" value="${id}"`);
+      expect((await post(TODAY, fields.toString(), { cookie })).headers.get('location')).toBe(TODAY);
+      expect((await visit(db, oak.members[0]))!.checked_out_at).toBeTruthy();
+    }));
+
+    it('leaves a visit of another family alone and does not count it', () => inOneWindow(async db => {
+      const event = await room(db);
+      const oak = await family(db, 'Poplar', 1);
+      const elm = await family(db, 'Alder', 1);
+      const [code, elmCode] = [await admit(oak.url, event, oak.members), await admit(elm.url, event, elm.members)];
+      const [mine, theirs] = [(await visit(db, oak.members[0]))!.id, (await visit(db, elm.members[0]))!.id];
+      for (const page of await Promise.all(Array.from({ length: PICKUP_TRIES + 2 }, () => pickup(oak.url, theirs, elmCode, '192.0.2.40')))) {
+        expect(page).toContain(STAFF);
+        expect(page).not.toContain('Alder');
+      }
+      expect((await visit(db, elm.members[0]))!.checked_out_at).toBeNull();
+      // This family still has every try, and the other one can finish its own pickup.
+      await pickup(oak.url, mine, code, '192.0.2.40');
+      expect((await visit(db, oak.members[0]))!.checked_out_at).toBeTruthy();
+      await pickup(elm.url, theirs, elmCode, '192.0.2.40');
+      const closed = await visit(db, elm.members[0]);
+      expect(closed!.checked_out_at).toBeTruthy();
+      const after = await pickup(oak.url, theirs, elmCode, '192.0.2.40');
+      expect(after).toContain(STAFF);
+      expect(after).not.toContain(RECORDED);
+      expect(await visit(db, elm.members[0])).toEqual(closed);
+    }));
+
+    it('does not let an empty code be sent by accident', () => withDb(async db => {
+      const oak = await family(db, 'Sorrel', 1);
+      await admit(oak.url, await room(db), oak.members);
+      expect((await (await get(oak.url)).text()).match(/<input[^>]*name="code"[^>]*>/)![0]).toMatch(/\srequired\b/);
+    }));
+
     it('lets a large family collect every child in turn', () => withDb(async db => {
       const event = await room(db);
       const oak = await family(db, 'Maple', 13);
@@ -177,6 +235,114 @@ export function childrenFollowupCases() {
     expect((await visit(db, oak.members[0]))!.checked_out_at).toBeTruthy();
   }));
 
+  it('takes a second click on checkout for the same visit calmly', () => withDb(async db => {
+    const oak = await family(db, 'Juniper', 1);
+    const cookie = await admin();
+    await admit(oak.url, await room(db), oak.members);
+    const page = await (await get(TODAY, { cookie })).text();
+    const fields = form(page, `name="checkinId" value="${(await visit(db, oak.members[0]))!.id}"`);
+    // One campus needs no campus column.
+    expect(page).not.toMatch(/<th[^>]*>Campus<\/th>/);
+    const clicks = await Promise.all([1, 2].map(() => post(TODAY, fields.toString(), { cookie })));
+    const closed = await visit(db, oak.members[0]);
+    expect(closed!.checked_out_at).toBeTruthy();
+    clicks.push(await post(TODAY, fields.toString(), { cookie }));
+    expect(clicks.map(response => response.headers.get('location'))).toEqual([TODAY, TODAY, TODAY]);
+    expect(await visit(db, oak.members[0])).toEqual(closed);
+  }));
+
+  it('closes the household when the last adult leaves with a child checked in', () => withDb(async db => {
+    const oak = await family(db, 'Yew', 2);
+    await db.prepare(`INSERT INTO household_members (household_id, person_id, display_name, role, is_primary, is_owner)
+      VALUES (?, 1, 'Admin', 'adult', 1, 1)`).bind(oak.household).run();
+    const cookie = await admin();
+    const code = await admit(oak.url, await room(db), [oak.members[0]]);
+    const { id } = (await visit(db, oak.members[0]))!;
+    const leave = form(await (await get('/en/profile', { cookie })).text(), 'leaveHousehold');
+    expect((await post('/en/profile', leave.toString(), { cookie })).headers.get('location')).toBe('/en/profile?household=1');
+    expect((await get(oak.url)).status).toBe(404);
+    expect(await (await get(`${KIOSK}?q=Yew`)).text()).not.toContain('/household/' + oak.household);
+    expect((await db.prepare('SELECT id FROM household_members WHERE household_id = ?').bind(oak.household).all()).results)
+      .toEqual([{ id: oak.members[0] }]);
+    // A second click says that the household changed, and staff can finish the visit.
+    const again = await post('/en/profile', leave.toString(), { cookie });
+    expect(again.status).toBe(200);
+    expect(await again.text()).toContain(CHANGED);
+    const today = await (await get(TODAY, { cookie })).text();
+    expect(today).toContain(code);
+    await post(TODAY, form(today, `name="checkinId" value="${id}"`).toString(), { cookie });
+    expect((await visit(db, oak.members[0]))!.checked_out_at).toBeTruthy();
+  }));
+
+  it('refuses to leave only children, and shows staff a household without an adult', () => withDb(async db => {
+    const oak = await family(db, 'Rowan', 2);
+    const cookie = await admin();
+    const person = (await db.prepare("INSERT INTO people (display_name, email) VALUES ('Rowan Adult', 'rowan@example.com') RETURNING id").first<{ id: number }>())!.id;
+    // The scoped page only knows people of its campus.
+    await db.prepare('INSERT INTO campus_memberships (campus_id, person_id) VALUES (1, ?) ON CONFLICT DO NOTHING').bind(person).run();
+    const adult = (await db.prepare(`INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
+      VALUES (?, ?, 'Rowan Adult', 'adult', 1) RETURNING id`).bind(oak.household, person).first<{ id: number }>())!.id;
+    const path = '/admin/people/' + person;
+    const rows = async () => (await db.prepare('SELECT * FROM household_members WHERE household_id = ? ORDER BY id').bind(oak.household).all<{ id: number }>()).results;
+    const LAST = 'Nothing was changed. This is the last adult in the household.';
+    const show = async () => (await get(path, { cookie })).text();
+    const before = await rows();
+    const html = await show();
+    const unlink = form(html, 'unlinkHousehold').toString();
+    const child = form(html, 'setMemberRole', `name="member_id" value="${adult}"`);
+    child.set('role', 'child');
+    for (const body of [unlink, child.toString()]) {
+      const refused = await post(path, body, { cookie });
+      expect(refused.status).toBe(200);
+      expect(await refused.text()).toContain(LAST);
+    }
+    expect(await rows()).toEqual(before);
+    expect((await get(oak.url)).status).toBe(200);
+    // Staff remove the children one by one. One with a check-in stays.
+    await admit(oak.url, await room(db), [oak.members[0]]);
+    const remove = (member: number) => form(html, 'removeDependent', `name="member_id" value="${member}"`).toString();
+    const kept = await post(path, remove(oak.members[0]), { cookie });
+    expect(kept.status).toBe(200);
+    expect(await kept.text()).toContain('has earlier check-ins and stays in the household');
+    expect((await post(path, remove(oak.members[1]), { cookie })).headers.get('location')).toBe(path + '?saved=1');
+    expect((await rows()).map(row => row.id)).toEqual([oak.members[0], adult]);
+    expect(await (await post(path, remove(oak.members[1]), { cookie })).text()).toContain(CHANGED);
+    // An owner request without a member saves nothing and does not say so.
+    const strong = await session(1, 'admin@example.com', true);
+    expect((await post(path, 'action=unsetOwner', { cookie: strong })).headers.get('location')).toBeNull();
+
+    // The profile can be deleted all the same. The household stays, and staff see it.
+    const notice = 'id="households-without-adult"';
+    // Families of other cases are on the list as well.
+    const listed = async () => {
+      const html = await (await get('/admin/people', { cookie })).text();
+      const start = html.indexOf(notice);
+      return start < 0 ? '' : html.slice(start, html.indexOf('</details>', start));
+    };
+    expect(await listed()).not.toContain('>Rowan<');
+    expect((await post(path, 'action=delete', { cookie: strong })).headers.get('location')).toBe('/admin/people/?deleted=1');
+    const list = await listed();
+    expect(list).toMatch(/Households without an adult \(\d+\)/);
+    expect(list).toContain('>Rowan<');
+    expect(list).toContain('Rowan 1');
+    expect((await get(oak.url)).status).toBe(200);
+    // It shows no children's names to staff who may only look at the directory.
+    await db.prepare("INSERT INTO people (id, display_name, email, role, admin_areas) VALUES (7801, 'Viewer', 'viewer@example.com', 'admin', '')").run();
+    await db.prepare("INSERT INTO campus_memberships (campus_id, person_id, role) VALUES (1, 7801, 'admin') ON CONFLICT (campus_id, person_id) DO UPDATE SET role = 'admin'").run();
+    const viewer = await get('/admin/people', { cookie: await session(7801, 'viewer@example.com') });
+    expect(viewer.status).toBe(200);
+    const plain = await viewer.text();
+    expect(plain).not.toContain(notice);
+    expect(plain).not.toContain('Rowan 1');
+    // The list to link an adult to marks it.
+    const single = (await db.prepare("INSERT INTO people (display_name, email) VALUES ('Rowan Aunt', 'aunt@example.com') RETURNING id").first<{ id: number }>())!.id;
+    await db.prepare('INSERT INTO campus_memberships (campus_id, person_id) VALUES (1, ?) ON CONFLICT DO NOTHING').bind(single).run();
+    const link = await (await get('/admin/people/' + single, { cookie })).text();
+    expect(link).toContain('Rowan (No adult)');
+    expect((await post('/admin/people/' + single, `action=linkHousehold&household_id=${oak.household}`, { cookie })).status).toBe(303);
+    expect(await listed()).not.toContain('>Rowan<');
+  }));
+
   it('lists a child whose campus was switched off under All campuses', () => withDb(async db => {
     const cookie = await admin();
     try {
@@ -191,8 +357,14 @@ export function childrenFollowupCases() {
       for (const headers of [{ cookie }, { cookie: cookie + '; c4c_campus=all' }]) {
         const page = await get(TODAY, headers);
         expect(page.status).toBe(200);
-        expect(await page.text()).toContain('Willow One');
+        const html = await page.text();
+        expect(html).toContain('Willow One');
+        expect(html).toMatch(/<th[^>]*>Campus<\/th>/);
+        expect(html).toMatch(/<td[^>]*>Lake<\/td>/);
+        expect(html).toContain('Willow · Lake Room · Lake');
       }
+      // One chosen campus needs no column.
+      expect(await (await get(TODAY, { cookie: cookie + '; c4c_campus=main' })).text()).not.toMatch(/<th[^>]*>Campus<\/th>/);
       // The kiosk and event settings still belong to the one active campus.
       expect(await (await get('/admin/children?tab=events', { cookie })).text()).not.toContain('Lake Room');
       expect(await (await get('/admin/children?tab=kiosk', { cookie })).text()).toContain('id="kiosk-url"');
@@ -295,7 +467,9 @@ export function childrenFollowupCases() {
         fields.set('display_name', 'Changed');
         fields.set('dependent_role', 'adult');
         fields.set('role', 'adult');
-        await post(path, fields.toString(), { cookie });
+        const response = await post(path, fields.toString(), { cookie });
+        const next = response.headers.get('location');
+        return { next, html: await (next ? await get(next, { cookie }) : response).text() };
       };
       try {
         const old = await pages();
@@ -305,7 +479,9 @@ export function childrenFollowupCases() {
         const primary = () => db.prepare('SELECT id FROM household_members WHERE household_id = ? AND is_primary = 1').bind(household).all();
         const contact = await primary();
         for (const request of old) {
-          await send(request);
+          const { next, html } = await send(request);
+          expect(html, request[1].toString()).toContain(CHANGED);
+          expect(next ?? '').not.toMatch(/saved|household=1|ok=/);
           expect(await row(), request[1].toString()).toEqual(before);
         }
         expect((await primary()).results).toEqual(contact.results);
@@ -316,24 +492,35 @@ export function childrenFollowupCases() {
         const demote = form(await (await get('/admin/people/1', verified)).text(), `name="member_id" value="${admins!.id}"`, 'unsetOwner');
         const stale = new URLSearchParams(demote);
         stale.set('member_created', '2001-01-01 00:00:00');
-        expect((await post('/admin/people/1', stale.toString(), verified)).status).toBe(200);
+        const refused = await post('/admin/people/1', stale.toString(), verified);
+        expect(refused.status).toBe(200);
+        expect(await refused.text()).toContain(CHANGED);
         expect(await owner()).toBe(1);
-        expect((await post('/admin/people/1', demote.toString(), verified)).status).toBe(303);
+        expect((await post('/admin/people/1', demote.toString(), verified)).headers.get('location')).toBe('/admin/people/1?saved=1');
         expect(await owner()).toBe(0);
+        // The second click changes nothing, so nothing is reported as saved.
+        expect((await post('/admin/people/1', demote.toString(), verified)).headers.get('location')).toBe('/admin/people/1');
         await db.prepare('UPDATE household_members SET is_owner = 1 WHERE id = ?').bind(admins!.id).run();
         // Current pages still work.
         const [remove, update, role] = await pages();
         await send(role);
         expect(await row()).toMatchObject({ role: 'adult' });
-        await send(update);
+        expect((await send(update)).next).toBe('/en/my/household?ok=profile');
         expect(await row()).toMatchObject({ display_name: 'Changed' });
-        await send(remove);
+        // Nobody becomes an owner twice, and the page does not claim to have saved it.
+        const promote = form(await (await get('/en/my/household', { cookie })).text(), 'updateProfile');
+        promote.set('_action', 'setOwner');
+        promote.set('member_id', String(admins!.id));
+        promote.set('member_created', demote.get('member_created')!);
+        expect((await send(['/en/my/household', promote])).next).toBe('/en/my/household');
+        expect((await send(remove)).next).toBe('/en/profile?household=1');
         expect(await row()).toBeNull();
+        for (const gone of [remove, update]) expect((await send(gone)).html).toContain(CHANGED);
       } finally {
         await db.prepare('DELETE FROM household_members WHERE household_id = ?').bind(household).run();
         await db.prepare('DELETE FROM households WHERE id = ?').bind(household).run();
       }
-    }));
+    }), 20_000);
   });
 
   it('links back to the start when the kiosk cannot finish', () => withDb(async db => {

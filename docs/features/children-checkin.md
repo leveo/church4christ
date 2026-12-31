@@ -3,20 +3,31 @@
 ## What it does
 
 A touch-friendly **kiosk** — meant for a tablet at the check-in table — where a parent
-finds their family, checks their kids in for the morning, and walks away with an
-on-screen **pickup code**. No badges to print, no clipboard, and no separate
+finds their family and checks their kids in for the morning. Your church chooses one of two ways
+to use it:
+
+- **Record pickup** (the default). The family walks away with an on-screen **pickup code**. At the
+  kiosk a child is checked out with that code, and staff can check a child out without it.
+- **Check-in only.** For churches that do not check children out. There is no pickup code and no
+  checkout, and **the website does not check who collects a child**. Your church hands children over in
+  its own way.
+
+Where this page speaks of pickup codes and checkout, it describes **Record pickup**. The choice is under
+[If your church does not record pickup](#if-your-church-does-not-record-pickup).
+
+There are no badges to print, no clipboard, and no separate
 registration step: every child already recorded under a household in People is
 check-in-able the moment this feature is turned on.
 
 Behind the kiosk sits a small **admin console** at `/admin/children`, so your children's
-ministry team can see who is in the room right now, glance back at attendance over the
+ministry team can see who checked in today, glance back at attendance over the
 last few months, and manage which events the kiosk offers.
 
 It adds two things on top of the household records your site already had:
 
 - **A self-serve kiosk.** A parent searches by their child's name or their own phone
-  number, taps who they are dropping off, and gets a 4-character code that guards
-  pickup. Siblings checked in together share one code. The kiosk uses an enabled site language
+  number and taps who they are dropping off. With **Record pickup** they get a 4-character code
+  that guards pickup, and siblings checked in together share one code. The kiosk uses an enabled site language
   and needs no parent account or sign-in — the tablet itself
   is the trusted device.
 - **A staff console with real numbers.** A live roster of everyone checked in today, a
@@ -27,7 +38,7 @@ It adds two things on top of the household records your site already had:
 
 **Checking a family in.** At the kiosk, a parent types a child's name — or, if it is
 faster, their own phone number — and taps their household when it appears. They tap
-each child being dropped off and press **Check in**. The kiosk hands back one code
+each child being dropped off and press **Check in**. With **Record pickup** the kiosk hands back one code
 for the children listed on that confirmation. Siblings arriving together share it.
 Each submission draws from 923,521 possible four-character codes. Independent
 draws can coincide. A returning child needs a different code from the previous
@@ -36,7 +47,7 @@ Keep each confirmation if you check children in separately. If a child is alread
 present, use the first confirmation or ask staff to look up the code on **Today**.
 
 **Coming back the same day.** Open the household page again and select the returning
-child. The kiosk gives you a new code. Returning to the same event replaces the
+child. With **Record pickup** the kiosk gives you a new code. Returning to the same event replaces the
 earlier pickup time on the daily roster. A different event keeps its own record.
 If the kiosk asks you to reopen the page, check the list again before submitting.
 
@@ -50,19 +61,76 @@ a staff member can check that child out from the **Today** tab in the admin cons
 instead — no code needed there, since staff can see who is standing in front of them.
 
 After ten wrong codes for one family on one internet connection, the kiosk asks that
-family to see a staff member until the next ten-minute mark. Other families keep using
-the same tablet, and staff can check the child out from **Today** at any time.
+family to see a staff member until the next ten-minute mark. Fifty wrong codes from all
+connections together do the same for that family everywhere, so many connections do not add
+up to unlimited tries. Fifty wrong codes give a chance of only about 1 in 18,000 to hit a code in
+those ten minutes. Because fifty is well above ten, one ordinary connection cannot pause a family everywhere.
+It is no firm protection against that: with IPv6 one home line can count as many connections. Other
+families keep using the same tablet, and staff can check the child out from
+**Today** at any time.
 
 If a check-in on **Today** changed after the page was opened, for example because the
 child was picked up and came back, **Check out** leaves the new visit alone and asks
-staff to check the refreshed list.
+staff to check the refreshed list. A second click on the same visit changes nothing.
 
-**Running the room, as an admin.** The **Dashboard** tab shows this week's count, a
+**When the last adult leaves the household.** The household closes in the same step, so
+the kiosk no longer offers its children. Earlier check-ins stay in the history. If a child is still
+checked in, staff finish that visit on **Today**. To keep the household, link another adult first.
+Staff cannot close a household this way: see
+[Keeping an adult in the household](people-households.md#keeping-an-adult-in-the-household).
+
+**A pickup after midnight.** A child who was checked in before midnight stays present for
+twelve hours after check-in. The kiosk still accepts the code, also when no event is open,
+and does not check the child in a second time. **Today** lists the visit under **Checked in
+yesterday, not checked out**, where staff can finish it on that day, also after the twelve hours. The child may
+have left already without a checkout. The visit counts once, on the day it started.
+
+### If your church does not record pickup
+
+Some churches only check children in. Choose **Check-in only** under **Kiosk → Pickup**, for all campuses
+at once. With one open campus, any administrator of the children's area can do this. With several, only a
+super administrator can, because the choice also decides about the codes of the other campuses. Other
+administrators see the current choice there and whom to ask.
+
+- The kiosk confirms the names and the event, without a pickup code and without a pickup step.
+- A child can check in to every event and on every day, whatever happened before. Checking in
+  again to the same event on the same day shows the same confirmation and adds nothing.
+- A child who was checked out earlier that day, before the choice was changed, and comes back to the same event
+  starts a new visit without a code. It replaces the earlier pickup time, as a return does with
+  **Record pickup**. A page that was open since before the pickup asks to be reopened instead.
+- **Today** shows who checked in, without codes, checkout times or buttons. The dashboard and
+  attendance reports count check-ins the same way with either choice.
+- The website does not check who collects a child. Your church hands children over in its own way.
+
+**Changing the choice.** Change it when no children are checked in, if you can.
+
+- *To check-in only.* If families still hold unused codes, you are asked to confirm first. The
+  kiosk then stops accepting those codes and refers families to staff. **Today** lists them until the end of
+  the day after check-in, so your team can compare them in person.
+- *To recording pickup.* Children who checked in without a code stay on the list as they are and
+  need no checkout. Visits with a code that nobody checked out stay on **Today** until the end of the day after
+  check-in, whichever way the choice was changed, and staff can finish them there. At the kiosk
+  only a code from the last twelve hours works again, so a change made by mistake can be undone.
+
+### When a family asks you to delete its data
+
+The website has no tool for deleting the data of a family member with earlier check-ins. Such a member
+cannot be removed one by one. Closing the household keeps the member's name, the check-ins, and the
+household's name, address and phone number in the database. Backups contain them too. Tell the family
+so. Only the person who looks after your database can delete them there, by hand. Attendance totals
+derived from those check-ins then become lower.
+
+### The admin console
+
+**Running the room, as an admin.** The **Dashboard** tab shows this week's check-ins (a child
+who goes to two events counts twice), a
 4-week average, how many different children came this month, and a 12-week bar chart
 of attendance so a trend (or a dip) is easy to spot. The **Today** tab is the live
-roster — every check-in today, its pickup code, and check-in/check-out times, with a
-one-click staff checkout. Under **All campuses** the dashboard and roster include
-campuses that were switched off, so a child who is still there can be checked out.
+roster — every check-in today and, with **Record pickup**, its pickup code, the check-out time and a
+one-click staff checkout. It shows what was recorded, so a child who left without a checkout still
+looks present. Under **All campuses** the dashboard and roster include
+campuses that were switched off, so a child who is still there can be checked out. The
+roster then also names the campus of each check-in.
 
 ![The admin dashboard: stat cards and the 12-week attendance chart](../images/admin/children-dashboard.png)
 
@@ -92,8 +160,8 @@ the phone keyboard for a search key rather than a return key.
 
 Every child already living under a household in People can walk up to the kiosk and
 check in — there is nothing separate to register. The kiosk and the admin console both
-read and write the same check-ins: the kiosk checks a child in (and lets a parent check
-them out with the code), while the admin console watches the room live, charts
+read and write the same check-ins: the kiosk checks a child in (and, with **Record pickup**, lets a parent
+check them out with the code), while the admin console watches the room live, charts
 attendance, and lets staff override a checkout. A long, unguessable token in the kiosk's
 own URL is the only thing gating it — no parent sign-in — and regenerating that token
 is how a lost or stolen device gets cut off.
@@ -135,6 +203,15 @@ remain readable and continue deriving totals from the existing links and check-i
   first use, `regenerateKioskToken` replaces it. The token is the entire gate: the kiosk
   pages in `src/pages/kiosk/[token]/` compare `Astro.params.token` against the stored
   value and 404 on any mismatch, with no session involved.
+- **Recording pickup:** `src/lib/pickupSetting.ts` stores `children.record_pickup` (`0` is off,
+  anything else or no row is on) and `children.pickup_since` in the installation-wide `settings`
+  table. A visit admitted while it is off has an empty `security_code`. Only a visit with a code can be waiting for
+  pickup, so the row itself says how it was admitted and changing the setting rewrites nothing. With more
+  than one active campus, only a super administrator can save it; everybody else gets a 403 and nothing is written.
+- **Kiosk and staff differ on purpose:** `pickupWindow` decides which codes the kiosk accepts. `yesterdayRoster`
+  ignores it and lists every open visit with a code from the day before, so staff keep seeing it.
+- **Twelve hours:** `pickupWindow` gives the service day, the day before, and the earliest
+  check-in time that still counts. `checkin_date` stays the day the visit started.
 - **Pickup limit:** `src/lib/pickupLimit.ts` counts wrong codes per household and
   connection in the existing `newcomer_rate_limits` table, keyed with the kiosk token.
   A correct code gives its try back, and a repeated pickup is answered before the limit.
@@ -154,7 +231,7 @@ remain readable and continue deriving totals from the existing links and check-i
   SVG bar chart (`src/components/admin/children/WeeklyCheckinChart.astro`, token colors
   only) with a screen-reader-only table mirroring the same data.
 - **Tests:** `test/checkinDb.test.ts` (search modes, check-in/check-out, roster, weekly
-  stats, security code generation) and `test/kioskToken.test.ts` (token creation,
-  idempotency, regeneration); end-to-end coverage in `test/e2e/children.e2e.test.ts`
+  stats, security code generation, both pickup choices, visits past midnight) and `test/kioskToken.test.ts` (token creation,
+  idempotency, regeneration); end-to-end coverage in `test/e2e/childrenPickup.e2e.test.ts` and `test/e2e/children.e2e.test.ts`
   (a bad token 404s, the full kiosk search-to-pickup-code flow, admin-only access to the
   console, and the module-off 404 for both surfaces).

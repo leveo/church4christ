@@ -150,7 +150,7 @@ export async function checkServices(options) {
   }
 
   checks.push(options.presence.backup
-    ? result('services.backup-ok', 'info', 'Optional backup configuration is present.', 'No action is required.')
-    : result('services.backup-absent', 'info', 'Optional application-managed backup configuration is absent.', 'Configure backup credentials if application-managed exports are desired.'));
+    ? result('services.backup-ok', 'info', 'Optional backup configuration is present.', 'This does not prove that a backup can be restored. Practice with npm run restore; see docs/restore.md.')
+    : result('services.backup-absent', 'info', 'Optional application-managed backup configuration is absent.', 'Configure backup credentials if application-managed exports are desired, or make backups yourself with npm run backup; see docs/restore.md.'));
   return checks;
 }

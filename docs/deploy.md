@@ -274,9 +274,8 @@ npx wrangler secret put GOOGLE_CLASSROOM_CLIENT_ID
 npx wrangler secret put GOOGLE_CLASSROOM_CLIENT_SECRET
 ```
 
-The implementation requests exactly these scopes; review Google's consent/verification rules for
-the selected deployment and do not grant broader write, Drive, profile-email, or domain-wide
-delegation access:
+The implementation always requests these five scopes; review Google's consent/verification rules for
+the selected deployment and do not grant broader write, Drive, or domain-wide delegation access:
 
 ```text
 https://www.googleapis.com/auth/classroom.courses.readonly
@@ -285,6 +284,17 @@ https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly
 https://www.googleapis.com/auth/classroom.push-notifications
 https://www.googleapis.com/auth/classroom.rosters.readonly
 ```
+
+One more read-only scope is optional and off by default. It is requested only when the staff member
+ticks *Also allow reading participants' email addresses* while authorizing:
+
+```text
+https://www.googleapis.com/auth/classroom.profile.emails
+```
+
+It lets the participants page suggest a church person who has verified the same address. The address
+is not stored, and linking by hand works without it. Add this scope to the consent screen only if the
+church wants the suggestion. To stop using it, authorize the connection again without the box.
 
 Domain-wide delegation is not supported for Google Classroom notification registrations; the
 authorizing administrator/teacher must retain the OAuth grant and access to each mapped course.
@@ -349,15 +359,23 @@ the single-course read is `:id`, while course-child endpoints use `:course_id`:
 url:GET|/api/v1/courses
 url:GET|/api/v1/courses/:id
 url:GET|/api/v1/courses/:course_id/enrollments
-url:GET|/api/v1/courses/:course_id/modules
-url:GET|/api/v1/courses/:course_id/modules/:module_id/items
-url:GET|/api/v1/courses/:course_id/modules/:module_id/items/:id
-url:GET|/api/v1/courses/:course_id/pages/:url_or_id
-url:GET|/api/v1/files/:id
 url:GET|/api/v1/courses/:course_id/assignments
 url:GET|/api/v1/courses/:course_id/quizzes
-url:GET|/api/v1/courses/:course_id/assignments/:assignment_id/submissions
+url:GET|/api/v1/courses/:course_id/students/submissions
 ```
+
+The requests use no `include` parameter, so the key setting **Allow Include Parameters** is not needed.
+
+Unreleased versions replace six permissions of version 1.9 with `students/submissions`, which reads
+the submissions of several learners at once. When upgrading a connected Canvas:
+
+1. Add `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key first.
+2. Deploy, then authorize each Canvas connection again at **Admin → Learning**.
+3. Remove the six permissions that are no longer used: modules, their items, one module item (`items/:id`),
+   pages, files, and the submissions of one assignment.
+
+Until step 2, a key that enforces scopes refuses the submissions, so synchronization stops and the Learning
+page asks staff to authorize again. The connection stays active and members keep the last complete result.
 
 For Canvas Live Events, configure the HTTPS delivery URL as
 `https://church.example.org/api/learning/canvas/live-events`. Church4Christ accepts only signed compact
@@ -388,10 +406,8 @@ provider requests. It shares the `15,45 * * * *` invocation with the existing bo
 Classroom pass, whose covered worst case is 43 database queries and 18 provider requests; the
 combined ceilings are therefore 49 D1 queries and 21 provider requests. Canvas admin disconnect is
 also bounded (at most 13 application queries and three provider requests), and Canvas Live
-Events reconciliation still caps normalized provider pages at 23. The new omitted-module-items
-phase consumes one Canvas request per normalized page; the existing two-request resource-detail
-case remains the worst case, so 23 pages use at most 46 Canvas requests before the reserved JWKS,
-refresh, and course reads. Enrollment records are collected across bounded remote pages before one
+Events reconciliation caps normalized provider pages at 47. Every page is at most one Canvas request,
+so 47 pages plus the reserved JWKS, refresh, and course reads are 50 requests. Enrollment records are collected across bounded remote pages before one
 coherent tuple per Canvas user is emitted; cached output pages consume the same page/item/byte
 budgets but no additional Canvas subrequests. Keep these constants and their budget tests in sync
 when adding endpoints.
@@ -410,10 +426,11 @@ Workers Free permits 50 external subrequests per invocation as of this release. 
 planner reserves cold middleware, route/receipt, identity, credential-refresh, and finalization
 work. Google reserves 12 D1 queries per attempt and Canvas 14; the two-attempt invocation tests
 remain at or below 50. The 47 Google pages plus three reserved provider/JWKS/refresh requests and
-23 Canvas normalized pages plus reserved Live Events JWK/refresh/course reads are provider-library
-internal hard maxima; a Canvas page may cost two provider requests. Every production sync
+47 Canvas normalized pages plus reserved Live Events JWK/refresh/course reads are provider-library
+internal hard maxima. Every production sync
 trigger—manual, scheduled, Google Pub/Sub, and Canvas Live Events—uses the lower orchestration caps
-of 21 Google pages or 10 Canvas pages per attempt. Do not raise page, item, byte, elapsed-time,
+of 21 Google pages or 21 Canvas pages per attempt. The two attempts share that budget: the first may
+use all 42 Google or 42 Canvas pages, and a retry starts only with what is left. Do not raise page, item, byte, elapsed-time,
 retry, query, or subrequest constants without rerunning boundary tests against current
 [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and
 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
@@ -559,7 +576,7 @@ SQL. These records are version-bound security evidence and must be created throu
 application workflows. Migration 0033 provides sealed merge preview/approval controls;
 0036 adds the closed-handler execution and separately approved 24-hour rollback path.
 Before enabling operational merges, review the safeguards and irreversible boundaries in the
-[feature guide](features/member-identity.md#0036%E5%90%88%E5%B9%B6%E6%89%A7%E8%A1%8C%E4%B8%8E-24-%E5%B0%8F%E6%97%B6%E5%9B%9E%E6%BB%9A),
+[feature guide](features/member-identity.md#merge-execution-and-24-hour-rollback),
 confirm at least two active super administrators can receive real step-up email, and rehearse
 one non-production merge plus rollback. Never restore credentials, sessions, revocations, or
 privileges from the rollback journal.
@@ -730,7 +747,9 @@ The nightly D1 → R2 backup is off until you configure it. To turn it on:
    bucket (reachable only by you — never through the public `/media` route). If any of the
    three values is missing, the backup logs a line and skips, so nothing breaks.
 
-   The file probably cannot be imported directly; read [Backups](upgrade.md#backups) before you rely on it.
+   Do not import the file directly: with an export of a made-up site, Wrangler stopped with "no such table".
+   Use `npm run restore`, and [practice it](restore.md#d1) before you rely on the backup. We tested this with files
+   from the local emulator, not from a live account.
 
 The Worker waits up to about 4.5 minutes for Cloudflare to prepare the export, then streams it to
 R2, so the dump can be larger than the Worker's memory. Cloudflare notes that D1 cannot answer
@@ -750,12 +769,26 @@ Only super administrators see this, and only while all three values are set: if 
 backups stop and the notice disappears with them. From the checkout you deploy with
 (`church.config.json` in `deploy` mode), `npm run doctor` reads the same record and warns on a
 failed or old backup; a `local` checkout reads the local database, where no backup runs. A run
-that fails stores no file for that night; the full error is in the Worker log as
-`backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
+that fails stores no file for that night; the Worker log has only a short reason, and the HTTP
+status if there was one, as `backup failed: …`. Nothing is emailed, so make looking at the dashboard part of someone's
 routine.
 
 The backup file contains **member data** (names, emails, phone numbers). Keep the export
 token scoped to the minimum and treat the bucket as private — see [`SECURITY.md`](../SECURITY.md).
+The dashboard confirms storage only. Download the matching `.sql.manifest.json`
+beside the SQL if present. The Worker counts every application table on the
+exported database and compares its current [Time Travel bookmark](https://developers.cloudflare.com/api/d1/time-travel/methods/get-bookmark/)
+with the [export bookmark](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/).
+If writes moved the bookmark, those counts are advisory. The Worker uses
+[R2's stored checksum](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#checksums)
+or the [multipart ETag](https://developers.cloudflare.com/r2/objects/upload-objects/)
+without buffering another copy. A missing manifest does not fail the SQL backup.
+The dashboard warns when matching counts are unavailable. A bounded check in
+the same table scan flags possible D1 export changes to line breaks, NUL characters and large
+integers. The dashboard names up to ten of these rows, or gives only
+the total if there are more. If the inventory times out or cannot run, keep the SQL and treat the
+snapshot as unchecked. [Practice restoring both files](restore.md)
+before relying on them. Uploaded media and Worker secrets need separate recovery plans.
 
 ## 11. (Optional) Put Cloudflare Access in front of `/admin`
 
@@ -793,8 +826,9 @@ you enabled:
 - **Backup artifact:** record the location and timestamp of a recent D1 export or Supabase
   backup, plus the separate plan for uploaded R2 media.
 - **Restore drill:** restore that artifact into a non-production environment and verify
-  representative records and media references before depending on it for recovery. Restores have
-  known problems; read [Backups](upgrade.md#backups) first.
+  representative records and media references before depending on it for recovery. Use
+  `npm run restore` as in the [practice restore guide](restore.md), and read
+  [what it proves](upgrade.md#what-the-commands-prove). Never practice on the live site.
 - **Monitoring:** configure a named owner and notifications for Worker, email, scheduled
   job, and backup failures, then confirm a test notification reaches that owner.
 

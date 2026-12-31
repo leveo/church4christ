@@ -4,6 +4,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  countRecentEmails,
   fillTemplate,
   getTemplate,
   isRuleEnabled,
@@ -57,6 +58,13 @@ describe('email log', () => {
     const log = await listEmailLog(env.DB, 5);
     expect(log[0].to_email).toBe('b@x.com');
     expect(log.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('counts the last 7 days without refused emails', async () => {
+    await logEmail(env.DB, { to_email: 'a@x.com', to_name: 'A', kind: 'k1', status: 'sent' });
+    await logEmail(env.DB, { to_email: 'b@x.com', to_name: 'B', kind: 'k2', status: 'failed' });
+    await env.DB.prepare(`INSERT INTO email_log (to_email, kind, status, created_at) VALUES ('c@x.com', 'k3', 'sent', datetime('now', '-8 days'))`).run();
+    expect(await countRecentEmails(env.DB)).toBe(1);
   });
 
   it('sendEmail dev-log path writes a devlog row', async () => {

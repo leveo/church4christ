@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+const dictionary = (code: string) => readFileSync(`src/i18n/${code}.ts`, 'utf8');
+
 describe('Learning connection administration page', () => {
   it('renders safe create/update/health/disconnect and OAuth forms from metadata only', () => {
     const page = readFileSync('src/pages/admin/learning/index.astro', 'utf8');
@@ -18,8 +20,9 @@ describe('Learning connection administration page', () => {
     expect(page).not.toContain('name="access_token"');
     expect(page.match(/name="base_url"/g)).toHaveLength(2);
     expect(page.match(/type="url" name="base_url"/g)).toHaveLength(1);
-    expect(page).toContain('Canvas address cannot be changed');
-    expect(page).toContain('Canvas 地址建立后不能修改');
+    expect(page).toContain("t(lang, 'admin.learning.page.canvasUrlFixed')");
+    expect(dictionary('en')).toContain('Canvas address cannot be changed');
+    expect(dictionary('zh')).toContain('Canvas 地址建立后不能修改');
     expect(page).not.toMatch(/\bciphertext\b|\bnonce\b|\bkeyVersion\b|\bclientSecret\b|\bkey_version\b|\bclient_secret\b/);
   });
 
@@ -33,8 +36,9 @@ describe('Learning connection administration page', () => {
       expect(page).toContain(`name="${name}"`);
     }
     expect(page).not.toContain('name="root_account_id"');
-    expect(page).toContain("course: 'Canvas 课程'");
-    expect(page).toContain("course: 'Canvas course'");
+    expect(page).toContain("t(lang, 'admin.learning.courses.canvasCourse')");
+    expect(dictionary('zh')).toContain("'admin.learning.courses.canvasCourse': 'Canvas 课程'");
+    expect(dictionary('en')).toContain("'admin.learning.courses.canvasCourse': 'Canvas course'");
     expect(page).toContain('value="unmap"');
     const markup = page.split('---').slice(2).join('---');
     expect(markup).not.toMatch(/accessToken|refreshToken|clientSecret|ciphertext|CLIENT_SECRET|CREDENTIAL_KEYS/iu);
@@ -56,5 +60,12 @@ describe('Learning connection administration page', () => {
     const markup = page.split('---').slice(2).join('---');
     expect(markup).not.toMatch(/accessToken|refreshToken|clientSecret|ciphertext|CLIENT_SECRET|CREDENTIAL_KEYS/iu);
     expect(markup).not.toMatch(/name="(?:token|credential|grade|answer|submission)"/iu);
+  });
+
+  it('speaks every language from the dictionaries, and takes over no text of its own', () => {
+    for (const name of ['index', 'google/courses', 'canvas/courses', 'participants', 'programs']) {
+      const page = readFileSync(`src/pages/admin/learning/${name}.astro`, 'utf8');
+      expect(page, name).not.toMatch(/isChinese|=== 'zh'/u);
+    }
   });
 });

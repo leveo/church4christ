@@ -13,6 +13,7 @@ import {
   importLearningCredentialKeyRing,
   type LearningCredentialKeyRing,
 } from '../../../../lib/learningCredentials';
+import { readLearningOAuthAnswer } from '../../../../lib/learningOAuthCallback';
 import { SESSION_COOKIE } from '../../../../lib/session';
 import {
   readCanvasAllowedOrigins,
@@ -96,21 +97,6 @@ function redirect(kind: 'saved' | 'error', code: string): Response {
   });
 }
 
-function callbackQuery(url: URL): { readonly code: string; readonly state: string } {
-  const entries = [...url.searchParams.entries()];
-  if (
-    entries.length !== 2 || entries[0]?.[0] === entries[1]?.[0]
-    || !entries.every(([key]) => key === 'code' || key === 'state')
-  ) throw new Error('query');
-  const code = url.searchParams.get('code');
-  const state = url.searchParams.get('state');
-  if (
-    code === null || code.length < 1 || code.length > 4_096 || !/^[\x21-\x7e]+$/u.test(code)
-    || state === null || !/^[A-Za-z0-9_-]{43,128}$/u.test(state)
-  ) throw new Error('query');
-  return { code, state };
-}
-
 export function createCanvasOAuthCallbackHandler(
   dependencies: CanvasOAuthCallbackDeps = defaultDeps,
 ): APIRoute {
@@ -121,8 +107,8 @@ export function createCanvasOAuthCallbackHandler(
     if (request.method !== 'GET') return new Response(null, {
       status: 405, headers: { ...SAFE_HEADERS, Allow: 'GET' },
     });
-    let query: ReturnType<typeof callbackQuery>;
-    try { query = callbackQuery(new URL(request.url)); } catch {
+    let query: ReturnType<typeof readLearningOAuthAnswer>;
+    try { query = readLearningOAuthAnswer(new URL(request.url), 4_096); } catch {
       return redirect('error', 'canvas_authorization_failed');
     }
     try {

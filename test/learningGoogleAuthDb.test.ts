@@ -87,6 +87,20 @@ describe('Google OAuth one-time persistence and rotation', () => {
     expect(claimed.claimMarker).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
+  it.each([0, 7, 10, 120, 950])('accepts a state begun %i ms into a second', async (offset) => {
+    const ring = await importLearningCredentialKeyRing(KEY_SECRET);
+    const nowEpochMs = NOW + offset;
+    const begun = await beginGoogleOAuthState(env.DB as AppDb, {
+      connectionId: 27001, expectedRevision: 0, actorPersonId: 27000,
+      sessionBinding: SESSION, clientId: 'client.apps.googleusercontent.com',
+      redirectUri: REDIRECT, keyRing: ring, nowEpochMs,
+    });
+    await expect(claimGoogleOAuthState(env.DB as AppDb, {
+      state: begun.state, sessionBinding: SESSION, actorPersonId: 27000,
+      redirectUri: REDIRECT, keyRing: ring, nowEpochMs: nowEpochMs + 1,
+    })).resolves.toMatchObject({ connectionId: 27001 });
+  });
+
   it('atomically activates the connection, consumes state, and stores only an AES token envelope', async () => {
     const ring = await importLearningCredentialKeyRing(KEY_SECRET);
     const begun = await beginGoogleOAuthState(env.DB as AppDb, {

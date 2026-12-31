@@ -45,6 +45,7 @@ import {
 import {
   fillTemplate,
   getTemplate,
+  countRecentEmails,
   listEmailLog,
   listRules,
   listTemplates,
@@ -199,20 +200,21 @@ if (Astro.request.method === 'POST') {
     const stored = await getTemplate(db, key, locale);
     const subject = String(fd.get('subject') ?? '').trim() || stored?.subject || '';
     const body = String(fd.get('body') ?? '').trim() || stored?.body || '';
+    let sent = false;
     if (user.email && (subject || body)) {
       const sample = {
         name: user.displayName, position: t(lang, 'admin.console.tpl.request'), date: today,
         team: t(lang, 'admin.console.tab.ministries'), service: t(lang, 'admin.console.tab.overview'),
         reason: '—', link: `${vars.APP_ORIGIN ?? ''}/${lang}/my`,
       };
-      await sendEmail(vars, db, {
+      sent = await sendEmail(vars, db, {
         to: user.email, toName: user.displayName, kind: 'test', detail: `${key}/${locale}`,
         subject: `[TEST] ${fillTemplate(subject, sample)}`,
         text: fillTemplate(body, sample),
         html: `<pre style="font-family:inherit;white-space:pre-wrap">${fillTemplate(body, sample)}</pre>`,
       });
     }
-    return to('email', `&tpl=${key}&test=1`);
+    return to('email', `&tpl=${key}&test=${sent ? 'sent' : 'failed'}`);
   }
 
   if (!errKey) return to(url.searchParams.get('tab') ?? 'overview');
@@ -221,7 +223,7 @@ if (Astro.request.method === 'POST') {
 // ── GET: resolve tab + load its data ──
 let tab = url.searchParams.get('tab') ?? 'overview';
 if (tab === 'email' && !canAdmin) tab = 'overview';
-if (url.searchParams.get('flash') === 'templateSaved') flashKey = 'admin.console.email.testSent';
+if (url.searchParams.get('flash') === 'templateSaved') flashKey = 'admin.form.saved';
 if (url.searchParams.get('err') === 'needName') errKey = 'admin.console.wiz.needName';
 
 // Pending-application badge (independent of the active tab).
@@ -236,12 +238,12 @@ let emailData: Awaited<ReturnType<typeof loadEmail>> | null = null;
 let availData: Awaited<ReturnType<typeof loadAvail>> | null = null;
 
 async function loadOverview() {
-  const [stats, attention, automation] = await Promise.all([
+  const [stats, attention, sent] = await Promise.all([
     getStats(db, scope, user, today),
     getNeedsAttention(db, scope, user, today, addDays(today, 14), lang),
-    db.prepare(`SELECT COUNT(*) AS n FROM email_log WHERE created_at > datetime('now', '-7 days')`).first<{ n: number }>(),
+    countRecentEmails(db),
   ]);
-  return { stats, attention, sent: automation?.n ?? 0 };
+  return { stats, attention, sent };
 }
 async function loadApps() {
   const teamIds = scopeAdmin ? await listAllTeamIds(db) : user.leaderTeamIds;
@@ -263,7 +265,7 @@ async function loadEmail() {
   const [rules, templates, log] = await Promise.all([listRules(db), listTemplates(db), listEmailLog(db, 50)]);
   const raw = url.searchParams.get('tpl') ?? 'request';
   const selectedKey = (['remind', 'request', 'appResult', 'digestAM'].includes(raw) ? raw : 'request') as TemplateKey;
-  return { rules, templates, selectedKey, log, testSent: url.searchParams.has('test') };
+  return { rules, templates, selectedKey, log, testResult: url.searchParams.get('test') };
 }
 async function loadAvail() {
   const all = await listTeamSummaries(db, lang);
@@ -328,7 +330,7 @@ const copy = ministryCopy(lang);
     {tab === 'applications' && appsData && <ApplicationsTab lang={lang} applications={appsData.applications} />}
     {tab === 'ministries' && ministriesData && <MinistriesTab lang={lang} title={ministriesData.title} ministries={ministriesData.ministries} editRows={ministriesData.editRows} categories={ministriesData.categories} leaders={ministriesData.leaders} />}
     {tab === 'new' && newData && <NewMinistryTab lang={lang} categories={newData.categories} leaders={newData.leaders} published={newData.published} publishedName={newData.publishedName} />}
-    {tab === 'email' && emailData && <EmailTab lang={lang} rules={emailData.rules} templates={emailData.templates} selectedKey={emailData.selectedKey} log={emailData.log} testSent={emailData.testSent} />}
+    {tab === 'email' && emailData && <EmailTab lang={lang} rules={emailData.rules} templates={emailData.templates} selectedKey={emailData.selectedKey} log={emailData.log} testResult={emailData.testResult} />}
     {tab === 'availability' && availData && <AvailabilityTab lang={lang} teams={availData.teams} selectedTeamId={availData.selectedTeamId} selectedTeamName={availData.selectedTeamName} availability={availData.availability} scope={scope} />}
   </div>
 </MinistryWorkspace>

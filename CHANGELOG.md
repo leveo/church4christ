@@ -10,13 +10,72 @@ than published to npm.
 
 ## [Unreleased]
 
+### Added
+
+- **Children's check-in works for churches that never check children out.** Under **Children → Kiosk →
+  Pickup** an administrator can choose **Check-in only**: no pickup code, no checkout, and a child can
+  check in to every event. The website then does not check who collects a child. With several campuses only a super
+  administrator can change it. Before, an open visit kept a child from a second event on the same day, so that
+  event and its service attendance were counted too low. **Record pickup** stays the default. Operator
+  impact: no database migration; choose once for the whole church. See
+  [the feature page](docs/features/children-checkin.md).
+- **Learning can be set up from its own screens.** Staff with the Learning permission create, rename
+  and archive programs, see who in a class is not linked yet, and link or unlink each account to a
+  church person. A seven-step checklist on the Learning page shows what is left. A person confirms
+  every link; a verified email may be suggested, a name never is. Unlinking asks for confirmation first.
+  Works for Google Classroom and Canvas, on D1 and Supabase.
+  See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
+  Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
+  `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger and two counters, no
+  stored record changes). One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
+  against a real Google Classroom or Canvas account.
+- **Backup and restore commands.** `npm run backup` saves a D1 or PostgreSQL database with a manifest of its row
+  counts. `npm run restore` loads a D1 SQL export or a PostgreSQL custom dump into a new, empty database and checks
+  the file, the migration history, every table's row count and the main links. On PostgreSQL it also checks the number of
+  constraints, triggers, access policies and tables with row security. It stops instead of reporting success when
+  something is missing. Long pages, layouts and page history are restored on D1 too, although Cloudflare limits the
+  length of a statement. It also brings back `service_attendance`, `service_type_checkin_events` and `newcomer_activity`,
+  which a plain `pg_restore` leaves empty. PostgreSQL client tools may be newer than the server. Tested with
+  made-up data on local databases only, not on a live Cloudflare or Supabase account. A new Supabase project is
+  refused as a target, and a backup from a live Supabase database will probably not restore yet: on Supabase, keep
+  making [Supabase's own exports](docs/supabase-setup.md#10-what-stays-on-cloudflare). Operator impact: no migration
+  and no new setting; keep the backups you have and read
+  [Backup and restore commands](docs/upgrade.md#backup-and-restore-commands). Uploaded media and Worker secrets need
+  their own copies. Steps: [Practice restoring a church database](docs/restore.md).
+- **Warnings about incomplete backups.** Without a manifest, the restore says that completeness cannot be confirmed
+  and names those three PostgreSQL tables if they are empty. For D1, a manifest names up to ten rows
+  whose line breaks, NUL characters or very large numbers an export can change, or gives the total if there are more.
+  The backup command also names rows that are too large for Cloudflare.
+- **Nightly D1 backups record their row counts** in a `.manifest.json` file beside the SQL file. If that fails, the SQL
+  file is still kept.
+
 ### Changed
 
+- **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
+  code for twelve hours after check-in, even when the date changed or no event is open, and does not check
+  the child in twice. **Today** lists open visits of the previous day under **Checked in yesterday, not checked
+  out**, all day and whichever way the pickup choice was changed.
+- **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
+  whose audience the provider does not state, is not stored, and earlier copies are removed at the next
+  synchronization. Canvas modules are no longer read because their list does not say who can open them, so
+  Canvas pages, files, links and tools are not shown; assignments and graded quizzes are. See
+  [what is left out](docs/features/learning.md#what-members-see-and-what-is-left-out).
+- **An item that cannot be read no longer stops a class.** It is skipped, what was stored for it stays, and
+  the Learning page shows how many items were skipped or left out in each class. The list of participants
+  works the same way: an entry that cannot be read is left out, and the page says how many are missing.
+- **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
+  offer only programs of the connection's campus.
+- **The Learning setup pages are available in all twelve languages.**
+- **The dashboard, the setup checklist and the setup doctor point to the restore guide.** The dashboard also shows when the
+  row counts of the last nightly backup were not confirmed and which rows to check. In all 12 languages; the ten
+  other than English and Chinese were translated with AI help.
 - **Children's check-in follow-up.** After several wrong pickup codes, the kiosk asks the family to
-  see a staff member for a few minutes; other families and staff checkout are unaffected. **Today**
-  checks out only the visit it shows. Under **All campuses**, **Today** and the **Dashboard** also
-  include a campus that was switched off. The kiosk's error page links back to the start. Operator
-  impact: no database migration and no new setting; reload open kiosk, **Today** and household pages
+  see a staff member for a few minutes, with a second, higher limit for one family over all connections;
+  other families and staff checkout are unaffected. **Today** checks out only the visit it shows, and a
+  second click is no longer reported as a change. Under **All campuses**, **Today** and the **Dashboard**
+  also include a campus that was switched off, and **Today** names the campus of each check-in. The
+  dashboard says that it counts check-ins this week, not children. The kiosk's error page links back to
+  the start. Operator impact: no database migration; reload open kiosk, **Today** and household pages
   after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 - **A campus that was switched off no longer blocks its last visitors.** When the campus a browser
   remembered is switched off, the next page opens as if no campus had been chosen.
@@ -29,8 +88,62 @@ than published to npm.
 - **Signing out while All campuses is chosen no longer hides the site.** Every page, also the sign-in
   page, answered "not found" in that browser. Operator impact: none.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
-  for another look instead of saving. On Supabase, changing the primary contact and checking the
-  same family in at the same time no longer get in each other's way.
+  for another look instead of saving, and "Saved" appears only when something was saved. When the last
+  adult leaves, the household closes in one step, also while a child is being checked in; earlier
+  check-ins stay in the history. The page now says what is deleted and what is kept. On
+  Supabase, changing the primary contact and checking the same family in at the same time no longer get in each other's way.
+- **Staff cannot leave children in a household without an adult by accident.** Under **People**, the last
+  adult cannot be removed or made a child while the household has other members. The page says what to do:
+  add or link another adult first, or remove the children one by one, which staff can now do on the same
+  page. A person's profile can still be deleted. If only children are left, the household and its children
+  stay, and **People** lists it under **Households without an adult**. Operator impact: look at that list
+  once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
+
+### Fixed
+
+- **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
+  extra values such as the granted scopes; it used to be refused.
+- **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
+  Google notification used to stop it. Such fields are neither used nor stored; required fields, the
+  signature, and the issuer and audience are checked as before.
+- **Ordinary classes synchronize.** Work returned without an online hand-in, the Canvas Test Student,
+  practice quizzes, surveys and long titles no longer stop a class.
+- **An archived program stays as it is.** A provider notification no longer changes its courses, and Google
+  notification registrations are not renewed while it is archived.
+- **A class that the provider refuses no longer stops the other classes of its connection.** The Learning
+  page names it.
+- **A Canvas course can be unmapped after it was synchronized.** Unmapping ends access at once on both
+  providers, and a course that is mapped again appears after the next synchronization.
+- **Authorizing Google Classroom or Canvas no longer fails about one time in ten.** The answer was refused
+  whenever the sign-in began at a millisecond ending in zero. No configuration or data migration is required.
+- **A Learning connection authorized from All campuses works for the campus that owns it.** The stored
+  authorization was filed under the main campus, so staff of the owning campus could not open its class
+  lists. If that happened, authorize the connection once more. No configuration or data migration is required.
+- **Learning synchronizes a class that runs for a whole school year.** A class with two linked members and
+  a few assignments used to stop at a limit. Course work is now read as lists and only for linked
+  participants where the provider allows it, so 60 assignments fit for 10 linked participants in a class of
+  230 or for a class of 40 that is linked completely. See
+  [the measured limits](docs/features/learning.md#limits-of-one-synchronization). Operator impact for
+  Canvas: add the scope `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key
+  before deploying, and authorize each Canvas connection again afterwards; until then its synchronization
+  may stop with a message for staff, and members keep the last result. See
+  [docs/deploy.md](docs/deploy.md#canvas-oauth-and-signed-live-events).
+- **More kinds of Google Classroom attachments synchronize.** An ordinary website link opens its Classroom
+  item, an attachment without a title takes the title of its item, and kinds that Church4Christ does not
+  know are left out.
+- **Google Classroom and Canvas requests are sent the way the Workers runtime requires.** Course lists and
+  synchronization reported the provider as unavailable because of how the request function was called. This
+  was checked in the local Workers runtime, not on a deployed Worker.
+- **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always
+  answered with an error.
+- **Every email now carries a Message-ID and a date.** Emails were built without a Message-ID. Cloudflare
+  documents that its email service refuses such a message, and the local simulator refused every one, so
+  sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them.
+  This was not tried on the real email service: after updating, send yourself a test from **Admin → Ministries →
+  Email**. No migration and no new setting.
+- **The Email tab no longer says "Test sent" when the test email was refused.** It shows that the test failed,
+  and saving a template says "Saved". The overview's number of emails sent in the last 7 days leaves out
+  refused ones.
 
 ## [1.9.1] - 2026-12-30
 

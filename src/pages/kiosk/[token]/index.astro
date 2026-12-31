@@ -12,6 +12,7 @@ import AvatarInitials from '../../../components/AvatarInitials.astro';
 import Kiosk from '../../../layouts/Kiosk.astro';
 import { getKioskToken, kioskCampusChoice, kioskFailure } from '../../../lib/kioskToken';
 import { listActiveEvents, searchHouseholds } from '../../../lib/checkinDb';
+import { getPickupSetting } from '../../../lib/pickupSetting';
 import { todayInTz } from '../../../lib/dates';
 import { loadDict, t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
@@ -36,8 +37,13 @@ const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
 const events = await listActiveEvents(db, weekday).catch(failure);
 if (events instanceof Response) return events;
 
+const pickup = await getPickupSetting(Astro.locals.rawDb).catch(failure);
+if (pickup instanceof Response) return pickup;
+// A child checked in before midnight can be collected when no event is open any more.
+const searchable = events.length > 0 || pickup.recorded;
+
 const q = Astro.url.searchParams.get('q') ?? '';
-const searched = events.length > 0 && q.trim().length > 0;
+const searched = searchable && q.trim().length > 0;
 const results = searched ? await searchHouseholds(db, q).catch(failure) : [];
 if (results instanceof Response) return results;
 
@@ -66,13 +72,14 @@ const copy = gatheringsCopy(lang);
     </a>
   </div>
 
-  <header class="kiosk-welcome"><img class="kiosk-scene" src={DESIGN_IMAGES.kiosk} alt="" width="1600" height="900" /><div><h1>{copy.kioskWelcome}</h1><p>{copy.kioskIntro}</p></div></header>
-  <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, copy.keepCode].map((label, i) => <li aria-current={i === 0 ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
+  <header class="kiosk-welcome"><img class="kiosk-scene" src={DESIGN_IMAGES.kiosk} alt="" width="1600" height="900" /><div><h1>{copy.kioskWelcome}</h1>{pickup.recorded && <p>{copy.kioskIntro}</p>}</div></header>
+  <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, pickup.recorded ? copy.keepCode : t(lang, 'kiosk.checkedIn')].map((label, i) => <li aria-current={i === 0 ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
 
   {
-    events.length === 0 ? (
-      <p class={`mt-10 ${kioskNotice}`}>{t(lang, 'kiosk.noEvents')}</p>
-    ) : (
+    events.length === 0 && <p class={`mt-10 ${kioskNotice}`}>{t(lang, 'kiosk.noEvents')}</p>
+  }
+  {
+    searchable && (
       <>
         <form method="get" class="kiosk-search-panel mt-6 flex w-full flex-col gap-4">
           <input type="hidden" name="lang" value={lang} />
