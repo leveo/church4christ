@@ -2,7 +2,6 @@
 import GatheringSurface from '../../../components/gatherings/GatheringSurface.astro';
 import { gatheringsCopy } from '../../../i18n/designGatherings';
 import { DESIGN_IMAGES } from '../../../lib/designAssets';
-import AvatarInitials from '../../../components/AvatarInitials.astro';
 
 // Admin children's check-in console (admin-only; enforced by routePolicy's
 // ADMIN_ONLY list + the 'children' module gate in middleware). Four tabs —
@@ -12,24 +11,28 @@ import AvatarInitials from '../../../components/AvatarInitials.astro';
 // mutation is a same-page POST keyed on a hidden `action` field, 303-redirected
 // back to the tab it came from.
 import Admin from '../../../layouts/Admin.astro';
+import ChildRoster from '../../../components/admin/children/ChildRoster.astro';
 import WeeklyCheckinChart from '../../../components/admin/children/WeeklyCheckinChart.astro';
 import { t } from '../../../lib/i18n';
 import type { Locale } from '../../../lib/locales';
-import { todayInTz, formatDate, utcToDatetimeLocal } from '../../../lib/dates';
+import { todayInTz, formatDate } from '../../../lib/dates';
 import {
   listEventsAdmin,
   saveEvent,
   toggleEventActive,
   todayRoster,
   staffCheckOut,
+  yesterdayRoster,
+  unusedCodes,
   weeklyStats,
   type CheckinEvent,
   type RosterRow,
   type WeeklyStats,
 } from '../../../lib/checkinDb';
+import { getPickupSetting, pickupWindow, setPickupRecorded } from '../../../lib/pickupSetting';
 import { qrSvg } from '../../../lib/qr';
 import { ensureKioskToken, regenerateKioskToken } from '../../../lib/kioskToken';
-import { card, th, td, tin, lab, btn, btnSecondary, btnDanger, noticeErr, badge, badgeActive, badgeInactive } from '../../../lib/adminUi';
+import { card, th, td, tin, lab, btn, btnSecondary, btnDanger, noticeErr, badge, badgeActive, badgeInactive, noticeOk } from '../../../lib/adminUi';
 import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
@@ -49,6 +52,15 @@ const idOf = (v: FormDataEntryValue | null): number | null => {
 const url = new URL(Astro.request.url);
 const tabParam = url.searchParams.get('tab') ?? '';
 const tab: Tab = (TABS as readonly string[]).includes(tabParam) ? (tabParam as Tab) : 'dashboard';
+
+// One choice for the whole church, whichever campus is selected.
+const rawDb = Astro.locals.rawDb;
+const pickup = await getPickupSetting(rawDb);
+const today = todayInTz();
+const present12h = pickupWindow(today, pickup.since);
+/** The choice reaches every open campus, so with several of them it belongs to a super administrator. */
+const mayChangePickup = async () => user.isSuperAdmin
+  || (await rawDb.prepare('SELECT id FROM campuses WHERE active = 1 LIMIT 2').all()).results.length < 2;
 
 if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
@@ -92,7 +104,21 @@ if (Astro.request.method === 'POST') {
     return to('events');
   }
 
+  if (action === 'record-pickup') {
+    if (!await mayChangePickup()) return new Response(t(lang, 'admin.children.pickup.superOnly'), { status: 403 });
+    const value = fd.get('pickup');
+    if (value !== '0' && value !== '1') return to('kiosk');
+    // The kiosk stops accepting codes families already hold, so staff confirm that first.
+    if (value === '0' && pickup.recorded && fd.get('confirm') !== '1' && (await unusedCodes(rawDb, present12h)).length > 0) {
+      return Astro.redirect('/admin/children?tab=kiosk&codes=1#children-pickup', 303);
+    }
+    const saved = await setPickupRecorded(rawDb, value === '1');
+    return Astro.redirect(`/admin/children?tab=kiosk${saved ? '&saved=1' : ''}#children-pickup`, 303);
+  }
+
   if (action === 'checkout') {
+    // An old Today page: pickup is not recorded any more, so nothing is closed.
+    if (!pickup.recorded) return Astro.redirect('/admin/children?tab=today&off=1', 303);
     const checkinId = idOf(fd.get('checkinId'));
     const closed = checkinId !== null && await staffCheckOut(db, {
       checkinId, securityCode: String(fd.get('visitCode') ?? ''), checkedInAt: String(fd.get('visitTime') ?? ''),
@@ -112,16 +138,31 @@ if (Astro.request.method === 'POST') {
 }
 
 // ── GET: load only the active tab's data ──
-const today = todayInTz();
 let stats: WeeklyStats | null = null;
 let roster: RosterRow[] = [];
+let yesterday: RosterRow[] = [];
+let codes: RosterRow[] = [];
 let events: CheckinEvent[] = [];
 let kioskToken = '';
+let showCampus = false;
+let pickupEditable = false;
 
 if (tab === 'dashboard') stats = await weeklyStats(db, { today });
-else if (tab === 'today') roster = await todayRoster(db, today);
+else if (tab === 'today') {
+  roster = await todayRoster(db, today);
+  // A church with one campus needs no campus column.
+  showCampus = Astro.locals.campusMode === 'all'
+    && (await rawDb.prepare('SELECT id FROM campuses LIMIT 2').all()).results.length > 1;
+  yesterday = await yesterdayRoster(db, present12h);
+  // Staff compare every code that is still out, also one the kiosk refused before for its age.
+  if (!pickup.recorded) codes = roster.filter((row) => row.securityCode !== '' && row.checkedOutAt === null);
+}
 else if (tab === 'events') events = await listEventsAdmin(db);
-else if (tab === 'kiosk' && Astro.locals.campus) kioskToken = await ensureKioskToken(db);
+else if (tab === 'kiosk') {
+  if (Astro.locals.campus) kioskToken = await ensureKioskToken(db);
+  pickupEditable = await mayChangePickup();
+  if (pickupEditable && pickup.recorded && url.searchParams.get('codes') === '1') codes = await unusedCodes(rawDb, present12h);
+}
 
 const kioskUrl = kioskToken ? `${Astro.url.origin}/kiosk/${kioskToken}?campus=${Astro.locals.campus!.slug}` : '';
 if (kioskUrl && url.searchParams.get('open') === '1') return Astro.redirect(kioskUrl, 303);
@@ -134,14 +175,6 @@ function shortLabel(dateStr: string): string {
   return `${m}/${d}`;
 }
 
-/** UTC 'YYYY-MM-DD HH:MM:SS' -> local 'HH:MM' (roster is always "today", so
- * the date portion is redundant on screen). */
-function timeOf(utcSql: string | null): string {
-  if (!utcSql) return '—';
-  const local = utcToDatetimeLocal(utcSql);
-  return local ? local.split('T')[1] : '—';
-}
-
 const weekdayLabel = (weekday: number | null) =>
   weekday === null ? t(lang, 'admin.children.events.anyDay') : t(lang, `admin.children.weekday.${weekday}`);
 const copy = gatheringsCopy(lang);
@@ -149,7 +182,7 @@ const copy = gatheringsCopy(lang);
 
 <Admin title={t(lang, 'admin.children.title')}>
   <GatheringSurface>
-  <div class="gathering-children-banner"><div class="gathering-heading"><div><p class="gathering-eyebrow">{copy.childrenEyebrow}</p><h1>{t(lang, 'admin.children.title')}</h1><p class="gathering-intro">{copy.childrenIntro}</p></div></div><img src={DESIGN_IMAGES.children} alt="" width="600" height="375" /></div>
+  <div class="gathering-children-banner"><div class="gathering-heading"><div><p class="gathering-eyebrow">{copy.childrenEyebrow}</p><h1>{t(lang, 'admin.children.title')}</h1>{pickup.recorded && <p class="gathering-intro">{copy.childrenIntro}</p>}</div></div><img src={DESIGN_IMAGES.children} alt="" width="600" height="375" /></div>
 
   <nav class="gathering-tabs" aria-label={t(lang, 'admin.children.title')}>
     {TABS.map((tb) => (
@@ -212,82 +245,33 @@ const copy = gatheringsCopy(lang);
 
     {
       tab === 'today' && (
-        <section aria-labelledby="children-today-heading"><div class="gathering-section-heading"><h2 id="children-today-heading">{copy.todayRoster}</h2><p class="text-xs text-ink-muted">{formatDate(today, lang)}</p></div>
+        <>
         {url.searchParams.get('changed') === '1' && <p role="alert" class={`mb-4 ${noticeErr}`}>{t(lang, 'admin.children.today.changed')}</p>}
-        <ul class="grid gap-3 sm:hidden" data-roster-cards>
-          {roster.length === 0 ? (
-            <li class={`${card} text-sm text-ink-muted`}>{t(lang, 'admin.children.today.empty')}</li>
-          ) : (
-            roster.map((row) => (
-              <li class="rounded-lg border border-border bg-surface-raised p-4">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="gathering-identity min-w-0 font-semibold"><AvatarInitials name={row.childName} sizeClass="h-10 w-10 text-sm" /><span class="break-words">{row.childName}</span></div>
-                  <p class="shrink-0 rounded-md bg-primary-soft px-3 py-1 font-mono text-2xl font-bold tabular-nums text-on-primary-soft" aria-label={t(lang, 'admin.children.today.code')}>{row.securityCode}</p>
-                </div>
-                <p class="mt-2 text-sm text-ink-muted">{row.householdName} · {row.eventName}</p>
-                <dl class="mt-3 flex gap-6 text-sm">
-                  <div><dt class="text-xs text-ink-muted">{t(lang, 'admin.children.today.in')}</dt><dd class="tabular-nums">{timeOf(row.checkedInAt)}</dd></div>
-                  <div><dt class="text-xs text-ink-muted">{t(lang, 'admin.children.today.out')}</dt><dd class="tabular-nums">{timeOf(row.checkedOutAt)}</dd></div>
-                </dl>
-                {row.checkedOutAt === null && (
-                  <form method="post" class="mt-3">
-                    <input type="hidden" name="action" value="checkout" />
-                    <input type="hidden" name="checkinId" value={row.checkinId} />
-                    <input type="hidden" name="visitCode" value={row.securityCode} />
-                    <input type="hidden" name="visitTime" value={row.checkedInAt} />
-                    <button type="submit" class={`${btnSecondary} w-full`}>{t(lang, 'admin.children.today.checkout')}</button>
-                  </form>
-                )}
-              </li>
-            ))
-          )}
-        </ul>
-        <div class="gathering-table-wrap hidden sm:block">
-          <table class="gathering-table">
-            <thead class="bg-surface-sunken">
-              <tr>
-                <th class={th}>{t(lang, 'admin.children.today.child')}</th>
-                <th class={th}>{t(lang, 'admin.children.today.household')}</th>
-                <th class={th}>{t(lang, 'admin.children.today.event')}</th>
-                <th class={th}>{t(lang, 'admin.children.today.code')}</th>
-                <th class={th}>{t(lang, 'admin.children.today.in')}</th>
-                <th class={th}>{t(lang, 'admin.children.today.out')}</th>
-                <th class={th}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {roster.length === 0 ? (
-                <tr>
-                  <td colspan="7" class={`${td} text-ink-muted`}>{t(lang, 'admin.children.today.empty')}</td>
-                </tr>
-              ) : (
-                roster.map((row) => (
-                  <tr class="border-t border-border">
-                    <td class={`${td} font-medium`}><div class="gathering-identity"><AvatarInitials name={row.childName} sizeClass="h-8 w-8 text-xs" />{row.childName}</div></td>
-                    <td class={td}>{row.householdName}</td>
-                    <td class={td}>{row.eventName}</td>
-                    <td class={`${td} tabular-nums`}>{row.securityCode}</td>
-                    <td class={`${td} tabular-nums`}>{timeOf(row.checkedInAt)}</td>
-                    <td class={`${td} tabular-nums`}>{timeOf(row.checkedOutAt)}</td>
-                    <td class={td}>
-                      {row.checkedOutAt === null && (
-                        <form method="post">
-                          <input type="hidden" name="action" value="checkout" />
-                          <input type="hidden" name="checkinId" value={row.checkinId} />
-                          <input type="hidden" name="visitCode" value={row.securityCode} />
-                          <input type="hidden" name="visitTime" value={row.checkedInAt} />
-                          <button type="submit" class={btnSecondary}>
-                            {t(lang, 'admin.children.today.checkout')}
-                          </button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div></section>
+        {url.searchParams.get('off') === '1' && <p role="status" class={`mb-4 ${noticeErr}`}>{t(lang, 'kiosk.pickupOff')}</p>}
+        {!pickup.recorded && codes.length + yesterday.length > 0 && (
+          <section class="mb-6" aria-labelledby="children-codes-heading">
+            <h2 id="children-codes-heading" class="font-semibold">{t(lang, 'admin.children.today.codes')}</h2>
+            <p class="mb-3 mt-1 text-sm text-ink-muted">{t(lang, 'admin.children.today.codesHint')}</p>
+            {codes.length > 0 && <ChildRoster rows={codes} lang={lang} campus={showCampus} show="codes" />}
+            {yesterday.length > 0 && (
+              <>
+                <h3 class="mb-2 mt-4 text-sm font-semibold">{t(lang, 'admin.children.today.yesterday')} · {formatDate(present12h.previous, lang)}</h3>
+                <ChildRoster rows={yesterday} lang={lang} campus={showCampus} show="codes" />
+              </>
+            )}
+          </section>
+        )}
+        {pickup.recorded && yesterday.length > 0 && (
+          <section class="mb-6" aria-labelledby="children-yesterday-heading">
+            <div class="gathering-section-heading"><h2 id="children-yesterday-heading" class="font-semibold">{t(lang, 'admin.children.today.yesterday')}</h2><p class="text-xs text-ink-muted">{formatDate(present12h.previous, lang)}</p></div>
+            <ChildRoster rows={yesterday} lang={lang} campus={showCampus} show="pickup" />
+          </section>
+        )}
+        <section aria-labelledby="children-today-heading">
+          <div class="gathering-section-heading"><h2 id="children-today-heading">{copy.todayRoster}</h2><p class="text-xs text-ink-muted">{formatDate(today, lang)}</p></div>
+          <ChildRoster rows={roster} lang={lang} campus={showCampus} show={pickup.recorded ? 'pickup' : 'checkin'} />
+        </section>
+        </>
       )
     }
 
@@ -421,6 +405,44 @@ const copy = gatheringsCopy(lang);
             </form>
           </details>
         </div><div><img src={DESIGN_IMAGES.kiosk} alt="" width="800" height="450" /><h3 class="mt-4 text-sm font-semibold">{copy.kioskReady}</h3><p class="mt-2 text-sm leading-relaxed text-ink-muted">{copy.kioskAdminHint}</p></div></div>
+      )
+    }
+    {
+      tab === 'kiosk' && (
+        <section id="children-pickup" class="gathering-panel mt-6" aria-labelledby="children-pickup-heading">
+          <h2 id="children-pickup-heading" class="font-semibold">{t(lang, 'admin.children.pickup.heading')}</h2>
+          <p class="mt-1 text-sm text-ink-muted">{t(lang, pickupEditable ? 'admin.children.pickup.intro' : 'admin.children.pickup.superOnly')}</p>
+          {url.searchParams.get('saved') === '1' && <p role="status" class={`mt-3 ${noticeOk}`}>{t(lang, 'admin.settings.saved')}</p>}
+          {codes.length > 0 && (
+            <div role="alert" class={`mt-3 ${noticeErr}`}>
+              <p>{t(lang, 'admin.children.pickup.codes', { count: codes.length })}</p>
+              <form method="post" class="mt-3">
+                <input type="hidden" name="action" value="record-pickup" />
+                <input type="hidden" name="pickup" value="0" />
+                <input type="hidden" name="confirm" value="1" />
+                <button type="submit" class={btnDanger}>{t(lang, 'admin.children.pickup.confirm')}</button>
+              </form>
+            </div>
+          )}
+          {!pickupEditable ? (
+            <div class="mt-4">
+              <p class="font-medium">{t(lang, `admin.children.pickup.${pickup.recorded ? 'on' : 'off'}`)}</p>
+              <p class="mt-1 text-sm text-ink-muted">{t(lang, `admin.children.pickup.${pickup.recorded ? 'on' : 'off'}Hint`)}</p>
+            </div>
+          ) : (
+          <form method="post" class="mt-4 flex flex-col gap-4">
+            <input type="hidden" name="action" value="record-pickup" />
+            {([['1', 'on', pickup.recorded], ['0', 'off', !pickup.recorded]] as const).map(([value, key, checked]) => (
+              <label class="flex items-start gap-3">
+                <input type="radio" name="pickup" value={value} checked={checked} class="mt-1" aria-describedby={`children-pickup-${key}`} />
+                <span><span class="block font-medium">{t(lang, `admin.children.pickup.${key}`)}</span>
+                  <span id={`children-pickup-${key}`} class="mt-1 block text-sm text-ink-muted">{t(lang, `admin.children.pickup.${key}Hint`)}</span></span>
+              </label>
+            ))}
+            <div><button type="submit" class={btn}>{t(lang, 'admin.children.events.save')}</button></div>
+          </form>
+          )}
+        </section>
       )
     }
   </div>

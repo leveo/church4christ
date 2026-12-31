@@ -12,6 +12,13 @@ than published to npm.
 
 ### Added
 
+- **Children's check-in works for churches that never check children out.** Under **Children → Kiosk →
+  Pickup** an administrator can choose **Check-in only**: no pickup code, no checkout, and a child can
+  check in to every event. The website then does not check who collects a child. With several campuses only a super
+  administrator can change it. Before, an open visit kept a child from a second event on the same day, so that
+  event and its service attendance were counted too low. **Record pickup** stays the default. Operator
+  impact: no database migration; choose once for the whole church. See
+  [the feature page](docs/features/children-checkin.md).
 - **Learning can be set up from its own screens.** Staff with the Learning permission create, rename
   and archive programs, see who in a class is not linked yet, and link or unlink each account to a
   church person. A seven-step checklist on the Learning page shows what is left. A person confirms
@@ -44,6 +51,10 @@ than published to npm.
 
 ### Changed
 
+- **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
+  code for twelve hours after check-in, even when the date changed or no event is open, and does not check
+  the child in twice. **Today** lists open visits of the previous day under **Checked in yesterday, not checked
+  out**, all day and whichever way the pickup choice was changed.
 - **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
   whose audience the provider does not state, is not stored, and earlier copies are removed at the next
   synchronization. Canvas modules are no longer read because their list does not say who can open them, so
@@ -59,16 +70,26 @@ than published to npm.
   row counts of the last nightly backup were not confirmed and which rows to check. In all 12 languages; the ten
   other than English and Chinese were translated with AI help.
 - **Children's check-in follow-up.** After several wrong pickup codes, the kiosk asks the family to
-  see a staff member for a few minutes; other families and staff checkout are unaffected. **Today**
-  checks out only the visit it shows. Under **All campuses**, **Today** and the **Dashboard** also
-  include a campus that was switched off. The kiosk's error page links back to the start. Operator
-  impact: no database migration and no new setting; reload open kiosk, **Today** and household pages
+  see a staff member for a few minutes, with a second, higher limit for one family over all connections;
+  other families and staff checkout are unaffected. **Today** checks out only the visit it shows, and a
+  second click is no longer reported as a change. Under **All campuses**, **Today** and the **Dashboard**
+  also include a campus that was switched off, and **Today** names the campus of each check-in. The
+  dashboard says that it counts check-ins this week, not children. The kiosk's error page links back to
+  the start. Operator impact: no database migration; reload open kiosk, **Today** and household pages
   after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 - **A campus that was switched off no longer blocks its last visitors.** When the campus a browser
   remembered is switched off, the next page opens as if no campus had been chosen.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
-  for another look instead of saving. On Supabase, changing the primary contact and checking the
-  same family in at the same time no longer get in each other's way.
+  for another look instead of saving, and "Saved" appears only when something was saved. When the last
+  adult leaves, the household closes in one step, also while a child is being checked in; earlier
+  check-ins stay in the history. The page now says what is deleted and what is kept. On
+  Supabase, changing the primary contact and checking the same family in at the same time no longer get in each other's way.
+- **Staff cannot leave children in a household without an adult by accident.** Under **People**, the last
+  adult cannot be removed or made a child while the household has other members. The page says what to do:
+  add or link another adult first, or remove the children one by one, which staff can now do on the same
+  page. A person's profile can still be deleted. If only children are left, the household and its children
+  stay, and **People** lists it under **Households without an adult**. Operator impact: look at that list
+  once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 
 ### Fixed
 

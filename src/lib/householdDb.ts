@@ -12,11 +12,17 @@
 // a second household. All other reads/writes assume the caller already gated the
 // route (route policy / adminOnly).
 //
-// Deletion model: leaveHousehold removes the caller's own row; when the last
-// REAL member leaves, the household is soft-deleted (deleted_at) and its
-// remaining name-only dependent rows are hard-deleted (they cannot outlive it).
-import type { AppDb } from './appDb';
-import { isUniqueViolation } from './dbErrors';
+// Deletion model: leaveHousehold removes the caller's own row. When the last REAL
+// member or the last adult leaves, the household is closed in the same step: it is
+// soft-deleted (deleted_at) and its remaining rows are hard-deleted. Only rows with
+// children's check-ins stay, without a person, so that the visit history survives.
+// Staff never close a household: unlinkPerson, removeDependent and setMemberRole throw
+// 'last_adult' and change nothing when only children would be left. Deleting a person's
+// profile stays possible and keeps their row here. Such a row no longer counts as a
+// member, and listHouseholdsWithoutAdult shows staff what is left.
+// Every read of a household or its members must skip soft-deleted households.
+import type { AppDb, AppStatement } from './appDb';
+import { isForeignKeyViolation, isUniqueViolation } from './dbErrors';
 
 export const HOUSEHOLD_ROLES = ['adult', 'child'] as const;
 export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
@@ -55,6 +61,7 @@ export interface HouseholdSummary {
   phone: string | null;
   member_count: number;
   owner_count: number;
+  adult_count: number;
   created_at: string;
   updated_at: string;
 }
@@ -73,6 +80,83 @@ async function memberRowForPerson(db: AppDb, personId: number): Promise<Househol
     )
     .bind(personId)
     .first<HouseholdMember>();
+}
+
+/**
+ * Statements that make adding a member and closing the household wait for each other on
+ * Postgres. D1 runs batches one by one. A check-in only needs the household's key, so it
+ * is not held up.
+ */
+function lockHousehold(db: AppDb, householdId: number) {
+  return db.supportsRowLocks ? [
+    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    db.prepare('SELECT id FROM households WHERE id = ? FOR NO KEY UPDATE').bind(householdId),
+  ] : [];
+}
+
+/** Lock the household and then its members, in the same order as in a check-in. */
+export function lockMembers(db: AppDb, householdId: number) {
+  return db.supportsRowLocks ? [
+    ...lockHousehold(db, householdId),
+    db.prepare(`SELECT id FROM household_members WHERE household_id = ? ORDER BY id FOR UPDATE`).bind(householdId),
+  ] : [];
+}
+
+/** The row's person still has a profile, or the row is name-only. */
+const live = (row: string) =>
+  `NOT EXISTS (SELECT 1 FROM people gone WHERE gone.id = ${row}.person_id AND gone.deleted_at IS NOT NULL)`;
+
+const ANOTHER_ADULT = `EXISTS (SELECT 1 FROM household_members adult
+  WHERE adult.household_id = me.household_id AND adult.id <> me.id AND adult.role = 'adult' AND ${live('adult')})`;
+
+/** `me` is the last adult and there are other members, so only children would be left. */
+const LAST_ADULT = `me.role = 'adult' AND NOT ${ANOTHER_ADULT}
+  AND EXISTS (SELECT 1 FROM household_members other
+    WHERE other.household_id = me.household_id AND other.id <> me.id AND ${live('other')})`;
+
+/** For a write to household_members: the row it changes is not the last adult of the children. */
+export const NOT_LAST_ADULT =
+  `NOT EXISTS (SELECT 1 FROM household_members me WHERE me.id = household_members.id AND ${LAST_ADULT})`;
+
+/**
+ * Run one write that ends with NOT_LAST_ADULT, and whatever follows it, in one batch. Throws
+ * 'last_adult' when that condition is why nothing changed, and 'has_checkins' when the row has
+ * check-ins and cannot be deleted. Two requests at once wait for each other.
+ */
+async function guardLastAdult(
+  db: AppDb, member: { id: number; household_id: number; created_at: string },
+  write: AppStatement, ...after: AppStatement[]
+): Promise<boolean> {
+  const locks = lockMembers(db, member.household_id);
+  const results = await db.batch([...locks,
+    db.prepare(`SELECT me.id FROM household_members me
+      WHERE me.id = ? AND me.household_id = ? AND me.created_at = ? AND ${LAST_ADULT}`)
+      .bind(member.id, member.household_id, member.created_at),
+    write, ...after]).catch((e: unknown) => {
+    // Visits point at their member, so a row with visits cannot be deleted.
+    throw isForeignKeyViolation(e) ? new Error('has_checkins') : e;
+  });
+  const [last, written] = results.slice(locks.length);
+  if (written.meta.changes === 0 && last.results.length > 0) throw new Error('last_adult');
+  return written.meta.changes > 0;
+}
+
+/**
+ * Insert a member unless the household was closed meanwhile, or the adult who adds
+ * them (`actor`) has left it. Returns the new id or null.
+ */
+async function insertMember(
+  db: AppDb, householdId: number, personId: number | null, displayName: string, role: HouseholdRole, actor: number | null = null,
+): Promise<number | null> {
+  const locks = lockHousehold(db, householdId);
+  const results = await db.batch<{ id: number }>([...locks, db.prepare(
+    `INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
+     SELECT h.id, ?, ?, ?, 0 FROM households h WHERE h.id = ? AND h.deleted_at IS NULL
+       ${actor === null ? '' : `AND EXISTS (SELECT 1 FROM household_members a
+         WHERE a.household_id = h.id AND a.person_id = ? AND a.role = 'adult')`}
+     RETURNING id`,
+  ).bind(personId, displayName, role, householdId, ...(actor === null ? [] : [actor]))]);
+  return results[locks.length].results[0]?.id ?? null;
 }
 
 /**
@@ -162,7 +246,8 @@ export async function getHouseholdForPerson(
  * LIVE `people.display_name` for real members (person_id set) and the stored
  * name for dependents. This is the self-service surface's read — a real member
  * who later renames their account shows the current name, and no member's email
- * is ever selected (privacy rule: never render another member's email).
+ * is ever selected (privacy rule: never render another member's email). Members
+ * whose profile was deleted are left out.
  */
 export async function getLiveHouseholdForPerson(
   db: AppDb,
@@ -185,7 +270,7 @@ export async function getLiveHouseholdForPerson(
               hm.role AS role, hm.is_primary AS is_primary, hm.is_owner AS is_owner, hm.created_at AS created_at
        FROM household_members hm
        LEFT JOIN people p ON p.id = hm.person_id AND p.deleted_at IS NULL
-       WHERE hm.household_id = ?
+       WHERE hm.household_id = ? AND ${live('hm')}
        ORDER BY hm.is_primary DESC, hm.role ASC, hm.created_at, hm.id`,
     )
     .bind(membership.household_id)
@@ -240,7 +325,8 @@ export async function updateHousehold(
 
 /**
  * Add a name-only dependent (person_id NULL) to a household. Actor must be an
- * adult member or an admin. Returns the new member id.
+ * adult member or an admin. Returns the new member id. Throws 'member_changed' when
+ * the household was closed, or the actor left it, meanwhile.
  */
 export async function addDependent(
   db: AppDb,
@@ -251,14 +337,9 @@ export async function addDependent(
   isAdmin: boolean,
 ): Promise<number> {
   await assertCanEdit(db, householdId, actorPersonId, isAdmin);
-  const created = await db
-    .prepare(
-      `INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
-       VALUES (?, NULL, ?, ?, 0) RETURNING id`,
-    )
-    .bind(householdId, displayName, role)
-    .first<{ id: number }>();
-  return created!.id;
+  const created = await insertMember(db, householdId, null, displayName, role, isAdmin ? null : actorPersonId);
+  if (created === null) throw new Error('member_changed');
+  return created;
 }
 
 /**
@@ -284,64 +365,70 @@ export async function removeDependent(
   createdAt?: string,
 ): Promise<boolean> {
   const member = await db
-    .prepare(`SELECT household_id, person_id, created_at FROM household_members WHERE id = ?`)
+    .prepare(`SELECT hm.household_id, hm.person_id, hm.created_at FROM household_members hm
+              JOIN households h ON h.id = hm.household_id
+              WHERE hm.id = ? AND h.deleted_at IS NULL`)
     .bind(memberId)
     .first<{ household_id: number; person_id: number | null; created_at: string }>();
   if (!member) return false;
   if (member.person_id !== null) throw new Error('not_a_dependent');
   await assertCanEdit(db, member.household_id, actorPersonId, isAdmin);
   sameMember(member, createdAt);
-  const r = await db.prepare(`DELETE FROM household_members WHERE id = ? AND created_at = ?`)
-    .bind(memberId, member.created_at).run();
-  return r.meta.changes > 0;
+  return guardLastAdult(db, { id: memberId, ...member },
+    db.prepare(`DELETE FROM household_members WHERE id = ? AND created_at = ? AND ${NOT_LAST_ADULT}`).bind(memberId, member.created_at));
 }
 
 /**
- * A person leaves their household: their own membership row is removed. When no
- * REAL member remains, the household is soft-deleted and its leftover name-only
- * dependents are hard-deleted (a dependent cannot outlive its household). When
- * real members DO remain and the departing member was the primary contact, the
- * oldest remaining adult REAL member is promoted to primary — a household with
- * adults always keeps a primary (no-op when only child-role real members
- * remain). Returns true when the person had a membership to remove.
+ * A person leaves their household: their own membership row is removed. The household
+ * is closed (see the deletion model above) when no other REAL member remains, or when
+ * the last adult leaves. Otherwise, when no primary contact remains, the oldest
+ * adult REAL member becomes it. One batch, so a failure changes nothing. Returns
+ * true when the person had a membership to remove.
  */
 export async function leaveHousehold(db: AppDb, personId: number): Promise<boolean> {
   const membership = await memberRowForPerson(db, personId);
   if (!membership) return false;
-  const householdId = membership.household_id;
+  const { id, household_id: householdId } = membership;
+  // The statements after the locks see the last committed writer, so an adult who leaves
+  // or joins, or a child who is checked in, counts.
+  const locks = lockMembers(db, householdId);
+  const closed = `EXISTS (SELECT 1 FROM households h WHERE h.id = household_members.household_id AND h.deleted_at IS NOT NULL)`;
+  const visited = `EXISTS (SELECT 1 FROM checkins c WHERE c.household_member_id = household_members.id)`;
+  const results = await db.batch([
+    ...locks,
+    db.prepare(
+      `UPDATE households SET deleted_at = datetime('now'), updated_at = datetime('now')
+       WHERE id = ? AND deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM household_members me WHERE me.id = ? AND me.household_id = ? AND me.person_id = ?
+           AND NOT (
+             EXISTS (SELECT 1 FROM household_members other
+               WHERE other.household_id = me.household_id AND other.id <> me.id AND other.person_id IS NOT NULL AND ${live('other')})
+             AND (me.role = 'child' OR ${ANOTHER_ADULT})))`,
+    ).bind(householdId, id, householdId, personId),
+    // Visits point at their member, so those rows stay with the closed household.
+    db.prepare(`UPDATE household_members SET person_id = NULL, is_primary = 0, is_owner = 0
+      WHERE household_id = ? AND ${closed} AND ${visited}`).bind(householdId),
+    db.prepare(`DELETE FROM household_members WHERE household_id = ? AND ${closed} AND NOT ${visited}`).bind(householdId),
+    db.prepare(`DELETE FROM household_members WHERE id = ? AND household_id = ? AND person_id = ?`).bind(id, householdId, personId),
+    nextContact(db, householdId),
+  ]);
+  const [close, , , left] = results.slice(locks.length);
+  return close.meta.changes > 0 || left.meta.changes > 0;
+}
 
-  await db.prepare(`DELETE FROM household_members WHERE id = ?`).bind(membership.id).run();
+/** Members of a closed household are history and cannot be changed. */
+const IN_OPEN_HOUSEHOLD = `EXISTS (SELECT 1 FROM households h WHERE h.id = household_members.household_id AND h.deleted_at IS NULL)`;
 
-  const remaining = await db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM household_members
-       WHERE household_id = ? AND person_id IS NOT NULL`,
-    )
-    .bind(householdId)
-    .first<{ n: number }>();
-  if ((remaining?.n ?? 0) === 0) {
-    await db.batch([
-      db
-        .prepare(`UPDATE households SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`)
-        .bind(householdId),
-      db.prepare(`DELETE FROM household_members WHERE household_id = ? AND person_id IS NULL`).bind(householdId),
-    ]);
-  } else if (membership.is_primary === 1) {
-    // The departing member was primary: hand it to the oldest remaining adult
-    // real member so the household keeps a primary contact.
-    const next = await db
-      .prepare(
-        `SELECT id FROM household_members
-         WHERE household_id = ? AND person_id IS NOT NULL AND role = 'adult'
-         ORDER BY created_at, id LIMIT 1`,
-      )
-      .bind(householdId)
-      .first<{ id: number }>();
-    if (next) {
-      await db.prepare(`UPDATE household_members SET is_primary = 1 WHERE id = ?`).bind(next.id).run();
-    }
-  }
-  return true;
+/** The oldest adult with an account becomes the primary contact when there is none. */
+function nextContact(db: AppDb, householdId: number): AppStatement {
+  return db.prepare(
+    `UPDATE household_members SET is_primary = 1
+     WHERE id = (SELECT next.id FROM household_members next
+         WHERE next.household_id = ? AND next.person_id IS NOT NULL AND next.role = 'adult' AND ${live('next')}
+         ORDER BY next.created_at, next.id LIMIT 1)
+       AND NOT EXISTS (SELECT 1 FROM household_members contact WHERE contact.household_id = ? AND contact.is_primary = 1)
+       AND ${IN_OPEN_HOUSEHOLD}`,
+  ).bind(householdId, householdId);
 }
 
 // ---------------------------------------------------------------------------
@@ -374,38 +461,43 @@ export async function linkPersonToHousehold(
     .first<{ display_name: string }>();
   if (!person) throw new Error('person_not_found');
   try {
-    const created = await db
-      .prepare(
-        `INSERT INTO household_members (household_id, person_id, display_name, role, is_primary)
-         VALUES (?, ?, ?, ?, 0) RETURNING id`,
-      )
-      .bind(householdId, personId, person.display_name, role)
-      .first<{ id: number }>();
-    return created!.id;
+    const created = await insertMember(db, householdId, personId, person.display_name, role);
+    if (created === null) throw new Error('household_not_found');
+    return created;
   } catch (e) {
     if (isUniqueViolation(e)) throw new Error('already_in_household'); // pre-check ↔ INSERT race
     throw e;
   }
 }
 
-/** Remove a real person's membership row (admin surgical unlink). Returns true when removed. */
+/**
+ * Remove a real person's membership row (staff). Throws 'last_adult' and changes nothing
+ * when only children would be left. Returns true when removed.
+ */
 export async function unlinkPerson(db: AppDb, personId: number): Promise<boolean> {
-  const r = await db
-    .prepare(`DELETE FROM household_members WHERE person_id = ?`)
-    .bind(personId)
-    .run();
-  return r.meta.changes > 0;
+  const member = await memberRowForPerson(db, personId);
+  if (!member) return false;
+  return guardLastAdult(db, member,
+    db.prepare(`DELETE FROM household_members WHERE id = ? AND household_id = ? AND person_id = ? AND ${NOT_LAST_ADULT}`)
+      .bind(member.id, member.household_id, personId),
+    nextContact(db, member.household_id));
 }
 
-/** Set a member's role (adult/child). Returns true when a row changed. */
+/**
+ * Set a member's role (adult/child). Throws 'last_adult' when the last adult of a household
+ * with other members would become a child. Returns true when a row changed.
+ */
 export async function setMemberRole(
   db: AppDb, memberId: number, role: HouseholdRole, createdAt?: string,
 ): Promise<boolean> {
-  const r = await db
-    .prepare(`UPDATE household_members SET role = ? WHERE id = ? AND created_at = COALESCE(?, created_at)`)
-    .bind(role, memberId, createdAt ?? null)
-    .run();
-  return r.meta.changes > 0;
+  const member = await db.prepare(`SELECT id, household_id, created_at FROM household_members
+    WHERE id = ? AND created_at = COALESCE(?, created_at) AND ${IN_OPEN_HOUSEHOLD}`)
+    .bind(memberId, createdAt ?? null).first<{ id: number; household_id: number; created_at: string }>();
+  if (!member) return false;
+  return guardLastAdult(db, member, db.prepare(
+    `UPDATE household_members SET role = ? WHERE id = ? AND created_at = ? AND ${IN_OPEN_HOUSEHOLD}
+       ${role === 'child' ? `AND ${NOT_LAST_ADULT}` : ''}`,
+  ).bind(role, memberId, member.created_at));
 }
 
 /**
@@ -423,7 +515,7 @@ export async function setPrimary(
   ).bind(householdId)] : [];
   const results = await db.batch([...locks, db.prepare(
     `UPDATE household_members SET is_primary = CASE WHEN id = ? THEN 1 ELSE 0 END
-     WHERE household_id = ? AND EXISTS (
+     WHERE household_id = ? AND ${IN_OPEN_HOUSEHOLD} AND EXISTS (
        SELECT 1 FROM household_members target
        WHERE target.id = ? AND target.household_id = ? AND target.created_at = COALESCE(?, target.created_at)
      )`,
@@ -433,7 +525,8 @@ export async function setPrimary(
 
 /**
  * List live households with member counts (dependents included) for the admin
- * directory, name-ordered. An optional case-insensitive name substring filters.
+ * directory, name-ordered. People whose profile was deleted are not counted. An optional
+ * case-insensitive name substring filters.
  */
 export async function listHouseholds(db: AppDb, opts: { q?: string } = {}): Promise<HouseholdSummary[]> {
   const q = (opts.q ?? '').trim();
@@ -443,9 +536,11 @@ export async function listHouseholds(db: AppDb, opts: { q?: string } = {}): Prom
       `SELECT h.id, h.name, h.address, h.phone, h.created_at, h.updated_at,
               COUNT(hm.id) AS member_count,
               (SELECT COUNT(*) FROM household_members hm2
-               WHERE hm2.household_id = h.id AND hm2.is_owner = 1) AS owner_count
+               WHERE hm2.household_id = h.id AND hm2.is_owner = 1 AND ${live('hm2')}) AS owner_count,
+              (SELECT COUNT(*) FROM household_members hm3
+               WHERE hm3.household_id = h.id AND hm3.role = 'adult' AND ${live('hm3')}) AS adult_count
        FROM households h
-       LEFT JOIN household_members hm ON hm.household_id = h.id
+       LEFT JOIN household_members hm ON hm.household_id = h.id AND ${live('hm')}
        WHERE h.deleted_at IS NULL
          AND (?1 = '' OR LOWER(h.name) LIKE LOWER(?2) ESCAPE '\\')
        GROUP BY h.id, h.name, h.address, h.phone, h.created_at, h.updated_at
@@ -454,4 +549,30 @@ export async function listHouseholds(db: AppDb, opts: { q?: string } = {}): Prom
     .bind(q, like)
     .all<HouseholdSummary>();
   return results;
+}
+
+export interface HouseholdWithoutAdult {
+  id: number;
+  name: string;
+  members: { person_id: number | null; display_name: string }[];
+}
+
+/** Open households with members but no adult, for example after a profile was deleted. */
+export async function listHouseholdsWithoutAdult(db: AppDb): Promise<HouseholdWithoutAdult[]> {
+  const { results } = await db.prepare(
+    `SELECT h.id, h.name, hm.person_id, COALESCE(p.display_name, hm.display_name) AS display_name
+     FROM households h
+     JOIN household_members hm ON hm.household_id = h.id
+     LEFT JOIN people p ON p.id = hm.person_id AND p.deleted_at IS NULL
+     WHERE h.deleted_at IS NULL AND ${live('hm')}
+       AND NOT EXISTS (SELECT 1 FROM household_members adult
+         WHERE adult.household_id = h.id AND adult.role = 'adult' AND ${live('adult')})
+     ORDER BY h.name, h.id, hm.created_at, hm.id`,
+  ).all<{ id: number; name: string; person_id: number | null; display_name: string }>();
+  const found: HouseholdWithoutAdult[] = [];
+  for (const { id, name, ...member } of results) {
+    if (found.at(-1)?.id !== id) found.push({ id, name, members: [] });
+    found.at(-1)!.members.push(member);
+  }
+  return found;
 }

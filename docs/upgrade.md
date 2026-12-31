@@ -847,15 +847,32 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
 ## Unreleased changes after 1.9.1
 
-No database migration, binding, secret, or setting on either backend.
+The changes in this section need no database migration, binding, or secret on either backend. There is one new
+choice, for the children's check-in. Learning has a migration: see
+[its own section](#learning-programs-participant-links-and-larger-classes-after-191).
 
 ### Children's check-in follow-up
 
+- **If your church never checks children out, choose Children → Kiosk → Pickup → Check-in only right after
+  upgrading.** Pickup stays recorded until you do. A visit that nobody closes then keeps the child from
+  checking in to another event, as before, and now also after midnight, for twelve hours after check-in. That
+  event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
+- **If you record pickup,** the kiosk accepts the code for twelve hours after check-in, also after midnight,
+  and **Today** lists a visit left open until the end of the next day.
 - **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open
   **Children → Today** and household pages. A page opened before the upgrade cannot check a child in, check a child
-  out from **Today**, or change a family member; it asks for another look or shows a general error.
-- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes. The
-  kiosk then asks them to see a staff member, who can check the child out under **Children → Today**.
+  out from **Today**, or change a family member; it asks for another look.
+- **Several wrong pickup codes** pause code entry for that family on that connection for up to ten minutes, and
+  fifty from all connections together pause it everywhere. The kiosk then asks the family to see a staff member,
+  who can check the child out under **Children → Today**.
+- **When the last adult leaves a household on their own profile page,** it closes, also if a child has earlier
+  check-ins. A child who is still checked in is then finished under **Children → Today**, because the kiosk no
+  longer shows the family.
+- **Staff can no longer remove the last adult or make them a child** while the household has other members. They
+  add or link another adult first, or remove the children one by one. Deleting a person's profile stays possible
+  and keeps the household and its children.
+- **Look at People once after upgrading.** Households without an adult, also from before the upgrade, are listed
+  there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
   its pickups there. Its kiosk link stays closed. Reload pages that were open before the campus was switched off
   before you save anything in them.

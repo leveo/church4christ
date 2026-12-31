@@ -35,8 +35,16 @@ email that is logged, so no one falls through the cracks.
 **A member's own profile and household.** When someone signs in and opens their profile,
 they can fill in their birthday and address and manage their family's household card:
 create one (they become its primary contact), edit the name, address, and phone, and add
-or remove name-only family members like children. Leaving a household is one click, and if
-they were the last adult in it, the household and its dependents are cleaned up with them.
+or remove name-only family members like children. Leaving a household is one click. If they were the
+last adult in it, or the last member with an account, the household closes for everyone:
+
+- **Deleted:** the household entries of family members without earlier check-ins.
+- **Kept:** the names of family members with earlier check-ins, those check-ins, and the household's name,
+  address and phone number. They no longer appear in the member pages, the kiosk search or the exports. Accounts
+  are kept too.
+
+The website has no tool for deleting what is kept. If a family asks for that, see
+[When a family asks you to delete its data](children-checkin.md#when-a-family-asks-you-to-delete-its-data).
 
 ![A member's household card on their profile](../images/public/profile-household.png)
 
@@ -57,6 +65,19 @@ applications, and the birthday, address, status, and joined-on date. The notes p
 plainly on its face that leaders never see it.
 
 ![An admin's view of a person, with household and pastoral notes](../images/admin/person-detail.png)
+
+### Keeping an adult in the household
+
+Staff cannot remove the last adult of a household, or make them a child, while the household has
+other members. Nothing is changed, and the page says what to do: add or link another adult first, or
+remove the children one by one. A child without an account has **Remove** next to their name on the
+page of any member with an account. A family member with earlier check-ins stays in the household for the
+history, so in that case link another adult.
+
+A person's profile can always be deleted. If only children are left, the household and its children
+stay. **People** then lists it under **Households without an adult**, with the children's names, for
+staff who manage people. To settle it, open the page of an adult who belongs to the household and
+link them there. An adult who leaves on their own profile page closes the household, as the page says.
 
 ### CSV import for admins
 

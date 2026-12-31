@@ -83,8 +83,15 @@ export async function familyVisits(raw: AppDb, backend: DbBackend) {
   expect(await staffCheckOut(db, { ...open, checkedInAt: '2027-04-11 00:00:00' })).toBe(false);
   expect(await staffCheckOut(scopeDatabase(raw, 2), open)).toBe(false);
   expect(await staffCheckOut(db, open)).toBe(true);
-  expect(await staffCheckOut(db, open)).toBe(false);
   const released = await roster();
+  // A second click finds the visit closed and changes nothing.
+  expect(await staffCheckOut(db, open)).toBe(true);
+  expect(await staffCheckOut(scopeDatabase(raw, 2), open)).toBe(false);
+  // An entry from another visit is still out of date, whatever became of this one.
+  for (const entry of [before[0], { ...open, securityCode: 'AAAA' }, { ...open, checkedInAt: '2027-04-11 00:00:00' }]) {
+    expect(await staffCheckOut(db, entry)).toBe(false);
+  }
+  expect(await roster()).toEqual(released);
   expect((await admit([91], seen)).code).toBeNull();
   // An entry offered under another creation time belongs to a removed member.
   const latest = new Map([[91, released.find(row => row.checkinId === pickup.checkinId)!.checkedOutAt!]]);

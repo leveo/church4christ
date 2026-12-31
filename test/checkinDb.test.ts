@@ -6,6 +6,7 @@
 // roster, and weekly stats.
 import { scopeDatabase } from '../src/lib/campusScope';
 import { familyVisits, familyBatch, returnVisit } from './shared/childrenVisits';
+import { checkInOnly, openVisitsDoNotBlock, overnightVisit, switchPickup } from './shared/childrenPickup';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -498,4 +499,8 @@ describe('family visits', () => {
     returnVisit(env.DB, 'd1', event === 'another event'));
   it('tracks a family through multiple visits', () => familyVisits(env.DB, 'd1'));
   it('applies a family submission as one campus batch', () => familyBatch(env.DB, 'd1'));
+  it('checks children in without a code when pickup is not recorded', () => checkInOnly(env.DB, 'd1'));
+  it('lets an open visit pass when pickup is not recorded', () => openVisitsDoNotBlock(env.DB, 'd1'));
+  it('keeps a visit present for twelve hours across midnight', () => overnightVisit(env.DB, 'd1'));
+  it('switches pickup recording without reviving old visits', () => switchPickup(env.DB, 'd1'));
 });
