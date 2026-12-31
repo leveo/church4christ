@@ -180,6 +180,14 @@ export function buildMime(from: string, msg: SendEmailInput): string {
   return lines.join('\r\n');
 }
 
+/** An error for the Worker log: its code or class and its message, with every address left out. */
+function errorText(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown';
+  const { code } = error as { code?: unknown };
+  const label = typeof code === 'string' && /^[A-Z0-9_]{1,64}$/u.test(code) ? code : error.name;
+  return `${label} ${error.message.replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/gu, '[address]')}`;
+}
+
 type EmailStatus = 'sent' | 'failed' | 'devlog';
 
 /** Record a send attempt in email_log. Swallows its own errors so logging can
@@ -193,7 +201,7 @@ async function logEmail(db: AppDb, msg: SendEmailInput, status: EmailStatus): Pr
       .bind(msg.to, msg.toName ?? '', msg.kind, msg.detail ?? null, status)
       .run();
   } catch (e) {
-    console.error('email log write failed', e);
+    console.error('email log write failed', errorText(e));
   }
 }
 
@@ -225,7 +233,7 @@ export async function sendEmail(
   }
   try {
     if (!env.EMAIL || !env.EMAIL_FROM) {
-      console.warn(`[email] no sender configured; dropped mail to=${msg.to} kind=${msg.kind}`);
+      console.warn(`[email] no sender configured; dropped mail kind=${msg.kind}`);
       await logEmail(db, msg, 'failed');
       return false;
     }
@@ -234,7 +242,7 @@ export async function sendEmail(
     await logEmail(db, msg, 'sent');
     return true;
   } catch (e) {
-    console.error('email send failed', e);
+    console.error('email send failed', errorText(e));
     await logEmail(db, msg, 'failed');
     return false;
   }

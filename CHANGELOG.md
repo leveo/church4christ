@@ -112,6 +112,8 @@ than published to npm.
   once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
 - **An open serving slot takes as many volunteers as it needs,** also when several take it at the same moment, on D1 and
   Supabase. Operator impact: none.
+- **Email problems in the Worker log name the kind or the reason, not the address.** The email log records
+  the recipient. Operator impact: none.
 
 ### Fixed
 
