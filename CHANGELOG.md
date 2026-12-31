@@ -110,6 +110,8 @@ than published to npm.
   page. A person's profile can still be deleted. If only children are left, the household and its children
   stay, and **People** lists it under **Households without an adult**. Operator impact: look at that list
   once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
+- **An open serving slot takes as many volunteers as it needs,** also when several take it at the same moment, on D1 and
+  Supabase. Operator impact: none.
 
 ### Fixed
 

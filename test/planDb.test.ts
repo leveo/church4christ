@@ -21,6 +21,7 @@ import {
   respondToAssignment,
   setPlanPosition,
 } from '../src/lib/planDb';
+import { scopeDatabase } from '../src/lib/campusScope';
 import { addDays, todayInTz } from '../src/lib/dates';
 import type { SessionUser } from '../src/lib/types';
 
@@ -266,6 +267,19 @@ describe('planDb engine', () => {
       expect(await claimOpenSlot(env.DB, { planId: 2, positionId: 3, personId: 3 })).toBe('ok');
       await env.DB.prepare(`INSERT INTO team_members (team_id, person_id) VALUES (2, 4)`).run();
       expect(await claimOpenSlot(env.DB, { planId: 2, positionId: 3, personId: 4 })).toBe('full');
+    });
+
+    it('gives the last place to one of two people who claim it together', async () => {
+      await env.DB.prepare(`INSERT INTO team_members (team_id, person_id) VALUES (2, 4)`).run();
+      // The pages use the database of the chosen campus.
+      const db = scopeDatabase(env.DB, 1);
+      const results = await Promise.all([3, 4].map((personId) => claimOpenSlot(db, { planId: 2, positionId: 3, personId })));
+      expect(results.sort()).toEqual(['full', 'ok']);
+    });
+
+    it('answers a repeated claim of one person once', async () => {
+      const slot = { planId: 2, positionId: 3, personId: 3 };
+      expect((await Promise.all([claimOpenSlot(env.DB, slot), claimOpenSlot(env.DB, slot)])).sort()).toEqual(['ok', 'taken']);
     });
 
     it('rejects a claim that would land on a blocked-out date', async () => {

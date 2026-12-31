@@ -327,17 +327,36 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
   const conflicts = await getConflicts(db, personId, planId);
   if (conflicts.length > 0) return 'conflict';
 
-  await db
+  // The write counts the places itself, and claims of one slot run one after another: D1
+  // serializes batches, PostgreSQL locks the slot and counts in the next statement.
+  const lock = db.supportsRowLocks ? [
+    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    db.prepare('SELECT needed FROM plan_positions WHERE plan_id = ?1 AND position_id = ?2 FOR UPDATE').bind(planId, positionId),
+  ] : [];
+  const claim = db
     .prepare(
       `INSERT INTO roster_assignments (plan_id, position_id, person_id, status, is_signup, assigned_by, responded_at)
-       VALUES (?1, ?2, ?3, 'C', 1, ?3, datetime('now'))
+       SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'C', 1, CAST(?4 AS TEXT), datetime('now')
+       FROM plan_positions pp
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND pp.open_signup = 1
+         AND (SELECT COUNT(*) FROM roster_assignments
+              WHERE plan_id = ?1 AND position_id = ?2 AND status != 'D' AND deleted_at IS NULL) < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET status = 'C', is_signup = 1, decline_reason = NULL,
                      responded_at = datetime('now'), deleted_at = NULL`,
     )
+    // assigned_by is text, person_id a number: PostgreSQL gives each parameter one type.
+    .bind(planId, positionId, personId, String(personId));
+  const written = await db.batch([...lock, claim]);
+  if (written[written.length - 1].meta.changes > 0) return 'ok';
+  const mine = await db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM roster_assignments
+       WHERE plan_id = ?1 AND position_id = ?2 AND person_id = ?3 AND status != 'D' AND deleted_at IS NULL`,
+    )
     .bind(planId, positionId, personId)
-    .run();
-  return 'ok';
+    .first<number>('n');
+  return Number(mine) > 0 ? 'taken' : 'full';
 }
 
 // ── Removal ──
