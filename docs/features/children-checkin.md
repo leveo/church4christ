@@ -90,8 +90,8 @@ have left already without a checkout. The visit counts once, on the day it start
 
 ### If your church does not record pickup
 
-Some churches only check children in. Choose **Check-in only** under **Kiosk → Pickup**, for all campuses
-at once. With one open campus, any administrator of the children's area can do this. With several, only a
+Some churches only check children in. Choose **Check-in only** under **Children → Kiosk → Pickup**, for all
+campuses at once. With one open campus, any administrator of the children's area can do this. With several, only a
 super administrator can, because the choice also decides about the codes of the other campuses. Other
 administrators see the current choice there and whom to ask.
 

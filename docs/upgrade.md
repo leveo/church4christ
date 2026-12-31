@@ -855,7 +855,8 @@ link that is unused and has not expired, or ask for a new one.
 Version 1.9.2 adds two migrations on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
 the minimum. On a day without a children's program:
 
-1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production). A 1.9.1 checkout does not have
+   `npm run backup`: use a separate checkout of 1.9.2 for it, or the export commands in that section.
 2. **Only if you connected Canvas:** add the new API permission to the developer key first; see
    [Learning](#learning-programs-participant-links-and-larger-classes-new-in-192).
 3. **Get the 1.9.2 source** and run `npm ci`.
@@ -866,15 +867,18 @@ the minimum. On a day without a children's program:
      `0059_learning_sync_continue.sql`.
    - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies `0052_learning_unlink.sql`, then
      `0053_learning_sync_continue.sql`. Number `0051` is [missing on purpose](#expenses-are-held-back-main-from-27-to-30-december-2026).
-5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site, then run `npm run doctor -- --strict`.
+5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site,
+   then run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are left.
+   The update is fine if it lists no errors and no warnings.
 6. **Reload** every open staff page, and reopen the kiosk on every tablet.
 7. **If your church never checks children out,** choose **Children → Kiosk → Pickup → Check-in only** now.
 8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Volunteer Console → Email**.
 9. **Only if you use Learning:** press **Sync now** once for each class. With Canvas, authorize each connection
    again first.
 
-**Going back to 1.9.1** is limited if you use Learning; read
-[Going back to v1.9.1](#learning-programs-participant-links-and-larger-classes-new-in-192) before you update.
+**Going back to 1.9.1** brings the sign-in fault back, and emails may be refused again. If you use Learning, parts of it
+stop working too; read [Going back to v1.9.1](#learning-programs-participant-links-and-larger-classes-new-in-192) before
+you update.
 
 From a version older than 1.9.1, also read the section for each version after yours. If your Supabase site was installed
 or updated from `main` between 27 and 30 December 2026, first read
@@ -1051,7 +1055,7 @@ with the normal migrate command, even if they already ran a later number.
   is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
   class at a time, so press **Sync now** for each class after you deploy. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
 - **Members see courses only through a link that staff confirmed.** Links that already exist keep
-  working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
+  working. A synchronization does not add links by itself. Open **Admin → Learning → Participants**
   beside each course to link everyone else.
 - **People who are inactive, deleted, merged, or no longer in the connection's campus** stop seeing
   Learning courses.
@@ -1066,7 +1070,8 @@ with the normal migrate command, even if they already ran a later number.
 - **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
   secrets that you already set.
 - **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
-- **Setup doctor** expects the new migrations to be recorded.
+- **Setup doctor** notices missing migrations only on Supabase. On D1, check that `npm run db:migrate:remote` listed both
+  files. Without them, **Admin → Learning** shows "Page not found".
 - **Older Canvas servers.** Canvas must say who may see an assignment. In the public Canvas source, release
   branch `stable/2024-03-27` does and `stable/2024-03-13` does not. With an older server the assignments are left
   out, and the Learning page says why.
