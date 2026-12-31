@@ -9,65 +9,129 @@ const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{
 /** Direction marks that phones add when a number is copied from the contact list. */
 const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
-/** Countries where numbers at home start with a 0 that is not part of the international number. */
-const LEADING_ZERO = [
-  '20', '27', '31', '32', '33', '40', '41', '43', '44', '46', '49', '58', '60', '61', '62', '63', '64', '66', '82', '84', '90',
-  '92', '94', '95', '212', '213', '233', '234', '251', '254', '255', '256', '263', '353', '358', '359', '380', '381', '385', '386',
-  '421', '593', '595', '880', '886', '961', '962', '966', '971', '972', '977',
-];
-/** National numbers for each country calling code; group 1 follows the code. Other codes are never guessed. */
+/**
+ * Numbers as people write them at home, for each country calling code. The groups follow the code, and a
+ * leading 0 (06 in Hungary, 8 in Russia) outside them is only dialled inside the country. Lengths are the
+ * real ones, so a missing digit or the prefix of another country is asked about, never guessed.
+ */
 const NATIONAL: Record<string, RegExp> = {
-  ...Object.fromEntries(LEADING_ZERO.map((code) => [code, /^0([1-9]\d{6,11})$/])),
-  '7': /^8?([3-9]\d{9})$/,
+  '7': /^8([3489]\d{9})$|^(9\d{9})$/,
+  '20': /^0(1[0125]\d{8}|[2-9]\d{7,8})$/,
+  '27': /^0([1-8]\d{8})$/,
   '30': /^([26]\d{9})$/,
+  '31': /^0([1-9]\d{8})$/,
+  '32': /^0(4\d{8}|[1-9]\d{7})$/,
+  '33': /^0([1-9]\d{8})$/,
   '34': /^([6-9]\d{8})$/,
   '36': /^06([1-9]\d{7,8})$/,
-  '39': /^(3\d{8,9}|0\d{5,10})$/, // the first zero of a landline is dialled from abroad too
+  '39': /^(3(?!90)\d{8,9}|0\d{5,10})$/, // the first zero of a landline is dialled from abroad too
+  '40': /^0([237]\d{8})$/,
+  '41': /^0([1-9]\d{8})$/,
+  '43': /^0([1-9]\d{6,11})$/,
+  '44': /^0(1\d{8,9}|[235789]\d{9})$/,
   '45': /^([2-9]\d{7})$/,
+  '46': /^0([1-9]\d{6,8})$/,
   '47': /^([2-9]\d{7})$/,
   '48': /^([1-9]\d{8})$/,
+  '49': /^0(1[5-7]\d{8,9}|[2-9]\d{6,10})$/,
   '51': /^(9\d{8})$/,
   '52': /^([2-9]\d{9})$/,
   '55': /^0?([1-9]{2}(?:9\d{8}|[2-5]\d{7}))$/,
   '56': /^([2-9]\d{8})$/,
   '57': /^(3\d{9}|60\d{8})$/,
+  '58': /^0([24]\d{9})$/,
+  '60': /^0(1\d{8,9}|[3-9]\d{7,8})$/,
+  '61': /^0([23478]\d{8})$/,
+  '62': /^0(8\d{8,11}|[2-79]\d{7,10})$/,
+  '63': /^0(9\d{9}|2\d{8}|[3-8]\d{8})$/,
+  '64': /^0(2\d{7,9}|[34679]\d{7})$/,
   '65': /^([3689]\d{7})$/,
-  '81': /^0([2-9]\d{8,9}|1[1-9]\d{7})$/, // 010 starts an international call
-  '86': /^(1[3-9]\d{9})$|^0([1-9]\d{8,10})$/,
+  '66': /^0([689]\d{8}|[2-7]\d{7})$/,
+  '81': /^0([789]0\d{8}|[2-9][1-9]\d{7}|1[1-9]\d{7})$/, // 010 starts an international call
+  '82': /^0(10\d{8}|2\d{7,8}|[3-6]\d{8,9})$/,
+  '84': /^0([35789]\d{8}|2\d{9})$/,
+  '86': /^(1[3-9]\d{9})$|^0(10\d{8}|2\d{9}|[3-9]\d{9,10})$/,
+  '90': /^0([2-5]\d{9})$/,
   '91': /^0?([6-9]\d{9})$|^0([1-5]\d{9})$/,
+  '92': /^0(3\d{9}|[24-9]\d{8,9})$/,
+  '94': /^0([1-9]\d{8})$/,
+  '212': /^0([5-7]\d{8})$/,
+  '213': /^0([5-7]\d{8}|[2-4]\d{7})$/,
   '225': /^((?:0[157]|2[157])\d{8})$/,
+  '233': /^0([2-5]\d{8})$/,
+  '234': /^0([789]\d{9})$/,
+  '251': /^0([1-9]\d{8})$/,
+  '254': /^0([17]\d{8})$/,
+  '255': /^0([267]\d{8})$/,
+  '256': /^0([2347]\d{8})$/,
+  '263': /^0(7\d{8})$/,
   '351': /^([29]\d{8})$/,
+  '353': /^0(8\d{8}|1\d{7})$/,
+  '358': /^0([45]\d{6,9})$/,
+  '380': /^0([3-9]\d{8})$/,
   '420': /^([2-7]\d{8})$/,
+  '421': /^0([2-59]\d{8})$/,
+  '593': /^0(9\d{8})$/,
+  '595': /^0(9\d{8})$/,
   '852': /^([2-9]\d{7})$/,
   '853': /^([268]\d{7})$/,
+  '880': /^0(1\d{9})$/,
+  '886': /^0(9\d{8}|[2-8]\d{7,8})$/,
+  '962': /^0(7\d{8})$/,
+  '966': /^0([15]\d{8})$/,
+  '971': /^0(5\d{8})$/,
+  '972': /^0([57]\d{8}|[23489]\d{7})$/,
+  '977': /^0?(9\d{9})$/,
 };
-/** Countries where 00 is followed by more digits of the prefix, such as 0011 in Australia. */
-const LONGER_EXIT_PREFIX = ['55', '57', '61', '62', '65', '66', '82', '852', '886'];
+/** Countries that dial 00 for an international call. Elsewhere 00 can be the start of another prefix (0011, 009). */
+const EXIT_00 = new Set([
+  '1', '20', '27', '30', '31', '32', '33', '34', '36', '39', '40', '41', '43', '44', '45', '46', '47', '48', '49', '51', '52', '58',
+  '60', '63', '64', '84', '86', '90', '91', '92', '94', '212', '213', '225', '233', '251', '263', '351', '353', '358', '380', '420',
+  '421', '593', '853', '880', '962', '966', '971', '972', '977',
+]);
+const NANP = /^[2-9]\d{2}[2-9]\d{6}$/;
+const THREE_THREE_FOUR = /^\D*\d{3}\D+\d{3}\D+\d{4}$/;
+
+/** A number that already names its country, without a 0 that is only dialled at home; '' when it is not certain. */
+function withoutHomeZero(text: string): string {
+  const digits = text.replace(/\D/g, '');
+  const code = [1, 2, 3].map((length) => digits.slice(0, length)).find((start) => Object.hasOwn(NATIONAL, start));
+  if (!code) return text.replace('(0)', '');
+  if (digits[code.length] !== '0') return text;
+  const match = NATIONAL[code].exec(digits.slice(code.length));
+  return match ? `+${code}${match[1] ?? match[2]}` : '';
+}
 
 /**
- * The number with + and the country code, or the input unchanged when that is not certain.
- * The unchanged input then fails validation, and the form asks for + and the country code: a
- * wrong guess would store a number that reaches somebody else, or nobody.
+ * The number with + and the country code, or text without + when that is not certain. Such text
+ * fails validation, and the form asks for + and the country code: a wrong guess would store a
+ * number that reaches somebody else, or nobody.
  */
 export function internationalPhone(raw: string, countryCode: string): string {
-  let text = raw.normalize('NFKC').replace(DIRECTION_MARKS, '').trim();
-  if (/^00[1-9 ]/.test(text) && !LONGER_EXIT_PREFIX.includes(countryCode)) text = `+${text.slice(2).trim()}`;
-  if (text.startsWith('+')) {
-    const plain = text.replaceAll('/', ' ');
-    return /^\+ *(39|225)/.test(plain) ? plain : plain.replace(/^(\+[\d ]{1,5})\(0\)/, '$1');
-  }
-  if (!/^[\d ()\-./]+$/.test(text)) return raw;
+  const text = raw.normalize('NFKC').replace(DIRECTION_MARKS, '').trim();
+  const notCertain = text.replaceAll('+', '') || raw;
+  if (!/^\+?[\d ()\-./]+$/.test(text)) return notCertain;
+  if (text.startsWith('+')) return withoutHomeZero(text.replaceAll('/', ' ')) || notCertain;
   const digits = text.replace(/\D/g, '');
+  if (digits.startsWith('00')) {
+    if (!EXIT_00.has(countryCode) || !/^\D*00/.test(text)) return notCertain;
+    const abroad = digits.slice(2);
+    // 0011 and 001 are prefixes of other countries, so +1 has to be a complete number.
+    if (abroad.startsWith('0') || (abroad.startsWith('1') && !NANP.test(abroad.slice(1)))) return notCertain;
+    return withoutHomeZero(`+${abroad}`) || notCertain;
+  }
   if (countryCode === '1') {
     // Eleven digits in one block can be a mobile number of another country (China: 13x...),
     // and so can ten digits written five and five (India).
     const national = digits.length === 11 ? /^1[ ().\-/]+(\d{3}\D.*)$/.exec(text)?.[1] ?? '' : text;
-    if (!/^\D*(\d{3}|\d{6}|\d{10})(\D|$)/.test(national)) return raw;
+    if (!/^\D*(\d{3}|\d{6}|\d{10})(\D|$)/.test(national)) return notCertain;
     const ten = national.replace(/\D/g, '');
-    return /^[2-9]\d{2}[2-9]\d{6}$/.test(ten) ? `+1${ten}` : raw;
+    return NANP.test(ten) ? `+1${ten}` : notCertain;
   }
+  // Three, three and four digits is how North America writes a number, not Brazil or India.
+  if ((countryCode === '55' || countryCode === '91') && !digits.startsWith('0') && THREE_THREE_FOUR.test(text)) return notCertain;
   const match = Object.hasOwn(NATIONAL, countryCode) ? NATIONAL[countryCode].exec(digits) : null;
-  return match ? `+${countryCode}${match[1] ?? match[2]}` : raw;
+  return match ? `+${countryCode}${match[1] ?? match[2]}` : notCertain;
 }
 
 /** The installation's country calling code; empty when it cannot be read, so that nothing is guessed. */

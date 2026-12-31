@@ -3004,6 +3004,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "newcomers.errPhone": "Hãy kiểm tra số, hoặc nhập bắt đầu bằng + và mã quốc gia, ví dụ +1 202 555 0147.",
   "newcomers.public.fixErrors": "Thẻ của bạn chưa được gửi. Vui lòng sửa các ô được đánh dấu.",
   "newcomers.public.notReceived": "Chúng tôi chưa nhận được thẻ của bạn. Vui lòng đợi mười phút rồi gửi lại.",
+  "newcomers.public.notReadable": "Chúng tôi chưa nhận được thẻ của bạn. Vui lòng mở lại trang này, điền biểu mẫu và rút ngắn các câu trả lời dài.",
   "newcomers.visitDate": "Ngày thăm",
   "newcomers.service": "Buổi thờ phượng",
   "newcomers.none": "Không có",

@@ -3005,6 +3005,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'newcomers.errPhone': '번호를 확인하거나 +와 국가 번호부터 입력해 주세요. 예: +1 202 555 0147',
   'newcomers.public.fixErrors': '카드가 아직 전송되지 않았어요. 표시된 항목을 고쳐 주세요.',
   'newcomers.public.notReceived': '카드가 접수되지 않았어요. 10분 뒤에 다시 보내 주세요.',
+  'newcomers.public.notReadable': '카드가 접수되지 않았어요. 이 페이지를 다시 열어 양식을 작성하고, 긴 답변은 줄여 주세요.',
   'newcomers.visitDate': '방문일',
   'newcomers.service': '예배',
   'newcomers.none': '없음',

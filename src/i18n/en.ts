@@ -3155,6 +3155,7 @@ export default {
   'newcomers.errPhone': 'Check the number, or start it with + and the country code, for example +1 202 555 0147.',
   'newcomers.public.fixErrors': 'Your card was not sent yet. Please correct the marked fields.',
   'newcomers.public.notReceived': 'Your card was not received. Please wait ten minutes and send it again.',
+  'newcomers.public.notReadable': 'Your card was not received. Please open this page again, fill in the form, and keep long answers shorter.',
   'newcomers.visitDate': 'Visit date',
   'newcomers.service': 'Service',
   'newcomers.none': 'None',

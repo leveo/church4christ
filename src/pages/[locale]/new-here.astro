@@ -55,8 +55,8 @@ if (Astro.request.method === 'POST' && available) {
   const campusId = campus!.id;
   const read = await readNewcomerUrlencodedForm(Astro.request, allowed);
   if (read.ok) form = read.fields;
-  if (!read.ok) refuse(400, 'newcomers.public.notReceived');
-  else if (form.website) refuse(400, 'newcomers.public.notReceived'); // hidden field: a program, or a browser that filled it in
+  if (!read.ok) refuse(400, 'newcomers.public.notReadable');
+  else if (form.website) refuse(400, 'newcomers.public.notReadable'); // hidden field: a program, or a browser that filled it in
   else {
     const answers: Array<{ fieldId: number; value: string | boolean }> = [];
     for (const field of definition.fields) {
@@ -80,7 +80,7 @@ if (Astro.request.method === 'POST' && available) {
     });
     if (!parsed.ok) {
       messages = newcomerFieldMessages(parsed.issues);
-      refuse(400, Object.keys(messages).length ? 'newcomers.public.fixErrors' : 'newcomers.public.notReceived');
+      refuse(400, Object.keys(messages).length ? 'newcomers.public.fixErrors' : 'newcomers.public.notReadable');
     } else {
       try {
         const intentId = await newcomerCardId(secret, campusId, form.card, parsed.value);

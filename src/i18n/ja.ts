@@ -3005,6 +3005,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "newcomers.errPhone": "番号を確認するか、+ と国番号から入力してください（例：+1 202 555 0147）。",
   "newcomers.public.fixErrors": "カードはまだ送信されていません。印の付いた項目を修正してください。",
   "newcomers.public.notReceived": "カードを受け取れませんでした。10分ほど待ってから、もう一度送信してください。",
+  "newcomers.public.notReadable": "カードを受け取れませんでした。このページをもう一度開いてフォームに入力し、長い回答は短くしてください。",
   "newcomers.visitDate": "訪問日",
   "newcomers.service": "礼拝",
   "newcomers.none": "なし",

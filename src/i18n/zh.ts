@@ -3150,6 +3150,7 @@ export default {
   'newcomers.errPhone': '请检查号码，或以 + 和国家代码开头，例如 +1 202 555 0147。',
   'newcomers.public.fixErrors': '资料尚未提交。请修正标出的栏位。',
   'newcomers.public.notReceived': '我们没有收到您的资料。请等十分钟后再提交一次。',
+  'newcomers.public.notReadable': '我们没有收到您的资料。请重新打开此页面再填写一次，并缩短较长的回答。',
   'newcomers.visitDate': '到访日期',
   'newcomers.service': '聚会',
   'newcomers.none': '无',

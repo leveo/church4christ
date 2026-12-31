@@ -2070,8 +2070,8 @@ export async function assignNewcomer(
               (CAST(?4 AS INTEGER) IS NOT NULL AND (
                 metadata_json='{"to_assignee_person_id":'
                   || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}' OR
-                (metadata_json LIKE '{"from_assignee_person_id":%,"to_assignee_person_id":'
-                  || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}'
+                (metadata_json LIKE '{"from_assignee_person_id":%' -- two parts: D1 refuses a pattern over 50 bytes
+                  AND metadata_json LIKE '%,"to_assignee_person_id":' || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}'
                   AND metadata_json<>'{"from_assignee_person_id":'
                     || CAST(CAST(?4 AS INTEGER) AS TEXT) || ',"to_assignee_person_id":'
                     || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}')

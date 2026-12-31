@@ -3005,6 +3005,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'newcomers.errPhone': 'Prüfe die Nummer oder beginne sie mit + und der Landesvorwahl, zum Beispiel +1 202 555 0147.',
   'newcomers.public.fixErrors': 'Deine Karte wurde noch nicht gesendet. Bitte korrigiere die markierten Felder.',
   'newcomers.public.notReceived': 'Deine Karte ist nicht angekommen. Bitte warte zehn Minuten und sende sie noch einmal.',
+  'newcomers.public.notReadable': 'Deine Karte ist nicht angekommen. Bitte öffne diese Seite noch einmal, fülle das Formular aus und kürze lange Antworten.',
   'newcomers.visitDate': 'Besuchsdatum',
   'newcomers.service': 'Gottesdienst',
   'newcomers.none': 'Keiner',

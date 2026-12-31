@@ -22,8 +22,8 @@ stored, also for a second visit. A card whose contact details need a check is st
 link to a person, and staff decide; see [Staff workflow](#staff-workflow).
 
 - **Something is missing or wrong:** the form stays filled in, with a message next to the field.
-- **The card could not be stored,** because of the limits below or a fault: the visitor reads that
-  it was not received and can send it again. The form never thanks for a card that is not stored.
+- **The card could not be stored,** because of the limits below, very long answers, a form that changed
+  in the meantime or a fault: the visitor reads that it was not received and what to do. The form never thanks for a card that is not stored.
 - **Double click:** the same page sent twice with the same content stores one card. This also applies to the staff form.
 
 **Phone numbers** can be typed as at home. The site adds the default country calling code of the
@@ -64,23 +64,28 @@ Staff can filter the queue, open a card, assign it, change its core status, sche
 follow-up, and add a note with conflict-safe updates. Duplicate suggestions are derived on
 the server; linking is allowed only for an exact live contact match. Creating a visitor
 requires both Newcomers and full People access, the People module, and an email address.
-A card can be assigned to super admins and to people with the Newcomers grant in the campus of the card.
+A card can be assigned to people who belong to the campus of the card: super admins, and people with the
+Newcomers grant there.
 Phone-only records remain in the handoff workflow.
 
 A card marked **Not linked** belongs to nobody in People yet. Assigning, notes, status and
 follow-up work as for any card. To link it, open the card and look under **Possible matches**:
 
 - **A person is listed:** open the profile, check that it is the same person, then choose **Link
-  exact match**. An inactive profile has to be activated in People first, by a super admin. On a site
-  with several campuses, they choose **All campuses** for this.
+  exact match**.
 - **Another newcomer card is listed:** open it. It is often an earlier visit of the same person.
 - **Nobody is listed:** look for the name in People. If you find the person and the card has a phone
   number, add it to the profile with `+` and the country code; the match then appears on the card. The
   email address of a profile is its sign-in address and is not changed for this. Such a card stays
   unlinked, and you follow up from the card.
+- **The profile may be inactive or belong to another campus:** such a profile is usually not listed, and
+  neither the card nor People shows it while one campus is selected. A super admin can look for it under
+  **All campuses**; the groups guide says [how to activate it or add it to a
+  campus](groups.md#how-your-team-uses-it). The match then appears on the card.
 - **Nobody is found in People:** choose **Create visitor in People**. The button needs an email address on
   the card, and it is not shown when the address belongs to a listed profile, also a deleted one. If no
-  profile is created, the address may already be in use; a super admin can check that.
+  profile is created, the address may already be in use, often by a profile that is not listed; a super admin
+can check that.
 
 Opening profiles and creating visitors needs People access. Staff with the Newcomers grant alone ask an
 administrator to do these steps; they can still link a listed person, assign the card and follow up.

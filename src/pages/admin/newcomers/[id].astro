@@ -9,7 +9,7 @@ import { badge, btn, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../.
 import {
   addNewcomerNote, assignNewcomer, changeNewcomerStatus, createNewcomerVisitor,
   findNewcomerDuplicateHints, getNewcomerDetail, linkNewcomerPerson,
-  listNewcomerStaffStatuses, scheduleNewcomerFollowUp,
+  listNewcomerStaffStatuses, NewcomerOutcomeUnknownError, scheduleNewcomerFollowUp,
 } from '../../../lib/newcomerDb';
 import { readNewcomerUrlencodedForm } from '../../../lib/newcomerHttp';
 import { recordCampusDb } from '../../../lib/staffCampus';
@@ -44,7 +44,10 @@ if (Astro.request.method === 'POST') {
         await createNewcomerVisitor(db, user, { submissionId: id, expectedVersion, operationId });
       } else throw new Error('invalid action');
       return Astro.redirect(`/admin/newcomers/${id}?saved=1`, 303);
-    } catch { error = form.action === 'visitor' ? 'admin.newcomers.visitorFailed' : 'admin.newcomers.error'; }
+    } catch (e) {
+      // When the outcome is unknown, a profile may have been created after all.
+      error = form.action === 'visitor' && !(e instanceof NewcomerOutcomeUnknownError) ? 'admin.newcomers.visitorFailed' : 'admin.newcomers.error';
+    }
   } else error = 'admin.newcomers.error';
 }
 saved = Astro.url.searchParams.get('saved') === '1';

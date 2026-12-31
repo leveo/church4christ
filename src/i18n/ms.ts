@@ -3005,6 +3005,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'newcomers.errPhone': 'Semak nombor itu, atau mulakan dengan + dan kod negara, contohnya +1 202 555 0147.',
   'newcomers.public.fixErrors': 'Kad anda belum dihantar. Sila betulkan medan yang ditandakan.',
   'newcomers.public.notReceived': 'Kad anda tidak diterima. Sila tunggu sepuluh minit dan hantar sekali lagi.',
+  'newcomers.public.notReadable': 'Kad anda tidak diterima. Sila buka halaman ini sekali lagi, isi borang dan pendekkan jawapan yang panjang.',
   'newcomers.visitDate': 'Tarikh lawatan',
   'newcomers.service': 'Kebaktian',
   'newcomers.none': 'Tiada',

@@ -180,6 +180,17 @@ export function newcomerCardCases(open: () => AppDb, backend: DbBackend, guide: 
       }
       await open().prepare('UPDATE campus_memberships SET active = 1 WHERE person_id = ?1').bind(STAFF).run();
       expect((await assign(STAFF)).version).toBe(1);
+      // A super administrator needs no grant, but has to belong to the campus.
+      await open().prepare("UPDATE people SET role = 'admin', super_admin = 1 WHERE id = ?1").bind(MEMBER).run();
+      try {
+        const next = (operationId: string) => assignNewcomer(db, staff, { submissionId, expectedVersion: 1, assigneePersonId: MEMBER, operationId });
+        await open().prepare('DELETE FROM campus_memberships WHERE campus_id = 2 AND person_id = ?1').bind(MEMBER).run();
+        await expect(next(crypto.randomUUID())).rejects.toMatchObject(refused);
+        await open().prepare('INSERT INTO campus_memberships (campus_id, person_id) VALUES (2, ?1)').bind(MEMBER).run();
+        expect((await next(crypto.randomUUID())).version).toBe(2);
+      } finally {
+        await open().prepare("UPDATE people SET role = 'member', super_admin = 0 WHERE id = ?1").bind(MEMBER).run();
+      }
     });
 
     it('create a visitor in the campus of the card, and nothing when the address is in use', async () => {

@@ -18,7 +18,8 @@ than published to npm.
   longer reads that a card was received when it was not. A double click stores one card. The form, the queue
   and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
   changing the status of a card and creating a visitor from it work again, and cards can be assigned to people who have the
-  Newcomers grant in that campus. Operator impact: no database migration.
+  Newcomers grant in that campus. On Cloudflare D1, a card that is assigned to somebody can be given to another person;
+  before, this failed. Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or

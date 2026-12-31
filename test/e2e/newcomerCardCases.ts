@@ -131,6 +131,16 @@ export function newcomerCardCases() {
       }
     });
 
+    it('reads the same for a double click whose second request meets the limit', async () => {
+      const email = 'fifth.card@example.test';
+      let status = 200;
+      for (let sent = 0; sent < 4; sent++) status = (await send({ email })).status;
+      expect(status).toBe(200);
+      const { action, card } = await opened('/en/new-here');
+      for (const response of await Promise.all([send({ email, card }, action), send({ email, card }, action)])) await thanks(response);
+      expect(await cards()).toHaveLength(5);
+    });
+
     it('asks next to the field when a contact is missing or wrong, and keeps the form', async () => {
       for (const [values, id, message] of [
         [{}, 'email', 'Please provide an email address or phone number.'],
