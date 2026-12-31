@@ -68,4 +68,15 @@ describe('authorized manual Learning sync route', () => {
     expect(response.headers.get('location')).toBe('/admin/learning?error=sync_unavailable');
     expect(start).not.toHaveBeenCalled();
   });
+
+  it('starts nothing for a course the request database does not return', async () => {
+    const start = vi.fn(async () => undefined);
+    const courseAvailable = vi.fn(async () => false);
+    const response = await createLearningManualSyncHandler({ startBackgroundSync: start, courseAvailable })(
+      context(request(), { waitUntil: () => undefined }),
+    );
+    expect(response.headers.get('location')).toBe('/admin/learning?error=sync_invalid');
+    expect(courseAvailable).toHaveBeenCalledWith({}, 42);
+    expect(start).not.toHaveBeenCalled();
+  });
 });

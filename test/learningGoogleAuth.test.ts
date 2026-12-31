@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GOOGLE_CLASSROOM_EMAIL_SCOPE,
   GOOGLE_CLASSROOM_SCOPES,
   GOOGLE_OAUTH_STATE_TTL_MS,
   createGoogleOAuthAuthorizationRequest,
@@ -52,6 +53,28 @@ describe('Google Classroom OAuth protocol', () => {
     expect(Object.isFrozen(result)).toBe(true);
   });
 
+  it('adds only the email scope when staff opt in, and accepts a grant with or without it', async () => {
+    const result = await createGoogleOAuthAuthorizationRequest({
+      clientId: 'classroom-client.apps.googleusercontent.com', redirectUri: REDIRECT, nowEpochMs: NOW,
+      randomBytes: (size: number) => new Uint8Array(size).map((_, index) => (index * 13 + 7) & 0xff),
+      requestEmailScope: true,
+    });
+    const requested = new URL(result.authorizationUrl).searchParams.get('scope')!.split(' ');
+    expect(requested.filter((scope) => !(GOOGLE_CLASSROOM_SCOPES as readonly string[]).includes(scope)))
+      .toEqual([GOOGLE_CLASSROOM_EMAIL_SCOPE]);
+    const response = (scope: string) => ({
+      access_token: 'access', expires_in: 3_600, refresh_token: 'refresh', scope, token_type: 'Bearer',
+    });
+    const options = { nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null };
+    for (const scopes of [requested, GOOGLE_CLASSROOM_SCOPES]) {
+      const credential = normalizeGoogleTokenResponse(response([...scopes].reverse().join(' ')), options);
+      expect(credential.grantedScopes).toEqual(scopes);
+      expect(decodeGoogleCredential(encodeGoogleCredential(credential))).toEqual(credential);
+    }
+    // One required scope swapped for the optional one is still an incomplete grant.
+    expect(() => normalizeGoogleTokenResponse(response(requested.slice(1).join(' ')), options)).toThrow();
+  });
+
   it('rejects redirect aliases, credentials/fragments, weak randomness, and malformed client ids', async () => {
     const valid = {
       clientId: 'client.apps.googleusercontent.com', nowEpochMs: NOW,
@@ -73,7 +96,7 @@ describe('Google Classroom OAuth protocol', () => {
     })).rejects.toThrow('learning_google_auth_invalid');
   });
 
-  it('requires the granted scope set to match exactly and never accepts raw or grade carriers', () => {
+  it('requires the granted scope set to match exactly, and ignores and never keeps fields it does not know', () => {
     const base = {
       access_token: 'access-token', refresh_token: 'refresh-token', expires_in: 3600,
       scope: GOOGLE_CLASSROOM_SCOPES.join(' '), token_type: 'Bearer',
@@ -93,12 +116,20 @@ describe('Google Classroom OAuth protocol', () => {
       { ...base, scope: GOOGLE_CLASSROOM_SCOPES.slice(1).join(' ') },
       { ...base, scope: `${base.scope} https://www.googleapis.com/auth/drive.readonly` },
       { ...base, token_type: 'mac' },
-      { ...base, raw: { access_token: 'access-token' } },
-      { ...base, grade: 100 },
+      { ...base, token_type: undefined },
       { ...base, expires_in: 0 },
+      { ...base, expires_in: '3600' },
+      { ...base, access_token: 7 },
+      { ...base, refresh_token: null },
+      ...Object.keys(base).map((missing) => Object.fromEntries(Object.entries(base).filter(([key]) => key !== missing))),
     ]) expect(() => normalizeGoogleTokenResponse(response, {
       nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null,
     })).toThrow('learning_google_auth_invalid');
+    const withMore = normalizeGoogleTokenResponse({
+      ...base, id_token: 'private-extra', raw: { access_token: 'other' }, grade: 100, accessToken: 'other',
+    }, { nowEpochMs: NOW, requireRefreshToken: true, retainedRefreshToken: null });
+    expect(withMore).toEqual(credential);
+    expect(encodeGoogleCredential(withMore)).toEqual(encodeGoogleCredential(credential));
   });
 
   it('retains the prior refresh token when Google rotates only the access token', () => {

@@ -10,7 +10,13 @@ import { commitCanvasDisconnect, recoverCanvasDisconnectCleanup } from './learni
 import { createCanvasProvider, fetchCanvasAuthoritativeCourse } from './learningCanvasProvider';
 import type { LearningCredentialKeyRing } from './learningCredentials';
 import { getLearningConnection, type LearningConnectionRecord } from './learningConnectionDb';
-import type { LearningMappedCourseRecord, LearningProgramRecord } from './learningDb';
+import {
+  endUnmappedLearningEnrollments,
+  lostLearningCourses,
+  type LostLearningCourse,
+  type LearningMappedCourseRecord,
+  type LearningProgramRecord,
+} from './learningDb';
 import {
   LEARNING_LIMITS,
   LearningProviderError,
@@ -181,10 +187,22 @@ async function providerContext(db: AppDb, rawInput: CanvasAdminEnvironment, allo
   });
 }
 
-async function activePrograms(db: AppDb): Promise<readonly LearningProgramRecord[]> {
-  const result = await db.prepare(`SELECT id AS program_id,slug,display_name,status
-    FROM learning_programs WHERE status='active' AND deleted_at IS NULL
-    ORDER BY display_name,id LIMIT 100`).all<Record<string, unknown>>();
+/** The current access token for a live, staff-only roster read. Never return it to a browser. */
+export async function getCanvasRosterAccess(
+  db: AppDb,
+  rawInput: CanvasAdminEnvironment,
+): Promise<{ readonly baseUrl: string; readonly accessToken: string }> {
+  const { loaded } = await providerContext(db, rawInput);
+  return Object.freeze({ baseUrl: loaded.baseUrl, accessToken: loaded.credential.accessToken });
+}
+
+/** Only programs of the connection's own campus: a course cannot be mapped to any other. */
+async function activePrograms(db: AppDb, connectionId: number): Promise<readonly LearningProgramRecord[]> {
+  const result = await db.prepare(`SELECT program.id AS program_id,program.slug,program.display_name,program.status
+    FROM learning_programs program
+    JOIN learning_provider_connections connection ON connection.id=?1 AND connection.campus_id=program.campus_id
+    WHERE program.status='active' AND program.deleted_at IS NULL
+    ORDER BY program.display_name,program.id LIMIT 100`).bind(connectionId).all<Record<string, unknown>>();
   if (!result || !Array.isArray(result.results) || result.results.length > 100) invalid();
   return Object.freeze(result.results.map((row) => Object.freeze({
     programId: integer(row.program_id),
@@ -232,11 +250,14 @@ export interface CanvasCourseOption {
 export async function listCanvasCourseOptions(db: AppDb, rawInput: CanvasAdminEnvironment): Promise<{
   readonly programs: readonly LearningProgramRecord[];
   readonly courses: readonly CanvasCourseOption[];
+  /** How many classes the provider listed in a way that cannot be read. */
+  readonly unreadableCourses: number;
+  readonly lostCourses: readonly LostLearningCourse[];
   readonly connectionRevision: number;
 }> {
   try {
     const context = await providerContext(db, rawInput);
-    const programs = await activePrograms(db);
+    const programs = await activePrograms(db, context.input.connectionId);
     const mappedRows = await db.prepare(`SELECT external_course_id,program_id FROM learning_courses
       WHERE connection_id=?1 AND provider='canvas' AND deleted_at IS NULL
       ORDER BY external_course_id LIMIT 1000`).bind(context.input.connectionId).all<Record<string, unknown>>();
@@ -261,8 +282,13 @@ export async function listCanvasCourseOptions(db: AppDb, rawInput: CanvasAdminEn
       if (pageToken === null) break;
       if (pageNumber === 20) invalid();
     }
+    // A mapped class that the provider no longer lists can still be unmapped here.
+    const listed = new Set(courses.map((course) => course.externalCourseId));
+    const lost = await lostLearningCourses(db, context.input.connectionId, listed);
     return Object.freeze({
       programs,
+      unreadableCourses: context.provider.leftOut?.skippedCount ?? 0,
+      lostCourses: lost,
       connectionRevision: context.loaded.revision,
       courses: Object.freeze(courses.map((course) => Object.freeze({
         course, mappedProgramId: mapped.get(course.externalCourseId) ?? null,
@@ -324,15 +350,25 @@ export async function mapSelectedCanvasCourse(
     db.prepare(`UPDATE learning_provider_connections SET operation_marker=?1,
       operation_expires_at=?2,revision=revision+1,updated_by_person_id=?3,updated_at=datetime('now')
       WHERE id=?4 AND provider='canvas' AND status='active' AND revision=?5
-        AND deleted_at IS NULL AND operation_marker IS NULL`)
-      .bind(marker, new Date(context.nowEpochMs + 30_000).toISOString(), actorPersonId, input.connectionId, expectedRevision),
+        AND deleted_at IS NULL AND operation_marker IS NULL
+        AND EXISTS (SELECT 1 FROM learning_programs p WHERE p.id=?6 AND p.status='active'
+          AND p.deleted_at IS NULL AND p.campus_id=learning_provider_connections.campus_id)
+        AND NOT EXISTS (SELECT 1 FROM learning_canvas_webhook_configs w
+          WHERE w.connection_id=?4 AND w.root_account_id<>?7)`)
+      .bind(
+        marker, new Date(context.nowEpochMs + 30_000).toISOString(), actorPersonId, input.connectionId,
+        expectedRevision, programId, rootAccountId,
+      ),
+    endUnmappedLearningEnrollments(db, {
+      connectionId: input.connectionId, externalCourseId, revision: nextRevision, marker,
+    }),
     db.prepare(`INSERT INTO learning_courses
-      (program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
+      (campus_id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state,
        provider_updated_at,last_synced_at,created_at,updated_at)
-      SELECT ?1,c.id,'canvas',?2,?3,?4,?5,?6,NULL,datetime('now'),datetime('now')
+      SELECT c.campus_id,?1,c.id,'canvas',?2,?3,?4,?5,?6,NULL,datetime('now'),datetime('now')
       FROM learning_provider_connections c JOIN learning_programs p ON p.id=?1
       WHERE c.id=?7 AND c.provider='canvas' AND c.revision=?8 AND c.operation_marker=?9
-        AND p.status='active' AND p.deleted_at IS NULL
+        AND p.status='active' AND p.deleted_at IS NULL AND p.campus_id=c.campus_id
       ON CONFLICT(connection_id,external_course_id) DO UPDATE SET
         program_id=excluded.program_id,display_name=excluded.display_name,launch_url=excluded.launch_url,
         lifecycle_state=excluded.lifecycle_state,provider_updated_at=excluded.provider_updated_at,
@@ -344,11 +380,11 @@ export async function mapSelectedCanvasCourse(
         course.providerUpdatedAt, input.connectionId, nextRevision, marker,
       ),
     db.prepare(`INSERT INTO learning_canvas_webhook_configs
-      (connection_id,root_account_id,verification_mode,jwk_set_url,status,updated_at)
-      SELECT id,?1,'instructure_jwt',
+      (campus_id,connection_id,root_account_id,verification_mode,jwk_set_url,status,updated_at)
+      SELECT campus_id,id,?1,'instructure_jwt',
         '${CANVAS_LIVE_EVENTS_JWKS_URL}','active',datetime('now')
       FROM learning_provider_connections WHERE id=?2 AND revision=?3 AND operation_marker=?4
-      ON CONFLICT(connection_id) DO UPDATE SET root_account_id=excluded.root_account_id,
+      ON CONFLICT(connection_id) DO UPDATE SET campus_id=excluded.campus_id,root_account_id=excluded.root_account_id,
         status='active',updated_at=datetime('now')
       WHERE learning_canvas_webhook_configs.root_account_id=excluded.root_account_id
       RETURNING connection_id`)
@@ -363,11 +399,11 @@ export async function mapSelectedCanvasCourse(
   ];
   try {
     const results = await db.batch(statements);
-    const mappedRows = resultRows(results[1]);
-    const connectionRows = resultRows(results[3]);
+    const mappedRows = resultRows(results[2]);
+    const connectionRows = resultRows(results[4]);
     if (
       mappedRows.length !== 1
-      || resultRows(results[2]).length !== 1
+      || resultRows(results[3]).length !== 1
       || connectionRows.length !== 1
     ) throw new LearningCanvasAdminConflictError();
     const row = mappedRows[0];
@@ -413,18 +449,24 @@ export async function unmapSelectedCanvasCourse(
         WHERE id=?4 AND provider='canvas' AND status='active' AND revision=?5
           AND deleted_at IS NULL AND operation_marker IS NULL`)
         .bind(marker, new Date(nowEpochMs + 30_000).toISOString(), actorPersonId, input.connectionId, expectedRevision),
-      db.prepare(`DELETE FROM learning_courses WHERE connection_id=?1 AND provider='canvas'
-        AND external_course_id=?2 AND EXISTS (SELECT 1 FROM learning_provider_connections c
+      // The history of its synchronizations refers to the course, so it is marked instead of deleted.
+      db.prepare(`UPDATE learning_courses SET lifecycle_state='deleted',deleted_at=datetime('now'),
+        updated_at=datetime('now')
+        WHERE connection_id=?1 AND provider='canvas' AND external_course_id=?2 AND deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM learning_provider_connections c
           WHERE c.id=?1 AND c.revision=?3 AND c.operation_marker=?4)
         RETURNING id AS course_id`)
         .bind(input.connectionId, externalCourseId, nextRevision, marker),
+      endUnmappedLearningEnrollments(db, {
+        connectionId: input.connectionId, externalCourseId, revision: nextRevision, marker,
+      }),
       db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,
         operation_expires_at=NULL,updated_at=datetime('now')
         WHERE id=?1 AND revision=?2 AND operation_marker=?3
         RETURNING id AS connection_id,revision`)
         .bind(input.connectionId, nextRevision, marker),
     ]);
-    if (resultRows(results[1]).length !== 1 || resultRows(results[2]).length !== 1) {
+    if (resultRows(results[1]).length !== 1 || resultRows(results[3]).length !== 1) {
       throw new LearningCanvasAdminConflictError();
     }
     return Object.freeze({ connectionId: input.connectionId, connectionRevision: nextRevision });

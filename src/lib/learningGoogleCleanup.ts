@@ -204,14 +204,14 @@ export async function commitGoogleClassroomDisconnect(
         WHERE id=?4 AND provider='google_classroom' AND status IN ('active','error')
           AND revision=?5 AND deleted_at IS NULL AND operation_marker IS NULL`)
         .bind(marker, new Date(now + CLAIM_TTL_MS).toISOString(), actor, connectionId, expectedRevision),
-      db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-        SELECT r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
+      db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+        SELECT r.campus_id,r.connection_id,'registration',r.registration_id FROM learning_google_registrations r
         WHERE r.connection_id=?1 AND EXISTS (SELECT 1 FROM learning_provider_connections c
           WHERE c.id=?1 AND c.revision=?2 AND c.operation_marker=?3)
         ON CONFLICT(registration_id) WHERE task_type='registration' DO NOTHING`)
         .bind(connectionId, nextRevision, marker),
-      db.prepare(`INSERT INTO learning_google_cleanup_tasks(connection_id,task_type,registration_id)
-        SELECT c.id,'disconnect',NULL FROM learning_provider_connections c
+      db.prepare(`INSERT INTO learning_google_cleanup_tasks(campus_id,connection_id,task_type,registration_id)
+        SELECT c.campus_id,c.id,'disconnect',NULL FROM learning_provider_connections c
         WHERE c.id=?1 AND c.revision=?2 AND c.operation_marker=?3
         ON CONFLICT(connection_id) WHERE task_type='disconnect' DO NOTHING`)
         .bind(connectionId, nextRevision, marker),

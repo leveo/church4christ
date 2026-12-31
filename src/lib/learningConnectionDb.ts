@@ -156,8 +156,9 @@ function credentialInsert(
   credential: LearningCredentialEnvelope,
 ): AppStatement {
   return db.prepare(`INSERT INTO learning_provider_credentials
-    (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
-    VALUES (?1,?2,?3,?4,?5,?6,?7,datetime('now'))`)
+    (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
+    VALUES ((SELECT owner.campus_id FROM learning_provider_connections owner WHERE owner.id=?1),
+      ?1,?2,?3,?4,?5,?6,?7,datetime('now'))`)
     .bind(
       connectionId, credential.ciphertext, credential.nonce, credential.algorithm,
       credential.keyVersion, credential.envelopeVersion, credential.expiresAt,
@@ -312,13 +313,14 @@ export async function reconnectLearningConnection(
           AND base_url=?5 AND deleted_at IS NOT NULL AND operation_marker IS NULL`)
         .bind(marker, actor, connectionId, expectedRevision, url),
       db.prepare(`INSERT INTO learning_provider_credentials
-        (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
-        SELECT ?1,?2,?3,?4,?5,?6,?7,datetime('now')
+        (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
+        SELECT (SELECT owner.campus_id FROM learning_provider_connections owner WHERE owner.id=?1),
+          ?1,?2,?3,?4,?5,?6,?7,datetime('now')
         WHERE EXISTS (SELECT 1 FROM learning_provider_connections
           WHERE id=?1 AND provider='canvas' AND revision=?8 AND status='disabled'
             AND base_url=?10 AND deleted_at IS NOT NULL AND operation_marker=?9)
         ON CONFLICT(connection_id) DO UPDATE SET
-          ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
+          campus_id=excluded.campus_id,ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
           key_version=excluded.key_version,envelope_version=excluded.envelope_version,
           expires_at=excluded.expires_at,updated_at=datetime('now')`)
         .bind(

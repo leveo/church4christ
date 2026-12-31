@@ -4,6 +4,7 @@
 // (isolated storage rolls back per-test writes). The ?raw import + comment-strip
 // + ';'-split is the exact pattern test/seed.test.ts uses.
 import { applyD1Migrations, env } from 'cloudflare:test';
+import { expect } from 'vitest';
 import seedSql from '../../seed/dev-seed.sql?raw';
 
 function seedStatements(sql: string): string[] {
@@ -17,6 +18,9 @@ function seedStatements(sql: string): string[] {
 }
 
 await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-for (const statement of seedStatements(seedSql)) {
-  await env.DB.prepare(statement).run();
+// A `*.clean.e2e.test.ts` file starts like a real new installation: migrated, with no demo rows.
+if (!expect.getState().testPath?.endsWith('.clean.e2e.test.ts')) {
+  for (const statement of seedStatements(seedSql)) {
+    await env.DB.prepare(statement).run();
+  }
 }

@@ -352,9 +352,10 @@ export async function acceptCanvasLiveEvent(
     const marker = uuid(crypto.randomUUID());
     const claimExpiresAt = new Date(Date.parse(event.receivedAt) + CLAIM_TTL_MS).toISOString();
     const claimed = await db.prepare(`INSERT INTO learning_canvas_event_receipts
-      (connection_id,source_event_id,external_course_id,event_name,received_at,status,
+      (campus_id,connection_id,source_event_id,external_course_id,event_name,received_at,status,
        attempt_count,claim_marker,claim_expires_at,completed_at)
-      VALUES(?1,?2,?3,?4,?5,'pending',1,?6,?7,NULL)
+      VALUES((SELECT owner.campus_id FROM learning_provider_connections owner WHERE owner.id=?1),
+        ?1,?2,?3,?4,?5,'pending',1,?6,?7,NULL)
       ON CONFLICT(connection_id,source_event_id) DO UPDATE SET
         received_at=excluded.received_at,status='pending',attempt_count=learning_canvas_event_receipts.attempt_count+1,
         claim_marker=excluded.claim_marker,claim_expires_at=excluded.claim_expires_at,completed_at=NULL

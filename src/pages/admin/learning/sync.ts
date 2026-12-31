@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import type { AppDb } from '../../../lib/appDb';
 import { hasSameOriginProvenance } from '../../../lib/csrf';
 import { openDb } from '../../../lib/dbProvider';
 import {
@@ -21,10 +22,15 @@ interface ManualSyncDeps {
     readonly courseId: number;
     readonly trigger: 'manual';
   }) => Promise<void>;
+  /** Resolves the course through the request's own database before background work starts. */
+  readonly courseAvailable?: (db: AppDb, courseId: number) => Promise<boolean>;
 }
 
 const runtimeEnv = env as unknown as LearningSynchronizationEnv;
 const DEFAULT_DEPS: ManualSyncDeps = Object.freeze({
+  courseAvailable: async (db: AppDb, courseId: number) => (
+    (await listLearningSyncTargets(db, { courseId, limit: 1 })).length === 1
+  ),
   startBackgroundSync: async ({ courseId, trigger }: { readonly courseId: number; readonly trigger: 'manual' }) => {
     const { db, end } = openDb(runtimeEnv);
     try {
@@ -105,6 +111,9 @@ export function createLearningManualSyncHandler(
     const courseId = await readCourseId(request);
     if (courseId === 'too_large') return new Response(null, { status: 413, headers: SAFE_HEADERS });
     if (courseId === null) return redirect('error', 'sync_invalid');
+    if (dependencies.courseAvailable && !await dependencies.courseAvailable(locals.db, courseId)) {
+      return redirect('error', 'sync_invalid');
+    }
     const waitUntil = locals.cfContext?.waitUntil?.bind(locals.cfContext);
     if (!waitUntil) return redirect('error', 'sync_unavailable');
     const background = dependencies.startBackgroundSync({ courseId, trigger: 'manual' }).catch(() => {

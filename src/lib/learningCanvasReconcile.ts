@@ -11,6 +11,7 @@ import type { LearningCredentialKeyRing } from './learningCredentials';
 import {
   LEARNING_MAX_ATOMIC_ENTITIES,
   LEARNING_MAX_RESERVED_D1_QUERIES,
+  learningEligiblePersonSql,
   type LearningSyncCompletion,
 } from './learningDb';
 import {
@@ -24,19 +25,16 @@ import type { LearningOperationContext } from './learningProvider';
 import {
   synchronizeLearningCourse,
   LearningSynchronizationError,
+  LearningSyncPausedError,
   type PreResolvedLearningPerson,
 } from './learningSync';
 import { requireAllowedCanvasOrigin } from './learningCanvasOrigins';
 
 const REFRESH_SKEW_MS = 5 * 60 * 1_000;
 const RECONCILIATION_DEADLINE_MS = 25_000;
-// Each omitted-inline-items module phase consumes one request per normalized
-// page. A Canvas resource page may still require both its module-item request
-// and a page/file metadata request, so that remains the two-request worst case.
-// 23 normalized pages therefore consume at most 46 REST
-// subrequests; one Live Events JWK lookup, one token refresh, and syncCourse
-// keep the whole invocation below Workers Free's 50-subrequest limit.
-export const CANVAS_RECONCILIATION_MAX_PROVIDER_PAGES = 23;
+// Every collected page is at most one Canvas request. One Live Events JWK lookup,
+// one token refresh, and syncCourse bring 47 pages to Workers Free's limit of 50 subrequests.
+export const CANVAS_RECONCILIATION_MAX_PROVIDER_PAGES = 47;
 // Receipt account/course preflight + claim/read (3), course/identity/credential
 // reads (3), refresh CAS with one losing-writer reload (4), terminal receipt
 // update (1), one conservative spare query, and cold request middleware
@@ -135,8 +133,10 @@ async function authoritativeCourse(
   connectionId: number,
   externalCourseId: string,
 ): Promise<number> {
-  const result = await db.prepare(`SELECT course.id AS course_id
+  const result = await db.prepare(`SELECT course.id AS course_id,
+      CASE WHEN program.status='active' AND program.deleted_at IS NULL THEN 1 ELSE 0 END AS program_active
     FROM learning_courses course
+    JOIN learning_programs program ON program.id=course.program_id
     JOIN learning_provider_connections connection ON connection.id=course.connection_id
     WHERE course.connection_id=?1 AND course.external_course_id=?2
       AND course.provider='canvas' AND course.lifecycle_state='active'
@@ -144,6 +144,8 @@ async function authoritativeCourse(
       AND connection.status='active' AND connection.deleted_at IS NULL
     ORDER BY course.id LIMIT 2`).bind(connectionId, externalCourseId).all<Record<string, unknown>>();
   if (!result || !Array.isArray(result.results) || result.results.length !== 1) failed();
+  // An archived program is paused: a provider notification must not change it or its connection.
+  if (Number(result.results[0]?.program_active) !== 1) throw new LearningSyncPausedError('canvas');
   return integer(result.results[0]?.course_id);
 }
 
@@ -155,7 +157,10 @@ async function preloadIdentities(
   const result = await db.prepare(`SELECT identity.external_user_id AS external_user_id,
       identity.person_id AS person_id
     FROM learning_identity_links identity
+    JOIN learning_provider_connections connection ON connection.id=identity.connection_id
+    JOIN people person ON person.id=identity.person_id
     WHERE identity.connection_id=?1 AND identity.status='active'
+      AND ${learningEligiblePersonSql('person', 'connection.campus_id')}
     ORDER BY identity.id LIMIT ?2`)
     .bind(connectionId, LEARNING_MAX_ATOMIC_ENTITIES + 1)
     .all<Record<string, unknown>>();
@@ -242,6 +247,7 @@ export async function reconcileCanvasCourse(
       urlPolicy: policy,
       fetcher,
       now: () => safeNow(now),
+      linkedUserIds: new Set(preResolvedPeople.map((person) => person.externalUserId)),
     });
     const operation: LearningOperationContext = Object.freeze({
       scope: Object.freeze({

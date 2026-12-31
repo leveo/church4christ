@@ -1,6 +1,9 @@
 import { env } from 'cloudflare:test';
+import { FakeClassroom } from './support/fakeClassroom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { encodeCanvasCredential } from '../src/lib/learningCanvasAuth';
+import { CANVAS_REQUIRED_SCOPES } from '../src/lib/learningCanvasProvider';
 import { encodeGoogleCredential, GOOGLE_CLASSROOM_SCOPES } from '../src/lib/learningGoogleAuth';
 import { CANVAS_RECONCILIATION_RESERVED_D1_QUERIES } from '../src/lib/learningCanvasReconcile';
 import { encryptLearningCredential, importLearningCredentialKeyRing } from '../src/lib/learningCredentials';
@@ -113,7 +116,7 @@ describe('bounded Learning synchronization orchestration', () => {
     new LearningSynchronizationError('authentication_required', 'canvas', { httpStatus: 401, retryAfterSeconds: null }),
     new LearningSynchronizationError('permission_denied', 'canvas', { httpStatus: 403, retryAfterSeconds: null }),
     new LearningSynchronizationError('rate_limited', 'canvas', { httpStatus: 400, retryAfterSeconds: 1 }),
-  ])('never retries permanent failures and requests reconnect only for auth failures', async (failure) => {
+  ])('never retries permanent failures and asks to authorize again only when the sign-in was refused', async (failure) => {
     const reconnect = vi.fn(async () => undefined);
     const reconcile = vi.fn(async () => { throw failure; });
     await expect(runLearningSyncWithRetry({
@@ -122,7 +125,7 @@ describe('bounded Learning synchronization orchestration', () => {
       .rejects.toBe(failure);
     expect(reconcile).toHaveBeenCalledOnce();
     expect(reconnect).toHaveBeenCalledTimes(
-      failure.code === 'authentication_required' || failure.code === 'permission_denied' ? 1 : 0,
+      failure.code === 'authentication_required' ? 1 : 0,
     );
   });
 
@@ -253,6 +256,52 @@ describe('bounded Learning synchronization orchestration', () => {
     }
     expect(tokenAttempts).toBe(2);
     expect(queries).toBeLessThanOrEqual(50);
+  });
+
+  it('lets one attempt use the whole page budget and never retries past it', async () => {
+    const ring = await importLearningCredentialKeyRing(KEY_SECRET);
+    const envelope = await encryptLearningCredential(ring, {
+      provider: 'google_classroom', connectionId: 31002, expiresAt: null,
+      plaintext: encodeGoogleCredential({
+        version: 1, accessToken: 'made-up-access', refreshToken: 'made-up-refresh',
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(), refreshTokenExpiresAt: null,
+        grantedScopes: GOOGLE_CLASSROOM_SCOPES,
+      }),
+    });
+    await env.DB.prepare(`INSERT INTO learning_provider_credentials
+      (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at) VALUES (31002,?1,?2,?3,?4,?5,NULL)`)
+      .bind(envelope.ciphertext, envelope.nonce, envelope.algorithm, envelope.keyVersion, envelope.envelopeVersion).run();
+    // Three pages per attempt, six for both: the two rosters, the materials, then three of assignments.
+    const run = async (assignments: number, failLast: boolean) => {
+      const classroom = new FakeClassroom();
+      const course = classroom.addCourse('course-old', 'Old course');
+      for (let index = 1; index <= assignments; index += 1) course.work.set(`w${index}`, `Assignment ${index}`);
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => (
+        failLast && classroom.calls.length >= 6
+          ? (classroom.calls.push('outage'), new Response('{}', { status: 503 }))
+          : classroom.fetch(input, init)
+      ));
+      const result = await reconcileLearningProviderCourse({
+        LEARNING_CREDENTIAL_KEYS: KEY_SECRET, GOOGLE_CLASSROOM_CLIENT_ID: 'client.apps.googleusercontent.com',
+        GOOGLE_CLASSROOM_CLIENT_SECRET: 'private-client-secret',
+      }, env.DB as AppDb, {
+        connectionId: 31002, provider: 'google_classroom', externalCourseId: 'course-old',
+        trigger: 'manual', maxProviderPages: 3,
+      }).then((value) => value.status, (error: { code: string }) => error.code);
+      return { result, calls: classroom.calls.length };
+    };
+    try {
+      expect(await run(300, false)).toEqual({ result: 'succeeded', calls: 7 });
+      expect(await run(301, false)).toEqual({ result: 'pagination_limit', calls: 7 });
+      expect(await run(300, true)).toEqual({ result: 'provider_unavailable', calls: 7 });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('keeps every request of one run, with both attempts, inside the 50 a free Worker may send', () => {
+    // Besides the pages: the course itself, a token refresh, and the key lookup of a notification.
+    for (const pages of [LEARNING_SYNC_RUN_LIMITS.googleMaxPagesPerAttempt, LEARNING_SYNC_RUN_LIMITS.canvasMaxPagesPerAttempt]) {
+      expect(pages * LEARNING_SYNC_RUN_LIMITS.maxAttempts + 3).toBeLessThanOrEqual(50);
+    }
   });
 
   it('marks a real revoked refresh credential as reconnect-required without retrying', async () => {

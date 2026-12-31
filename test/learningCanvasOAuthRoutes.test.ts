@@ -105,7 +105,8 @@ describe('Canvas OAuth admin routes', () => {
       claimState: vi.fn(async () => claim), exchangeCode: vi.fn(async () => credential),
       completeState: vi.fn(async () => undefined), now: vi.fn(() => Date.parse('2026-08-17T12:00:00.000Z')),
     };
-    const request = new Request(`https://church.test/admin/learning/canvas/callback?code=one-time-code&state=${STATE}`);
+    // Canvas may add its own names to the return address; only the code and the state count.
+    const request = new Request(`https://church.test/admin/learning/canvas/callback?code=one-time-code&state=${STATE}&canvas_region=us-east-1&later=1`);
     const response = await createCanvasOAuthCallbackHandler(deps)(context(request));
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe('/admin/learning?saved=canvas_connected');
@@ -154,12 +155,15 @@ describe('Canvas OAuth admin routes', () => {
     for (const search of [
       `?error=access_denied&state=${STATE}`,
       `?code=a&code=b&state=${STATE}`,
+      `?code=a&state=${STATE}&state=${STATE}`,
+      `?code=a`, `?state=${STATE}`,
       '?code=a&state=short',
     ]) {
       const response = await createCanvasOAuthCallbackHandler(deps)(context(
         new Request(`https://church.test/admin/learning/canvas/callback${search}`),
       ));
       expect(response.headers.get('location')).toBe('/admin/learning?error=canvas_authorization_failed');
+      expect(deps.claimState, search).not.toHaveBeenCalled();
     }
   });
 });

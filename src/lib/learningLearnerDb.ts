@@ -1,4 +1,5 @@
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
+import { LEARNING_MAX_ATOMIC_ENTITIES, learningEligiblePersonSql } from './learningDb';
 import { GOOGLE_RESOURCE_ORIGINS } from './learningProviderUrls';
 import {
   LEARNING_LIMITS,
@@ -15,8 +16,10 @@ import {
 } from './learningModel';
 
 const MAX_LEARNER_COURSES = 100;
-const MAX_LEARNER_ACTIVITIES = 1_000;
-const MAX_LEARNER_RESOURCES = 1_000;
+// Across all of a member's courses. Never below what one synchronization may store for one course,
+// or a class that synchronizes would stop its members' pages from opening.
+const MAX_LEARNER_ACTIVITIES = LEARNING_MAX_ATOMIC_ENTITIES;
+const MAX_LEARNER_RESOURCES = LEARNING_MAX_ATOMIC_ENTITIES;
 export const LEARNING_DEFAULT_FRESHNESS_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
 export class LearningLearnerDataError extends Error {
@@ -233,9 +236,10 @@ function submissionFrom(row: DataRow): LearningLearnerSubmissionView | null {
   const submittedAt = timestamp(row.submission_submitted_at);
   const returnedAt = timestamp(row.submission_returned_at);
   if (status === 'not_submitted' && (submittedAt !== null || returnedAt !== null)) invalid();
-  if ((status === 'submitted' || status === 'returned') && submittedAt === null) invalid();
+  // Work can be returned or graded without ever being handed in online.
+  if (status === 'submitted' && submittedAt === null) invalid();
   if (status === 'returned' && returnedAt === null) invalid();
-  if (returnedAt !== null && submittedAt === null) invalid();
+  if (returnedAt !== null && status !== 'returned' && submittedAt === null) invalid();
   return Object.freeze({
     status,
     late: integer(row.submission_late, 0, 1) as LearningIntegerBoolean,
@@ -246,6 +250,9 @@ function submissionFrom(row: DataRow): LearningLearnerSubmissionView | null {
     syncedAt: timestamp(row.submission_synced_at) ?? invalid(),
   });
 }
+
+// A merged, deleted, or deactivated person, or one who left the campus, sees nothing.
+const ELIGIBLE_PERSON = learningEligiblePersonSql('person', 'connection.campus_id');
 
 const LIVE_SCOPE = `FROM people person
   JOIN learning_identity_links identity_link
@@ -276,7 +283,7 @@ function statements(db: AppDb, personId: number, courseId: number | null): reado
       course.provider_updated_at,course.last_synced_at,program.display_name AS program_name,
       enrollment.role
       ${LIVE_SCOPE}
-      WHERE person.id=?1 AND person.active=1 AND person.deleted_at IS NULL${courseFilter}
+      WHERE person.id=?1 AND ${ELIGIBLE_PERSON}${courseFilter}
       ORDER BY course.display_name,course.id LIMIT ${MAX_LEARNER_COURSES + 1}`)),
     bind(db.prepare(`SELECT course.id AS course_id,course.connection_id,course.provider,
       connection.base_url,course.external_course_id,activity.id AS activity_id,
@@ -294,7 +301,7 @@ function statements(db: AppDb, personId: number, courseId: number | null): reado
       LEFT JOIN learning_submission_snapshots snapshot
         ON snapshot.course_id=course.id AND snapshot.activity_id=activity.id
         AND snapshot.enrollment_id=enrollment.id
-      WHERE person.id=?1 AND person.active=1 AND person.deleted_at IS NULL${courseFilter}
+      WHERE person.id=?1 AND ${ELIGIBLE_PERSON}${courseFilter}
       ORDER BY course.id,activity.id LIMIT ${MAX_LEARNER_ACTIVITIES + 1}`)),
     bind(db.prepare(`SELECT course.id AS course_id,course.connection_id,course.provider,
       connection.base_url,course.external_course_id,activity.id AS activity_id,
@@ -305,7 +312,7 @@ function statements(db: AppDb, personId: number, courseId: number | null): reado
       JOIN learning_activities activity
         ON activity.course_id=course.id AND activity.lifecycle_state='published'
       JOIN learning_resources resource ON resource.activity_id=activity.id
-      WHERE person.id=?1 AND person.active=1 AND person.deleted_at IS NULL${courseFilter}
+      WHERE person.id=?1 AND ${ELIGIBLE_PERSON}${courseFilter}
       ORDER BY course.id,activity.id,resource.id LIMIT ${MAX_LEARNER_RESOURCES + 1}`)),
   ]);
 }
