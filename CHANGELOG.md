@@ -13,11 +13,12 @@ than published to npm.
 ## [1.9.2] - 2026-12-31
 
 Upgrading from 1.9.1: see [Upgrading 1.9.1 to 1.9.2](docs/upgrade.md#upgrading-191-to-192).
-**Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome. There are two new
+**Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome, Firefox
+and WebKit, the engine of Safari. There are two new
 database migrations, D1 `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql`, or Supabase
 `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql`; apply them before you deploy. If you use Learning, read
 [what going back to 1.9.1 means](docs/upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) first.
-Reload open staff pages and kiosk pages afterwards. If your church never checks children out, choose **Check-in only** right after the update.
+Save open work on staff pages before the update, and reload staff pages and kiosk pages afterwards. If your church never checks children out, choose **Check-in only** right after the update.
 
 ### Added
 

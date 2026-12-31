@@ -12,8 +12,8 @@ recovery.
 **Children’s check-in, when you upgrade to 1.9.1 or later, or go back.** Choose a day
 without a children’s program, and do not change versions while children are checked
 in. After going back, leave the kiosk closed for the rest of that day. Reopen the
-kiosk page on every tablet before the next program. Churches with several campuses
-first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
+kiosk page on every tablet before the next program. If you come from 1.9.0 or older, or go
+back to it, and have several campuses, first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
 confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191) and
 [Upgrading 1.9.1 to 1.9.2](#upgrading-191-to-192).
 
@@ -848,8 +848,9 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
 ## Upgrading 1.9.1 to 1.9.2
 
-**Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome. No setting
-fixes that, and none is needed after the update. Whoever could not sign in asks for a new link afterwards.
+**Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome, Firefox
+and WebKit, the engine of Safari. No setting fixes that, and none is needed after the update. Afterwards people can use a
+link that is unused and has not expired, or ask for a new one.
 
 Version 1.9.2 adds two migrations on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
 the minimum. On a day without a children's program:
@@ -858,13 +859,14 @@ the minimum. On a day without a children's program:
 2. **Only if you connected Canvas:** add the new API permission to the developer key first; see
    [Learning](#learning-programs-participant-links-and-larger-classes-new-in-192).
 3. **Get the 1.9.2 source** and run `npm ci`.
-4. **Apply the migrations before you deploy**, even if you do not use Learning. The command applies every
+4. **Apply the migrations before you deploy**, even if you do not use Learning. First check that the
+   command will reach the right database, as in [section 4](#4-apply-the-reviewed-production-upgrade). It applies every
    file your database does not have yet, in the right order:
    - Cloudflare D1: `npm run db:migrate:remote` applies `0058_learning_unlink.sql`, then
      `0059_learning_sync_continue.sql`.
-   - Supabase: `npm run db:migrate:supabase` applies `0052_learning_unlink.sql`, then
+   - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies `0052_learning_unlink.sql`, then
      `0053_learning_sync_continue.sql`. Number `0051` is [missing on purpose](#expenses-are-held-back-main-from-27-to-30-december-2026).
-5. **Deploy** with `npm run deploy`, which also builds the site, then run `npm run doctor -- --strict`.
+5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site, then run `npm run doctor -- --strict`.
 6. **Reload** every open staff page, and reopen the kiosk on every tablet.
 7. **If your church never checks children out,** choose **Children → Kiosk → Pickup → Check-in only** now.
 8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Ministries → Email**.
@@ -874,7 +876,9 @@ the minimum. On a day without a children's program:
 **Going back to 1.9.1** is limited if you use Learning; read
 [Going back to v1.9.1](#learning-programs-participant-links-and-larger-classes-new-in-192) before you update.
 
-From a version older than 1.9.1, also read the section for each version after yours.
+From a version older than 1.9.1, also read the section for each version after yours. If your Supabase site was installed
+or updated from `main` between 27 and 30 December 2026, first read
+[Expenses are held back](#expenses-are-held-back-main-from-27-to-30-december-2026).
 
 ### Children's check-in follow-up
 
@@ -904,7 +908,8 @@ From a version older than 1.9.1, also read the section for each version after yo
   there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
   its pickups there, on the day of the check-in or the day after. Its kiosk link stays closed.
-- **If you go back to 1.9.1,** reopen the same pages again.
+- **If you go back to 1.9.1,** leave the kiosk closed for the rest of that day, then reopen the same pages. 1.9.1 does not
+  have **Check-in only**: it gives codes and records pickup again.
 
 ### Staff pages keep to their campus
 

@@ -1,7 +1,7 @@
 # v1.9.2 source release process
 
 Church4Christ `v1.9.2` is a maintainer-created source checkpoint for operators who need a
-reviewed revision of 1.9 in which signing in with an emailed link works in Chrome, with complete email headers,
+reviewed revision of 1.9 in which signing in with an emailed link works in browsers again, with complete email headers,
 an optional **Check-in only** choice for children, staff pages that keep to their campus, Learning setup screens, and
 backup and restore commands. Version `v1.0.0`
 remains the historical initial open-source checkpoint. Neither version makes the private package publishable, promises
