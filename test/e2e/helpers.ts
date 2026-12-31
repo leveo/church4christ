@@ -8,7 +8,7 @@ import { CAMPUS_COOKIE, resolveCampusContext } from '../../src/lib/campusDb';
 import { loadSessionPerson } from '../../src/lib/currentUser';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { pathWithoutLocale } from '../../src/lib/locales';
-import { isRead, isStaffRoute, pageCampusOf } from '../../src/lib/pageCampus';
+import { followsSoleCampus, isRead, isStaffRoute, pageCampusOf } from '../../src/lib/pageCampus';
 import { PAGE_CAMPUS } from '../../src/lib/pageCampusClient';
 import { SESSION_COOKIE, verifySession } from '../../src/lib/session';
 
@@ -39,8 +39,7 @@ export async function send(target: string, init: RequestInit = {}): Promise<Resp
     const actor = person && { personId: person.id, isMasterAdmin: person.isSuperAdmin };
     const selected = url.searchParams.get('campus') ?? cookies.get(CAMPUS_COOKIE) ?? null;
     let context = actor && await resolveCampusContext(db, selected, actor);
-    // The kiosk and events tabs follow a sole active campus, as in the middleware.
-    if (context?.mode === 'all' && /^\/admin\/children\/?$/.test(url.pathname) && /^(?:events|kiosk)$/.test(url.searchParams.get('tab') ?? '')) {
+    if (context?.mode === 'all' && followsSoleCampus(url)) {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2').all<{ slug: string }>();
       if (results.length === 1) context = await resolveCampusContext(db, results[0].slug, actor);
     }

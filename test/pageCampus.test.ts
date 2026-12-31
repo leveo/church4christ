@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { loadDict } from '../src/lib/i18n';
+import { SUPPORTED_LOCALES } from '../src/lib/locales';
 import { campusAction, carryPageCampus, isStaffRoute, pageCampusChanged, sentPageCampus } from '../src/lib/pageCampus';
 
 const page = new URL('https://church.example/admin/events?tab=a&page_campus=1&q=%22x%22');
@@ -24,7 +25,7 @@ it('adds the campus to POST forms, templates and the head, and to nothing else',
     + '<template><form method="post"></form></template><form method="post" action="/signout"></form></body>';
   const out = await carryPageCampus(new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
     new URL('https://church.example/admin/a'), 'all').text();
-  expect(out).toContain('<meta name="page_campus" content="all"></head>');
+  expect(out).toMatch(/<title>x<\/title><meta name="page_campus" content="all"><script>[^<]*<\/script><\/head>/);
   expect(out).toContain('action="/admin/a?x=1&amp;y=2&amp;page_campus=all"');
   expect(out).toContain('<template><form method="post" action="/admin/a?page_campus=all">');
   expect(out.match(/page_campus=/g)).toHaveLength(2);
@@ -68,6 +69,58 @@ it('gives back what was entered, escaped, without credentials', async () => {
   expect(html.match(/<textarea/g)).toHaveLength(3);
 });
 
+it('escapes the names of fields and the way back', async () => {
+  const res = await pageCampusChanged(new Request('https://church.example/admin/events', {
+    method: 'POST', body: new URLSearchParams({ '"><img src=x onerror=alert(1)>': 'Picnic' }),
+    headers: { referer: 'https://church.example/admin/events?tab=a&copy=1' },
+  }), 'en', campus);
+  const html = await res.text();
+  expect(html).toContain('<label>&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>');
+  expect(html).not.toContain('<img');
+  expect(html).toContain('href="/admin/events?tab=a&amp;copy=1"');
+});
+
+it('shows a person number that was typed', async () => {
+  const body = new URLSearchParams({ action: 'assign', version: '3', operation_id: 'op-9', assignee_person_id: '77' });
+  const html = await (await pageCampusChanged(new Request('https://church.example/admin/newcomers/1', { method: 'POST', body }), 'en', campus)).text();
+  expect([...html.matchAll(/<label>([^<]*)<br><textarea[^>]*>\n([^<]*)</g)].map(([, name, value]) => [name, value])).toEqual([['assignee_person_id', '77']]);
+});
+
+it('stays about as small as the request, and says when something is missing', async () => {
+  const answer = async (body: string) => (await pageCampusChanged(new Request('https://church.example/admin/events', {
+    method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  }), 'en', campus)).text();
+  const missing = 'Not everything you entered fits on this page.';
+  // Very many small fields, and characters that need five times the room.
+  for (const body of ['a=1&'.repeat(200_000), `notes=${'&'.repeat(300_000).replaceAll('&', '%26')}`]) {
+    const html = await answer(body);
+    expect(html.length).toBeLessThan(2 * body.length + 70 * 1024);
+    expect(html).toContain(missing);
+  }
+  expect((await answer(`a=${'x'.repeat(5_000_000)}`)).length).toBeLessThan(2.1 * 1024 * 1024);
+  // What does not fit does not hide the rest, and a long text is shown whole.
+  const text = 'Good news. '.repeat(20_000);
+  const html = await answer(new URLSearchParams({ body: text, quotes: '&'.repeat(200_000), title: 'Picnic' }).toString());
+  expect(html).toContain(text);
+  expect(html).toContain('\nPicnic</textarea>');
+  expect(html).toContain(missing);
+  expect(await answer('title=Picnic')).not.toContain(missing);
+});
+
+it('says how to get back, and to close the page on a shared computer, in every language', async () => {
+  const seen = new Set<string>();
+  for (const lang of SUPPORTED_LOCALES) {
+    await loadDict(lang);
+    const html = await (await pageCampusChanged(new Request('https://church.example/admin/sermons/3', {
+      method: 'POST', body: 'title=x', headers: { referer: 'https://church.example/admin/sermons/3' },
+    }), lang, campus)).text();
+    const back = /<p><a href="\/admin">([^<]+)<\/a><\/p>\n<p>([^<]+)<\/p>/.exec(html);
+    expect(back, lang).not.toBeNull();
+    seen.add(back![1]).add(back![2]);
+  }
+  expect(seen.size).toBe(2 * SUPPORTED_LOCALES.length);
+});
+
 it('never gives back a code or a value the page added itself', async () => {
   const sent = {
     visitCode: 'K7Q2', visitTime: '2026-01-04 10:00:00', original_code: 'PLG-1', recoveryCode: 'R-55', rev: 'rev-9', stamp: 'stamp-9', back: 'q=back-9', country_code: '+65', notes: 'Bring water',
@@ -78,6 +131,22 @@ it('never gives back a code or a value the page added itself', async () => {
   for (const hidden of ['K7Q2', 'PLG-1', 'R-55', 'rev-9', 'stamp-9', 'back-9']) expect(html).not.toContain(hidden);
 });
 
+it('says that a file has to be chosen again', async () => {
+  const body = new FormData();
+  body.append('title', 'Picnic');
+  body.append('image', new File(['abc'], 'a.png'));
+  const html = await (await pageCampusChanged(new Request('https://church.example/admin/events', { method: 'POST', body }), 'en', campus)).text();
+  expect(html).toContain('Files, passwords and codes');
+});
+
+it('does not read a very large request, and says so', async () => {
+  const html = await (await pageCampusChanged(new Request('https://church.example/admin/events', {
+    method: 'POST', body: 'title=Picnic', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(21 * 1024 * 1024) },
+  }), 'en', campus)).text();
+  expect(html).not.toContain('Picnic');
+  expect(html).toContain('Not everything you entered fits on this page.');
+});
+
 it('answers scripts with the reason and foreign or missing referrers with the dashboard', async () => {
   const request = (headers: Record<string, string>) => new Request('https://church.example/admin/events', { method: 'POST', body: 'title=x', headers });
   for (const headers of [{ accept: 'application/json' }, { 'content-type': 'application/json' }, { 'sec-fetch-dest': 'empty' }] as Record<string, string>[]) {
@@ -85,8 +154,10 @@ it('answers scripts with the reason and foreign or missing referrers with the da
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ ok: false, code: 'campus_changed', error: expect.stringContaining('Nothing was saved.') });
   }
-  for (const referer of ['https://other.example/admin/events', 'javascript:alert(1)']) {
-    expect(await (await pageCampusChanged(request({ referer }), 'en', null)).text()).toContain('href="/admin"');
+  // Both links: the way back, and the one to choose the earlier campus.
+  for (const referer of ['https://other.example/admin/events', 'https://church.example/en/my', 'javascript:alert(1)', '']) {
+    const html = await (await pageCampusChanged(request({ referer }), 'en', null)).text();
+    expect([...html.matchAll(/href="([^"]*)"/g)].map(([, link]) => link), referer).toEqual(['/admin', '/admin']);
   }
   await loadDict('de');
   expect(await (await pageCampusChanged(request({}), 'de', campus)).text()).toContain('Es wurde nichts gespeichert.');

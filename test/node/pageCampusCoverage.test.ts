@@ -58,6 +58,7 @@ describe('campus of staff pages', () => {
       'src/lib/memberApp.ts': 2, // service worker
       'src/lib/learningCanvasLiveEvents.ts': 1,
       'src/lib/learningGooglePubSub.ts': 1,
+      'src/lib/learningSyncOrchestration.ts': 1,
       'src/lib/smsProviders.ts': 1,
     };
     const plain = Object.fromEntries([...source].map(([file, text]) => [file,
@@ -70,6 +71,9 @@ describe('campus of staff pages', () => {
 
   it('uses no other way to send a form', () => {
     const other = /\bform[aA]ction\s*=|sendBeacon|XMLHttpRequest|\.submit\(\)|\bform\w*\.action\s*=[^=]|setAttribute\('action'/;
+    // Each history entry keeps the campus of its page: a script that writes the state must keep it.
+    const forgets = /history\.(?:pushState|replaceState)\((?!(?:window\.)?history\.state,|null, ''\);\n    document|\{ \.\.\.history\.state,)/;
+    expect([...source].filter(([, text]) => forgets.test(text.replaceAll('\r\n', '\n'))).map(([file]) => file)).toEqual([]);
     expect([...source].filter(([file, text]) => file !== 'src/lib/pageCampus.ts' && other.test(text)).map(([file]) => file)).toEqual([]);
   });
 
@@ -101,6 +105,24 @@ describe('campus of staff pages', () => {
     const body = new URLSearchParams(added.map((name) => [name, 'x']));
     const page = await (await pageCampusChanged(new Request('https://church.example/admin', { method: 'POST', body }), 'en', null)).text();
     expect([...page.matchAll(/<label>([^<]*)<br>/g)].map(([, name]) => name)).toEqual([]);
+  });
+
+  it('shows every number or text that a person typed, except credentials', async () => {
+    const typed = new Set<string>();
+    for (const [file, text] of source) {
+      if (!(file.startsWith('src/pages/') && isStaffRoute(route(file)))) continue;
+      for (const [form] of text.matchAll(/<form\b[^>]*method="post"[\s\S]*?<\/form>/g)) {
+        for (const [tag] of form.matchAll(/<(?:input|textarea)\b(?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*>/g)) {
+          const name = /\bname="([^"]*)"/.exec(tag)?.[1];
+          if (name && !/type="(?:hidden|checkbox|radio|file|password)"/.test(tag)) typed.add(name);
+        }
+      }
+    }
+    expect([...typed]).toEqual(expect.arrayContaining(['assignee_person_id', 'target_person_id']));
+    const body = new URLSearchParams([...typed].map((name) => [name, 'x']));
+    const page = await (await pageCampusChanged(new Request('https://church.example/admin', { method: 'POST', body }), 'en', null)).text();
+    const shown = [...page.matchAll(/<label>([^<]*)<br>/g)].map(([, name]) => name);
+    expect([...typed].filter((name) => !shown.includes(name)).sort()).toEqual(['code']);
   });
 
   it('knows every fixed form target that stays without the campus', () => {

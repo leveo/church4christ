@@ -81,7 +81,8 @@ than published to npm.
   remembered is switched off, the next page opens as if no campus had been chosen.
 - **Staff pages save only under the campus they were opened for.** When another campus was chosen in
   another tab, or the page's campus was switched off, nothing is saved. The person is asked to open
-  the page again and choose the campus, and sees what they had typed. This covers every form, upload,
+  the page again and check the campus, and sees what they had typed. Pressing Back afterwards does not carry
+  the old input into the other campus (needs JavaScript; tested in Chrome). This covers every form, upload,
   import, bulk action and drag and drop in the staff area. Permissions are unchanged. Operator impact:
   no database migration and no new setting; reload open staff pages after the update. See the
   [upgrade notes](docs/upgrade.md#staff-pages-keep-to-their-campus).

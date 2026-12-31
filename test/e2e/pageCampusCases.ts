@@ -3,6 +3,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
+import { todayInTz } from '../../src/lib/dates';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get, ORIGIN, post } from './helpers';
@@ -70,6 +71,35 @@ export function pageCampusCases() {
     expect(await saved()).toEqual([93]);
   });
 
+  it('answers a refused change with the security headers of every page', async () => {
+    const cookie = await admin();
+    for (const accept of ['text/html', 'application/json']) {
+      for (const path of [`${EVENTS}&page_campus=93`, EVENTS]) {
+        const refused = await plain(path, body, { cookie, accept });
+        await refused.arrayBuffer();
+        expect(refused.status).toBe(409);
+        expect(refused.headers.get('content-type')).toContain(accept);
+        expect(Object.fromEntries(['x-frame-options', 'x-content-type-options', 'referrer-policy', 'cache-control'].map((name) => [name, refused.headers.get(name)])))
+          .toEqual({ 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'cache-control': 'no-store' });
+      }
+    }
+  });
+
+  it('never asks a course provider for the campus', async () => {
+    const cookie = `${await admin()}; c4c_campus=hill`;
+    for (const [path, type] of [['/api/learning/canvas/live-events', 'application/jwt'], ['/api/learning/google/pubsub', 'application/json']]) {
+      const answer = await plain(path, '{}', { cookie, 'content-type': type });
+      expect([401, 503], path).toContain(answer.status);
+      expect(await answer.text(), path).toBe('');
+    }
+    for (const provider of ['google', 'canvas']) {
+      const answer = await get(`/admin/learning/${provider}/callback?state=x&code=y`, { cookie });
+      await answer.arrayBuffer();
+      expect(answer.status, provider).toBe(303);
+      expect(answer.headers.get('location'), provider).toMatch(/^\/admin\/learning\?error=/);
+    }
+  });
+
   it('explains when the campus of the page was switched off', async () => {
     const cookie = await admin();
     const hill = { cookie: `${cookie}; c4c_campus=hill` };
@@ -125,6 +155,65 @@ export function pageCampusCases() {
     expect(await status()).toBe('new');
     expect((await plain('/admin/prayer-wall?page_campus=93', `_action=move&id=${id}&status=praying`, hill)).status).toBe(303);
     expect(await status()).toBe('praying');
+  });
+
+  it('keeps the pickup setting, Today and households as they are', async () => {
+    const cookie = await admin();
+    const main = { cookie: `${cookie}; c4c_campus=main` };
+    const tables = ['settings', 'campus_settings', 'checkin_events', 'checkins', 'households', 'household_members'];
+    const stored = () => withDb(async (db) => {
+      const rows: unknown[] = [];
+      for (const table of tables) rows.push((await db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()).results);
+      return rows;
+    });
+    const id = await withDb(async (db) => {
+      const person = (await db.prepare("SELECT person_id FROM household_members WHERE is_primary = 1 AND campus_id = 1 ORDER BY id LIMIT 1").first<number>('person_id'))!;
+      const house = (await db.prepare("INSERT INTO households (name) VALUES ('Picnic family') RETURNING id").first<number>('id'))!;
+      const child = (await db.prepare("INSERT INTO household_members (household_id, display_name, role) VALUES (?, 'Picnic Child', 'child') RETURNING id").bind(house).first<number>('id'))!;
+      const event = (await db.prepare("INSERT INTO checkin_events (name) VALUES ('Picnic room') RETURNING id").first<number>('id'))!;
+      await db.prepare("INSERT INTO checkins (event_id, household_id, household_member_id, child_name, security_code, checkin_date) VALUES (?, ?, ?, 'Picnic Child', 'PCNC', ?)")
+        .bind(event, house, child, todayInTz()).run();
+      return { person, house };
+    });
+    try {
+      const seen = new Set<string>();
+      const actions = ['record-pickup', 'checkout', 'setMemberRole', 'addDependent', 'removeDependent', 'unlinkHousehold', 'setOwner', 'unsetOwner', 'setPrimary'];
+      const before = await stored();
+      for (const path of ['/admin/children?tab=kiosk', '/admin/children?tab=today', `/admin/people/${id.person}`]) {
+        const html = await (await get(path, main)).text();
+        for (const [form] of html.matchAll(/<form\b[\s\S]*?<\/form>/g)) {
+          const name = /name="action" value="([^"]*)"/.exec(form)?.[1] ?? '';
+          if (!actions.includes(name) || seen.has(name)) continue;
+          seen.add(name);
+          const action = /action="([^"]*)"/.exec(form)![1].replaceAll('&amp;', '&');
+          expect(action, name).toBe(`${path}${path.includes('?') ? '&' : '?'}page_campus=1`);
+          const sent = new URLSearchParams([...form.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)]
+            .map(([tag]) => [/name="([^"]*)"/.exec(tag)![1], /value="([^"]*)"/.exec(tag)?.[1] ?? '']));
+          if (name === 'record-pickup') { sent.set('pickup', '0'); sent.set('confirm', '1'); }
+          if (name === 'setMemberRole') sent.set('role', 'child');
+          for (const other of ['hill', 'all']) {
+            const refused = await plain(action, sent.toString(), { cookie: `${cookie}; c4c_campus=${other}` });
+            expect(refused.status, `${name} ${other}`).toBe(409);
+            const page = await refused.text();
+            expect(page, name).toContain('Nothing was saved.');
+            expect(page, name).not.toContain('PCNC');
+          }
+        }
+      }
+      expect([...seen]).toEqual(expect.arrayContaining(['record-pickup', 'checkout', 'setMemberRole', 'unlinkHousehold']));
+      expect(await stored()).toEqual(before);
+      // The setting is for the whole church: the campus only says which page it was sent from.
+      const own = await plain('/admin/children?tab=kiosk&page_campus=1', 'action=record-pickup&pickup=0&confirm=1', main);
+      expect(own.status).toBe(303);
+      expect(await withDb((db) => db.prepare("SELECT value FROM settings WHERE key = 'children.record_pickup'").first('value'))).toBe('0');
+    } finally {
+      await withDb(async (db) => {
+        await db.prepare("DELETE FROM settings WHERE key IN ('children.record_pickup', 'children.pickup_since')").run();
+        await db.prepare("DELETE FROM checkins WHERE child_name = 'Picnic Child'").run();
+        await db.prepare('DELETE FROM household_members WHERE household_id = ?').bind(id.house).run();
+        await db.prepare('DELETE FROM households WHERE id = ?').bind(id.house).run();
+      });
+    }
   });
 
   // Settings, gifts, funds and statements. Giving needs PostgreSQL: D1 has no gifts or funds,
@@ -262,7 +351,8 @@ export function pageCampusCases() {
     // D1, print sheets (nothing to save) of an event without them, and pages that need a running
     // course connection, merge or recovery. The middleware treats their forms like all others.
     const closed = new Set([
-      '/admin/learning/canvas/courses', '/admin/learning/google/courses',
+      // test/e2e/learning-setup.clean.e2e.test.ts opens these with a running connection.
+      '/admin/learning/canvas/courses', '/admin/learning/google/courses', '/admin/learning/participants',
       '/admin/people/identity/merge/1', '/admin/people/identity/recovery/1',
       ...['door-signs', 'group-list', 'room-list', 'table-cards', 'table-list'].map((sheet) => `/admin/registration/1/${sheet}`),
       ...(postgres ? [] : ['/admin/stripe-events']),
@@ -300,12 +390,14 @@ export function pageCampusCases() {
     it.each(groups(pages))('carries its campus in every form: %s', async (_, group) => {
       const cookie = await admin();
       for (const path of group) {
-        const response = await get(await real(path), { cookie });
+        // Learning asks for a campus first.
+        const [chosen, value] = path.startsWith('/admin/learning') ? ['hill', '93'] : ['all', 'all'];
+        const response = await get(await real(path), { cookie: `${cookie}; c4c_campus=${chosen}` });
         const html = await response.text();
         expect(response.status === 200, path).toBe(!closed.has(path) && !absent(path));
         if (response.status !== 200) continue;
-        expect(html, path).toContain('<meta name="page_campus" content="all">');
-        const without = forms(html).filter((tag) => !/action="[^"]*page_campus=all["#]/.test(tag));
+        expect(html, path).toContain(`<meta name="page_campus" content="${value}">`);
+        const without = forms(html).filter((tag) => !new RegExp(`action="[^"]*page_campus=${value}["#]`).test(tag));
         expect(without.filter((tag) => !/action="\/(?:signout|campus\/switch)"/.test(tag)), path).toEqual([]);
       }
     });

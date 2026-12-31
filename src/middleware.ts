@@ -43,7 +43,16 @@ import {
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
 import { createSiteShellReader } from './lib/siteShell';
-import { carryPageCampus, isRead, isStaffRoute, pageCampusChanged, pageCampusOf, sentPageCampus } from './lib/pageCampus';
+import {
+  carryPageCampus,
+  followsSoleCampus,
+  isLearningSetup,
+  isRead,
+  isStaffRoute,
+  pageCampusChanged,
+  pageCampusOf,
+  sentPageCampus,
+} from './lib/pageCampus';
 
 // Baseline security headers (spec §14) live in ./lib/securityHeaders; the route
 // authorization policy lives in ./lib/routePolicy (both dependency-free +
@@ -379,12 +388,8 @@ const handleRequest = (async (context, next) => {
     // The kiosk, its link and its events belong to one campus, so they follow a sole
     // active campus. The roster and totals keep every campus: a child can still be
     // present at one that was switched off.
-    const children = pathname.startsWith('/kiosk/')
-      || (/^\/admin\/children\/?$/.test(pathname) && ['events', 'kiosk'].includes(context.url.searchParams.get('tab') ?? ''));
-    // Setting Learning up also belongs to one campus; the return from a provider's sign-in
-    // finds its own.
-    const learningSetup = /^\/admin\/learning(?:\/|$)/u.test(pathname) && !/\/callback\/?$/u.test(pathname);
-    if ((children || learningSetup) && campusContext?.mode === 'all') {
+    // Setting Learning up also belongs to one campus.
+    if (followsSoleCampus(context.url) && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();
       if (!results.length) return finish(forbidden(context.locals.locale));
@@ -498,16 +503,6 @@ const handleRequest = (async (context, next) => {
       }
     }
 
-    // With several campuses, whoever sets Learning up first says for which one: the overview page
-    // asks, and nothing else opens or saves before that.
-    const overview = /^\/admin\/learning\/?$/u.test(pathname)
-      && (context.request.method === 'GET' || context.request.method === 'HEAD');
-    if (learningSetup && !overview && campusContext.mode === 'all') {
-      const redirect = context.redirect('/admin/learning', 303);
-      applySecurityHeaders(redirect.headers);
-      return finish(redirect);
-    }
-
     // regEventStaff only requires a session in canAccess, so fail closed HERE: the person must hold the
     // capability for the event in the URL (view for the event page, checkin for the desk) before the page runs.
     // Pages still check each action's own need; this gate means a page that forgets cannot leak to every member.
@@ -521,6 +516,17 @@ const handleRequest = (async (context, next) => {
 
     // Without the value the page is older than this check, so its campus is unknown.
     if (staffChange && sentCampus === null) return await campusChanged();
+
+    // With several campuses, whoever sets Learning up first says for which one: the overview page
+    // asks, and nothing else opens or saves before that. This comes after the check above, so that
+    // an old page answers with what was typed and not with the overview.
+    const overview = /^\/admin\/learning\/?$/u.test(pathname)
+      && (context.request.method === 'GET' || context.request.method === 'HEAD');
+    if (isLearningSetup(pathname) && !overview && campusContext.mode === 'all') {
+      const redirect = context.redirect('/admin/learning', 303);
+      applySecurityHeaders(redirect.headers);
+      return finish(redirect);
+    }
 
     let res = await next();
     if (staffRoute && context.locals.user) res = carryPageCampus(res, context.url, pageCampusOf(campusContext));

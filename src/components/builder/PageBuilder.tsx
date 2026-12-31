@@ -126,7 +126,7 @@ export default function PageBuilder(props: PageBuilderProps) {
       setMeta(newMeta);
       if (body.id && !pageId) {
         setPageId(body.id);
-        window.history.replaceState(null, '', `/admin/pages/builder/${body.id}`);
+        window.history.replaceState(window.history.state, '', `/admin/pages/builder/${body.id}`);
       }
       savedSnapshot.current = JSON.stringify({ layout: state.layout, meta: newMeta });
       setSavedFlash(true);
