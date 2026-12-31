@@ -5,7 +5,7 @@ import { DESIGN_IMAGES } from '../../../lib/designAssets';
 
 // Admin children's check-in console (admin-only; enforced by routePolicy's
 // ADMIN_ONLY list + the 'children' module gate in middleware). Four tabs —
-// dashboard (stats + weekly chart), today (live roster + staff checkout),
+// dashboard (stats + weekly chart), today (the day's check-ins + staff checkout),
 // events (create/edit/toggle check-in events), kiosk (link + regenerate) —
 // switched via `?tab=`, mirroring the ministries console pattern. Every
 // mutation is a same-page POST keyed on a hidden `action` field, 303-redirected

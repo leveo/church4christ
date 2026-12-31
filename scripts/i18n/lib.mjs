@@ -115,7 +115,7 @@ export function checkDesign(code, sources, overrides, { complete = isComplete(co
 /**
  * Catalog copy parity (capability, preset, readiness text). `base` is the English and
  * Chinese copy from config/*.json: `{ capabilities: {key: {labels, descriptions}}, presets: {...},
- * readiness: [{id, title, description, remediation}] }`; `translations` is the locale's
+ * readiness: [{id, title, description, remediation, supabaseRemediation?}] }`; `translations` is the locale's
  * src/i18n/catalog/<code>.json. Inline `{ [code]: text }` entries in the config JSON also count.
  */
 export function checkCatalog(code, base, translations, { complete = isComplete(code) } = {}) {
@@ -139,7 +139,9 @@ export function checkCatalog(code, base, translations, { complete = isComplete(c
     add('presets', id, 'description', def.descriptions);
   }
   for (const check of base.readiness) {
-    for (const field of ['title', 'description', 'remediation']) add('readiness', check.id, field, check[field]);
+    for (const field of ['title', 'description', 'remediation', 'supabaseRemediation']) {
+      if (check[field]) add('readiness', check.id, field, check[field]);
+    }
   }
   for (const kind of ['capabilities', 'presets', 'readiness']) {
     for (const id of Object.keys(translations?.[kind] ?? {})) {

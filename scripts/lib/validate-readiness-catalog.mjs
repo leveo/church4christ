@@ -24,7 +24,8 @@ export function validateReadinessCatalog(value) {
   const ids = new Set();
   const codes = new Set();
   for (const check of value.checks) {
-    if (!EXACT(check, ['id', 'category', 'severity', 'selectors', 'surfaces', 'title', 'description', 'remediation', 'adminPath', 'manualVersion', 'legacyCodes'])) throw new TypeError('readiness check fields are invalid');
+    const optional = PLAIN(check) && Object.hasOwn(check, 'supabaseRemediation') ? ['supabaseRemediation'] : [];
+    if (!EXACT(check, [...optional, 'id', 'category', 'severity', 'selectors', 'surfaces', 'title', 'description', 'remediation', 'adminPath', 'manualVersion', 'legacyCodes'])) throw new TypeError('readiness check fields are invalid');
     if (typeof check.id !== 'string' || !ID.test(check.id) || ids.has(check.id)) throw new TypeError(`readiness check id is invalid or duplicated: ${String(check.id)}`);
     ids.add(check.id);
     if (!value.categories.includes(check.category) || !['error', 'warning', 'info'].includes(check.severity)) throw new TypeError(`readiness check category or severity is invalid: ${check.id}`);
@@ -34,7 +35,7 @@ export function validateReadinessCatalog(value) {
       if (!Array.isArray(selected) || selected.some((x) => typeof x !== 'string' || !ID.test(x)) || new Set(selected).size !== selected.length) throw new TypeError(`readiness selector ${key} is invalid: ${check.id}`);
     }
     if (!Array.isArray(check.surfaces) || check.surfaces.length === 0 || check.surfaces.some((x) => !['cli', 'admin'].includes(x)) || new Set(check.surfaces).size !== check.surfaces.length) throw new TypeError(`readiness surfaces are invalid: ${check.id}`);
-    if (!bilingual(check.title) || !bilingual(check.description) || !bilingual(check.remediation)) throw new TypeError(`readiness bilingual copy is invalid: ${check.id}`);
+    if (!bilingual(check.title) || !bilingual(check.description) || !bilingual(check.remediation) || (optional.length > 0 && !bilingual(check.supabaseRemediation))) throw new TypeError(`readiness bilingual copy is invalid: ${check.id}`);
     if (!(check.adminPath === null || (typeof check.adminPath === 'string' && /^\/admin(?:\/|$)/.test(check.adminPath)))) throw new TypeError(`readiness admin path is invalid: ${check.id}`);
     if (!(check.manualVersion === null || (Number.isSafeInteger(check.manualVersion) && check.manualVersion > 0))) throw new TypeError(`readiness manual version is invalid: ${check.id}`);
     if (check.surfaces.includes('admin') && check.manualVersion === null && check.legacyCodes.length === 0) throw new TypeError(`admin-only readiness check needs a manual version: ${check.id}`);

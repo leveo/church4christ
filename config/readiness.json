@@ -102,6 +102,7 @@
       "title": { "en": "Backups", "zh": "备份" },
       "description": { "en": "Configured credentials do not prove a usable backup exists.", "zh": "已配置凭据不能证明存在可用备份。" },
       "remediation": { "en": "Run a backup, verify its protected destination and keep its .manifest.json file with it. See docs/restore.md.", "zh": "执行备份，验证受保护的存放位置，并一同保留配套的 .manifest.json 文件。参见 docs/restore.md。" },
+      "supabaseRemediation": { "en": "Make Supabase's own three exports (roles, schema and data) or confirm that your plan makes managed backups, and keep the exports in a protected place. On another PostgreSQL server, use npm run backup. See docs/supabase-setup.md, section 10.", "zh": "使用 Supabase 自带的方式导出三份文件（角色、结构和数据），或确认您的方案包含托管备份，并将导出文件存放在受保护的位置。如使用其他 PostgreSQL 服务器，请运行 npm run backup。参见 docs/supabase-setup.md 第 10 节。" },
       "adminPath": null, "manualVersion": 1,
       "legacyCodes": ["services.backup-absent", "services.backup-ok", "database.backup-failed", "database.backup-stale", "database.backup-recent"]
     },
@@ -111,6 +112,7 @@
       "title": { "en": "Restore drill", "zh": "恢复演练" },
       "description": { "en": "A restore drill must be repeated every 90 days.", "zh": "恢复演练必须每 90 天重复一次。" },
       "remediation": { "en": "Restore a backup with npm run restore into an empty, isolated database (see docs/restore.md), verify it, then acknowledge this check.", "zh": "使用 npm run restore 在隔离的空数据库中恢复并验证备份（参见 docs/restore.md），然后确认此检查。" },
+      "supabaseRemediation": { "en": "Restore Supabase's own exports or a managed backup into a separate project with Supabase's restore procedure, then compare the row counts with the source. Use npm run restore only for a supported PostgreSQL custom archive and a new, empty database. See docs/upgrade.md, section 2, then acknowledge this check.", "zh": "按照 Supabase 的恢复流程，将 Supabase 自带的导出文件或托管备份恢复到另一个独立项目，然后与源数据库核对各表行数。npm run restore 仅适用于受支持的 PostgreSQL 自定义格式归档，并且目标必须是全新的空数据库。参见 docs/upgrade.md 第 2 节，然后确认此检查。" },
       "adminPath": null, "manualVersion": 1, "legacyCodes": []
     }
   ]
