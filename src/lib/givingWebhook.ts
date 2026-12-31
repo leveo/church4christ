@@ -33,6 +33,7 @@ import type { StripeDispatchResult } from './stripeWebhookInbox';
 import {
   applyGiftRefund,
   backfillGiftStripeIds,
+  campusExists,
   findGiftByCharge,
   findGiftByInvoice,
   findGiftByPaymentIntent,
@@ -264,15 +265,17 @@ function recurringFromSub(sub: Record<string, unknown>): RecurringParams | null 
   };
 }
 
-/** Validate the campus a gift/subscription is written to. The fund is authoritative
- *  (it must exist); metadata.campus_id, when present, must agree with it. A legacy
- *  session without campus_id inherits the fund's campus. Null means reject. */
+/** The campus a gift/subscription is written to: always the campus of its fund, which must
+ *  exist. metadata.campus_id may name another campus (checkouts made under All campuses did,
+ *  and a subscription can be moved to another fund in Stripe); the payment is real, so it is
+ *  recorded all the same. A value that is no campus of this installation was not written by
+ *  it: null, which means reject. */
 async function resolveCampus(deps: WebhookDeps, fundId: number, campusMeta: unknown): Promise<number | null> {
   const fundCampus = await getFundCampus(deps.db, fundId);
   if (fundCampus === null) return null;
   if (campusMeta === undefined || campusMeta === null || campusMeta === '') return fundCampus;
   const claimed = intOrNull(campusMeta);
-  return claimed === fundCampus ? fundCampus : null;
+  return claimed !== null && (claimed === fundCampus || await campusExists(deps.db, claimed)) ? fundCampus : null;
 }
 
 /** True when the runtime is configured for Stripe live mode. */

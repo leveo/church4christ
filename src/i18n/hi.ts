@@ -4191,7 +4191,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "पुष्टि नहीं भेजी जा सकी। ईमेल सेटिंग जाँचें और फिर कोशिश करें।",
   "pledges.admin.emailOutcome.no_email": "इस रिकॉर्ड में ईमेल पता नहीं है।",
   "pledges.admin.emailOutcome.archived": "संग्रहीत रिकॉर्ड को कभी ईमेल नहीं भेजा जाता।",
-  "pledges.admin.emailOutcome.not_found": "यह रिकॉर्ड अब मौजूद नहीं है।",
+  "pledges.admin.emailOutcome.not_found": "पुष्टि नहीं भेजी गई, क्योंकि यह संकल्प या उसका अभियान नहीं मिला।",
   "pledges.admin.editPledge": "इस संकल्प को संपादित करें",
   "pledges.admin.saveChanges": "बदलाव सहेजें",
   "pledges.admin.history": "इतिहास",

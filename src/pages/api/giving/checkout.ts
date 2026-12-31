@@ -93,9 +93,9 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
     if (amountCents === null) return back(locale, 'amount', fundId);
     if (frequency === null) return back(locale, 'frequency', fundId);
 
-    // A gift belongs to the campus of its fund. Under All campuses the chosen fund names it;
-    // any other campus here would make the webhook refuse the paid gift (campus_mismatch).
-    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : await deps.getFundCampus(locals.rawDb, fundId);
+    // A gift belongs to the campus of its fund. Under All campuses the chosen fund names it,
+    // and a closed campus takes no new gifts, also from a page opened before it was closed.
+    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : await deps.getFundCampus(locals.rawDb, fundId, { openOnly: true });
     if (!campusId) return back(locale, 'fund');
     const db = locals.campusMode === 'campus' ? locals.db : scopeDatabase(locals.rawDb, campusId);
     const fund = await deps.getFund(db, locale, fundId);

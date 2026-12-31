@@ -4188,7 +4188,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "Không thể gửi xác nhận. Hãy kiểm tra cài đặt email rồi thử lại.",
   "pledges.admin.emailOutcome.no_email": "Hồ sơ này không có địa chỉ email.",
   "pledges.admin.emailOutcome.archived": "Hồ sơ đã lưu trữ không bao giờ được gửi email.",
-  "pledges.admin.emailOutcome.not_found": "Hồ sơ này không còn tồn tại.",
+  "pledges.admin.emailOutcome.not_found": "Chưa gửi xác nhận vì không tìm thấy cam kết hoặc chiến dịch của cam kết đó.",
   "pledges.admin.editPledge": "Sửa cam kết này",
   "pledges.admin.saveChanges": "Lưu thay đổi",
   "pledges.admin.history": "Lịch sử",

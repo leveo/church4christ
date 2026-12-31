@@ -4342,7 +4342,7 @@ export default {
   "pledges.admin.emailOutcome.failed": "The confirmation could not be sent. Check the email settings and try again.",
   "pledges.admin.emailOutcome.no_email": "This record has no email address.",
   "pledges.admin.emailOutcome.archived": "Archived records are never emailed.",
-  "pledges.admin.emailOutcome.not_found": "This record no longer exists.",
+  "pledges.admin.emailOutcome.not_found": "No confirmation was sent, because the pledge or its campaign was not found.",
   "pledges.admin.editPledge": "Edit this pledge",
   "pledges.admin.saveChanges": "Save changes",
   "pledges.admin.history": "History",

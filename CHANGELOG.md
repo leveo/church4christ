@@ -188,11 +188,14 @@ than published to npm.
   the server refuses the change without one. A gift always takes the campus of its fund. A page left open for another
   campus can no longer rename that campus's fund. Two related faults are fixed: an online gift made under All
   campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
-  under the main campus. With several campuses, the link in a statement email now names the campus the statement is for.
+  under the main campus. A payment from Stripe now always takes the campus of its fund, also when Stripe names another
+  one. With several campuses, the link in a statement email now names the campus the statement is for. The give page
+  preselects one fund and no longer offers funds of a closed campus.
   **Check your records if your church has, or had, several campuses** and a super administrator worked under All
   campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
   recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
-  The upgrade notes also explain what to do about an online gift that was paid but not recorded.
+  An online gift that was paid but not recorded in the last 90 days can be replayed after the upgrade; the upgrade notes
+  explain how, and what to do about older ones.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
 

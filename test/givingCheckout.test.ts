@@ -202,6 +202,15 @@ describe('stable giving Checkout browser identity', () => {
     expect(campusIdForDatabase((dependencies.getSetting.mock.calls[0] as unknown as [never])[0])).toBe(2);
   });
 
+  it('under All campuses takes no gift for a fund of a closed campus', async () => {
+    const dependencies = deps({ getFundCampus: vi.fn(async (_db: unknown, _fund: number, opts?: { openOnly?: boolean }) => (opts?.openOnly ? null : 2)) });
+    const ctx = context(await signedForm()) as unknown as { locals: Record<string, unknown> };
+    ctx.locals.campusMode = 'all';
+    const response = await createGivingCheckoutHandler(dependencies as never)(ctx as never);
+    expect(response.headers.get('location')).toBe('/en/give?error=fund');
+    expect(dependencies.createOneTimeCheckout).not.toHaveBeenCalled();
+  });
+
   it('keeps the identity record in the donor\'s own campus when they give to another one under All campuses', async () => {
     const dependencies = deps({ getFundCampus: vi.fn(async () => 2), getDonorCampus: vi.fn(async () => 1) });
     const ctx = context(await signedForm()) as unknown as { locals: Record<string, unknown> };

@@ -911,9 +911,18 @@ export async function getRecurringBySubscription(
     .first<{ person_id: number; fund_id: number; campus_id: number }>();
 }
 
-/** The campus a fund belongs to, or null for an unknown fund (webhook campus validation). */
-export async function getFundCampus(db: AppDb, fundId: number): Promise<number | null> {
-  return db.prepare(`SELECT campus_id FROM funds WHERE id = ?1`).bind(fundId).first<number>('campus_id');
+/**
+ * The campus a fund belongs to, or null for an unknown fund (webhook campus validation).
+ * With `openOnly` also null when that campus is closed: a new gift cannot go there.
+ */
+export async function getFundCampus(db: AppDb, fundId: number, opts: { openOnly?: boolean } = {}): Promise<number | null> {
+  const open = opts.openOnly ? ' AND campus_id IN (SELECT id FROM campuses WHERE active = 1)' : '';
+  return db.prepare(`SELECT campus_id FROM funds WHERE id = ?1${open}`).bind(fundId).first<number>('campus_id');
+}
+
+/** Whether this installation has a campus with this number, active or closed. */
+export async function campusExists(db: AppDb, campusId: number): Promise<boolean> {
+  return (await db.prepare('SELECT id FROM campuses WHERE id = ?1').bind(campusId).first<number>('id')) !== null;
 }
 
 /** A campus the donor belongs to: `preferred` when they do, else their first one. Null: none. */

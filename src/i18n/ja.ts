@@ -4189,7 +4189,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "確認メールを送信できませんでした。メール設定を確認して、もう一度お試しください。",
   "pledges.admin.emailOutcome.no_email": "この記録にはメールアドレスがありません。",
   "pledges.admin.emailOutcome.archived": "アーカイブ済みの記録にはメールを送信しません。",
-  "pledges.admin.emailOutcome.not_found": "この記録はすでに存在しません。",
+  "pledges.admin.emailOutcome.not_found": "誓約またはそのキャンペーンが見つからないため、確認メールは送信されませんでした。",
   "pledges.admin.editPledge": "この誓約を編集",
   "pledges.admin.saveChanges": "変更を保存",
   "pledges.admin.history": "履歴",

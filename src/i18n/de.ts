@@ -4189,7 +4189,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "Die Bestätigung konnte nicht gesendet werden. Prüfe die E-Mail-Einstellungen und versuche es erneut.",
   "pledges.admin.emailOutcome.no_email": "Dieser Datensatz hat keine E-Mail-Adresse.",
   "pledges.admin.emailOutcome.archived": "An archivierte Datensätze werden nie E-Mails gesendet.",
-  "pledges.admin.emailOutcome.not_found": "Diesen Datensatz gibt es nicht mehr.",
+  "pledges.admin.emailOutcome.not_found": "Es wurde keine Bestätigung gesendet, weil die Zusage oder ihre Kampagne nicht gefunden wurde.",
   "pledges.admin.editPledge": "Diese Zusage bearbeiten",
   "pledges.admin.saveChanges": "Änderungen speichern",
   "pledges.admin.history": "Verlauf",

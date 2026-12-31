@@ -422,10 +422,14 @@ async function findOriginal(db: AppDb, campaignId: number, code: string, email: 
   return row ? (row.parent_id ?? row.id) : null;
 }
 
-/** Store a public online pledge. Never sends mail; the caller does that after success. */
+/**
+ * Store a public online pledge. Never sends mail; the caller does that after success.
+ * An earlier pledge is looked up through the request database, because one from before may
+ * be stored under another campus than its campaign.
+ */
 export async function submitOnlinePledge(requestDb: AppDb, campaignId: number, s: OnlineSubmission): Promise<SubmitResult> {
   const db = await campaignCampusDb(requestDb, campaignId);
-  const existing = await findByIdempotencyKey(db, s.idempotencyKey);
+  const existing = await findByIdempotencyKey(requestDb, s.idempotencyKey);
   if (existing) {
     return existing.fingerprint === s.fingerprint
       ? { ok: true, id: existing.id, code: existing.code, replay: true }
@@ -440,7 +444,7 @@ export async function submitOnlinePledge(requestDb: AppDb, campaignId: number, s
   }
   let parentId: number | null = null;
   if (s.originalCode !== null) {
-    parentId = await findOriginal(db, campaignId, s.originalCode, s.person.email);
+    parentId = await findOriginal(requestDb, campaignId, s.originalCode, s.person.email);
     if (parentId === null) return { ok: false, error: 'original_not_found' };
   }
   try {
@@ -482,7 +486,8 @@ export async function createPaperPledge(
   const db = await campaignCampusDb(requestDb, campaignId);
   let parentId: number | null = null;
   if (originalCode) {
-    const row = await db
+    // Through the request database, as in submitOnlinePledge.
+    const row = await requestDb
       .prepare(`SELECT id, parent_id FROM pledges WHERE campaign_id = ?1 AND code = ?2 AND archived_at IS NULL`)
       .bind(campaignId, originalCode)
       .first<{ id: number; parent_id: number | null }>();

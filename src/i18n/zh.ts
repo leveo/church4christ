@@ -4337,7 +4337,7 @@ export default {
   "pledges.admin.emailOutcome.failed": "确认邮件发送失败，请检查邮件设置后再试。",
   "pledges.admin.emailOutcome.no_email": "此记录没有电子邮箱。",
   "pledges.admin.emailOutcome.archived": "已归档的记录不会寄出邮件。",
-  "pledges.admin.emailOutcome.not_found": "此记录已不存在。",
+  "pledges.admin.emailOutcome.not_found": "未发送确认邮件，因为找不到此认献或其所属活动。",
   "pledges.admin.editPledge": "编辑此认献",
   "pledges.admin.saveChanges": "保存更改",
   "pledges.admin.history": "历史记录",

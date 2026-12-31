@@ -378,17 +378,61 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
   });
 
   // ── campus ────────────────────────────────────────────────────────────────────
-  describe('campus_id from metadata is validated and honored', () => {
+  describe('a gift takes the campus of its fund, whatever campus_id the metadata names', () => {
     it('writes the gift to the metadata campus when it matches the fund', async () => {
       expect(await handle({ db, env: LIVE_ENV }, sessionEvent({ pi: 'pi_east', livemode: true, fundId: eastFund, meta: { campus_id: '2' } })))
         .toEqual(processed('gift_recorded'));
       expect((await gift('stripe_payment_intent_id', 'pi_east')).campus_id).toBe(2);
     });
 
-    it('rejects a campus that disagrees with the fund, and inherits the fund campus when absent (legacy sessions)', async () => {
-      expect(await handle({ db, env: LIVE_ENV }, sessionEvent({ pi: 'pi_east_bad', livemode: true, fundId: eastFund, meta: { campus_id: '1' } })))
-        .toEqual(ignored('campus_mismatch'));
-      expect(await gift('stripe_payment_intent_id', 'pi_east_bad')).toBeUndefined();
+    const east = (pi: string, over: { fundId?: number; meta?: Record<string, string>; status?: string; type?: string; livemode?: boolean } = {}) =>
+      sessionEvent({ pi, livemode: true, fundId: eastFund, ...over, meta: { campus_id: '1', ...over.meta } });
+    const gifts = async () => (await sql.unsafe('SELECT count(*)::int AS n FROM gifts'))[0].n;
+
+    it('records a payment that names another campus once, however often and in whatever events it arrives', async () => {
+      const before = await gifts();
+      const first = east('pi_east_other');
+      for (const event of [first, first, east('pi_east_other')]) expect(await handle({ db, env: LIVE_ENV }, event)).toEqual(processed('gift_recorded'));
+      expect(await gifts()).toBe(before + 1);
+      expect(await gift('stripe_payment_intent_id', 'pi_east_other')).toMatchObject({ campus_id: 2, fund_id: eastFund, amount_cents: 5000, currency: 'usd', status: 'succeeded' });
+      // A bank payment settles the same way.
+      expect(await handle({ db, env: LIVE_ENV }, east('pi_east_bank', { status: 'unpaid' }))).toEqual(processed('gift_pending'));
+      expect(await handle({ db, env: LIVE_ENV }, east('pi_east_bank', { type: 'checkout.session.async_payment_succeeded' }))).toEqual(processed('gift_recorded'));
+      expect(await gift('stripe_payment_intent_id', 'pi_east_bank')).toMatchObject({ campus_id: 2, status: 'succeeded' });
+      expect(await gifts()).toBe(before + 2);
+    });
+
+    it('still records nothing that is not a gift of this installation', async () => {
+      const before = await gifts();
+      for (const [event, outcome] of [
+        [east('pi_x1', { fundId: 999_999 }), 'campus_mismatch'], // unknown fund
+        [east('pi_x2', { meta: { campus_id: '999' } }), 'campus_mismatch'], // a campus that does not exist here
+        [east('pi_x3', { meta: { campus_id: '1.5' } }), 'campus_mismatch'],
+        [east('pi_x4', { meta: { kind: 'other' } }), 'ignored'],
+        [east('pi_x5', { livemode: false }), 'livemode_mismatch'],
+        [east('not-a-payment'), 'ignored'],
+        [east('pi_x6', { status: 'no_payment_required' }), 'awaiting_async_payment'],
+      ] as const) expect(await handle({ db, env: LIVE_ENV }, event)).toEqual(ignored(outcome));
+      // A person who does not exist here fails loudly instead of becoming somebody else's gift.
+      await expect(handle({ db, env: LIVE_ENV }, east('pi_x7', { meta: { person_id: '999999' } }))).rejects.toThrow();
+      expect(await gifts()).toBe(before);
+    });
+
+    it('follows a subscription whose fund was changed in Stripe while campus_id stayed', async () => {
+      const sub = (fundId: number) => stripeEvent('customer.subscription.updated', {
+        id: 'sub_moved', status: 'active', metadata: { kind: 'gift', fund_id: String(fundId), person_id: '10', campus_id: '1' },
+        items: { data: [{ price: { unit_amount: 1500, currency: 'usd', recurring: { interval: 'month' } } }] },
+      }, { id: uid('evt'), livemode: true });
+      const stored = async () => (await sql.unsafe("SELECT fund_id, campus_id FROM recurring_gifts WHERE stripe_subscription_id = 'sub_moved'"))[0];
+      await handle({ db, env: LIVE_ENV }, sub(fund));
+      expect(await stored()).toEqual({ fund_id: fund, campus_id: 1 });
+      expect(await handle({ db, env: LIVE_ENV }, sub(eastFund))).toEqual(processed('subscription_synced'));
+      expect(await stored()).toEqual({ fund_id: eastFund, campus_id: 2 });
+      await handle({ db, env: LIVE_ENV }, stripeEvent('invoice.paid', { id: 'in_moved', subscription: 'sub_moved', payment_intent: 'pi_moved', amount_paid: 1500, currency: 'usd' }, { id: uid('evt'), livemode: true }));
+      expect(await gift('stripe_payment_intent_id', 'pi_moved')).toMatchObject({ fund_id: eastFund, campus_id: 2 });
+    });
+
+    it('inherits the fund campus when the metadata names none (legacy sessions), and refuses what is no campus number', async () => {
       expect(await handle({ db, env: LIVE_ENV }, sessionEvent({ pi: 'pi_east_legacy', livemode: true, fundId: eastFund })))
         .toEqual(processed('gift_recorded'));
       expect((await gift('stripe_payment_intent_id', 'pi_east_legacy')).campus_id).toBe(2);

@@ -4189,7 +4189,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "확인 이메일을 보내지 못했어요. 이메일 설정을 확인하고 다시 시도해 주세요.",
   "pledges.admin.emailOutcome.no_email": "이 기록에는 이메일 주소가 없어요.",
   "pledges.admin.emailOutcome.archived": "보관된 기록에는 이메일을 보내지 않아요.",
-  "pledges.admin.emailOutcome.not_found": "이 기록이 더 이상 없어요.",
+  "pledges.admin.emailOutcome.not_found": "작정 또는 해당 캠페인을 찾을 수 없어 확인 이메일을 보내지 않았어요.",
   "pledges.admin.editPledge": "이 작정 편집",
   "pledges.admin.saveChanges": "변경 사항 저장",
   "pledges.admin.history": "기록",

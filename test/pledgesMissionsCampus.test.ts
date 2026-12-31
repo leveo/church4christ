@@ -154,6 +154,42 @@ describe('campus scoping', () => {
     expect(await listPledgeEvents(south, r.id)).toHaveLength(3);
   });
 
+  it('finds an earlier pledge stored under another campus for a retry, an additional pledge and the email', async () => {
+    await raw.prepare('DELETE FROM email_log').run();
+    const id = await createCampaign(south, campaign);
+    const entry = paper('1200');
+    const online = {
+      ...entry, person: { ...entry.person, email: 'ben@example.org' }, idempotencyKey: '00000000-0000-4000-8000-0000000000c3',
+      fingerprint: 'f', originalCode: null, dayAgoUtc: '2000-01-01 00:00:00',
+    };
+    const first = await submitOnlinePledge(south, id, online);
+    if (!first.ok) throw new Error('pledge');
+    for (const table of TABLES) await raw.prepare(`UPDATE ${table} SET campus_id = 1`).run();
+
+    expect(await submitOnlinePledge(raw, id, online)).toEqual({ ok: true, id: first.id, code: first.code, replay: true });
+    expect(await submitOnlinePledge(raw, id, { ...online, fingerprint: 'g' })).toEqual({ ok: false, error: 'conflict' });
+    expect(await sendPledgeConfirmation({} as never, raw, first.id, 'staff@example.org')).toBe('failed'); // no mail service here
+    expect(await campusesOf('email_log')).toEqual([2]);
+    expect((await listPledgeEvents(raw, first.id)).map((e) => e.action)).toEqual(['email_failed', 'created']);
+
+    const added = [
+      await submitOnlinePledge(raw, id, { ...online, idempotencyKey: '00000000-0000-4000-8000-0000000000c4', originalCode: first.code }),
+      await createPaperPledge(raw, id, paper('600'), 'staff@example.org', first.code),
+    ];
+    for (const r of added) {
+      if (!r.ok) throw new Error(r.error);
+      const row = await raw.prepare('SELECT campus_id, parent_id, pledge_type FROM pledges WHERE id = ?1').bind(r.id).first();
+      expect(row).toEqual({ campus_id: 2, parent_id: first.id, pledge_type: 'additional' });
+    }
+    // The code alone is not enough: the campaign and the email address must match too.
+    const other = await createCampaign(south, { ...campaign, slug: 'other' });
+    for (const [campaignId, email] of [[other, 'ben@example.org'], [id, 'eve@example.org']] as const) {
+      expect(await submitOnlinePledge(raw, campaignId, {
+        ...online, person: { ...online.person, email }, idempotencyKey: '00000000-0000-4000-8000-0000000000c5', originalCode: first.code,
+      })).toEqual({ ok: false, error: 'original_not_found' });
+    }
+  });
+
   it('repairs pledges from before with the correction in the upgrade guide', async () => {
     const id = await createCampaign(south, campaign);
     const created = await createPaperPledge(south, id, paper('1200'), 'staff@example.org', null);
@@ -174,8 +210,16 @@ describe('campus scoping', () => {
     }
     // Moving a campaign that was meant for another campus takes its pledges along.
     const move = /-- move-campaign\s+([^;]+);/.exec(upgradeGuide)![1];
+    const moveTo = async (campus: number) =>
+      (await raw.prepare(move.replace('c.id = 0', `c.id = ${campus}`).replace('pledge_campaigns.id = 0', `pledge_campaigns.id = ${id}`)).run()).meta.changes;
     expect((await raw.prepare(move).run()).meta.changes).toBe(0);
-    await raw.prepare(move.replace('campus_id = 0', 'campus_id = 1').replace('id = 0', `id = ${id}`)).run();
+    expect(await moveTo(999)).toBe(0); // no such campus
+    expect(await campusesOf('pledge_campaigns')).toEqual([2]);
+    expect(await moveTo(1)).toBe(1);
+    // Run again, it keeps a fund chosen since.
+    await raw.prepare('UPDATE pledge_campaigns SET fund_id = 7').run();
+    expect(await moveTo(1)).toBe(0);
+    expect(await raw.prepare('SELECT fund_id FROM pledge_campaigns').first('fund_id')).toBe(7);
     for (const statement of correction.split(';').map((part) => part.trim()).filter(Boolean)) await raw.prepare(statement).run();
     for (const table of ['pledge_campaigns', ...TABLES]) expect([table, await campusesOf(table)]).toEqual([table, [1]]);
   });

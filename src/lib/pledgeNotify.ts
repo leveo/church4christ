@@ -9,7 +9,7 @@ import { formatDate } from './dates';
 import { t } from './i18n';
 import { formatCents } from './money';
 import { isSupportedLocale, localePath, type Locale } from './locales';
-import { getCampaign, getPledge, pledgeCampusDb, recordEmailOutcome } from './pledgeDb';
+import { campaignCampusDb, getCampaign, getPledge, recordEmailOutcome } from './pledgeDb';
 import { getSiteIdentity } from './settings';
 
 export type ConfirmationOutcome = 'sent' | 'failed' | 'no_email' | 'archived' | 'not_found';
@@ -39,14 +39,15 @@ export async function sendPledgeConfirmation(
   actor: string,
   opts: { giveUrl?: string | null } = {},
 ): Promise<ConfirmationOutcome> {
-  // The church name and the email log belong to the pledge's campus, also under All campuses.
-  const db = await pledgeCampusDb(requestDb, pledgeId);
-  const pledge = await getPledge(db, pledgeId);
+  const pledge = await getPledge(requestDb, pledgeId);
   if (!pledge) return 'not_found';
   if (pledge.archived_at) return 'archived';
   if (!pledge.email) return 'no_email';
   const locale: Locale = isSupportedLocale(pledge.locale) ? pledge.locale : 'en';
-  const campaign = await getCampaign(db, pledge.campaign_id, locale);
+  // The church name and the email log belong to the campaign's campus, also under All campuses
+  // and for a pledge from before that is stored under another one.
+  const db = await campaignCampusDb(requestDb, pledge.campaign_id);
+  const campaign = await getCampaign(requestDb, pledge.campaign_id, locale);
   if (!campaign) return 'not_found';
   const identity = await getSiteIdentity(db, locale);
   const vars = {
@@ -83,6 +84,6 @@ export async function sendPledgeConfirmation(
     html,
     text,
   });
-  await recordEmailOutcome(db, pledge.id, sent, actor);
+  await recordEmailOutcome(requestDb, pledge.id, sent, actor);
   return sent ? 'sent' : 'failed';
 }

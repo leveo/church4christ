@@ -37,11 +37,19 @@ function fundSelect(locale: Locale): { select: string; joins: string } {
   };
 }
 
-/** Active-and-inactive funds (or active only), localized name with en fallback,
- *  ordered by sort then id. */
-export async function listFunds(db: AppDb, locale: Locale, opts: { activeOnly?: boolean } = {}): Promise<Fund[]> {
+/** Active-and-inactive funds (or active only), localized name with en fallback, ordered by
+ *  sort then id. `openCampusesOnly` leaves out closed campuses, for the pages where people give. */
+export async function listFunds(
+  db: AppDb,
+  locale: Locale,
+  opts: { activeOnly?: boolean; openCampusesOnly?: boolean } = {},
+): Promise<Fund[]> {
   const { select, joins } = fundSelect(locale);
-  const where = opts.activeOnly ? 'WHERE f.active = 1' : '';
+  const conditions = [
+    ...(opts.activeOnly ? ['f.active = 1'] : []),
+    ...(opts.openCampusesOnly ? ['f.campus_id IN (SELECT id FROM campuses WHERE active = 1)'] : []),
+  ];
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { results } = await db
     .prepare(
       `SELECT ${select}

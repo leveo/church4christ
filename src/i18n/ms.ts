@@ -4189,7 +4189,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'pledges.admin.emailOutcome.failed': 'Pengesahan tidak dapat dihantar. Semak tetapan e-mel dan cuba lagi.',
   'pledges.admin.emailOutcome.no_email': 'Rekod ini tiada alamat e-mel.',
   'pledges.admin.emailOutcome.archived': 'Rekod yang diarkibkan tidak pernah dihantar e-mel.',
-  'pledges.admin.emailOutcome.not_found': 'Rekod ini sudah tidak wujud.',
+  'pledges.admin.emailOutcome.not_found': 'Pengesahan tidak dihantar kerana ikrar atau kempennya tidak ditemui.',
   'pledges.admin.editPledge': 'Sunting ikrar ini',
   'pledges.admin.saveChanges': 'Simpan perubahan',
   'pledges.admin.history': 'Sejarah',

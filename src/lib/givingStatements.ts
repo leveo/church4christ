@@ -189,10 +189,11 @@ async function deliver(
   if (lines.length === 0) return { kind: 'failed', error: 'nothing_to_report' };
   if (!env.APP_ORIGIN) return { kind: 'failed', error: 'app_origin_missing' };
   const identity = await getSiteIdentity(db, lang);
-  // The page shows one campus: the one the donor's browser remembers, or their first. So the
-  // link names the campus this statement is for, unless it is the only active one.
+  // The page shows one campus: the one the donor's browser remembers, or their first; a super
+  // administrator sees all at once. So the link names the campus this statement is for,
+  // unless the church has no other, active or closed.
   const slug = await rawDb.prepare(
-    'SELECT slug FROM campuses c WHERE c.id = ?1 AND EXISTS (SELECT 1 FROM campuses o WHERE o.active = 1 AND o.id <> ?1)',
+    'SELECT slug FROM campuses c WHERE c.id = ?1 AND EXISTS (SELECT 1 FROM campuses o WHERE o.id <> ?1)',
   ).bind(row.campus_id).first<string>('slug');
   const which = slug ? `?campus=${encodeURIComponent(slug)}` : '';
   const link = `${env.APP_ORIGIN.replace(/\/+$/, '')}/${lang}/my/giving/statement/${row.year}${which}`;

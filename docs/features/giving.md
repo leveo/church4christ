@@ -80,7 +80,8 @@ toggling a fund writes an audit row, as does each manual gift.
 
 **With several campuses,** every gift belongs to the campus of its fund, and each campus has its own
 funds, default fund and statement details. While **All campuses** is selected you can read everything,
-but recording a gift, changing a fund, and statements ask you to choose one campus first. **Reconcile**
+but recording a gift, changing a fund, and statements ask you to choose one campus first. A payment from
+Stripe takes the campus of its fund, whichever campus its metadata names. **Reconcile**
 also lists gifts whose campus differs from their fund's campus, and recurring gifts, pledges and trips stored
 under another campus than they belong to; see
 [how to correct them](../upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).

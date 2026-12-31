@@ -912,38 +912,55 @@ While one campus is selected, **Giving → Reconcile** compares only that campus
 | Annual statements | Queued for the main campus only. Donors of other campuses got none, or a wrong amount | Not marked in the database: ask who queued them, and whether a campus was selected |
 | Default fund | Only one campus kept its default | Look at **Giving → Funds** in each campus |
 | New funds, new pledge campaigns, statement details | Saved for the main campus | Look at them in the main campus. No list shows them; see below for campaigns |
-| Names of funds | A name added in another language was stored under the main campus | The name is missing in **Giving → Funds** of the fund's campus: enter it there again and save |
+| Names of funds | A name added in another language was stored under the main campus | The name and description are missing in **Giving → Funds** of the fund's campus. Do not enter them again: saving would replace the stored description with an empty one. Correct them in the database, see below |
 | Online gifts to another campus's fund | Paid in Stripe, not recorded | Select **All campuses** and open `/admin/stripe-events`: the status is ignored, the outcome `campus_mismatch`. Compare with the Stripe dashboard |
-| Pledges | Stored under the main campus although the campaign belongs to another | **Giving → Reconcile**, or the query below on D1 |
+| Pledges | Stored under the main campus although the campaign belongs to another | **Giving → Reconcile**, or the query below on D1. Run the correction right after the upgrade |
 | Recurring gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconcile** lists them by subscription number |
 | Mission trips | New trips, texts and photos stored under the main campus | **Giving → Reconcile** lists some of them; see below |
 
 **Online gifts that were not recorded.** This happened only when a super administrator gave while **All campuses** was
 selected. The money arrived in Stripe, the donor got Stripe's receipt if you send them, and the gift is missing here.
 
+The upgrade makes them recordable: a payment now takes the campus of its fund, also when Stripe names another campus. New
+payments of such a recurring gift are recorded without any change in Stripe. The ones ignored before need a replay:
+
 1. *Find them.* Select **All campuses**, open `/admin/stripe-events` and choose the status **Ignored**. Look for the
-   outcome `campus_mismatch` with the types `checkout.session.completed`, `checkout.session.async_payment_succeeded`
-   and `invoice.paid`. Find each one in the Stripe dashboard by the event's number, or by the day and time if Stripe no
-   longer shows the event. The metadata of the checkout or the subscription names the fund (`fund_id`): the number
+   outcome `campus_mismatch` with the types `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed` and `invoice.paid`. Find each one in the Stripe dashboard by the event's
+   number, or by the day and time if Stripe no longer shows the event. The metadata of the checkout or the subscription names the fund (`fund_id`): the number
    after `edit=` in the address when you edit the fund.
    **Giving → Reconcile** lists single gifts only if the optional Stripe tables are connected, for at most the last 90
    days, and never recurring ones.
-2. *A recurring gift can be added as an online gift.* In Stripe, set `campus_id` in the subscription's metadata to the
-   number of the fund's campus: select that campus, and the source of any staff page names the number in
-   `<meta name="page_campus">`. Later payments are then recorded. In `/admin/stripe-events`, first choose **Replay** for the
-   donor's `checkout.session.completed` event, so that the donor can manage the recurring gift under **My giving**. Then
-   choose **Replay** for each earlier `invoice.paid` event. The gift gets its real payment date and is recorded only once.
-   If Stripe shows a refund or dispute for one of these payments, replay that event afterwards too. Replay works for 90
-   days after the event was ignored. Enter older payments by hand, as in step 3, and never do both for one payment.
-3. *A single gift can only be entered by hand,* because Stripe's event keeps the old campus; a replay is ignored again.
+2. *Check that nobody entered the payment by hand.* Select the campus of the fund and look through its gifts. Never do both for
+   one payment: the software cannot tell that they are the same, and the gift would count twice. If you have
+   entered the payments of a recurring gift by hand until now, stop with the first payment after the upgrade.
+3. *Replay it.* This works for 90 days after the event was ignored. For a single gift, choose **Replay** for its
+   `checkout.session.completed` event. For a recurring gift, do that first too, so that the donor can manage it under
+   **My giving**, and then replay each earlier `invoice.paid` event. For a bank payment, replay its later
+   `checkout.session.async_payment_…` event as well. The gift is stored in the campus of its fund with its real payment date,
+   and only once, also when you replay it again. Replaying sends no email.
+4. *Then replay its refunds and disputes.* If Stripe shows one for the payment, look for the event with the outcome
+   `not_our_charge` and replay it after the gift.
+5. *A payment that was ignored more than 90 days ago can only be entered by hand.*
    - Check in Stripe that it is a real, completed payment, not a test, and in the currency Giving uses here.
-   - Select the campus of the fund. Look through its gifts first, so that nobody enters it a second time.
-   - Under **Giving**, record it for the donor and the fund, with the day of the payment and the amount left after any refund.
-     There is no choice for online gifts: take **Cash** or **Check**, and write `Online gift` and Stripe's payment number
-     (`pi_…`) in the note. Leave it out when you compare cash and checks with a bank deposit.
+   - Under **Giving**, in the campus of the fund, record it for the donor and the fund, with the day of the payment and the
+     amount left after any refund. There is no choice for online gifts: take **Cash** or **Check**, and write `Online gift`
+     and Stripe's payment number (`pi_…`) in the note. Leave it out when you compare cash and checks with a bank deposit.
    - It then counts once, in the totals and in the donor's annual statement. Saving it sends no email.
    - A later refund or dispute in Stripe does not reach this gift. It has to be corrected in the database.
    - **Reconcile** keeps listing the payment as missing while it is in the chosen period. Do not enter it again.
+
+**Move a recurring gift to a fund of another campus.** No page here can do that. In Stripe, change `fund_id` in the
+subscription's metadata to the number of the new fund, and `campus_id` to the number of its campus: select that campus, and the
+source of any staff page names the number in `<meta name="page_campus">`. The campus here follows the fund, but both should
+agree in Stripe. Every payment that Stripe reports afterwards goes to the new fund, also a late one for an earlier month.
+
+**A super administrator who gives online to another campus** gets an annual statement from it only if they belong to that campus.
+Add it to them under **Admin → Campuses**. The gift itself is recorded correctly either way.
+
+**Closed campuses.** A closed campus cannot be selected. Its funds are no longer offered on the give page. While two or more
+other campuses are active, its funds cannot be changed or switched off, and a late check for it can never be entered. So do
+both before a campus is closed. Afterwards the campus has to be made active again in the database for that time.
 
 **Before every correction in the database:** [make a backup](#2-back-up-before-staging-and-production). Write down who
 corrected which records, when, and why, and keep that note with your financial records, because such a correction leaves
@@ -977,6 +994,15 @@ always shows the current records, so an earlier link shows the corrected amount 
 not name a campus: a donor of several campuses selects the right one first. Tell donors who already printed or used a
 statement. Let queued statements finish before the upgrade: a batch queued under **All campuses** still goes out for the main campus.
 
+**Names of funds** (PostgreSQL). After a backup, this brings names and descriptions back to the campus of their fund. It can be
+run again without harm:
+
+```sql
+-- correct-fund-names
+UPDATE fund_i18n SET campus_id = (SELECT f.campus_id FROM funds f WHERE f.id = fund_i18n.fund_id)
+WHERE campus_id <> (SELECT f.campus_id FROM funds f WHERE f.id = fund_i18n.fund_id);
+```
+
 **Recurring gifts** (PostgreSQL). New payments already follow the fund. After a backup, this corrects the stored entry:
 
 ```sql
@@ -984,8 +1010,8 @@ statement. Let queued statements finish before the upgrade: a batch queued under
 UPDATE recurring_gifts SET campus_id = (SELECT f.campus_id FROM funds f WHERE f.id = recurring_gifts.fund_id);
 ```
 
-**Pledges** (D1 and PostgreSQL). This finds pledges of which the entry, a planned gift or a line of the history is under
-another campus than the campaign:
+**Pledges** (D1 and PostgreSQL). Check them, and run the pledge correction below, right after the upgrade. This finds pledges
+of which the entry, a planned gift or a line of the history is under another campus than the campaign:
 
 ```sql
 -- find-pledge-campus
@@ -997,15 +1023,20 @@ WHERE p.campus_id <> c.campus_id
 ```
 
 Until they are corrected, read and edit such pledges under **All campuses**. While one campus is selected, saving a changed
-plan can fail without changing anything. If the pledge itself is under the wrong campus, its confirmation email is not sent.
+plan can fail without changing anything, sending the same online form again can end in an error, and an additional pledge can
+be refused because the earlier one is not found.
 
 A new campaign that was meant for another campus: if it has no pledges, set it to **Archived** and create it again in the
-right campus. If it has pledges, move it before the correction below. Put the number of the campaign (from its address,
-`/admin/pledges/…`) and of the right campus in place of the zeros, and choose a fund of that campus afterwards:
+right campus. If it has pledges, move it before the correction below. Put the number of the right campus in place of the first
+zero and the number of the campaign (from its address, `/admin/pledges/…`) in place of the second, and choose a fund of that
+campus afterwards. A campus number that does not exist changes nothing. If the campus already has a campaign with the same
+web address, the database refuses the change; give one of them another address first:
 
 ```sql
 -- move-campaign
-UPDATE pledge_campaigns SET campus_id = 0, fund_id = NULL WHERE id = 0;
+UPDATE pledge_campaigns SET campus_id = c.id, fund_id = NULL
+FROM campuses c
+WHERE c.id = 0 AND pledge_campaigns.id = 0 AND pledge_campaigns.campus_id <> c.id;
 ```
 
 A campaign listed in **Reconcile** may instead be linked to a fund of another campus: open it in its campus and choose

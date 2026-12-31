@@ -119,6 +119,22 @@ describe('Giving pages with several campuses', () => {
     await withDb((db) => db.prepare("DELETE FROM pledge_campaigns WHERE slug = 'hill-hall'").run());
   });
 
+  it('the give pages preselect one default fund and leave out a closed campus', async () => {
+    const chosen = (html: string) => [...html.matchAll(/<option value="(\d+)"[^>]*\sselected/g)].map((m) => Number(m[1]));
+    const give = async () => (await get('/en/give', await as('all'))).text();
+    const open = await give();
+    expect([open.includes('Fund E-MAIN'), open.includes('Fund E-HILL'), chosen(open)]).toEqual([true, true, [mainFund]]);
+    expect(chosen(await (await get(`/en/give?fund=${hillFund}`, await as('all'))).text())).toEqual([hillFund]);
+    await withDb((db) => db.prepare(`UPDATE campuses SET active = 0 WHERE id = ${HILL}`).run());
+    try {
+      for (const html of [await give(), await (await get('/en/app/give', await as('all'))).text()]) {
+        expect([html.includes('Fund E-MAIN'), html.includes('Fund E-HILL')]).toEqual([true, false]);
+      }
+    } finally {
+      await withDb((db) => db.prepare(`UPDATE campuses SET active = 1 WHERE id = ${HILL}`).run());
+    }
+  });
+
   it('saves the statement details for the only active campus', async () => {
     await withDb((db) => db.prepare('UPDATE campuses SET active = 0 WHERE id = 1').run());
     try {

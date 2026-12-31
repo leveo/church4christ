@@ -4190,7 +4190,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "Konfirmasi tidak dapat dikirim. Periksa pengaturan email dan coba lagi.",
   "pledges.admin.emailOutcome.no_email": "Catatan ini tidak memiliki alamat email.",
   "pledges.admin.emailOutcome.archived": "Catatan yang diarsipkan tidak pernah diberi email.",
-  "pledges.admin.emailOutcome.not_found": "Catatan ini sudah tidak ada.",
+  "pledges.admin.emailOutcome.not_found": "Konfirmasi tidak dikirim karena janji iman atau kampanyenya tidak ditemukan.",
   "pledges.admin.editPledge": "Ubah janji iman ini",
   "pledges.admin.saveChanges": "Simpan perubahan",
   "pledges.admin.history": "Riwayat",

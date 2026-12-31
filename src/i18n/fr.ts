@@ -4190,7 +4190,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "pledges.admin.emailOutcome.failed": "Impossible d’envoyer la confirmation. Vérifiez les paramètres d’e-mail et réessayez.",
   "pledges.admin.emailOutcome.no_email": "Cet enregistrement n’a pas d’adresse e-mail.",
   "pledges.admin.emailOutcome.archived": "Les enregistrements archivés ne reçoivent jamais d’e-mail.",
-  "pledges.admin.emailOutcome.not_found": "Cet enregistrement n’existe plus.",
+  "pledges.admin.emailOutcome.not_found": "Aucune confirmation n’a été envoyée, car la promesse ou sa campagne est introuvable.",
   "pledges.admin.editPledge": "Modifier cette promesse",
   "pledges.admin.saveChanges": "Enregistrer les modifications",
   "pledges.admin.history": "Historique",
