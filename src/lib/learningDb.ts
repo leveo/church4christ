@@ -956,6 +956,8 @@ export async function completeLearningCourseSync(
         enrollmentJson, activityJson,
       ),
     // Claim the run and count what this generation changes, before anything is written.
+    // A snapshot has the course of its activity, so its course is not asked for again below: with old table
+    // statistics PostgreSQL then read every snapshot of the class for each person and activity.
     db.prepare(`UPDATE learning_sync_runs SET finalization_marker=?1,
         changed_count=
           (SELECT COUNT(*) FROM ${rows.enrollments('?9')} p WHERE NOT EXISTS (
@@ -984,7 +986,7 @@ export async function completeLearningCourseSync(
             CROSS JOIN learning_submission_snapshots s
             WHERE a.course_id=?4 AND a.external_activity_id=p.external_activity_id
               AND e.course_id=?4 AND e.external_enrollment_id=p.external_enrollment_id
-              AND s.course_id=?4 AND s.activity_id=a.id AND s.enrollment_id=e.id AND s.status=p.status
+              AND s.activity_id=a.id AND s.enrollment_id=e.id AND s.status=p.status
               AND s.late=p.late AND s.attempt_number=p.attempt_number
               AND s.submitted_at IS NOT DISTINCT FROM p.submitted_at
               AND s.returned_at IS NOT DISTINCT FROM p.returned_at
