@@ -127,6 +127,7 @@ Finish by hand in step 1:
 
    ```bash
    npm ci
+   npm run cf-typegen
    npm run docs:check
    npm run tokens:check
    npm test
@@ -135,6 +136,9 @@ Finish by hand in step 1:
    npm run release:rehearse
    npm run doctor -- --strict
    ```
+
+   The doctor must list no errors and no warnings. With `--strict` it also ends with an error code when
+   only manual checks are left; verify those by hand; the error code stays.
 
    Run backend-specific integration and end-to-end suites when the checkpoint affects those
    paths. Rehearse [`upgrade.md`](./upgrade.md) against representative staging backups.

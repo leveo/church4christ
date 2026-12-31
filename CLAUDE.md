@@ -58,7 +58,8 @@ prompts, source, screenshots, and logs.
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md), maintain English/Chinese dictionary parity, and
 use design tokens. Add meaningful tests for changed behavior and run focused tests;
-application changes also require `npm run check` and `npm run build`. Feature-catalog
+application changes also require `npm run check` and `npm run build`. In a new checkout run
+`npm run cf-typegen` once after `npm ci`, before the check. Feature-catalog
 documentation needs `npm run docs:generate` and `npm run docs:check`. Preserve LF line
 endings and frozen migration history. Local fixtures do not prove live email delivery,
 payment processing, or provider synchronization.

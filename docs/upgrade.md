@@ -120,17 +120,24 @@ Back up:
    do not put secret values in Git, a ticket, a changelog, `wrangler.jsonc`, or the backup
    manifest. Store values only in the approved secret manager.
 
-Then practice restoring the backup with `npm run restore`, following the
-[practice restore guide](restore.md), and check that the R2 copy contains expected recent uploads. A
-backup that has never been restored in a test environment is not a recovery plan. Read
+Then practice restoring the backup. Use `npm run restore` only for a D1 export or a PostgreSQL custom
+archive that it supports, and only with a new, empty target; follow the
+[practice restore guide](restore.md). For Supabase's own exports or managed backups, follow Supabase's
+restore procedure in a separate project. Then compare the row counts with the source, especially
+`service_attendance`, `service_type_checkin_events` and `newcomer_activity`.
+
+Also check that the R2 copy contains expected recent uploads. A backup that has never
+been restored in a test environment is not a recovery plan. Read
 [what the commands prove](#what-the-commands-prove) before you rely on the result. Restoring by hand
 with `pg_restore`, `psql` or Wrangler has known problems; read [Backups](#backups) first.
 
 ## 3. Rehearse the target revision in staging
 
-Restore a recent production backup into an isolated staging database and R2 bucket. Use
-`npm run restore` for the database ([practice restore guide](restore.md)); it needs an empty target
-and refuses backups from [older versions](#backups-you-already-have). Keep
+Restore a recent production backup into an isolated staging database and R2 bucket. For a D1 export or
+a supported PostgreSQL custom archive, use `npm run restore` ([practice restore guide](restore.md)); it
+needs a new, empty target and refuses backups from [older versions](#backups-you-already-have). For
+Supabase's own exports or managed backups, follow Supabase's restore procedure in a separate project
+and compare the row counts, as in [section 2](#2-back-up-before-staging-and-production). Keep
 staging email and payment paths non-production, and point all bindings at staging resources.
 Never run automated tests or seed commands against production data.
 
@@ -138,6 +145,7 @@ On the target source revision, run the same install and static checks used by CI
 
 ```bash
 npm ci
+npm run cf-typegen
 npm run docs:check
 npm run tokens:check
 npm test
@@ -190,11 +198,14 @@ default `wrangler.jsonc` both point to the staging resources. If migration/deplo
 separate staging configuration, first render or place those reviewed settings as that
 checkout's default `wrangler.jsonc`. Never perform a staging rehearsal or run its doctor from
 a checkout whose manifest or default Wrangler configuration contains production bindings.
-Then require the strict readiness check to pass:
+Then run the strict readiness check. It must list no errors and no warnings:
 
 ```bash
 npm run doctor -- --strict
 ```
+
+It also ends with an error code when only manual checks are left. Verify those by hand; the error
+code stays.
 
 For Supabase, provide the staging database connection in the environment when the doctor
 needs it. Resolve every error and warning before scheduling production. Also test a restore
@@ -225,7 +236,8 @@ compatibility sequence, the normal forward path is:
    `npm run db:migrate:remote` (D1) or, after secure `SUPABASE_DB_URL` injection,
    `npm run db:migrate:supabase` (Supabase/Postgres);
 4. deploy the exact reviewed source revision with `npm run deploy`;
-5. run `npm run doctor -- --strict` against production configuration;
+5. run `npm run doctor -- --strict` against production configuration. It must list no errors and no
+   warnings; it also ends with an error code when only manual checks are left;
 6. smoke-test sign-in, public pages, admin access, media, email, and the workflows the church
    depends on;
 7. record the deployed revision, migration result, verifier, and completion time.
@@ -245,7 +257,8 @@ and add a new numbered forward migration when correction is needed.
 The 1.1.0 Worker expects the complete Learning schema. From a 1.0.0 installation, rehearse the
 exact production topology in staging first: restore a fresh database and R2 backup, copy only the
 required secret *names/inventory* through the approved secret manager, apply the ten migrations
-below, deploy the candidate, run `npm run doctor -- --strict`, and exercise Learning-off plus each
+below, deploy the candidate, run `npm run doctor -- --strict` (read the result as in
+[section 3](#3-rehearse-the-target-revision-in-staging)), and exercise Learning-off plus each
 provider path the church plans to enable. Perform a separate restore drill with the pre-upgrade
 backup and 1.0.0 code before accepting the production window. Do not seed Genesis or use real
 production provider credentials in an automated rehearsal.
@@ -320,9 +333,12 @@ Code rollback and data recovery are different operations:
 - **Code rollback:** redeploy the previously recorded immutable revision only when it remains
   compatible with the schema after the forward migrations. Reverting Worker code does not
   undo database or R2 changes.
-- **Database restore:** restore the verified pre-upgrade backup into a new, empty database with
-  `npm run restore` ([practice restore guide](restore.md)), or use the provider's own recovery, when the
-  old code requires the old schema or when data was corrupted. This
+- **Database restore:** restore the verified pre-upgrade backup into a new, empty database when the
+  old code requires the old schema or when data was corrupted. Use `npm run restore` for a D1 export or a
+  supported PostgreSQL custom archive ([practice restore guide](restore.md)). For Supabase's own exports or
+  managed backups, follow Supabase's restore procedure in a separate project and compare the row counts, as in
+  [section 2](#2-back-up-before-staging-and-production). For another provider's snapshot, or D1 Time Travel, use that
+  provider's own procedure. A restore
   discards database writes made after the backup/restore point; account for that data loss and
   communicate it before restoring. Hosted backups and D1 Time Travel were not tested; read
   [Backups](#backups) first.
@@ -849,8 +865,9 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 ## Upgrading 1.9.1 to 1.9.2
 
 **Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome, Firefox
-and WebKit, the engine of Safari. No setting fixes that, and none is needed after the update. Afterwards people can use a
-link that is unused and has not expired, or ask for a new one.
+and WebKit, the engine of Safari. No setting fixes that, and none is needed after the update. Afterwards people use the
+link in the most recent email, or ask for a new one: a link works once and for ten minutes, and a newer
+request replaces it.
 
 Version 1.9.2 adds two migrations on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
 the minimum. On a day without a children's program:
@@ -1080,6 +1097,8 @@ with the normal migrate command, even if they already ran a later number.
   - It does not accept work that was returned or graded without an online hand-in. As soon as this version has
     stored such work for a member, v1.9.1 shows that member an error instead of **all** their Learning courses,
     and its own synchronization of a class with such work stops.
+  - It also shows that error to a member with more than 1,000 activities or more than 1,000 attachments and links in all
+    courses together. In 1.9.2 each limit is 4,000.
   - It accepts only its own list of permissions. Canvas connections that were authorized for this version, and Google
     Classroom connections with the optional email permission, do not synchronize until you authorize them again after
     going back. The Canvas developer key must still have the permissions of v1.9.1, so remove none until

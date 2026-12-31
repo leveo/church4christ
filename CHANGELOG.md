@@ -130,7 +130,8 @@ Save open work on staff pages before the update, and reload staff pages and kios
   mail apps were not tried. These pages told the browser to hide where a form
   came from, and the site's protection against forged forms then refused it. That protection is unchanged, and no
   other site is ever told the link. **What to do:** update as soon as you can. There is no migration and no setting
-  to change; after the update, people can use a link that is unused and has not expired, or ask for a new one.
+  to change. After the update, use the link in the most recent email, or ask for a new one: a link works once and for
+  ten minutes, and a newer request replaces the earlier link.
 - **A refused form explains itself.** When the site refuses a form because the browser did not confirm that it came
   from this site, a page now says that nothing was changed and what to do, in all 12 languages, instead of one bare
   line in English. The ten languages other than English and Chinese were translated with AI help.
