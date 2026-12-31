@@ -1,9 +1,10 @@
-// Taking an open serving slot on PostgreSQL. The D1 side is in test/planDb.test.ts.
+// Serving slots on PostgreSQL. The D1 side is in test/servingSlots.d1.test.ts and test/planDb.test.ts.
 import { afterAll, describe, expect, it } from 'vitest';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { claimOpenSlot } from '../../src/lib/planDb';
-import { hasPg, pgClient } from './helpers';
+import { defineServingSlotCases } from '../shared/servingSlotCases';
+import { DATABASE_URL, hasPg, pgClient } from './helpers';
 
 describe.skipIf(!hasPg)('open serving slots (PostgreSQL)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -11,6 +12,21 @@ describe.skipIf(!hasPg)('open serving slots (PostgreSQL)', () => {
   const id = 71_000;
 
   afterAll(async () => { await sql?.end(); });
+
+  defineServingSlotCases('PostgreSQL', () => db);
+
+  // The writes choose their isolation level themselves, whatever the database's default is.
+  const strictUrl = () => {
+    const url = new URL(DATABASE_URL);
+    url.searchParams.set('default_transaction_isolation', 'repeatable read');
+    return url.toString();
+  };
+  const strict = hasPg ? pgClient(strictUrl()) : (null as never);
+  afterAll(async () => { await strict?.end(); });
+  it('uses another default isolation level below', async () => {
+    expect((await strict.unsafe('SHOW default_transaction_isolation'))[0].default_transaction_isolation).toBe('repeatable read');
+  });
+  defineServingSlotCases('PostgreSQL, repeatable read', () => new PgAdapter(strict));
 
   it('lets a team member take an open slot', async () => {
     await sql.unsafe(`INSERT INTO people(id,display_name,email) VALUES(${id},'Slot Person','slot@example.test');

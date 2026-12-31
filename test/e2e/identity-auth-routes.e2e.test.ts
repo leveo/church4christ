@@ -401,7 +401,7 @@ describe('high-risk recovery route', () => {
         .replace('?7)', "?7,datetime('now','-72 hours'))") : sql) };
     expect((await approveIdentityRecovery(earlier as never, IDENTITY_ENV, { campusId: 1, caseId: request.recoveryCaseId, actorPersonId: adminIds[0], now: at(72),
       assurance: { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: epoch, stepUpTime: epoch } })).status).toBe('holding');
-    const refusing = { ...IDENTITY_ENV, EMAIL_FROM: 'church@example.test',
+    const refusing = { ...IDENTITY_ENV, EMAIL_E2E_SINK: '0', EMAIL_DEV_LOG: '0', EMAIL_FROM: 'church@example.test',
       EMAIL: { send: async () => { throw Object.assign(new Error('refused'), { code: 'E_RECIPIENT_SUPPRESSED' }); } } as never };
     for (let hour = 26; hour > 0; hour -= 1) {
       await env.DB.prepare("UPDATE email_log SET created_at=datetime(created_at,'-1 hour') WHERE to_email=?1").bind(targetEmail).run();
