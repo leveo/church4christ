@@ -7,13 +7,14 @@
       "repo": "church-checkin",
       "preset": "checkin",
       "title": "Open-source church check-in",
-      "tagline": "A kids check-in kiosk for your church. Parents check children in on a tablet and get a pickup code; your children's ministry team sees who is in the room right now.",
-      "description": "Open-source church check-in: a kids check-in kiosk with pickup codes, a live roster, and attendance charts. Self-hosted on Cloudflare, 12 interface languages. A Church4Christ edition.",
+      "tagline": "A kids check-in kiosk for your church. Parents check children in on a tablet, and your children's ministry team sees who checked in today. Your church chooses whether to record pickup with codes.",
+      "description": "Open-source church check-in: a kids check-in kiosk with optional pickup codes, a roster of today's check-ins, and attendance charts. Self-hosted on Cloudflare, 12 interface languages. A Church4Christ edition.",
       "topics": ["church", "church-checkin", "kids-checkin", "child-check-in", "childrens-ministry", "kiosk", "check-in", "church-management", "chms", "church4christ", "self-hosted", "nonprofit", "multilingual", "cloudflare-workers", "cloudflare-d1", "astro", "planning-center-alternative"],
       "features": [
         "**Self-serve kiosk on any tablet browser.** A parent searches by a child's name or their own phone number, taps the children they are dropping off, and checks in.",
-        "**Pickup codes instead of badge printers.** Each check-in gets a 4-character code shown on screen; siblings checked in together share one code, and the code guards checkout.",
-        "**A live roster for staff.** The Today tab lists every check-in with its code and times, with one-click staff checkout when a parent has lost the code.",
+        "**Pickup codes instead of badge printers.** By default, families get a 4-character code on screen. Siblings checked in together share one code. The kiosk asks for it at checkout.",
+        "**Or check-in only.** If your church does not record pickup, choose **Check-in only** under **Children → Kiosk → Pickup**. Families then get no code, and the website does not check who collects a child.",
+        "**A roster of today's check-ins.** The Today tab lists every check-in of the day. If you record pickup, it also shows codes and checkout times, with one-click staff checkout when a parent has lost the code.",
         "**Real numbers.** The dashboard shows this week's count, a 4-week average, distinct children this month, and a 12-week attendance chart.",
         "**Your classes, your schedule.** Add a class or service, optionally tied to a weekday; retiring one removes it from the kiosk and keeps its history.",
         "**Lost tablet? Regenerate the link.** The kiosk runs from a private URL; regenerating it shuts the old device out immediately.",
@@ -21,7 +22,8 @@
         "**12 interface languages**, including English and Chinese; each church picks the ones it offers."
       ],
       "limits": [
-        "There is no label printing; the pickup code is shown on screen.",
+        "There is no label printing. If you record pickup, the code is shown on screen.",
+        "With **Check-in only**, the Today tab shows who was checked in, not who is in the room now.",
         "Only children recorded in a household check in. Adult service headcounts come from the separate Service Attendance feature, which uses the service types from Volunteer Scheduling; turn both on later in **Settings → Modules** if you want combined adult and child totals."
       ],
       "screenshots": [
@@ -38,11 +40,12 @@
       "demo": "Choose **Administrator**, then open **Children** in the admin menu. The **Kiosk** tab opens the tablet view.",
       "zh": {
         "title": "开源教会儿童报到系统",
-        "summary": "家长在平板上为孩子报到，拿到接送码；儿童事工同工随时看到现在谁在教室里。",
+        "summary": "家长在平板上为孩子报到，儿童事工同工可以看到今天有谁报到。教会可以选择是否用接送码登记接送。",
         "features": [
           "自助报到机：任何平板浏览器都能用，按孩子姓名或家长电话查找家庭。",
-          "接送码取代打印标签：兄弟姐妹共用一个 4 位码，凭码接走孩子。",
-          "同工管理台：今日实时名单、12 周出席图表、班级管理。",
+          "接送码取代打印标签：默认发放 4 位接送码，一起报到的兄弟姐妹共用一个，签退时在报到机上输入。",
+          "也可以选择「仅登记签到」：不发接送码，也不登记签退，网站不核对由谁接走孩子。名单只显示谁已报到，不显示现在谁在教室里。",
+          "同工管理台：今日报到名单、12 周出席图表、班级管理。",
           "平板丢失可一键重新生成报到链接，旧设备立即失效。",
           "家庭资料来自「会友与家庭」，可用 CSV 导入现有名单。",
           "支持 12 种界面语言（含中英文），教会自选要开启的语言。"

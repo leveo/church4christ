@@ -146,7 +146,7 @@ Planning Center, Breeze, Church Community Builder या ऐसे ही हो
 | छोटे समूह | [समूह](docs/features/groups.md): सार्वजनिक निर्देशिका, जुड़ने के अनुरोध, कार्यक्रम और उपस्थिति के साथ |
 | स्वयंसेवक शेड्यूलिंग | [स्वयंसेवक शेड्यूलिंग](docs/features/volunteer-serve.md): मासिक मैट्रिक्स और ईमेल पुष्टि के साथ, लॉगिन की ज़रूरत नहीं |
 | आराधना की योजना | आराधना और कार्यक्रमों के लिए [क्रम-पत्र, पूर्वाभ्यास, उपलब्धता और कैलेंडर](docs/features/service-planning.md) |
-| बच्चों का चेक-इन | [कियोस्क चेक-इन](docs/features/children-checkin.md): लेने के कोड और उपस्थिति चार्ट के साथ |
+| बच्चों का चेक-इन | [कियोस्क चेक-इन](docs/features/children-checkin.md): उपस्थिति चार्ट के साथ; लेने का कोड वैकल्पिक है |
 | उपस्थिति और सहभागिता | [आराधना उपस्थिति](docs/features/service-attendance.md) और [गतिविधि स्कोर](docs/features/activity-score.md) |
 | नए आगंतुकों और देखभाल का फॉलो-अप | [नए आगंतुकों की कतार](docs/features/newcomers.md), [प्रार्थना दीवार](docs/features/prayer-wall.md) और [समुदाय कार्य-प्रवाह](docs/features/community-workflows.md) |
 | कलीसिया की वेबसाइट और CMS | [सार्वजनिक साइट, थीम, संदेश, बुलेटिन और पेज बिल्डर](docs/features/public-site-and-themes.md) |
@@ -302,7 +302,7 @@ Church4Christ एक परखा हुआ, मॉड्यूलर आधा�
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[लोग और परिवार](docs/features/people-households.md)** | प्रोफ़ाइल और परिवार, साथ में माइग्रेशन के लिए मानक केवल-नया-बनाने वाला CSV एक्सपोर्ट और दोबारा उपयोग होने वाली स्रोत-कॉलम मैपिंग। |
 | [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[सदस्य पहचान सुरक्षा](docs/features/member-identity.md)** | Giving, Registration, Groups, Teams, Newcomer और इम्पोर्ट में प्रमाण-आधारित पहचान; अस्पष्ट डुप्लिकेट केवल नाम के आधार पर मिलाने के बजाय समीक्षा में जाते हैं, OTP से बंधी स्वीकृति और सुरक्षित 24-घंटे के रोलबैक के साथ। |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[समूह](docs/features/groups.md)** | सार्वजनिक निर्देशिका, सदस्य चेकलिस्ट, जुड़ने के अनुरोध, कार्यक्रम और प्रति-व्यक्ति ईमेल-लिंक उपस्थिति वाले छोटे समूह। |
-| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[बच्चों का चेक-इन](docs/features/children-checkin.md)** | टच-अनुकूल कियोस्क जहाँ माता-पिता लेने के कोड से बच्चों को चेक-इन और चेक-आउट करते हैं, साथ में साप्ताहिक उपस्थिति चार्ट। |
+| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[बच्चों का चेक-इन](docs/features/children-checkin.md)** | टच-अनुकूल कियोस्क जहाँ माता-पिता बच्चों का चेक-इन करते हैं, साथ में साप्ताहिक उपस्थिति चार्ट। आपकी कलीसिया चुनती है: कोड के साथ बच्चों को लेने का रिकॉर्ड रखना, या **केवल चेक-इन**। |
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[आराधना उपस्थिति](docs/features/service-attendance.md)** | वयस्कों के कुल योग दर्ज करें, चेक-इन से वैकल्पिक बाल-योग निकालें, इतिहास सुधारें और पहचान-रहित CSV रिपोर्ट डाउनलोड करें। |
 | [![](docs/images/admin/newcomers-queue.png)](docs/features/newcomers.md) | **[नए आगंतुकों का फॉलो-अप](docs/features/newcomers.md)** | सहमति वाले द्विभाषी सार्वजनिक कार्ड प्राप्त करें, सीमित दायरे की सेवक कतार में छाँटें, और नोट्स या उत्तर लीक किए बिना सटीक मिलान People में भेजें। |
 | [![](docs/images/admin/onboarding.png)](docs/features/onboarding-readiness.md) | **[लॉन्च की तैयारी](docs/features/onboarding-readiness.md)** | सेटअप, doctor और हर वास्तविक प्रशासक द्वारा साझा एक द्विभाषी चेकलिस्ट, मैन्युअल जाँचों के लिए सुपर-एडमिन की पुष्टि के साथ। |

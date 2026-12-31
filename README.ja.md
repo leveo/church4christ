@@ -90,7 +90,7 @@ Planning Center、Breeze、Church Community Builder、またはそれらに似�
 | 小グループ | [グループ](docs/features/groups.md)。公開名簿、参加リクエスト、イベント、出席に対応 |
 | ボランティアのスケジュール管理 | [奉仕スケジュール](docs/features/volunteer-serve.md)。月間マトリクスとメールでの確認に対応し、ログインは不要 |
 | 礼拝プランニング | 礼拝やイベントのための[進行表、リハーサル、奉仕可能日、カレンダー](docs/features/service-planning.md) |
-| 子どものチェックイン | [キオスク式チェックイン](docs/features/children-checkin.md)。お迎えコードと出席グラフに対応 |
+| 子どものチェックイン | [キオスク式チェックイン](docs/features/children-checkin.md)。出席グラフに対応し、お迎えコードは任意 |
 | 出席とエンゲージメント | [礼拝出席](docs/features/service-attendance.md)と[活動スコア](docs/features/activity-score.md) |
 | 新来者とケアのフォローアップ | [新来者キュー](docs/features/newcomers.md)、[祈りの壁](docs/features/prayer-wall.md)、[コミュニティのワークフロー](docs/features/community-workflows.md) |
 | 教会ウェブサイトと CMS | [公開サイト、テーマ、説教、週報、ページビルダー](docs/features/public-site-and-themes.md) |
@@ -189,7 +189,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[人と家庭](docs/features/people-households.md)** | プロフィールと家庭に加え、移行のための正規の作成専用 CSV エクスポートと、再利用できる元の列のマッピング。 |
 | [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[教会員の本人確認の安全性](docs/features/member-identity.md)** | 献金、イベント申込、グループ、チーム、新来者、インポートをまたぐ、証明に基づく本人確認。あいまいな重複は名前だけで統合せず確認に回し、ワンタイムパスワード（OTP）に紐づく承認と、保護された 24 時間のロールバックを備えます。 |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[グループ](docs/features/groups.md)** | 公開名簿、メンバーのチェックリスト、参加リクエスト、イベント、メールのリンクによる個人ごとの出席を備えた小グループ。 |
-| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[子どものチェックイン](docs/features/children-checkin.md)** | 保護者がお迎えコードで子どもの受付と引き取りを行う、タッチ操作向けのキオスクと、週ごとの出席グラフ。 |
+| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[子どものチェックイン](docs/features/children-checkin.md)** | 保護者が子どものチェックインを行う、タッチ操作向けのキオスクと、週ごとの出席グラフ。お迎えをコードで記録するか、**チェックインのみ**にするかは、教会が選べます。 |
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[礼拝出席](docs/features/service-attendance.md)** | 大人の合計人数を記録し、チェックインから子どもの人数を任意で算出し、履歴を訂正し、個人を特定できない CSV レポートをダウンロードできます。 |
 | [![](docs/images/admin/newcomers-queue.png)](docs/features/newcomers.md) | **[新来者のフォローアップ](docs/features/newcomers.md)** | 同意を得たバイリンガルの公開カードを受け取り、範囲を絞ったスタッフ用キューで振り分け、完全に一致した人を、メモや回答を漏らすことなく「人」に引き継ぎます。 |
 | [![](docs/images/admin/onboarding.png)](docs/features/onboarding-readiness.md) | **[公開準備](docs/features/onboarding-readiness.md)** | セットアップ、doctor、すべての実際の管理者が共有する 1 つのバイリンガルのチェックリストで、手動のチェックはスーパー管理者が確認済みにします。 |
