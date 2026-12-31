@@ -376,9 +376,10 @@ async function readSubmissions(input: {
           pagesRead = count;
           const more = Math.max(1, pagesFor(group) - count);
           if (!forced && more - pages > freePages()) throw new PagesShortError();
-          const bytes = first ? (own.rawBytes / count) * (count + more) : own.rawBytes + firstReadBytes;
-          if (!forced && budget.rawBytes + bytes > operation.maxRawBytes) throw new PagesShortError();
-          if (first) firstReadBytes = bytes;
+          if (first) {
+            firstReadBytes = (own.rawBytes / count) * (count + more);
+            if (!forced && budget.rawBytes + firstReadBytes > operation.maxRawBytes) throw new PagesShortError();
+          }
           reservedPages += more - pages;
           pages = more;
           release();

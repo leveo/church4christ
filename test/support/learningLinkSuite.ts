@@ -1481,13 +1481,22 @@ export function learningLinkSuite(openDb: () => AppDb): void {
     }
 
     it('does not leave the people who come first waiting for ever when their long answers arrive last', async () => {
-      const year = await canvasEssays('canvas-slow-essays', (index) => (index < 10 ? 9_000 : 3_000), 10);
+      const year = await canvasEssays('canvas-slow-essays', (index) => (index < 10 ? 10_000 : 4_000), 10);
+      // Every page of the run is used, so nothing can be read a second time.
+      year.canvas.pageLimit = 62;
       expect((await untilComplete(year.courseId, year.run)).length).toBeLessThanOrEqual(3);
     });
 
     it('reads fewer people at once when the answers of one group are too long for a run', async () => {
       const year = await canvasEssays('canvas-long-essays', () => 9_500, 0, 57, 80);
-      expect((await untilComplete(year.courseId, year.run, 57, 80)).length).toBeLessThanOrEqual(6);
+      expect((await untilComplete(year.courseId, year.run, 57, 80)).length).toBeLessThanOrEqual(5);
+    });
+
+    it('counts the rows of work that is left out when it plans the pages of a run', async () => {
+      const year = await canvasYear('canvas-hidden-rows');
+      year.canvas.pageLimit = 50;
+      year.target.alter = (list, row) => (list === 'assignments' && Number(row.id) > WORK / 2 ? { ...row, visible_to_everyone: undefined } : row);
+      expect((await untilComplete(year.courseId, year.run, LINKED, WORK / 2)).length).toBeLessThanOrEqual(2);
     });
 
     it('stops instead of reporting success while the people who come first never fit', async () => {
@@ -1501,6 +1510,7 @@ export function learningLinkSuite(openDb: () => AppDb): void {
           const url = new URL(String(input));
           if (url.searchParams.get('student_ids[]') !== '5000') return answer(input);
           const body = url.searchParams.has('page') ? '[]' : await (await answer(input)).text();
+          await new Promise((resolve) => { setTimeout(resolve, 10); });
           url.searchParams.set('page', String(extra += 1));
           return new Response(body, { headers: { link: `<${url}>; rel="next"` } });
         },
