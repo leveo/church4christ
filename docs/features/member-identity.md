@@ -107,8 +107,8 @@ email, the second administrator sends a verification code to their own address a
 minutes after it, and then approves; the hourly attempt lies in between.
 
 The attempts end about four days after the first approval. With the default waiting period of 24 hours, that leaves about one day for
-these steps; after it, a new request is needed. With a waiting period of more than two days, the attempts end before the second approval is possible. Such a
-recovery can be completed only if the address accepts email again.
+these steps; after it, a new request is needed. This way is meant for a waiting period of up to two days. With a longer one, the attempts end
+before the second approval is possible, and the case page says in advance that the request ends too early.
 
 Keep **Drop suppressed recipients** off for the sending domain, as it is by default. With it, Cloudflare drops the email without this
 answer, so the email log shows the notice as sent and the waiting period counts from then.
