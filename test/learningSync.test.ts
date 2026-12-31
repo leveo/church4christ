@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
 import {
   createLearningProgram,
+  LEARNING_MAX_ATOMIC_ENTITIES,
   getLearningSyncRun,
+  linkLearningIdentity,
   mapLearningCourse,
   recoverExpiredLearningSync,
   startLearningSync,
@@ -25,7 +27,7 @@ import {
   type LearningProvider,
   type LearningProviderPage,
 } from '../src/lib/learningProvider';
-import { LearningSynchronizationError, synchronizeLearningCourse } from '../src/lib/learningSync';
+import { LearningSynchronizationError, submissionReads, synchronizeLearningCourse } from '../src/lib/learningSync';
 
 const NOW_EPOCH = Date.parse('2026-08-17T12:00:00.000Z');
 const POLICY = Object.freeze({
@@ -220,7 +222,8 @@ function fakeProvider(options: {
       return page(resources, request, { kind: 'resources', urlPolicy: POLICY });
     },
     async syncSubmissions(request) {
-      const submissions: LearningProviderSubmission[] = request.subject.externalActivityId === 'quiz-1' ? [{
+      const asked = request.subject.externalActivityId === null && request.externalUserIds?.includes('opaque-user-1');
+      const submissions: LearningProviderSubmission[] = asked && !options.activities ? [{
         connectionId: 901, provider: 'canvas', externalCourseId: 'genesis-1', externalActivityId: 'quiz-1',
         externalUserId: 'opaque-user-1', externalEnrollmentId: ENROLLMENT.externalEnrollmentId,
         status: 'submitted', late: 0, attemptNumber: 1, submittedAt: '2026-08-17T11:58:00.000Z',
@@ -259,6 +262,10 @@ async function seed() {
     VALUES (901,'canvas','Sync Canvas','https://canvas.sync.test','active',0,9011,9011)`).run();
   const program = await createLearningProgram(env.DB, {
     slug: 'genesis-sync', displayName: 'Genesis Sync', actorPersonId: 9011,
+  });
+  // Staff confirm a link before synchronization may store anything about that participant.
+  await linkLearningIdentity(env.DB, {
+    connectionId: 901, provider: 'canvas', externalUserId: ENROLLMENT.externalUserId, personId: 9012,
   });
   return mapLearningCourse(env.DB, { programId: program.programId, course: COURSE, urlPolicy: POLICY });
 }
@@ -326,7 +333,7 @@ describe('Learning provider orchestration', () => {
       name: 'a mixed activity/resource snapshot', activities: mixedActivities,
       resourcesByActivity: mixedResources,
     },
-  ])('rejects $name before constructing or calling a D1-over-limit batch', async ({
+  ])('commits $name in one constant-size batch and rejects it beyond the item budget', async ({
     activities, resourcesByActivity,
   }) => {
     const mapped = await seed();
@@ -340,7 +347,7 @@ describe('Learning provider orchestration', () => {
     const failed = synchronizeLearningCourse(db, {
       provider: fakeProvider({ activities, resourcesByActivity, emptyEnrollments: true }),
       urlPolicy: POLICY, connectionId: 901, providerKind: 'canvas', courseId: mapped.courseId,
-      externalCourseId: 'genesis-1', trigger: 'scheduled', operation: operation(100),
+      externalCourseId: 'genesis-1', trigger: 'scheduled', operation: { ...operation(100), maxItems: 10 },
       now: () => NOW_EPOCH, preResolvedPeople: NO_PRE_RESOLVED_PEOPLE,
     });
     await expect(failed).rejects.toMatchObject({
@@ -359,6 +366,16 @@ describe('Learning provider orchestration', () => {
     expect(await env.DB.prepare(`SELECT operation_marker,operation_expires_at
       FROM learning_provider_connections WHERE id=901`).first())
       .toEqual({ operation_marker: null, operation_expires_at: null });
+
+    const accepted = freePlanBudgetDb();
+    await expect(synchronizeLearningCourse(accepted.db, {
+      provider: fakeProvider({ activities, resourcesByActivity, emptyEnrollments: true }),
+      urlPolicy: POLICY, connectionId: 901, providerKind: 'canvas', courseId: mapped.courseId,
+      externalCourseId: 'genesis-1', trigger: 'scheduled', operation: operation(100),
+      now: () => NOW_EPOCH, preResolvedPeople: NO_PRE_RESOLVED_PEOPLE,
+    })).resolves.toMatchObject({ status: 'succeeded' });
+    expect(accepted.metrics.batchSizes).toEqual([3, 14]);
+    expect(accepted.metrics.overBindAttempts).toEqual([]);
   });
 
   it('commits a legal small snapshot within the same D1 Free execution budget', async () => {
@@ -375,23 +392,25 @@ describe('Learning provider orchestration', () => {
     expect(metrics.queryCount).toBeLessThanOrEqual(50);
   });
 
-  it('does not charge per-enrollment D1 queries for separately preloaded People mappings', async () => {
+  it('costs the same number of D1 queries for five linked people as for one', async () => {
     const mapped = await seed();
+    for (const person of fivePreResolvedPeople) {
+      await env.DB.prepare('INSERT INTO people (id,display_name,email,role) VALUES (?1,?2,?3,?4)')
+        .bind(person.personId, 'Learner', `budget-${person.personId}@example.test`, 'member').run();
+      await linkLearningIdentity(env.DB, {
+        connectionId: 901, provider: 'canvas', externalUserId: person.externalUserId, personId: person.personId,
+      });
+    }
     const { db, metrics } = freePlanBudgetDb();
     await expect(synchronizeLearningCourse(db, {
       provider: fakeProvider({ onlyEnrollment: true, enrollments: fiveEnrollments }),
       urlPolicy: POLICY, connectionId: 901, providerKind: 'canvas', courseId: mapped.courseId,
       externalCourseId: 'genesis-1', trigger: 'manual', operation: operation(100),
       now: () => NOW_EPOCH, preResolvedPeople: fivePreResolvedPeople,
-    })).rejects.toMatchObject({
-      code: 'pagination_limit', provider: 'canvas', httpStatus: null, retryAfterSeconds: null,
-    });
-    expect(metrics.batchSizes).toEqual([3, 4]);
+    })).resolves.toMatchObject({ status: 'succeeded', scannedCount: 5, changedCount: 5, eventCount: 5 });
+    expect(metrics.batchSizes).toEqual([3, 14]);
     expect(metrics.singleQueryAttempts).toBe(0);
-    expect(metrics.overQueryAttempts).toEqual([]);
-    expect(metrics.queryCount).toBe(7);
-    expect(await env.DB.prepare(`SELECT status,error_code FROM learning_sync_runs`).first())
-      .toEqual({ status: 'failed', error_code: 'pagination_limit' });
+    expect(metrics.queryCount).toBe(17);
   });
 
   it.each([
@@ -469,11 +488,12 @@ describe('Learning provider orchestration', () => {
       urlPolicy: POLICY, connectionId: 901, providerKind: 'canvas', courseId: mapped.courseId,
       externalCourseId: 'genesis-1', trigger: 'scheduled',
       operation: operation(100), now: () => NOW_EPOCH, preResolvedPeople: NO_PRE_RESOLVED_PEOPLE,
+      reservedInvocationQueries: 28,
     })).resolves.toMatchObject({ status: 'succeeded', scannedCount: 11 });
-    expect(accepted.metrics.batchSizes).toEqual([3, 42]);
+    expect(accepted.metrics.batchSizes).toEqual([3, 14]);
     expect(accepted.metrics.singleQueryAttempts).toBe(0);
     expect(accepted.metrics.overQueryAttempts).toEqual([]);
-    expect(accepted.metrics.queryCount).toBe(45);
+    expect(accepted.metrics.queryCount).toBe(17);
 
     const rejected = freePlanBudgetDb();
     await expect(synchronizeLearningCourse(rejected.db, {
@@ -481,6 +501,7 @@ describe('Learning provider orchestration', () => {
       urlPolicy: POLICY, connectionId: 901, providerKind: 'canvas', courseId: mapped.courseId,
       externalCourseId: 'genesis-1', trigger: 'scheduled',
       operation: operation(100), now: () => NOW_EPOCH, preResolvedPeople: NO_PRE_RESOLVED_PEOPLE,
+      reservedInvocationQueries: 29,
     })).rejects.toMatchObject({
       code: 'pagination_limit', provider: 'canvas', httpStatus: null, retryAfterSeconds: null,
     });
@@ -508,7 +529,7 @@ describe('Learning provider orchestration', () => {
       externalCourseId: 'genesis-1', trigger: 'notification',
       operation: operation(100), now: () => NOW_EPOCH,
       preResolvedPeople: NO_PRE_RESOLVED_PEOPLE,
-      reservedInvocationQueries: 1,
+      reservedInvocationQueries: 43,
     } as never)).rejects.toMatchObject({
       code: 'pagination_limit', provider: 'canvas', httpStatus: null, retryAfterSeconds: null,
     });
@@ -516,14 +537,14 @@ describe('Learning provider orchestration', () => {
     expect(tracked.metrics.queryCount).toBe(7);
   });
 
-  it('rejects an atomic entity budget above 50 before provider work or a sync run', async () => {
+  it('rejects an atomic entity budget above the ceiling before provider work or a sync run', async () => {
     const mapped = await seed();
     let providerCalls = 0;
     await expect(synchronizeLearningCourse(env.DB, {
       provider: fakeProvider({ onSyncCourse: () => { providerCalls += 1; } }),
       urlPolicy: POLICY, connectionId: 901, providerKind: 'canvas', courseId: mapped.courseId,
       externalCourseId: 'genesis-1', trigger: 'manual',
-      operation: { ...operation(), maxItems: 51 }, now: () => NOW_EPOCH,
+      operation: { ...operation(), maxItems: LEARNING_MAX_ATOMIC_ENTITIES + 1 }, now: () => NOW_EPOCH,
       preResolvedPeople: PRE_RESOLVED_PEOPLE,
     })).rejects.toMatchObject({ code: 'invalid_request', provider: 'canvas' });
     expect(providerCalls).toBe(0);
@@ -750,5 +771,42 @@ describe('Learning provider orchestration', () => {
     })).rejects.toMatchObject({ code: 'cancelled' });
     expect(await env.DB.prepare(`SELECT status,error_code FROM learning_sync_runs`).first())
       .toEqual({ status: 'cancelled', error_code: null });
+  });
+});
+
+describe('submission reads', () => {
+  const people = (count: number) => Array.from({ length: count }, (_, index) => `user-${index}`);
+  const plan = (providerKind: 'google_classroom' | 'canvas', students: number, linked: number, assignments = 60, pagesLeft = 35) => (
+    submissionReads({ providerKind, pagesLeft, assignments, students, linked: people(linked) })
+  );
+
+  it('asks Classroom for one linked learner at a time while that fits or is no dearer', () => {
+    expect(plan('google_classroom', 230, 10)).toEqual(people(10).map((id) => [id]));
+    expect(plan('google_classroom', 230, 35)).toHaveLength(35);
+    // Too many either way: the smaller of the two is tried, and stops at the page limit.
+    expect(plan('google_classroom', 230, 36)).toHaveLength(36);
+  });
+
+  it('reads a fully linked Classroom class as one list when a read each would not fit', () => {
+    expect(plan('google_classroom', 40, 35)).toHaveLength(35);
+    expect(plan('google_classroom', 40, 36)).toEqual([null]);
+    expect(plan('google_classroom', 40, 40)).toEqual([null]);
+  });
+
+  it('asks Canvas for every linked learner exactly once, in groups of at most fifteen', () => {
+    for (const linked of [1, 3, 15, 16, 40, 61, 100]) {
+      const groups = plan('canvas', 230, linked);
+      expect(groups.flat().sort()).toEqual(people(linked).sort());
+      expect(Math.max(...groups.map((group) => group!.length))).toBeLessThanOrEqual(15);
+    }
+    expect(plan('canvas', 230, 40)).toHaveLength(4);
+    expect(plan('canvas', 230, 5, 1)).toHaveLength(1);
+  });
+
+  it('asks nobody when there is nothing to ask for', () => {
+    for (const provider of ['google_classroom', 'canvas'] as const) {
+      expect(plan(provider, 230, 0)).toEqual([]);
+      expect(plan(provider, 230, 10, 0)).toEqual([]);
+    }
   });
 });

@@ -1,0 +1,55 @@
+---
+// The staff checklist: what is finished, what comes next, and where to do it.
+import { badge, btn, card } from '../../lib/adminUi';
+import { t } from '../../lib/i18n';
+import type { LearningSetupState } from '../../lib/learningStaffDb';
+import type { Locale } from '../../lib/locales';
+
+interface Props {
+  readonly lang: Locale;
+  readonly state: LearningSetupState;
+  /** Whether the server settings the providers in use need are complete. */
+  readonly serverReady: boolean;
+}
+const { lang, state, serverReady } = Astro.props;
+const connection = state.firstActiveConnection;
+const coursesHref = connection === null ? null
+  : `/admin/learning/${connection.provider === 'canvas' ? 'canvas' : 'google'}/courses?connection_id=${connection.connectionId}`;
+const participantsHref = state.firstCourseId === null ? null : `/admin/learning/participants?course_id=${state.firstCourseId}`;
+const steps: readonly { readonly key: string; readonly done: boolean; readonly href: string | null }[] = [
+  { key: 'server', done: serverReady, href: null },
+  { key: 'connect', done: state.connections > 0, href: '#learning-add' },
+  { key: 'authorize', done: state.activeConnections > 0, href: '#learning-connections' },
+  { key: 'program', done: state.activePrograms > 0, href: '/admin/learning/programs' },
+  { key: 'course', done: state.mappedCourses > 0, href: coursesHref },
+  { key: 'people', done: state.linkedPeople > 0, href: participantsHref },
+  { key: 'sync', done: state.peopleWithCourses > 0 && state.waitingForSync === 0, href: '#learning-sync' },
+];
+const next = steps.findIndex((step) => !step.done);
+const syncError = state.lastSyncError === null ? null
+  : state.lastSyncError.code === 'authentication_required' ? 'errorAccess'
+    : state.lastSyncError.code === 'permission_denied' ? 'errorPermission'
+    : state.lastSyncError.code === 'not_found' ? 'errorGone'
+    : ['pagination_limit', 'response_too_large'].includes(state.lastSyncError.code) ? 'errorSize' : 'errorOther';
+---
+
+<section class={`mt-6 ${card}`} data-learning-setup={next === -1 ? 'done' : steps[next].key}>
+  <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.learning.setup.title')}</h2>
+  {next === -1 && <p class="mt-2 text-sm text-success">{t(lang, 'admin.learning.setup.allDone')}</p>}
+  {syncError && <p role="alert" class="mt-3 text-sm text-danger"><strong>{state.lastSyncError?.courseName}</strong>: {t(lang, `admin.learning.setup.${syncError}`)}</p>}
+  {state.waitingForSync > 0 && <p class="mt-3 text-sm text-ink-muted">{t(lang, 'admin.learning.setup.waiting', { count: state.waitingForSync })}</p>}
+  <ol class="mt-4 grid gap-3">
+    {steps.map((step, index) => (
+      <li class="flex flex-wrap items-start gap-3" data-step={step.key} data-done={step.done} aria-current={index === next ? 'step' : undefined}>
+        <span class={`${badge} ${step.done ? 'bg-success/10 text-success' : index === next ? 'bg-primary-soft text-on-primary-soft' : 'bg-surface-sunken text-ink-muted'}`}>
+          {index + 1}. {t(lang, step.done ? 'admin.learning.setup.done' : index === next ? 'admin.learning.setup.next' : 'admin.learning.setup.later')}
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold">{t(lang, `admin.learning.setup.${step.key}`)}</p>
+          {index === next && <p class="mt-1 text-sm text-ink-muted">{t(lang, `admin.learning.setup.${step.key}Hint`)}</p>}
+          {index === next && step.href && <a class={`${btn} mt-3`} href={step.href}>{t(lang, 'admin.learning.setup.open')}</a>}
+        </div>
+      </li>
+    ))}
+  </ol>
+</section>

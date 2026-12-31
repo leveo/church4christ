@@ -68,11 +68,12 @@ describe.skipIf(!hasPg)('Canvas OAuth, mapping, and Live Events parity (real Pos
     await sqlA.unsafe(`
       INSERT INTO people(id,display_name,email)
         VALUES(28401,'PG Canvas Admin','pg-canvas@example.test');
+      INSERT INTO campuses(id,slug,name) VALUES(28400,'pg-canvas-north','PG Canvas North');
       INSERT INTO learning_provider_connections
-        (id,provider,display_name,base_url,status,revision,created_by_person_id)
-        VALUES(28402,'canvas','PG Canvas','${BASE_URL}','pending',0,28401);
-      INSERT INTO learning_programs(id,slug,display_name)
-        VALUES(28403,'pg-canvas','PG Canvas Program');
+        (id,campus_id,provider,display_name,base_url,status,revision,created_by_person_id)
+        VALUES(28402,28400,'canvas','PG Canvas','${BASE_URL}','pending',0,28401);
+      INSERT INTO learning_programs(id,campus_id,slug,display_name)
+        VALUES(28403,28400,'pg-canvas','PG Canvas Program');
     `);
   });
 
@@ -139,6 +140,12 @@ describe.skipIf(!hasPg)('Canvas OAuth, mapping, and Live Events parity (real Pos
     await finishCanvasLiveEvent(dbA, {
       receipt, outcome: 'succeeded', completedAt: '2026-08-17T12:00:01.000Z',
     });
+    // None of this ran in a campus-scoped request, so each row had to take the connection's campus.
+    for (const table of ['learning_provider_credentials', 'learning_courses',
+      'learning_canvas_webhook_configs', 'learning_canvas_event_receipts']) {
+      expect(await sqlA.unsafe(`SELECT DISTINCT campus_id FROM ${table} WHERE connection_id=28402`), table)
+        .toEqual([{ campus_id: 28400 }]);
+    }
     await expect(unmapSelectedCanvasCourse(dbA, {
       ...admin, externalCourseId: '901', actorPersonId: 28401, expectedRevision: 3,
     })).resolves.toEqual({ connectionId: 28402, connectionRevision: 4 });

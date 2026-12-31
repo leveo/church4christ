@@ -1,6 +1,7 @@
 ---
 import { userLocale } from '../../../../lib/localeSettings';
 import { env } from 'cloudflare:workers';
+import LearningCourseNotes from '../../../../components/learning/LearningCourseNotes.astro';
 import MemberPageHeader from '../../../../components/ui/MemberPageHeader.astro';
 import Admin from '../../../../layouts/Admin.astro';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
@@ -9,7 +10,7 @@ import { listGoogleClassroomCourseOptions } from '../../../../lib/learningGoogle
 import { importLearningCredentialKeyRing } from '../../../../lib/learningCredentials';
 import { googleClassroomPushReadiness } from '../../../../lib/learningGoogleRegistrationLifecycle';
 import { t } from '../../../../lib/i18n';
-import { type Locale, isChinese } from '../../../../lib/locales';
+import type { Locale } from '../../../../lib/locales';
 
 export const prerender = false;
 
@@ -25,35 +26,6 @@ if (Astro.request.method !== 'GET' && Astro.request.method !== 'HEAD') {
   return new Response(null, { status: 405, headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' } });
 }
 const lang: Locale = userLocale(user!.lang, Astro.locals.locales);
-const copy = isChinese(lang) ? {
-  title: '选择 Google Classroom 课程',
-  intro: '选择要映射到 Church4Christ 学习事工的课程。这里只同步课程与学习活动元数据，不导入作业内容、答案或成绩。',
-  back: '返回学习设置',
-  program: '学习事工',
-  map: '映射课程',
-  mapped: '已映射',
-  unmap: '取消映射',
-  noPrograms: '请先建立一个学习事工，然后再映射 Classroom 课程。',
-  noCourses: '该 Classroom 账号没有可用课程。',
-  loadedError: '暂时无法读取 Google Classroom 课程；请检查授权后重试。',
-  saved: '课程映射已保存。',
-  unmapped: '课程映射已取消。',
-  failed: '课程映射未能保存；请刷新后重试。',
-} : {
-  title: 'Select Google Classroom courses',
-  intro: 'Choose courses to map into a Church4Christ Learning ministry. Only course and activity metadata is synchronized; assignment bodies, answers, and grades are not imported.',
-  back: 'Back to Learning settings',
-  program: 'Learning ministry',
-  map: 'Map course',
-  mapped: 'Mapped',
-  unmap: 'Unmap',
-  noPrograms: 'Create a Learning ministry before mapping a Classroom course.',
-  noCourses: 'This Classroom account has no available courses.',
-  loadedError: 'Google Classroom courses are temporarily unavailable. Check authorization and try again.',
-  saved: 'The course mapping was saved.',
-  unmapped: 'The course mapping was removed.',
-  failed: 'The course mapping could not be saved. Refresh and try again.',
-};
 const entries = [...Astro.url.searchParams.entries()];
 const connectionValues = entries.filter(([key]) => key === 'connection_id').map(([, value]) => value);
 const rawConnectionId = connectionValues.length === 1 ? connectionValues[0] : '';
@@ -102,17 +74,17 @@ try {
   options = null;
 }
 const banner = Astro.url.searchParams.get('saved') === 'course_mapped'
-  ? { tone: 'success', text: copy.saved }
+  ? { tone: 'success', text: t(lang, 'admin.learning.courses.saved') }
   : Astro.url.searchParams.get('saved') === 'course_unmapped'
-    ? { tone: 'success', text: copy.unmapped }
+    ? { tone: 'success', text: t(lang, 'admin.learning.courses.unmapped') }
   : Astro.url.searchParams.get('error') === 'course_mapping_failed'
-    ? { tone: 'danger', text: copy.failed }
+    ? { tone: 'danger', text: t(lang, 'admin.learning.courses.failed') }
     : null;
 ---
 
-<Admin title={copy.title}>
-  <a class={btnSecondary} href="/admin/learning">{copy.back}</a>
-  <div class="mt-6"><MemberPageHeader title={copy.title} description={copy.intro} eyebrow="Google Classroom" /></div>
+<Admin title={t(lang, 'admin.learning.page.selectGoogle')}>
+  <a class={btnSecondary} href="/admin/learning">{t(lang, 'admin.learning.back')}</a>
+  <div class="mt-6"><MemberPageHeader title={t(lang, 'admin.learning.page.selectGoogle')} description={t(lang, 'admin.learning.courses.googleIntro')} eyebrow="Google Classroom" /></div>
 
   <p class={`mt-4 max-w-3xl ${card} ${
     pushReadiness.mode === 'misconfigured' ? 'text-danger' : 'text-ink-muted'
@@ -134,11 +106,12 @@ const banner = Astro.url.searchParams.get('saved') === 'course_mapped'
   }`}>{banner.text}</p>}
 
   {options === null ? (
-    <p class={`mt-6 max-w-3xl ${card} text-danger`}>{copy.loadedError}</p>
+    <p class={`mt-6 max-w-3xl ${card} text-danger`}>{t(lang, 'admin.learning.courses.unavailable')}</p>
   ) : options.programs.length === 0 ? (
-    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{copy.noPrograms}</p>
+    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{t(lang, 'admin.learning.courses.noPrograms')}{' '}
+      <a class="text-link underline" href="/admin/learning/programs">{t(lang, 'admin.learning.setup.program')}</a></p>
   ) : options.courses.length === 0 ? (
-    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{copy.noCourses}</p>
+    <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{t(lang, 'admin.learning.courses.noCourses')}</p>
   ) : (
     <div class="mt-6 grid max-w-4xl gap-4">
       {options.courses.map(({ course, mappedProgramId }) => (
@@ -148,21 +121,21 @@ const banner = Astro.url.searchParams.get('saved') === 'course_mapped'
               <h2 class="font-display text-lg font-bold">{course.displayName}</h2>
               <a class="mt-1 inline-block text-sm text-link underline" href={course.launchUrl} target="_blank" rel="noopener noreferrer">Google Classroom</a>
             </div>
-            {mappedProgramId !== null && <span class="text-sm text-success">{copy.mapped}</span>}
+            {mappedProgramId !== null && <span class="text-sm text-success">{t(lang, 'admin.learning.courses.mapped')}</span>}
           </div>
           <form method="post" action="/admin/learning/google/map-course" class="mt-4 flex flex-wrap items-end gap-3">
             <input type="hidden" name="action" value="map" />
             <input type="hidden" name="connection_id" value={connectionId} />
             <input type="hidden" name="revision" value={options.connectionRevision} />
             <input type="hidden" name="external_course_id" value={course.externalCourseId} />
-            <label class={lab}>{copy.program}
+            <label class={lab}>{t(lang, 'admin.learning.courses.program')}
               <select class={tin} name="program_id" required>
                 {options.programs.map((program) => (
                   <option value={program.programId} selected={program.programId === mappedProgramId}>{program.displayName}</option>
                 ))}
               </select>
             </label>
-            <button class={btn} type="submit" disabled={pushReadiness.mode === 'misconfigured'}>{copy.map}</button>
+            <button class={btn} type="submit" disabled={pushReadiness.mode === 'misconfigured'}>{t(lang, 'admin.learning.courses.map')}</button>
           </form>
           {mappedProgramId !== null && (
             <form method="post" action="/admin/learning/google/map-course" class="mt-3">
@@ -170,13 +143,14 @@ const banner = Astro.url.searchParams.get('saved') === 'course_mapped'
               <input type="hidden" name="connection_id" value={connectionId} />
               <input type="hidden" name="revision" value={options.connectionRevision} />
               <input type="hidden" name="external_course_id" value={course.externalCourseId} />
-              <button class={btnSecondary} type="submit">{copy.unmap}</button>
+              <button class={btnSecondary} type="submit">{t(lang, 'admin.learning.courses.unmap')}</button>
             </form>
           )}
         </article>
       ))}
     </div>
   )}
+  {options !== null && <LearningCourseNotes lang={lang} provider="google" connectionId={connectionId} revision={options.connectionRevision} unreadable={options.unreadableCourses} lost={options.lostCourses} />}
 </Admin>
 
 <style>

@@ -15,6 +15,15 @@ export const GOOGLE_CLASSROOM_SCOPES = Object.freeze([
   'https://www.googleapis.com/auth/classroom.rosters.readonly',
 ] as const);
 
+/**
+ * Optional. Staff may grant it when authorizing so that the participants page can suggest a
+ * church person by verified email. Everything else works without it.
+ */
+export const GOOGLE_CLASSROOM_EMAIL_SCOPE = 'https://www.googleapis.com/auth/classroom.profile.emails';
+const GOOGLE_CLASSROOM_SCOPES_WITH_EMAIL: readonly string[] = Object.freeze(
+  [...GOOGLE_CLASSROOM_SCOPES, GOOGLE_CLASSROOM_EMAIL_SCOPE].sort(),
+);
+
 export const GOOGLE_OAUTH_STATE_TTL_MS = 10 * 60 * 1_000;
 const GOOGLE_AUTHORIZATION_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_CALLBACK_PATH = '/admin/learning/google/callback';
@@ -151,8 +160,13 @@ export async function createGoogleOAuthAuthorizationRequest(rawInput: {
   readonly redirectUri: string;
   readonly nowEpochMs: number;
   readonly randomBytes?: (size: number) => Uint8Array;
+  readonly requestEmailScope?: boolean;
 }): Promise<GoogleOAuthAuthorizationRequest> {
-  const input = exactRecord(rawInput, ['clientId', 'redirectUri', 'nowEpochMs', 'randomBytes']);
+  const input = exactRecord(rawInput, [
+    'clientId', 'redirectUri', 'nowEpochMs', 'randomBytes',
+    ...(Object.hasOwn(rawInput, 'requestEmailScope') ? ['requestEmailScope'] : []),
+  ]);
+  if (input.requestEmailScope !== undefined && typeof input.requestEmailScope !== 'boolean') invalid();
   const id = clientId(input.clientId);
   const redirect = redirectUri(input.redirectUri);
   const now = epoch(input.nowEpochMs);
@@ -171,7 +185,9 @@ export async function createGoogleOAuthAuthorizationRequest(rawInput: {
   url.searchParams.set('prompt', 'consent');
   url.searchParams.set('redirect_uri', redirect);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', GOOGLE_CLASSROOM_SCOPES.join(' '));
+  url.searchParams.set('scope', (
+    input.requestEmailScope === true ? GOOGLE_CLASSROOM_SCOPES_WITH_EMAIL : GOOGLE_CLASSROOM_SCOPES
+  ).join(' '));
   url.searchParams.set('state', state);
   return Object.freeze({
     authorizationUrl: url.toString(),
@@ -188,25 +204,24 @@ export interface GoogleCredential {
   readonly refreshToken: string;
   readonly accessTokenExpiresAt: string;
   readonly refreshTokenExpiresAt: string | null;
-  readonly grantedScopes: typeof GOOGLE_CLASSROOM_SCOPES;
+  /** The required scopes, with or without the optional email scope; always sorted. */
+  readonly grantedScopes: readonly string[];
 }
 
-function normalizedScopes(value: unknown): typeof GOOGLE_CLASSROOM_SCOPES {
+function normalizedScopes(value: unknown): readonly string[] {
   if (typeof value !== 'string' || value.length > 2_048 || /[\u0000-\u001f\u007f]/u.test(value)) invalid();
   const scopes = (value as string).split(' ');
-  if (scopes.some((scope) => scope === '') || new Set(scopes).size !== GOOGLE_CLASSROOM_SCOPES.length) invalid();
   const sorted = [...scopes].sort();
-  if (
-    sorted.length !== GOOGLE_CLASSROOM_SCOPES.length
-    || sorted.some((scope, index) => scope !== GOOGLE_CLASSROOM_SCOPES[index])
-  ) invalid();
-  return GOOGLE_CLASSROOM_SCOPES;
+  return [GOOGLE_CLASSROOM_SCOPES, GOOGLE_CLASSROOM_SCOPES_WITH_EMAIL].find((accepted) => (
+    sorted.length === accepted.length && sorted.every((scope, index) => scope === accepted[index])
+  )) ?? invalid();
 }
 
-function exactTokenResponse(value: unknown): Record<string, unknown> {
-  return exactOptionalRecord(value, [
-    'access_token', 'expires_in', 'refresh_token', 'refresh_token_expires_in', 'scope', 'token_type',
-  ], ['access_token', 'expires_in', 'scope', 'token_type']);
+/** Fields this application does not know are ignored (RFC 6749, section 5.1) and never kept. */
+function tokenResponse(value: unknown): Record<string, unknown> {
+  const row = plainRecord(value);
+  if (['access_token', 'expires_in', 'scope', 'token_type'].some((key) => !Object.hasOwn(row, key))) invalid();
+  return row;
 }
 
 export function normalizeGoogleTokenResponse(
@@ -226,7 +241,7 @@ export function normalizeGoogleTokenResponse(
   const retained = options.retainedRefreshToken === null
     ? null
     : asciiToken(options.retainedRefreshToken, MAX_REFRESH_TOKEN_BYTES);
-  const row = exactTokenResponse(value);
+  const row = tokenResponse(value);
   if (row.token_type !== 'Bearer') invalid();
   if (!Number.isInteger(row.expires_in) || (row.expires_in as number) < 1 || (row.expires_in as number) > 86_400) invalid();
   const returnedRefresh = Object.hasOwn(row, 'refresh_token')
@@ -275,8 +290,8 @@ function normalizeGoogleCredential(value: unknown): GoogleCredential {
     if (typeof scope !== 'string') invalid();
     return scope;
   });
-  normalizedScopes(scopes.join(' '));
-  if (scopes.some((scope, index) => scope !== GOOGLE_CLASSROOM_SCOPES[index])) invalid();
+  const grantedScopes = normalizedScopes(scopes.join(' '));
+  if (scopes.some((scope, index) => scope !== grantedScopes[index])) invalid();
   let accessTokenExpiresAt: string;
   try { accessTokenExpiresAt = learningValidation.timestamp(row.accessTokenExpiresAt); } catch { return invalid(); }
   let refreshTokenExpiresAt: string | null = null;
@@ -289,7 +304,7 @@ function normalizeGoogleCredential(value: unknown): GoogleCredential {
     refreshToken: asciiToken(row.refreshToken, MAX_REFRESH_TOKEN_BYTES),
     accessTokenExpiresAt,
     refreshTokenExpiresAt,
-    grantedScopes: GOOGLE_CLASSROOM_SCOPES,
+    grantedScopes,
   });
 }
 
@@ -532,10 +547,7 @@ export async function revokeGoogleRefreshToken(rawInput: {
       try { void response.body?.cancel().catch(() => undefined); } catch { /* best effort */ }
       invalid();
     }
-    const row = exactOptionalRecord(
-      await boundedGoogleJson(response, boundedSignal),
-      ['error', 'error_description'], ['error'],
-    );
+    const row = plainRecord(await boundedGoogleJson(response, boundedSignal));
     if (row.error !== 'invalid_token') invalid();
     if (
       row.error_description !== undefined
@@ -604,9 +616,12 @@ function envelopeFromRow(row: Record<string, unknown>, prefix: 'verifier_' | '')
   const rawEnvelopeVersion = databaseInteger(row.envelope_version);
   if (rawEnvelopeVersion !== 1 && rawEnvelopeVersion !== 2) invalid();
   const envelopeVersion: 1 | 2 = rawEnvelopeVersion === 1 ? 1 : 2;
-  const expiresAt = row.expires_at === null ? null : (() => {
-    try { return learningValidation.timestamp(row.expires_at); } catch { return invalid(); }
-  })();
+  // The expiry is authenticated with the ciphertext exactly as it was written, so it is checked here
+  // but never rewritten: the validator would turn "…950Z" into "…95Z" and decryption would fail.
+  const expiresAt = row.expires_at === null ? null : row.expires_at as string;
+  if (expiresAt !== null) {
+    try { learningValidation.timestamp(expiresAt); } catch { return invalid(); }
+  }
   return Object.freeze({
     ciphertext,
     nonce,
@@ -660,6 +675,7 @@ export async function beginGoogleOAuthState(
     readonly keyRing: LearningCredentialKeyRing;
     readonly nowEpochMs: number;
     readonly randomBytes?: (size: number) => Uint8Array;
+    readonly requestEmailScope?: boolean;
   },
 ): Promise<BegunGoogleOAuthState> {
   const connectionId = databaseInteger(rawInput.connectionId);
@@ -673,6 +689,7 @@ export async function beginGoogleOAuthState(
     redirectUri: rawInput.redirectUri,
     nowEpochMs: now,
     randomBytes: rawInput.randomBytes,
+    requestEmailScope: rawInput.requestEmailScope,
   });
   const sessionHash = await bindingHash(binding);
   const verifierEnvelope = await encryptLearningCredential(rawInput.keyRing, {
@@ -691,13 +708,13 @@ export async function beginGoogleOAuthState(
           AND deleted_at IS NULL AND operation_marker IS NULL`)
         .bind(marker, challenge.expiresAt, connectionId, expectedRevision),
       db.prepare(`INSERT INTO learning_google_oauth_states
-        (connection_id,state_hash,session_hash,actor_person_id,connection_revision,redirect_uri,
+        (campus_id,connection_id,state_hash,session_hash,actor_person_id,connection_revision,redirect_uri,
          verifier_ciphertext,verifier_nonce,algorithm,key_version,envelope_version,expires_at,claim_marker,created_at)
-        SELECT id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,NULL,datetime('now')
+        SELECT campus_id,id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,NULL,datetime('now')
         FROM learning_provider_connections
         WHERE id=?11 AND provider='google_classroom' AND revision=?12 AND operation_marker=?13
         ON CONFLICT(connection_id) DO UPDATE SET
-          state_hash=excluded.state_hash,session_hash=excluded.session_hash,
+          campus_id=excluded.campus_id,state_hash=excluded.state_hash,session_hash=excluded.session_hash,
           actor_person_id=excluded.actor_person_id,connection_revision=excluded.connection_revision,
           redirect_uri=excluded.redirect_uri,verifier_ciphertext=excluded.verifier_ciphertext,
           verifier_nonce=excluded.verifier_nonce,algorithm=excluded.algorithm,
@@ -824,15 +841,15 @@ export async function completeGoogleOAuthState(
   try {
     const results = await db.batch([
       db.prepare(`INSERT INTO learning_provider_credentials
-        (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
-        SELECT s.connection_id,?1,?2,?3,?4,?5,?11,datetime('now')
+        (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
+        SELECT c.campus_id,s.connection_id,?1,?2,?3,?4,?5,?11,datetime('now')
         FROM learning_google_oauth_states s JOIN learning_provider_connections c ON c.id=s.connection_id
         WHERE s.connection_id=?6 AND s.connection_revision=?7 AND s.actor_person_id=?8
           AND s.redirect_uri=?9 AND s.claim_marker=?10
           AND c.provider='google_classroom' AND c.revision=s.connection_revision
           AND c.operation_marker IS NULL
         ON CONFLICT(connection_id) DO UPDATE SET
-          ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
+          campus_id=excluded.campus_id,ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
           key_version=excluded.key_version,envelope_version=excluded.envelope_version,
           expires_at=excluded.expires_at,updated_at=datetime('now')`)
         .bind(

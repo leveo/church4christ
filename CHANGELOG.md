@@ -18,6 +18,16 @@ than published to npm.
   event and its service attendance were counted too low. **Record pickup** stays the default. Operator
   impact: no database migration; choose once for the whole church. See
   [the feature page](docs/features/children-checkin.md).
+- **Learning can be set up from its own screens.** Staff with the Learning permission create, rename
+  and archive programs, see who in a class is not linked yet, and link or unlink each account to a
+  church person. A seven-step checklist on the Learning page shows what is left. A person confirms
+  every link; a verified email may be suggested, a name never is. Unlinking asks for confirmation first.
+  Works for Google Classroom and Canvas, on D1 and Supabase.
+  See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
+  Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
+  `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger and two counters, no
+  stored record changes). One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
+  against a real Google Classroom or Canvas account.
 - **Backup and restore commands.** `npm run backup` saves a D1 or PostgreSQL database with a manifest of its row
   counts. `npm run restore` loads a D1 SQL export or a PostgreSQL custom dump into a new, empty database and checks
   the file, the migration history, every table's row count and the main links. On PostgreSQL it also checks the number of
@@ -43,6 +53,17 @@ than published to npm.
 - **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
   code for twelve hours after check-in, even when the date changed or no event is open, and does not check
   the child in twice. **Today** lists open visits of the previous day under **Still here from yesterday**.
+- **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
+  whose audience the provider does not state, is not stored, and earlier copies are removed at the next
+  synchronization. Canvas modules are no longer read because their list does not say who can open them, so
+  Canvas pages, files, links and tools are not shown; assignments and graded quizzes are. See
+  [what is left out](docs/features/learning.md#what-members-see-and-what-is-left-out).
+- **An item that cannot be read no longer stops a class.** It is skipped, what was stored for it stays, and
+  the Learning page shows how many items were skipped or left out in each class. The list of participants
+  works the same way: an entry that cannot be read is left out, and the page says how many are missing.
+- **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
+  offer only programs of the connection's campus.
+- **The Learning setup pages are available in all twelve languages.**
 - **The dashboard, the setup checklist and the setup doctor point to the restore guide.** The dashboard also shows when the
   row counts of the last nightly backup were not confirmed and which rows to check. In all 12 languages; the ten
   other than English and Chinese were translated with AI help.
@@ -67,6 +88,44 @@ than published to npm.
   page. A person's profile can still be deleted. If only children are left, the household and its children
   stay, and **People** lists it under **Households without an adult**. Operator impact: look at that list
   once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
+
+### Fixed
+
+- **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
+  extra values such as the granted scopes; it used to be refused.
+- **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
+  Google notification used to stop it. Such fields are neither used nor stored; required fields, the
+  signature, and the issuer and audience are checked as before.
+- **Ordinary classes synchronize.** Work returned without an online hand-in, the Canvas Test Student,
+  practice quizzes, surveys and long titles no longer stop a class.
+- **An archived program stays as it is.** A provider notification no longer changes its courses, and Google
+  notification registrations are not renewed while it is archived.
+- **A class that the provider refuses no longer stops the other classes of its connection.** The Learning
+  page names it.
+- **A Canvas course can be unmapped after it was synchronized.** Unmapping ends access at once on both
+  providers, and a course that is mapped again appears after the next synchronization.
+- **Authorizing Google Classroom or Canvas no longer fails about one time in ten.** The answer was refused
+  whenever the sign-in began at a millisecond ending in zero. No configuration or data migration is required.
+- **A Learning connection authorized from All campuses works for the campus that owns it.** The stored
+  authorization was filed under the main campus, so staff of the owning campus could not open its class
+  lists. If that happened, authorize the connection once more. No configuration or data migration is required.
+- **Learning synchronizes a class that runs for a whole school year.** A class with two linked members and
+  a few assignments used to stop at a limit. Course work is now read as lists and only for linked
+  participants where the provider allows it, so 60 assignments fit for 10 linked participants in a class of
+  230 or for a class of 40 that is linked completely. See
+  [the measured limits](docs/features/learning.md#limits-of-one-synchronization). Operator impact for
+  Canvas: add the scope `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key
+  before deploying, and authorize each Canvas connection again afterwards; until then its synchronization
+  may stop with a message for staff, and members keep the last result. See
+  [docs/deploy.md](docs/deploy.md#canvas-oauth-and-signed-live-events).
+- **More kinds of Google Classroom attachments synchronize.** An ordinary website link opens its Classroom
+  item, an attachment without a title takes the title of its item, and kinds that Church4Christ does not
+  know are left out.
+- **Google Classroom and Canvas requests are sent the way the Workers runtime requires.** Course lists and
+  synchronization reported the provider as unavailable because of how the request function was called. This
+  was checked in the local Workers runtime, not on a deployed Worker.
+- **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always
+  answered with an error.
 
 ## [1.9.1] - 2026-12-30
 

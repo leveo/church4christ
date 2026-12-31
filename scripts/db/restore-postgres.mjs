@@ -82,10 +82,20 @@ export const ruleCounts = `SELECT
 // Without a manifest, expect at least what v1.9.0 has. The application defines no
 // policies: row security without one keeps other roles out.
 export const minimumRules = { constraints: 1562, triggers: 274, policies: 0, row_security: 223 };
-function wrongRules(manifest) {
+// What later migrations add. It counts only for a backup whose history names the migration, so an
+// older backup still restores. A migration that adds rules belongs here.
+const addedRules = { '0052_learning_unlink.sql': { constraints: 2 } };
+export function leastRules(history) {
+  const least = { ...minimumRules };
+  for (const [migration, added] of Object.entries(addedRules)) {
+    if (history.includes(migration)) for (const [name, n] of Object.entries(added)) least[name] += n;
+  }
+  return least;
+}
+function wrongRules(manifest, history) {
   const exact = manifest?.snapshot === 'matched' ? manifest.rules ?? {} : {};
   if (Object.values(exact).some(n => !Number.isSafeInteger(n))) throw new Error(invalid);
-  return `EXISTS (SELECT FROM (${ruleCounts}) r WHERE ${Object.entries(minimumRules).map(([name, least]) =>
+  return `EXISTS (SELECT FROM (${ruleCounts}) r WHERE ${Object.entries(leastRules(history)).map(([name, least]) =>
     `r.${name} < ${least}` + (Object.hasOwn(exact, name) ? ` OR r.${name} <> ${exact[name]}` : '')).join(' OR ')})`;
 }
 
@@ -141,7 +151,7 @@ export function restorePostgres(bytes, { host, port, user, target, container }, 
     SET LOCAL search_path = pg_catalog, public;
     ${repairSequences}
     DO $$ BEGIN IF (SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')
-      AND schemaname NOT LIKE 'pg\\_%') <> ${Object.keys(counts).length} OR ${checks} OR ${brokenLinks} OR ${wrongRules(manifest)} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
+      AND schemaname NOT LIKE 'pg\\_%') <> ${Object.keys(counts).length} OR ${checks} OR ${brokenLinks} OR ${wrongRules(manifest, history)} THEN RAISE EXCEPTION 'verification failed'; END IF; END $$;
     COMMIT;
     SELECT 'restore-checked';
   `, interrupted);

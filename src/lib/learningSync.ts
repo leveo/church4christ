@@ -1,6 +1,7 @@
 import type { AppDb } from './appDb';
 import {
   LearningAtomicLimitError,
+  LearningCourseInactiveError,
   LearningIdentityConflictError,
   LEARNING_MAX_ATOMIC_ENTITIES,
   LEARNING_MAX_RESERVED_D1_QUERIES,
@@ -15,6 +16,7 @@ import {
   type ResolvedLearningEnrollment,
   type ResolvedLearningSubmission,
 } from './learningDb';
+import { NOTHING_LEFT_OUT } from './learningLeftOut';
 import {
   LEARNING_LIMITS,
   LearningProviderError,
@@ -47,13 +49,18 @@ export class LearningSynchronizationError extends Error {
   readonly provider: LearningProviderKind;
   readonly httpStatus: number | null;
   readonly retryAfterSeconds: number | null;
+  /**
+   * True when the provider refused only the submissions, after accepting the other reads of the same
+   * run. The connection works, so it stays active and members keep their courses.
+   */
+  readonly connectionAccepted: boolean;
 
   constructor(
     code: LearningErrorCode,
     provider: LearningProviderKind,
-    metadata: { readonly httpStatus: number | null; readonly retryAfterSeconds: number | null } = {
-      httpStatus: null, retryAfterSeconds: null,
-    },
+    metadata: {
+      readonly httpStatus: number | null; readonly retryAfterSeconds: number | null; readonly connectionAccepted?: boolean;
+    } = { httpStatus: null, retryAfterSeconds: null },
   ) {
     super(code);
     this.name = 'LearningSynchronizationError';
@@ -61,8 +68,17 @@ export class LearningSynchronizationError extends Error {
     this.provider = provider;
     this.httpStatus = metadata.httpStatus;
     this.retryAfterSeconds = metadata.retryAfterSeconds;
+    this.connectionAccepted = metadata.connectionAccepted ?? false;
     Object.freeze(this);
   }
+}
+
+/**
+ * The course was unmapped or its program archived, so there is nothing to synchronize. This is not
+ * a failure: nothing was changed and the connection keeps its state.
+ */
+export class LearningSyncPausedError extends LearningSynchronizationError {
+  constructor(provider: LearningProviderKind) { super('cancelled', provider); }
 }
 
 /**
@@ -150,9 +166,8 @@ function addPageToBudget<T extends object>(
   uniquenessKey: (item: T) => string,
   entityKind: 'enrollment' | 'activity' | 'resource' | 'submission',
 ): void {
-  budget.pageCount += 1;
   budget.rawBytes += page.responseBytes;
-  if (budget.pageCount > operation.maxPages || budget.rawBytes > operation.maxRawBytes) {
+  if (budget.rawBytes > operation.maxRawBytes) {
     throw new LearningSynchronizationError('pagination_limit', operation.scope.provider);
   }
   for (const item of page.items) {
@@ -196,8 +211,13 @@ async function collectPages<T extends object>(options: {
   const items: T[] = [];
   while (true) {
     checkActive(options.operation, options.now);
-    if (options.budget.pageCount >= options.operation.maxPages) {
-      throw new LearningSynchronizationError('pagination_limit', options.operation.scope.provider);
+    // Counted before the request, because several lists may be read at the same time. Resources
+    // arrived with their activity, so they send no request and use no page.
+    if (options.entityKind !== 'resource') {
+      if (options.budget.pageCount >= options.operation.maxPages) {
+        throw new LearningSynchronizationError('pagination_limit', options.operation.scope.provider);
+      }
+      options.budget.pageCount += 1;
     }
     const request = Object.freeze({
       pageSize: Math.min(LEARNING_LIMITS.maxPageItems, options.operation.maxItems),
@@ -218,6 +238,54 @@ async function collectPages<T extends object>(options: {
       throw new LearningSynchronizationError('pagination_limit', options.operation.scope.provider);
     }
   }
+}
+
+const PARALLEL_SUBMISSION_READS = 4;
+/** Keeps a Canvas next-page address, which repeats every learner id, inside the page-token limit. */
+const CANVAS_LEARNERS_PER_READ = 15;
+
+/**
+ * Splits the submissions of a course into independent paged reads; each entry names the learners
+ * of one read, and null reads the whole class. Only linked learners are asked for. Classroom can
+ * filter by one learner only, so when a read per learner does not fit in the pages that are left,
+ * the class is read as one list and the records of everyone else are dropped, never stored.
+ */
+export function submissionReads(input: {
+  readonly providerKind: LearningProviderKind;
+  readonly pagesLeft: number;
+  readonly assignments: number;
+  readonly students: number;
+  readonly linked: readonly string[];
+}): readonly (readonly string[] | null)[] {
+  const { linked, assignments } = input;
+  if (linked.length === 0 || assignments === 0) return [];
+  const pages = (learners: number) => Math.ceil((learners * assignments) / LEARNING_LIMITS.maxPageItems);
+  if (input.providerKind === 'google_classroom') {
+    const perLearner = linked.length * pages(1);
+    return perLearner <= input.pagesLeft || perLearner <= pages(input.students)
+      ? linked.map((learner) => [learner]) : [null];
+  }
+  const groups = Math.max(
+    Math.ceil(linked.length / CANVAS_LEARNERS_PER_READ),
+    Math.min(PARALLEL_SUBMISSION_READS, linked.length, pages(linked.length)),
+  );
+  return Array.from({ length: groups }, (_, group) => linked.filter((_id, index) => index % groups === group));
+}
+
+/** Runs a few reads at a time, starts no more after a failure, and settles before it reports one. */
+async function inParallel<T>(tasks: readonly (() => Promise<T>)[]): Promise<readonly T[]> {
+  const results: T[] = [];
+  const failures: unknown[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_SUBMISSION_READS, tasks.length) }, async () => {
+    while (next < tasks.length && failures.length === 0) {
+      const index = next;
+      next += 1;
+      try { results[index] = await tasks[index](); } catch (error) { failures.push(error); }
+    }
+  }));
+  if (failures.length > 0) throw failures[0];
+  return results;
 }
 
 function subjectFor(operation: LearningOperationContext) {
@@ -337,6 +405,7 @@ function classify(error: unknown, providerKind: LearningProviderKind): LearningS
   if (error instanceof LearningAtomicLimitError) {
     return new LearningSynchronizationError('pagination_limit', providerKind);
   }
+  if (error instanceof LearningCourseInactiveError) return new LearningSyncPausedError(providerKind);
   if (error instanceof LearningIdentityConflictError) return new LearningSynchronizationError('malformed_response', providerKind);
   if (error instanceof LearningPersistenceError) return new LearningSynchronizationError('provider_unavailable', providerKind);
   if (error instanceof LearningSyncConflictError) return new LearningSynchronizationError('invalid_request', providerKind);
@@ -438,36 +507,47 @@ export async function synchronizeLearningCourse(
     });
 
     const resources: LearningResource[] = [];
-    const submissions: LearningProviderSubmission[] = [];
     for (const activity of activities) {
-      const activityOperation = scopedOperation(operation, activity.externalActivityId, null, now);
-      const activitySubject = Object.freeze({
-        ...courseSubject, externalActivityId: activity.externalActivityId,
-      });
       resources.push(...await collectPages({
-        operation: activityOperation, now, budget,
+        operation: scopedOperation(operation, activity.externalActivityId, null, now), now, budget,
         call: (page, childOperation) => invokeLearningProvider(providerAdapter, {
-          method: 'syncResources', request: { subject: activitySubject, page, operation: childOperation }, now, urlPolicy,
+          method: 'syncResources', request: {
+            subject: { ...courseSubject, externalActivityId: activity.externalActivityId }, page, operation: childOperation,
+          }, now, urlPolicy,
         }),
         uniquenessKey: learningResourceSubjectKey,
         entityKind: 'resource',
       }));
-      if (activity.kind === 'assignment' || activity.kind === 'quiz') {
-        submissions.push(...await collectPages({
-          operation: activityOperation, now, budget,
-          call: (page, childOperation) => invokeLearningProvider(providerAdapter, {
-            method: 'syncSubmissions', request: {
-              subject: { ...activitySubject, externalEnrollmentId: null }, page, operation: childOperation,
-            }, now,
-          }),
-          uniquenessKey: learningProviderSubmissionSubjectKey,
-          entityKind: 'submission',
-        }));
-      }
     }
     const resolvedEnrollments = resolvePreloadedEnrollments(
       enrollments, preResolvedPeople, operation, now,
     );
+    const groups = submissionReads({
+      providerKind, pagesLeft: operation.maxPages - budget.pageCount,
+      assignments: activities.filter((item) => item.kind !== 'material').length,
+      students: enrollments.filter((item) => item.role === 'student').length,
+      linked: resolvedEnrollments.map((item) => item.providerEnrollment)
+        // Someone who has not accepted the invitation has no work, and Canvas may refuse to be asked.
+        .filter((item) => item.role === 'student' && (item.state === 'active' || item.state === 'completed'))
+        .map((item) => item.externalUserId),
+    });
+    const submissions = (await inParallel(groups.map((externalUserIds) => () => collectPages({
+      operation, now, budget,
+      call: (page, childOperation) => invokeLearningProvider(providerAdapter, {
+        method: 'syncSubmissions', request: {
+          subject: { ...courseSubject, externalActivityId: null, externalEnrollmentId: null },
+          externalUserIds, page, operation: childOperation,
+        }, now,
+      }),
+      uniquenessKey: learningProviderSubmissionSubjectKey,
+      entityKind: 'submission',
+    }))).catch((error: unknown) => {
+      const safe = classify(error, providerKind);
+      // The sign-in was good a moment ago, so what is missing is a permission.
+      throw new LearningSynchronizationError(safe.code === 'authentication_required' ? 'permission_denied' : safe.code, providerKind, {
+        httpStatus: safe.httpStatus, retryAfterSeconds: safe.retryAfterSeconds, connectionAccepted: true,
+      });
+    })).flat();
     checkActive(operation, now);
     const resolvedSubmissionValues = resolvedSubmissions(submissions, resolvedEnrollments, providerKind);
     checkActive(operation, now);
@@ -476,6 +556,7 @@ export async function synchronizeLearningCourse(
       course: courseValue as LearningCourse, urlPolicy, syncedAt,
       enrollments: resolvedEnrollments, activities, resources,
       submissions: resolvedSubmissionValues,
+      leftOut: providerAdapter.leftOut?.summary(externalCourseId) ?? NOTHING_LEFT_OUT,
     }, () => checkActive(operation, now), reservedInvocationQueries);
   } catch (error) {
     const safe = classify(error, providerKind);

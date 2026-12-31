@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
+import { LearningSyncPausedError } from '../src/lib/learningSync';
 import { hasValidMutationProvenance } from '../src/lib/csrf';
 import type { AcceptedCanvasLiveEvent } from '../src/lib/learningCanvasLiveEvents';
 import { moduleForPath } from '../src/lib/modules';
@@ -243,6 +244,19 @@ describe('Canvas signed Live Events HTTP boundary', () => {
     expect((await createCanvasLiveEventsHandler(failed)(context(request(), ['learning'], {}, (promise) => { background = promise; }))).status).toBe(204);
     await expect(background).resolves.toBeUndefined();
     expect(failed.finishEvent).toHaveBeenCalledWith({ background: true }, expect.objectContaining({ outcome: 'failed' }));
+  });
+
+  it('finishes a notification for an archived program quietly', async () => {
+    const paused = deps();
+    paused.reconcileCourse.mockRejectedValueOnce(new LearningSyncPausedError('canvas'));
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      let background: Promise<unknown> | undefined;
+      expect((await createCanvasLiveEventsHandler(paused)(context(request(), ['learning'], {}, (promise) => { background = promise; }))).status).toBe(204);
+      await background;
+      expect(paused.finishEvent).toHaveBeenCalledWith({ background: true }, expect.objectContaining({ outcome: 'succeeded' }));
+      expect(warned).not.toHaveBeenCalled();
+    } finally { warned.mockRestore(); }
   });
 
   it('does not acknowledge claimed work when waitUntil registration fails', async () => {

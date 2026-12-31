@@ -46,12 +46,13 @@ credential-bearing URLs.
 ## Learning readiness
 
 For **Learning**, catalog/database readiness means only that the `people` dependency, module
-setting, migrations `0017`–`0026`, and inspectable schedule/configuration are coherent. OAuth
+setting, migrations `0017`–`0026` and the unlink migration (D1 `0058`, Supabase `0052`), and inspectable schedule/configuration are coherent. OAuth
 consent and minimal scopes, Google Pub/Sub or Canvas Live Events delivery, real provider mapping,
 manual/`:45` sync, `:15` cleanup/renewal, disconnect revocation, credential rotation, retention,
 and matched restore are external/manual evidence. Setup, the admin checklist, and doctor do not
 make provider calls or reveal provider configuration, so an operator must record those proofs in
-the church's approved runbook before launch. When Learning is enabled, the canonical
+the church's approved runbook before launch. The checklist on the Learning page is separate: it shows
+staff which setup steps are finished in the database, not that a provider delivery works. When Learning is enabled, the canonical
 `learning-provider-operations` manual item exposes that work in the admin checklist; a super-admin
 acknowledgement records review of the external evidence, not proof that Church4Christ performed it.
 

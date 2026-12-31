@@ -132,21 +132,49 @@ describe('Google Pub/Sub push authentication and envelope', () => {
       envelope({ orderingKey: 'x'.repeat(1_025) }),
       envelope({}, { deliveryAttempt: 0 }),
       envelope({}, { deliveryAttempt: 1.5 }),
-      envelope({}, { delivery_attempt: 2 }),
     ]) expect(() => parseGooglePubSubPushBody({
       rawBody, expectedSubscriptionName: 'projects/church-project/subscriptions/classroom',
       receivedAt: '2026-08-17T12:00:00.000Z',
     })).toThrow(LearningGooglePubSubError);
   });
 
-  it('rejects wrong subscriptions, unknown fields, malformed base64/JSON, collection-resource mismatch, and oversized bodies', () => {
+  it('ignores and never keeps fields Google may add at any level', () => {
+    const subscription = 'projects/church-project/subscriptions/classroom';
+    const read = (extra: Record<string, unknown>) => parseGooglePubSubPushBody({
+      rawBody: new TextEncoder().encode(JSON.stringify({
+        ...extra, subscription,
+        message: {
+          ...extra, messageId: 'message-1', publishTime: '2026-08-17T11:59:59.000Z',
+          attributes: { ...extra, registrationId: 'registration-1' },
+          data: btoa(JSON.stringify({
+            ...extra, collection: 'courses.courseWork', eventType: 'CREATED',
+            resourceId: { ...extra, courseId: 'course-1', id: 'work-1' },
+          })),
+        },
+      })),
+      expectedSubscriptionName: subscription, receivedAt: '2026-08-17T12:00:00.000Z',
+    });
+    expect(read({ providerBody: 'private', delivery_attempt: 2 })).toEqual(read({}));
+    expect(read({}).resourceId).toEqual({ courseId: 'course-1', id: 'work-1' });
+  });
+
+  it('rejects wrong subscriptions, missing or mistyped fields, malformed base64/JSON, collection-resource mismatch, and oversized bodies', () => {
     const validData = {
       collection: 'courses.courseWork', eventType: 'CREATED',
       resourceId: { courseId: 'course-1', id: 'work-1' },
     };
     const inputs = [
       { rawBody: message(validData), expectedSubscriptionName: 'projects/other/subscriptions/classroom' },
-      { rawBody: message(validData, { surprise: true }), expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
+      { rawBody: message(validData, { subscription: undefined }), expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
+      { rawBody: message(validData, { message: undefined }), expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
+      ...[{ attributes: {} }, { attributes: { registrationId: 7 } }, { attributes: undefined }, { data: undefined },
+        { messageId: undefined }, { messageId: 7 }, { publishTime: undefined }].map((change) => ({
+        rawBody: message(validData, { message: {
+          attributes: { registrationId: 'registration-1' }, data: btoa(JSON.stringify(validData)),
+          messageId: 'message-1', publishTime: '2026-08-17T11:59:59.000Z', ...change,
+        } }),
+        expectedSubscriptionName: 'projects/church-project/subscriptions/classroom',
+      })),
       { rawBody: message({ collection: 'courses.courseWork',
         resourceId: { courseId: 'course-1', id: 'work-1' } }),
         expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
@@ -160,8 +188,8 @@ describe('Google Pub/Sub push authentication and envelope', () => {
       { rawBody: message({ collection: 'courses.courseWork', eventType: 'created',
         resourceId: { courseId: 'course-1', id: 'work-1' } }),
         expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
-      { rawBody: message({ collection: 'courses.courseWork', eventType: 'CREATED', providerBody: 'private',
-        resourceId: { courseId: 'course-1', id: 'work-1' } }),
+      { rawBody: message({ collection: 'courses.courseWork', eventType: 'CREATED',
+        resourceId: { courseId: 'course-1', id: 7 } }),
         expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
       { rawBody: new Uint8Array(65_537), expectedSubscriptionName: 'projects/church-project/subscriptions/classroom' },
     ];

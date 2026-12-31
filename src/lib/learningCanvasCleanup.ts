@@ -112,8 +112,8 @@ export async function commitCanvasDisconnect(
           AND EXISTS (SELECT 1 FROM learning_provider_credentials p WHERE p.connection_id=?4)`)
         .bind(marker, new Date(now + CLAIM_TTL_MS).toISOString(), actorPersonId, connectionId, expectedRevision),
       db.prepare(`INSERT INTO learning_canvas_cleanup_tasks
-        (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at)
-        SELECT p.connection_id,p.ciphertext,p.nonce,p.algorithm,p.key_version,p.envelope_version,p.expires_at
+        (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at)
+        SELECT c.campus_id,p.connection_id,p.ciphertext,p.nonce,p.algorithm,p.key_version,p.envelope_version,p.expires_at
         FROM learning_provider_credentials p JOIN learning_provider_connections c ON c.id=p.connection_id
         WHERE p.connection_id=?1 AND c.provider='canvas' AND c.revision=?2 AND c.operation_marker=?3`)
         .bind(connectionId, nextRevision, marker),

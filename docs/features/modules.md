@@ -64,7 +64,8 @@ ones you do not need and click **Save modules** — the change takes effect imme
 The `learning` module depends on `people`, works on either database, and is enabled by the
 Website + Community and Full Church presets (not Website). Custom setup must select People with
 Learning. Enabling the checkbox only opens the feature boundary: an operator must still configure
-the credential key ring, authorize Google Classroom or Canvas, map courses, and verify sync.
+the credential key ring, and staff must authorize Google Classroom or Canvas, create a program, map
+courses, link participants, and sync. The Learning page lists these steps and what is left.
 For the `learning` provider/privacy boundary and screenshots, see **[Learning](learning.md)** and
 the [deployment runbook](../deploy.md#learning-module-and-shared-credential-key-ring).
 

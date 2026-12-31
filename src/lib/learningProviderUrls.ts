@@ -8,7 +8,10 @@ export const GOOGLE_CLASSROOM_API_ORIGIN = 'https://classroom.googleapis.com';
 export const GOOGLE_RESOURCE_ORIGINS = Object.freeze({
   providerLaunchOrigins: Object.freeze([GOOGLE_CLASSROOM_LAUNCH_ORIGIN]),
   providerFileOrigins: Object.freeze(['https://drive.google.com', 'https://docs.google.com']),
-  externalLinkOrigins: Object.freeze(['https://forms.gle', 'https://forms.google.com']),
+  // Any other attached link opens its Classroom item instead.
+  externalLinkOrigins: Object.freeze([
+    'https://forms.gle', 'https://forms.google.com', GOOGLE_CLASSROOM_LAUNCH_ORIGIN,
+  ]),
 });
 
 /** The privacy-enhanced YouTube host that lesson videos are embedded from. */

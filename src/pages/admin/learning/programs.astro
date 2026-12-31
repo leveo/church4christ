@@ -1,0 +1,79 @@
+---
+// Learning programs: the church-side grouping every provider course is mapped into.
+import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
+import Admin from '../../../layouts/Admin.astro';
+import { hasAreaAccess } from '../../../lib/adminAreas';
+import { badge, btn, btnSecondary, card, lab, tin } from '../../../lib/adminUi';
+import { t } from '../../../lib/i18n';
+import { getLearningSetupState, listLearningStaffPrograms } from '../../../lib/learningStaffDb';
+import { userLocale } from '../../../lib/localeSettings';
+
+export const prerender = false;
+const headers = { 'cache-control': 'no-store' };
+if (!Astro.locals.modules.has('learning')) return new Response(null, { status: 404, headers });
+const user = Astro.locals.user;
+if (!hasAreaAccess(user, 'learning')) return new Response(null, { status: 403, headers });
+if (Astro.request.method !== 'GET' && Astro.request.method !== 'HEAD') {
+  return new Response(null, { status: 405, headers: { ...headers, allow: 'GET, HEAD' } });
+}
+Astro.response.headers.set('cache-control', 'no-store');
+const lang = userLocale(user!.lang, Astro.locals.locales);
+const [programs, setup] = await Promise.all([
+  listLearningStaffPrograms(Astro.locals.db), getLearningSetupState(Astro.locals.db),
+]);
+const connection = setup.firstActiveConnection;
+const coursesHref = connection === null ? null
+  : `/admin/learning/${connection.provider === 'canvas' ? 'canvas' : 'google'}/courses?connection_id=${connection.connectionId}`;
+const saved = Astro.url.searchParams.get('saved') === 'program';
+const error = Astro.url.searchParams.get('error');
+---
+
+<Admin title={t(lang, 'admin.learning.programs.title')}>
+  <a class={btnSecondary} href="/admin/learning">{t(lang, 'admin.learning.back')}</a>
+  <div class="mt-6"><MemberPageHeader title={t(lang, 'admin.learning.programs.title')} description={t(lang, 'admin.learning.programs.intro')} eyebrow={t(lang, 'admin.learning.title')} /></div>
+  {saved && <p role="status" class="mt-4 max-w-3xl rounded-card bg-success/10 px-4 py-3 text-sm text-success">{t(lang, 'admin.learning.saved')}</p>}
+  {error && <p role="alert" class="mt-4 max-w-3xl rounded-card bg-danger/10 px-4 py-3 text-sm text-danger">
+    {t(lang, error === 'name' ? 'admin.learning.programs.nameInvalid'
+      : error === 'name_long' ? 'admin.learning.programs.nameTooLong' : 'admin.learning.failed')}
+  </p>}
+
+  <form method="post" action="/admin/learning/save-program" class={`mt-6 max-w-3xl ${card} flex flex-wrap items-end gap-3`}>
+    <input type="hidden" name="action" value="create" />
+    <label class={`${lab} min-w-0 flex-1`}>{t(lang, 'admin.learning.programs.name')}
+      <input class={tin} name="display_name" required maxlength="100" autocomplete="off" />
+    </label>
+    <button class={btn} type="submit">{t(lang, 'admin.learning.programs.create')}</button>
+  </form>
+
+  {programs.length === 0 && <p class={`mt-6 max-w-3xl ${card} text-ink-muted`}>{t(lang, 'admin.learning.programs.empty')}</p>}
+  {coursesHref && programs.some((program) => program.status === 'active') && (
+    <p class="mt-6"><a class={btn} href={coursesHref}>{t(lang, 'admin.learning.setup.course')}</a></p>
+  )}
+  <div class="mt-6 grid max-w-3xl gap-4">
+    {programs.map((program) => (
+      <article class={card} data-program={program.programId} data-status={program.status}>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-display text-lg font-bold">{program.displayName}</h2>
+          {program.status === 'archived' && <span class={badge}>{t(lang, 'admin.learning.programs.archived')}</span>}
+        </div>
+        <p class="mt-1 text-sm text-ink-muted">{t(lang, 'admin.learning.programs.courses', { count: program.courseCount })}</p>
+        <form method="post" action="/admin/learning/save-program" class="mt-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="action" value="rename" />
+          <input type="hidden" name="program_id" value={program.programId} />
+          <label class={`${lab} min-w-0 flex-1`}>{t(lang, 'admin.learning.programs.name')}
+            <input class={tin} name="display_name" value={program.displayName} required maxlength="100" autocomplete="off" />
+          </label>
+          <button class={btnSecondary} type="submit" aria-label={`${t(lang, 'admin.learning.programs.rename')}: ${program.displayName}`}>{t(lang, 'admin.learning.programs.rename')}</button>
+        </form>
+        <form method="post" action="/admin/learning/save-program" class="mt-4">
+          <input type="hidden" name="action" value={program.status === 'active' ? 'archive' : 'restore'} />
+          <input type="hidden" name="program_id" value={program.programId} />
+          {program.status === 'active' && <p class="mb-2 text-sm text-ink-muted">{t(lang, 'admin.learning.programs.archiveHint')}</p>}
+          <button class={btnSecondary} type="submit" aria-label={`${t(lang, program.status === 'active' ? 'admin.learning.programs.archive' : 'admin.learning.programs.restore')}: ${program.displayName}`}>
+            {t(lang, program.status === 'active' ? 'admin.learning.programs.archive' : 'admin.learning.programs.restore')}
+          </button>
+        </form>
+      </article>
+    ))}
+  </div>
+</Admin>

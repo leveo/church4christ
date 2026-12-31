@@ -1190,7 +1190,7 @@ describe('operation and request scope validation', () => {
       normalizeLearningSyncEnrollmentsRequest({ subject: courseSubject, page: pageRequest, operation: operationFor('course-42', null, null) }, NOW),
       normalizeLearningSyncActivitiesRequest({ subject: courseSubject, page: pageRequest, operation: operationFor('course-42', null, null) }, NOW),
       normalizeLearningSyncResourcesRequest({ subject: activitySubject, page: pageRequest, operation: operationFor('course-42', 'activity-3', null) }, NOW),
-      normalizeLearningSyncSubmissionsRequest({ subject: submissionSubject, page: pageRequest, operation: operationFor('course-42', 'activity-3', 'enrollment-9') }, NOW),
+      normalizeLearningSyncSubmissionsRequest({ subject: submissionSubject, externalUserIds: null, page: pageRequest, operation: operationFor('course-42', 'activity-3', 'enrollment-9') }, NOW),
       normalizeLearningBuildLaunchRequest({ subject: activitySubject, operation: operationFor('course-42', 'activity-3', null) }, NOW),
     ];
     expect(requests.every(Object.isFrozen)).toBe(true);
@@ -1198,6 +1198,15 @@ describe('operation and request scope validation', () => {
       subject: activitySubject, page: pageRequest,
       operation: operationFor('course-42', 'other-activity', null),
     }, NOW));
+    const wholeCourse = (externalUserIds: unknown) => ({
+      subject: { ...courseSubject, externalActivityId: null, externalEnrollmentId: null },
+      externalUserIds, page: pageRequest, operation: operationFor('course-42', null, null),
+    });
+    expect(normalizeLearningSyncSubmissionsRequest(wholeCourse(['a', 'b']), NOW).externalUserIds).toEqual(['a', 'b']);
+    // An empty or repeated list could be read as "everyone" by a provider.
+    for (const wrong of [[], ['a', 'a'], [''], 'a', undefined]) {
+      expectInvalid(() => normalizeLearningSyncSubmissionsRequest(wholeCourse(wrong), NOW));
+    }
   });
 
   it('rejects provider, connection, course, activity, and enrollment scope mismatch for every method', () => {
@@ -1229,7 +1238,7 @@ describe('operation and request scope validation', () => {
         subject: activitySubject, page: pageRequest, operation: operationFor('course-42', 'other-activity', null),
       }],
       [normalizeLearningSyncSubmissionsRequest, {
-        subject: submissionSubject, page: pageRequest,
+        subject: submissionSubject, externalUserIds: null, page: pageRequest,
         operation: operationFor('course-42', 'activity-3', 'other-enrollment'),
       }],
       [normalizeLearningBuildLaunchRequest, {
@@ -1662,6 +1671,7 @@ describe('provider invocation boundary', () => {
       method: 'syncSubmissions',
       request: {
         subject: { ...activityScope('activity-4'), externalEnrollmentId: null },
+        externalUserIds: null,
         page: pageRequest,
         operation: operationInput({ scope: activityScope('activity-4') }),
       },
@@ -1676,6 +1686,7 @@ describe('provider invocation boundary', () => {
       method: 'syncSubmissions',
       request: {
         subject: { ...activityScope('activity-3'), externalEnrollmentId: 'enrollment-b' },
+        externalUserIds: null,
         page: pageRequest,
         operation: operationInput({ scope: {
           ...activityScope('activity-3'), externalEnrollmentId: 'enrollment-b',
@@ -1713,6 +1724,7 @@ describe('provider invocation boundary', () => {
         provider: 'canvas', connectionId: 7, externalCourseId: 'course-42',
         externalActivityId: 'activity-3', externalEnrollmentId: null,
       },
+      externalUserIds: null,
       page: { pageSize: 50, pageNumber: 1, pageToken: null },
       operation,
     };

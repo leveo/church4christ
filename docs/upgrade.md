@@ -987,3 +987,33 @@ If it returns a row, you installed or updated from `main` in those days:
 
 When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
 with the normal migrate command, even if they already ran a later number.
+
+## Learning: programs, participant links and larger classes (after 1.9.1)
+
+- **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
+  (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
+  (`npm run db:migrate:supabase`). It replaces one trigger so that staff can remove a participant
+  link, and adds two counters to `learning_sync_runs` for the items a synchronization left out. They
+  start at 0. No stored record changes.
+- **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
+  whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
+  is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
+  class at a time, so press **Sync now** for each class after you deploy. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
+- **Members see courses only through a link that staff confirmed.** Links that already exist keep
+  working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
+  beside each course to link everyone else.
+- **People who are inactive, deleted, merged, or no longer in the connection's campus** stop seeing
+  Learning courses.
+- **Google Classroom email permission is optional.** Existing connections keep working without it.
+  To get suggestions, add the scope to your consent screen and authorize again with the box ticked;
+  see the [deployment runbook](deploy.md#google-classroom-oauth-and-optional-pubsub).
+- **Canvas needs one new API permission.** Add
+  `url:GET|/api/v1/courses/:course_id/students/submissions` to the Canvas developer key before you
+  deploy, then authorize each Canvas connection again. Until then its synchronization may stop and ask
+  staff to authorize; members keep the last result. See the
+  [deployment runbook](deploy.md#canvas-oauth-and-signed-live-events).
+- **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
+  secrets that you already set.
+- **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
+- **Setup doctor** expects the new migration to be recorded.
+- No down migration. The previous version runs with the changed trigger and the two extra columns.

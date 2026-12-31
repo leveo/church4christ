@@ -32,9 +32,15 @@ type RunningChild = ChildProcess & { stdout: Readable; stderr: Readable };
 const spawnFailures = new WeakMap<ChildProcess, Error>();
 const SECRET_ENV = /^(?:DATABASE_URL|SUPABASE(?:_|$)|STRIPE(?:_|$)|CLOUDFLARE(?:_|$)|CF_|D1_|SESSION_SECRET$|AUTH_|EMAIL_|WRANGLER_)/;
 
+/**
+ * Vitest sets NODE_ENV=test. An operator's shell does not, and with it `astro build` bundles
+ * development builds of its libraries, so the installation under test would not be the real one.
+ */
+const RUNNER_ENV = new Set(['NODE_ENV']);
+
 export function childEnvironment(explicit: Environment = {}) {
   const clean: Environment = {};
-  for (const [key, value] of Object.entries(process.env)) if (!SECRET_ENV.test(key)) clean[key] = value;
+  for (const [key, value] of Object.entries(process.env)) if (!SECRET_ENV.test(key) && !RUNNER_ENV.has(key)) clean[key] = value;
   return { ...clean, ...explicit };
 }
 

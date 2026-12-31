@@ -5,7 +5,7 @@ import {
   type LearningCredentialEnvelope,
   type LearningCredentialKeyRing,
 } from './learningCredentials';
-import { CANVAS_REQUIRED_SCOPES } from './learningCanvasProvider';
+import { CANVAS_EARLIER_SCOPES, CANVAS_REQUIRED_SCOPES } from './learningCanvasProvider';
 import {
   LEARNING_LIMITS,
   learningValidation,
@@ -176,22 +176,25 @@ export async function createCanvasOAuthAuthorizationRequest(rawInput: {
   }
 }
 
+type CanvasScopes = typeof CANVAS_REQUIRED_SCOPES | typeof CANVAS_EARLIER_SCOPES;
+
 export interface CanvasCredential {
   readonly version: 1;
   readonly accessToken: string;
   readonly refreshToken: string;
   readonly accessTokenExpiresAt: string;
-  readonly grantedScopes: typeof CANVAS_REQUIRED_SCOPES;
+  readonly grantedScopes: CanvasScopes;
 }
 
-function canonicalScopes(value: unknown): typeof CANVAS_REQUIRED_SCOPES {
+function canonicalScopes(value: unknown, accepted: readonly CanvasScopes[]): CanvasScopes {
   const raw = bounded(value, 8_192);
   const scopes = raw.split(' ');
   if (scopes.some((scope) => scope.length === 0) || new Set(scopes).size !== scopes.length) invalid();
   const actual = [...scopes].sort();
-  const expected = [...CANVAS_REQUIRED_SCOPES].sort();
-  if (actual.length !== expected.length || actual.some((scope, index) => scope !== expected[index])) invalid();
-  return CANVAS_REQUIRED_SCOPES;
+  return accepted.find((candidate) => {
+    const expected = [...candidate].sort();
+    return actual.length === expected.length && actual.every((scope, index) => scope === expected[index]);
+  }) ?? invalid();
 }
 
 function normalizeCredential(value: unknown): CanvasCredential {
@@ -199,17 +202,16 @@ function normalizeCredential(value: unknown): CanvasCredential {
     'version', 'accessToken', 'refreshToken', 'accessTokenExpiresAt', 'grantedScopes',
   ]);
   if (row.version !== 1) invalid();
-  const scopes = learningValidation.dataArray(row.grantedScopes, CANVAS_REQUIRED_SCOPES.length);
-  if (
-    scopes.length !== CANVAS_REQUIRED_SCOPES.length
-    || scopes.some((scope, index) => scope !== CANVAS_REQUIRED_SCOPES[index])
-  ) invalid();
+  const scopes = learningValidation.dataArray(row.grantedScopes, CANVAS_EARLIER_SCOPES.length);
+  const grantedScopes = [CANVAS_REQUIRED_SCOPES, CANVAS_EARLIER_SCOPES].find((candidate) => (
+    scopes.length === candidate.length && scopes.every((scope, index) => scope === candidate[index])
+  )) ?? invalid();
   return Object.freeze({
     version: 1,
     accessToken: asciiToken(row.accessToken, 8_192),
     refreshToken: asciiToken(row.refreshToken, 8_192),
     accessTokenExpiresAt: learningValidation.timestamp(row.accessTokenExpiresAt),
-    grantedScopes: CANVAS_REQUIRED_SCOPES,
+    grantedScopes,
   });
 }
 
@@ -222,9 +224,9 @@ export function normalizeCanvasTokenResponse(
   },
 ): CanvasCredential {
   try {
-    const row = exact(value, ['access_token', 'expires_in', 'token_type'], [
-      'refresh_token', 'scope', 'canvas_region', 'user',
-    ]);
+    // Fields this application does not know are ignored (RFC 6749, section 5.1) and never kept.
+    const row = learningValidation.dataRecord(value);
+    if (['access_token', 'expires_in', 'token_type'].some((key) => !Object.hasOwn(row, key))) invalid();
     const options = exact(rawOptions, ['nowEpochMs', 'requireRefreshToken', 'retainedRefreshToken']);
     const now = epoch(options.nowEpochMs);
     if (options.requireRefreshToken !== true && options.requireRefreshToken !== false) invalid();
@@ -232,7 +234,10 @@ export function normalizeCanvasTokenResponse(
     if (row.token_type !== 'Bearer' && row.token_type !== 'bearer') invalid();
     if (row.canvas_region !== undefined) bounded(row.canvas_region, 64);
     if (row.user !== undefined) learningValidation.dataRecord(row.user);
-    if (row.scope !== undefined) canonicalScopes(row.scope);
+    // A new authorization must grant the current list; refreshing an earlier one returns its own list.
+    const grantedScopes = row.scope === undefined ? CANVAS_REQUIRED_SCOPES : canonicalScopes(
+      row.scope, options.requireRefreshToken ? [CANVAS_REQUIRED_SCOPES] : [CANVAS_REQUIRED_SCOPES, CANVAS_EARLIER_SCOPES],
+    );
     const returnedRefresh = row.refresh_token === undefined ? null : asciiToken(row.refresh_token, 8_192);
     const retained = options.retainedRefreshToken === null
       ? null : asciiToken(options.retainedRefreshToken, 8_192);
@@ -244,7 +249,7 @@ export function normalizeCanvasTokenResponse(
       accessToken: asciiToken(row.access_token, 8_192),
       refreshToken: safeRefreshToken,
       accessTokenExpiresAt: new Date(now + expiresIn * 1_000).toISOString(),
-      grantedScopes: CANVAS_REQUIRED_SCOPES,
+      grantedScopes,
     });
   } catch (error) {
     if (error instanceof LearningCanvasAuthError) throw error;
@@ -507,7 +512,8 @@ export async function refreshCanvasAccessTokenForCleanup(rawInput: {
   }
   if (received.response.status === 400) {
     const body = await readBoundedJson(received.response, rawInput.signal, received.deadlineAt);
-    const error = exact(body, ['error'], ['error_description']);
+    // Such an answer may name more, for example `error_uri` (RFC 6749, section 5.2).
+    const error = learningValidation.dataRecord(body);
     if (error.error === 'invalid_grant') {
       if (error.error_description !== undefined) bounded(error.error_description, 1_024);
       return Object.freeze({ status: 'provider_absent' as const });
@@ -554,6 +560,10 @@ export async function revokeCanvasAccessToken(rawInput: {
 function envelopeFromRow(row: Record<string, unknown>, prefix: string): LearningCredentialEnvelope {
   const ciphertext = databaseBytes(row[`${prefix}ciphertext`], 16, 16_384);
   const nonce = databaseBytes(row[`${prefix}nonce`], 12, 12);
+  // The expiry is authenticated with the ciphertext exactly as it was written, so it is checked here
+  // but never rewritten: the validator would turn "…950Z" into "…95Z" and decryption would fail.
+  const expiresAt = row.expires_at === null ? null : row.expires_at as string;
+  if (expiresAt !== null) learningValidation.timestamp(expiresAt);
   return Object.freeze({
     ciphertext,
     nonce,
@@ -561,7 +571,7 @@ function envelopeFromRow(row: Record<string, unknown>, prefix: string): Learning
     keyVersion: dbInteger(row.key_version),
     envelopeVersion: row.envelope_version === 1 || row.envelope_version === 2
       ? row.envelope_version : invalid(),
-    expiresAt: row.expires_at === null ? null : learningValidation.timestamp(row.expires_at),
+    expiresAt,
   });
 }
 
@@ -641,13 +651,13 @@ export async function beginCanvasOAuthState(
           AND deleted_at IS NULL AND operation_marker IS NULL`)
         .bind(marker, challenge.expiresAt, connectionId, baseUrl, expectedRevision),
       db.prepare(`INSERT INTO learning_canvas_oauth_states
-        (connection_id,state_hash,session_hash,actor_person_id,connection_revision,base_url,redirect_uri,
+        (campus_id,connection_id,state_hash,session_hash,actor_person_id,connection_revision,base_url,redirect_uri,
          verifier_ciphertext,verifier_nonce,algorithm,key_version,envelope_version,expires_at,claim_marker,created_at)
-        SELECT id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,?11,NULL,datetime('now')
+        SELECT campus_id,id,?1,?2,?3,revision,?4,?5,?6,?7,?8,?9,?10,?11,NULL,datetime('now')
         FROM learning_provider_connections
         WHERE id=?12 AND provider='canvas' AND base_url=?4 AND revision=?13 AND operation_marker=?14
         ON CONFLICT(connection_id) DO UPDATE SET
-          state_hash=excluded.state_hash,session_hash=excluded.session_hash,
+          campus_id=excluded.campus_id,state_hash=excluded.state_hash,session_hash=excluded.session_hash,
           actor_person_id=excluded.actor_person_id,connection_revision=excluded.connection_revision,
           base_url=excluded.base_url,redirect_uri=excluded.redirect_uri,
           verifier_ciphertext=excluded.verifier_ciphertext,verifier_nonce=excluded.verifier_nonce,
@@ -810,15 +820,15 @@ export async function completeCanvasOAuthState(
   try {
     const results = await db.batch([
       db.prepare(`INSERT INTO learning_provider_credentials
-        (connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
-        SELECT s.connection_id,?1,?2,?3,?4,?5,NULL,datetime('now')
+        (campus_id,connection_id,ciphertext,nonce,algorithm,key_version,envelope_version,expires_at,updated_at)
+        SELECT c.campus_id,s.connection_id,?1,?2,?3,?4,?5,NULL,datetime('now')
         FROM learning_canvas_oauth_states s JOIN learning_provider_connections c ON c.id=s.connection_id
         WHERE s.connection_id=?6 AND s.connection_revision=?7 AND s.actor_person_id=?8
           AND s.base_url=?9 AND s.redirect_uri=?10 AND s.claim_marker=?11
           AND c.provider='canvas' AND c.base_url=?9 AND c.revision=s.connection_revision
           AND c.operation_marker IS NULL
         ON CONFLICT(connection_id) DO UPDATE SET
-          ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
+          campus_id=excluded.campus_id,ciphertext=excluded.ciphertext,nonce=excluded.nonce,algorithm=excluded.algorithm,
           key_version=excluded.key_version,envelope_version=excluded.envelope_version,
           expires_at=NULL,updated_at=datetime('now')`)
         .bind(
