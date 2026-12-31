@@ -8,6 +8,7 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../layouts/Admin.astro';
 import LocaleFields from '../../../components/admin/LocaleFields.astro';
+import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import GivingFundSelect from '../../../components/admin/GivingFundSelect.astro';
 import { listFunds, type Fund } from '../../../lib/fundDb';
 import { t } from '../../../lib/i18n';
@@ -24,6 +25,7 @@ import {
   listTripPhotos,
   removeTripPhoto,
   setTripCover,
+  tripCampusDb,
   tripSlugTaken,
   updateTrip,
   TRIP_STATUSES,
@@ -34,18 +36,25 @@ import {
 import { parseTripForm } from '../../../lib/missionForms';
 import { SUPPORTED_LOCALES, localePath, type Locale, type SupportedLocale } from '../../../lib/locales';
 import { badForm, readFormData } from '../../../lib/http';
+import { staffCampus } from '../../../lib/staffCampus';
 
 export const prerender = false;
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || hasAreaAccess(user, 'missions'))) return new Response(null, { status: 403 });
 const lang: Locale = user.lang ?? 'en';
-const db = Astro.locals.db;
 const media = (env as unknown as { MEDIA: MediaBucket }).MEDIA;
 const isNew = Astro.params.id === 'new';
 const id = isNew ? null : /^\d+$/.test(Astro.params.id ?? '') ? Number(Astro.params.id) : NaN;
 if (Number.isNaN(id)) return new Response(null, { status: 404 });
-const existing = id ? await getTrip(db, id, lang) : null;
+// Under All campuses a trip is edited in its own campus (with that campus's funds and
+// uploads); a new one needs a campus first.
+const target = id ? { db: await tripCampusDb(Astro.locals.db, id), choices: null } : await staffCampus(Astro.locals.db);
+const db = target.db ?? Astro.locals.db;
+// Read through the request database: under All campuses, texts and photos that an earlier edit
+// stored under another campus are still shown, and saving brings the texts back.
+const readDb = Astro.locals.db;
+const existing = id ? await getTrip(readDb, id, lang) : null;
 if (id && !existing) return new Response(null, { status: 404 });
 // "Support this mission" links to a Giving fund, offered only while Giving is on.
 const givingOn = Astro.locals.modules.has('giving');
@@ -61,10 +70,12 @@ const here = id ? `/admin/missions/${id}` : '/admin/missions/new';
 
 let errors: Record<string, string> = {};
 let values: Record<string, string> = {};
-let texts: Partial<Record<SupportedLocale, TripText>> = id ? await getTripTexts(db, id) : {};
+let texts: Partial<Record<SupportedLocale, TripText>> = id ? await getTripTexts(readDb, id) : {};
 let failed = false;
 
-if (Astro.request.method === 'POST') {
+if (target.choices && Astro.request.method === 'POST') {
+  Astro.response.status = 409;
+} else if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = String(fd.get('_action') ?? 'save');
@@ -74,7 +85,7 @@ if (Astro.request.method === 'POST') {
   }
   if (id && action === 'remove_photo') {
     const photoId = Number(fd.get('photo_id'));
-    if (Number.isInteger(photoId)) await removeTripPhoto(db, id, photoId);
+    if (Number.isInteger(photoId)) await removeTripPhoto(readDb, id, photoId);
     return Astro.redirect(`${here}?saved=1#photos`, 303);
   }
   if (id && action === 'remove_cover') {
@@ -129,7 +140,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const photos = id ? await listTripPhotos(db, id) : [];
+const photos = id ? await listTripPhotos(readDb, id) : [];
 const v = (k: string, fallback: string) => values[k] ?? fallback;
 const err = (k: string) => (errors[k] ? t(lang, errors[k]) : '');
 const field = (f: (typeof TRIP_TEXT_FIELDS)[number]) => Object.fromEntries(Object.entries(texts).map(([k, x]) => [k, x?.[f] ?? '']));
@@ -144,11 +155,17 @@ const cover = mediaPath(existing?.cover_media_key);
     <h1 class="font-display text-display-lg font-bold">{heading}</h1>
     {existing?.status === 'published' && <a class={btnSecondary} href={localePath(lang, `/missions/${existing.slug}`)}>{t(lang, 'missions.admin.viewPublic')}</a>}
   </div>
+  {target.choices && Astro.request.method === 'POST' && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.chooseCampus.refused')}</p>}
   {Astro.url.searchParams.has('saved') && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'missions.admin.saved')}</p>}
   {photoErr && <p class={`mt-4 ${noticeErr}`}>{t(lang, photoErr)}</p>}
   {failed && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'missions.admin.saveFailed')}</p>}
   {Object.keys(errors).length > 0 && <p class={`mt-4 ${errorText}`}>{t(lang, 'admin.form.fixErrors')}</p>}
 
+  {target.choices ? (
+    <div class={`${card} mt-6 max-w-3xl`}>
+      <ChooseCampus lang={lang} choices={target.choices} next="/admin/missions/new" hint={t(lang, 'missions.admin.chooseCampus')} />
+    </div>
+  ) : (
   <form method="post" enctype="multipart/form-data" class={`${card} mt-6 max-w-3xl space-y-5`}>
     <input type="hidden" name="_action" value="save" />
     <LocaleFields name="title" label={t(lang, 'missions.admin.field.title')} values={field('title')} maxlength={200} lang={lang} error={errors.title} />
@@ -194,6 +211,7 @@ const cover = mediaPath(existing?.cover_media_key);
       <a href="/admin/missions" class={btnSecondary}>{t(lang, 'missions.admin.cancel')}</a>
     </div>
   </form>
+  )}
 
   {existing && (
     <>

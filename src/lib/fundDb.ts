@@ -9,6 +9,7 @@ import type { AppDb } from './appDb';
 import { i18nJoin, type Locale } from './db';
 import { recordGivingAudit } from './givingAudit';
 import { isUniqueViolation } from './dbErrors';
+import { recordCampusDb, staffCampusDb } from './staffCampus';
 
 export interface Fund {
   id: number;
@@ -36,11 +37,19 @@ function fundSelect(locale: Locale): { select: string; joins: string } {
   };
 }
 
-/** Active-and-inactive funds (or active only), localized name with en fallback,
- *  ordered by sort then id. */
-export async function listFunds(db: AppDb, locale: Locale, opts: { activeOnly?: boolean } = {}): Promise<Fund[]> {
+/** Active-and-inactive funds (or active only), localized name with en fallback, ordered by
+ *  sort then id. `openCampusesOnly` leaves out closed campuses, for the pages where people give. */
+export async function listFunds(
+  db: AppDb,
+  locale: Locale,
+  opts: { activeOnly?: boolean; openCampusesOnly?: boolean } = {},
+): Promise<Fund[]> {
   const { select, joins } = fundSelect(locale);
-  const where = opts.activeOnly ? 'WHERE f.active = 1' : '';
+  const conditions = [
+    ...(opts.activeOnly ? ['f.active = 1'] : []),
+    ...(opts.openCampusesOnly ? ['f.campus_id IN (SELECT id FROM campuses WHERE active = 1)'] : []),
+  ];
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { results } = await db
     .prepare(
       `SELECT ${select}
@@ -68,6 +77,15 @@ export async function getFund(db: AppDb, locale: Locale, id: number): Promise<Fu
 }
 
 /**
+ * The database for changing an existing fund. Under All campuses this refuses like a new
+ * fund; with a single active campus it is the fund's own campus, which may be a closed one.
+ */
+async function fundCampusDb(requestDb: AppDb, id: number): Promise<AppDb> {
+  await staffCampusDb(requestDb);
+  return recordCampusDb(requestDb, 'funds', id);
+}
+
+/**
  * Insert (id absent) or update (id present) a fund plus its locale names in one
  * pass. The i18n rows are upserted on their (fund_id, locale) primary key so a
  * rename overwrites in place. The en row is always written; a blank/whitespace
@@ -79,9 +97,13 @@ export async function getFund(db: AppDb, locale: Locale, id: number): Promise<Fu
  * number — trips the UNIQUE(fund_number) index and is mapped to a clean
  * 'fund_number_taken' throw (never a raw 500), mirroring the pre-check-free
  * race mapping the people/household writers use. Returns the fund id.
+ *
+ * Every campus has its own funds and its own default, so under All campuses this
+ * refuses with CampusRequiredError; an id the selected campus does not have throws
+ * 'fund_not_found'. Neither writes anything.
  */
 export async function saveFund(
-  db: AppDb,
+  requestDb: AppDb,
   input: {
     id?: number;
     fund_number: string;
@@ -97,16 +119,20 @@ export async function saveFund(
     actorPersonId?: number;
   },
 ): Promise<number> {
+  const db = input.id != null ? await fundCampusDb(requestDb, input.id) : await staffCampusDb(requestDb);
   try {
     let fundId: number;
     if (input.id != null) {
-      await db
+      const updated = await db
         .prepare(
           `UPDATE funds SET fund_number = ?1, active = ?2, sort = ?3, tax_deductible = COALESCE(?4, tax_deductible),
                   updated_at = datetime('now') WHERE id = ?5`,
         )
         .bind(input.fund_number, input.active, input.sort, input.tax_deductible ?? null, input.id)
         .run();
+      // Stop here: the name rows below are keyed by fund only and would rename a fund
+      // of another campus.
+      if (updated.meta.changes === 0) throw new Error('fund_not_found');
       fundId = input.id;
     } else {
       // Inserted non-default; the default flag moves in the batch below so the
@@ -122,11 +148,11 @@ export async function saveFund(
     const descZh = (input.description_zh ?? '').trim();
     const statements = [
       db
-        .prepare(`INSERT INTO fund_i18n (fund_id, locale, name, description) VALUES (?1, 'en', ?2, ?3) ON CONFLICT (fund_id, locale) DO UPDATE SET name = excluded.name, description = excluded.description`)
+        .prepare(`INSERT INTO fund_i18n (fund_id, locale, name, description) VALUES (?1, 'en', ?2, ?3) ON CONFLICT (fund_id, locale) DO UPDATE SET name = excluded.name, description = excluded.description, campus_id = excluded.campus_id`)
         .bind(fundId, input.name_en, descEn),
       nameZh
         ? db
-            .prepare(`INSERT INTO fund_i18n (fund_id, locale, name, description) VALUES (?1, 'zh', ?2, ?3) ON CONFLICT (fund_id, locale) DO UPDATE SET name = excluded.name, description = excluded.description`)
+            .prepare(`INSERT INTO fund_i18n (fund_id, locale, name, description) VALUES (?1, 'zh', ?2, ?3) ON CONFLICT (fund_id, locale) DO UPDATE SET name = excluded.name, description = excluded.description, campus_id = excluded.campus_id`)
             .bind(fundId, nameZh, descZh)
         : db.prepare(`DELETE FROM fund_i18n WHERE fund_id = ?1 AND locale = 'zh'`).bind(fundId),
     ];
@@ -149,9 +175,11 @@ export async function saveFund(
   }
 }
 
-/** Flip a fund's active flag (quick list action). */
-export async function toggleFundActive(db: AppDb, id: number, actorPersonId?: number): Promise<void> {
-  await db.prepare(`UPDATE funds SET active = 1 - active, updated_at = datetime('now') WHERE id = ?1`).bind(id).run();
+/** Flip a fund's active flag (quick list action). Refuses like saveFund. */
+export async function toggleFundActive(requestDb: AppDb, id: number, actorPersonId?: number): Promise<void> {
+  const db = await fundCampusDb(requestDb, id);
+  const updated = await db.prepare(`UPDATE funds SET active = 1 - active, updated_at = datetime('now') WHERE id = ?1`).bind(id).run();
+  if (updated.meta.changes === 0) throw new Error('fund_not_found');
   if (actorPersonId) await recordGivingAudit(db, { actorPersonId, action: 'fund_saved', refId: id });
 }
 

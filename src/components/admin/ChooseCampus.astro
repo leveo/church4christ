@@ -1,0 +1,25 @@
+---
+// Shown instead of a form that needs one campus while All campuses is selected.
+import { t } from '../../lib/i18n';
+import { btn } from '../../lib/adminUi';
+import type { Locale } from '../../lib/locales';
+import type { CampusChoice } from '../../lib/staffCampus';
+
+interface Props {
+  lang: Locale;
+  choices: CampusChoice[];
+  /** Page to return to once the campus is selected. */
+  next: string;
+  hint: string;
+}
+const { lang, choices, next, hint } = Astro.props;
+---
+
+<section class="space-y-4" data-choose-campus>
+  <h2>{t(lang, 'admin.learning.page.chooseCampus')}</h2>
+  <p class="text-sm text-ink-muted">{hint}</p>
+  <form method="post" action="/campus/switch" class="flex flex-wrap gap-3">
+    <input type="hidden" name="next" value={next} />
+    {choices.map((campus) => <button class={btn} type="submit" name="campus" value={campus.slug}>{campus.name}</button>)}
+  </form>
+</section>

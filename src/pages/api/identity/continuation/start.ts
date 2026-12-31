@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import type { DbEnv } from '../../../../lib/dbProvider';
 import type { EmailEnv } from '../../../../lib/email';
 import { getFund } from '../../../../lib/fundDb';
+import { getFundCampus } from '../../../../lib/givingDb';
 import { getOpenEvent, listQuestions, listTicketTypes } from '../../../../lib/regDb';
 import { validateSubmission } from '../../../../lib/regManage';
 import { bagFromFormData, submissionFromBag } from '../../../../lib/regPublic';
@@ -55,6 +56,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       // No Stripe for the current mode means no checkout to continue into.
       if (stripeConfiguredMode(env as unknown as StripeEnv) === null) throw new Error('identity_continuation_invalid');
       const fundId = Number(form.get('fund_id'));
+      // This form is for visitors. A page left open from before signing in can send it under All
+      // campuses; a fund of another campus is then refused here, before any payment.
+      if (locals.campusMode !== 'campus' && await getFundCampus(locals.rawDb, fundId) !== campusId) throw new Error('identity_continuation_invalid');
       const amount = Number(form.get('amount'));
       const amountCents = Number.isFinite(amount) ? Math.round(amount * 100) : NaN;
       const fund = await getFund(locals.db, locale, fundId);

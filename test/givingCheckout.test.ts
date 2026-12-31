@@ -2,6 +2,7 @@
 // turns a dollars string into integer cents and enforces the $1.00–$99,999.99
 // band; parseFrequency whitelists the three cadences. These are the bits of the
 // checkout endpoint that are worth unit-testing away from the request lifecycle.
+import { campusIdForDatabase } from '../src/lib/campusScope';
 import { describe, expect, it, vi } from 'vitest';
 import giveFormSource from '../src/pages/[locale]/give.astro?raw';
 import {
@@ -157,12 +158,14 @@ describe('stable giving Checkout browser identity', () => {
     sessionSecret: SESSION_SECRET,
     stripeEnv: { STRIPE_MODE: 'test', STRIPE_SECRET_KEY: 'sk_test_route', STRIPE_WEBHOOK_SECRET: 'whsec_route', APP_ORIGIN: 'https://church.example' },
     getFund: vi.fn(async () => ({ id: 7, name: 'General', active: 1 })),
+    getFundCampus: vi.fn(async () => 1),
     getSetting: vi.fn(async () => 'usd'),
     getStripeCustomer: vi.fn(async () => null),
     createOneTimeCheckout: vi.fn(async () => ({ id: 'cs_test_give', url: 'https://checkout.stripe.com/c/pay/cs_test_give' })),
     createRecurringCheckout: vi.fn(async () => ({ id: 'cs_test_give', url: 'https://checkout.stripe.com/c/pay/cs_test_give' })),
     attachIdentitySource: vi.fn(async () => ({})),
     getSessionEpoch: vi.fn(async () => 0),
+    getDonorCampus: vi.fn(async (_db: unknown, _person: number, fundCampus: number) => fundCampus),
     ...overrides,
   });
 
@@ -184,6 +187,37 @@ describe('stable giving Checkout browser identity', () => {
     expect(dependencies.getStripeCustomer).toHaveBeenCalledWith(expect.anything(), 9, true);
     const call = dependencies.createRecurringCheckout.mock.calls[0] as unknown as unknown[];
     expect(call[1]).toMatchObject({ interval: 'year', campusId: 1 });
+  });
+
+  it('under All campuses gives to the campus of the chosen fund, never to a fixed one', async () => {
+    const dependencies = deps({ getFundCampus: vi.fn(async () => 2) });
+    const ctx = context(await signedForm()) as unknown as { locals: Record<string, unknown> };
+    ctx.locals.campusMode = 'all';
+    await createGivingCheckoutHandler(dependencies as never)(ctx as never);
+    const call = dependencies.createOneTimeCheckout.mock.calls[0] as unknown as unknown[];
+    expect(call[1]).toMatchObject({ fundId: 7, campusId: 2 });
+    expect((dependencies.attachIdentitySource.mock.calls[0] as unknown as unknown[])[2]).toMatchObject({ campusId: 2 });
+    // The fund and the currency are read in that campus.
+    expect(campusIdForDatabase((dependencies.getFund.mock.calls[0] as unknown as [never])[0])).toBe(2);
+    expect(campusIdForDatabase((dependencies.getSetting.mock.calls[0] as unknown as [never])[0])).toBe(2);
+  });
+
+  it('under All campuses takes no gift for a fund of a closed campus', async () => {
+    const dependencies = deps({ getFundCampus: vi.fn(async (_db: unknown, _fund: number, opts?: { openOnly?: boolean }) => (opts?.openOnly ? null : 2)) });
+    const ctx = context(await signedForm()) as unknown as { locals: Record<string, unknown> };
+    ctx.locals.campusMode = 'all';
+    const response = await createGivingCheckoutHandler(dependencies as never)(ctx as never);
+    expect(response.headers.get('location')).toBe('/en/give?error=fund');
+    expect(dependencies.createOneTimeCheckout).not.toHaveBeenCalled();
+  });
+
+  it('keeps the identity record in the donor\'s own campus when they give to another one under All campuses', async () => {
+    const dependencies = deps({ getFundCampus: vi.fn(async () => 2), getDonorCampus: vi.fn(async () => 1) });
+    const ctx = context(await signedForm()) as unknown as { locals: Record<string, unknown> };
+    ctx.locals.campusMode = 'all';
+    await createGivingCheckoutHandler(dependencies as never)(ctx as never);
+    expect((dependencies.attachIdentitySource.mock.calls[0] as unknown as unknown[])[2]).toMatchObject({ campusId: 1 });
+    expect((dependencies.createOneTimeCheckout.mock.calls[0] as unknown as unknown[])[1]).toMatchObject({ fundId: 7, campusId: 2 });
   });
 
   it('keeps the chosen fund when it sends a signed-in donor back to fix the form', async () => {

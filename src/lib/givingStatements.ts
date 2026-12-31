@@ -12,6 +12,7 @@ import { listStatementRecipients, statementTotals } from './givingDb';
 import type { EmailEnv } from './email';
 import { sendEmail } from './email';
 import { toUtcSql } from './dates';
+import { staffCampusDb } from './staffCampus';
 import { openDb, type DbEnv } from './dbProvider';
 import { canTakePayments } from './backendCapabilities';
 import { getRuntimeDefaultLocale, isSupportedLocale, type Locale } from './locales';
@@ -43,14 +44,18 @@ export interface StatementBatchSummary {
  * Queue a statement for every donor with statement-eligible giving in `year`. The
  * database passed in is the admin's campus-scoped request database, so a campus
  * finance team only ever queues its own donors. Returns the new batch id.
+ *
+ * A statement covers one campus and is sent with that campus's name and tax details,
+ * so under All campuses this refuses with CampusRequiredError and queues nothing.
  */
 export async function enqueueStatementBatch(
-  db: AppDb,
+  requestDb: AppDb,
   year: number,
   actorPersonId: number,
   opts: { batchId?: string } = {},
 ): Promise<{ batchId: string; queued: number }> {
   if (!Number.isSafeInteger(year) || year < 2000 || year > 2200) throw new Error('statement_year_invalid');
+  const db = await staffCampusDb(requestDb);
   const recipients = await listStatementRecipients(db, year);
   const batchId = opts.batchId ?? crypto.randomUUID().replaceAll('-', '').slice(0, 16);
   if (recipients.length > 0) {
@@ -184,7 +189,14 @@ async function deliver(
   if (lines.length === 0) return { kind: 'failed', error: 'nothing_to_report' };
   if (!env.APP_ORIGIN) return { kind: 'failed', error: 'app_origin_missing' };
   const identity = await getSiteIdentity(db, lang);
-  const link = `${env.APP_ORIGIN.replace(/\/+$/, '')}/${lang}/my/giving/statement/${row.year}`;
+  // The page shows one campus: the one the donor's browser remembers, or their first; a super
+  // administrator sees all at once. So the link names the campus this statement is for,
+  // unless the church has no other, active or closed.
+  const slug = await rawDb.prepare(
+    'SELECT slug FROM campuses c WHERE c.id = ?1 AND EXISTS (SELECT 1 FROM campuses o WHERE o.id <> ?1)',
+  ).bind(row.campus_id).first<string>('slug');
+  const which = slug ? `?campus=${encodeURIComponent(slug)}` : '';
+  const link = `${env.APP_ORIGIN.replace(/\/+$/, '')}/${lang}/my/giving/statement/${row.year}${which}`;
   const built = bilingualEmail({
     subjectKey: 'giving.statementEmail.subject',
     bodyKey: 'giving.statementEmail.body',

@@ -25,7 +25,8 @@ than published to npm.
   says that a notice is still waiting, what to do about a refused address, that no attempt is left, or that the request has ended.
   Operator impact: recoveries need a working mail service; keep Cloudflare's setting **Drop suppressed recipients** off for the sending
   domain; open requests follow the same rule. The new text on the case page was translated with AI help in the ten languages other
-  than English and Chinese. See [the rule](docs/features/member-identity.md#waiting-period-between-the-two-approvals).
+  than English and Chinese. See [the rule](docs/features/member-identity.md#waiting-period-between-the-two-approvals)
+  and the [upgrade notes](docs/upgrade.md#account-recoveries-and-serving-slots).
 - **A recovery request that has ended releases its new address** for a sign-up, a change of email or a new request. It is
   marked as expired, leaves the recovery queue and gets an entry in the audit history. Operator impact: none.
 - **A serving slot takes as many people as it needs,** also when several take it at the same moment, a leader assigns
@@ -33,6 +34,36 @@ than published to npm.
   raises the number of people needed. On D1 and Supabase. Operator impact: none.
 - **Email problems in the Worker log name the kind or the reason, not the address.** The email log records
   the recipient and, for a failed email, the code of the mail service. Operator impact: none.
+
+### Fixed
+
+- **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
+  and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
+  the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
+  own campus, with only that campus's funds. Check **Mission trips** in your main campus if a super administrator
+  created trips while All campuses was selected. Operator impact: no database migration; see the
+  [upgrade notes](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+- **The Stripe comparison in Reconcile now follows the selected campus.** Select **All campuses** to compare every payment,
+  also one that names no known fund. Operator impact: no database migration.
+- **Giving records stay with their campus when All campuses is selected.** A check or cash gift for a fund of
+  another campus was stored under the main campus and was then missing from the totals by fund, the export and the
+  annual statements of both campuses. Statements queued under All campuses went out for the main campus only, so
+  a donor of another campus could get none, or one with a wrong amount. Making a fund the default removed the
+  default of every other campus. Recording a gift, changing funds, and statements now ask for one campus first, and
+  the server refuses the change without one. A gift always takes the campus of its fund. A page left open for another
+  campus can no longer rename that campus's fund. Two related faults are fixed: an online gift made under All
+  campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
+  under the main campus. A payment from Stripe now always takes the campus of its fund, also when Stripe names another
+  one. With several campuses, the link in a statement email now names the campus the statement is for. The give page
+  preselects one fund and no longer offers funds of a closed campus. Under All campuses, a pledge that was stored under
+  the wrong campus is found again when the online form is sent twice, for an additional pledge, and for its confirmation email.
+  **Check your records if your church has, or had, several campuses** and a super administrator worked under All
+  campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
+  recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
+  An online gift that was paid but not recorded in the last 90 days can be replayed after the upgrade; the upgrade notes
+  explain how, and what to do about older ones.
+  Operator impact: no database migration; see
+  [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
 
 ## [1.9.2] - 2026-12-31
 

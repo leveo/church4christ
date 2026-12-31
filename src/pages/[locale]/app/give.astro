@@ -25,7 +25,7 @@ if (!tabs) {
 
 let funds: Awaited<ReturnType<typeof listFunds>> = [];
 try {
-  funds = await listFunds(db, locale, { activeOnly: true });
+  funds = await listFunds(db, locale, { activeOnly: true, openCampusesOnly: true });
 } catch (err) {
   console.error('member app giving: load failed', err);
 }

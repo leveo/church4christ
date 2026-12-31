@@ -6,6 +6,7 @@
 // batch per tick, and this page shows each batch's progress and any failures.
 import Admin from '../../../layouts/Admin.astro';
 import FinanceSurface from '../../../components/finance/FinanceSurface.astro';
+import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import FinanceHeader from '../../../components/finance/FinanceHeader.astro';
 import { financeCopy } from '../../../i18n/designFinance';
 import { t } from '../../../lib/i18n';
@@ -16,11 +17,14 @@ import { tin, lab, btn, th, td, noticeOk, noticeErr } from '../../../lib/adminUi
 import type { Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../lib/http';
+import { staffCampus } from '../../../lib/staffCampus';
 
 const user = Astro.locals.user;
 if (!user || !(hasAreaAccess(user, 'giving') || user.finance === 1)) return new Response(null, { status: 403 });
 const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.db;
+// Statements and the details printed on them belong to one campus.
+const target = await staffCampus(db);
 const copy = financeCopy(lang);
 
 const KEYS = [
@@ -33,14 +37,16 @@ const KEYS = [
 ] as const;
 
 let yearError = false;
-if (Astro.request.method === 'POST') {
+const refused = target.db === null && Astro.request.method === 'POST';
+if (refused) Astro.response.status = 409;
+if (target.db !== null && Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = String(fd.get('action') ?? '');
   if (action === 'settings') {
     const values: Record<string, string> = {};
     for (const key of KEYS) values[key] = String(fd.get(key) ?? '').trim().slice(0, 1000);
-    await setSettings(db, values);
+    await setSettings(target.db, values);
     return Astro.redirect('/admin/giving/statements?saved=1', 303);
   }
   if (action === 'queue') {
@@ -49,7 +55,7 @@ if (Astro.request.method === 'POST') {
     if (!Number.isInteger(year) || year < 2000 || year > Number(todayInTz().slice(0, 4))) {
       yearError = true;
     } else {
-      const { queued } = await enqueueStatementBatch(db, year, user.id);
+      const { queued } = await enqueueStatementBatch(target.db, year, user.id);
       return Astro.redirect(`/admin/giving/statements?queued=${queued}&year=${year}`, 303);
     }
   }
@@ -61,7 +67,7 @@ const queuedParam = params.get('queued');
 const queued = queuedParam !== null && /^\d{1,6}$/.test(queuedParam) ? Number(queuedParam) : null;
 const defaultYear = Number(todayInTz().slice(0, 4)) - 1;
 const [settings, batches, failures] = await Promise.all([
-  getSettings(db, [...KEYS]),
+  getSettings(target.db ?? db, [...KEYS]),
   listStatementBatches(db),
   listStatementFailures(db),
 ]);
@@ -73,6 +79,7 @@ const heading = t(lang, 'admin.giving.statements');
   <FinanceHeader locale={lang} title={heading} description={t(lang, 'admin.giving.statementsIntro')}>
     <a href="/admin/giving" class="text-primary hover:underline">&larr; {t(lang, 'admin.giving.ledger')}</a>
   </FinanceHeader>
+  {refused && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.chooseCampus.refused')}</p>}
   {saved && <p class={`mt-4 ${noticeOk}`} role="status">{t(lang, 'admin.form.saved')}</p>}
   {queued !== null && (
     <p class={`mt-4 ${queued > 0 ? noticeOk : noticeErr}`} role="status">
@@ -127,6 +134,9 @@ const heading = t(lang, 'admin.giving.statements');
     </div>
 
     <aside class="finance-side-form space-y-6">
+      {target.choices ? (
+        <ChooseCampus lang={lang} choices={target.choices} next="/admin/giving/statements" hint={t(lang, 'admin.giving.chooseCampusStatements')} />
+      ) : (<>
       <form method="post" class="space-y-4">
         <h2>{t(lang, 'admin.giving.statementSend')}</h2>
         <input type="hidden" name="action" value="queue" />
@@ -155,6 +165,7 @@ const heading = t(lang, 'admin.giving.statements');
           <textarea name="giving.statement_note.zh" rows="2" class={tin}>{settings['giving.statement_note.zh'] ?? ''}</textarea></label>
         <button type="submit" class={btn}>{t(lang, 'admin.form.save')}</button>
       </form>
+      </>)}
     </aside>
   </div>
 </FinanceSurface>
