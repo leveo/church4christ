@@ -611,7 +611,12 @@ export function learningLinkSuite(openDb: () => AppDb): void {
   );
   /** What staff are told about one class on the Learning page. */
   const leftOut = async (courseId: number) => {
-    const shown = (await listLearningAdminSyncCourses(db, 100)).find((row) => row.courseId === courseId);
+    let shown: Awaited<ReturnType<typeof listLearningAdminSyncCourses>>[number] | undefined;
+    for (let offset = 0, listed = 100; shown === undefined && listed === 100; offset += 100) {
+      const page = await listLearningAdminSyncCourses(db, 100, offset);
+      listed = page.length;
+      shown = page.find((row) => row.courseId === courseId);
+    }
     return shown && {
       skipped: shown.skippedCount, withheld: shown.withheldCount,
       ...(shown.unknownAudienceCount === 0 ? {} : { unknownAudience: shown.unknownAudienceCount }),
