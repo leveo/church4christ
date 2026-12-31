@@ -239,7 +239,10 @@ export async function suggestLearningPeople(
           OR EXISTS (SELECT 1 FROM household_contact_links household
             WHERE household.contact_point_id=contact.id AND household.ended_at IS NULL)
           OR EXISTS (SELECT 1 FROM people other
-            WHERE other.email=contact.normalized_value AND other.id<>owner.person_id AND other.deleted_at IS NULL))`)
+            WHERE other.email=contact.normalized_value AND other.id<>owner.person_id AND other.deleted_at IS NULL)
+          OR EXISTS (SELECT 1 FROM newcomer_submissions card
+            WHERE card.email=contact.normalized_value AND card.deleted_at IS NULL
+              AND (card.linked_person_id IS NULL OR card.linked_person_id<>owner.person_id)))`)
       .bind(...chunk).all<Record<string, unknown>>()
   ))).map((row) => String(row.normalized_value)));
   return new Map(rows.filter((row) => !shared.has(String(row.normalized_value)))

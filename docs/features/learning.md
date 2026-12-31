@@ -115,7 +115,7 @@ A link decides who can read a person's course work, so the rules are strict:
   church person who has verified the same address. It never selects them for you, and it never
   suggests anyone because of a name. An address that was only copied from an old record does not
   count as verified, and an address that several people or a household share suggests nobody. That also holds
-  if the other person or household is in another campus; the page then looks as if no address had matched.
+  for a visit card that is not linked to the same person, and if the other person, household, or card is in another campus; the page then looks as if no address had matched.
 - **One account, one person.** Within a connection an account belongs to one person at most, and a
   person has one account at most. Remove the old link before making a different one.
 - **The provider is asked again** when you confirm, so an account that is not in that class cannot

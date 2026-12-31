@@ -445,6 +445,16 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(await suggested(visitor)).toBe(1);
       await person('North Visitor', NORTH, visitor);
       expect(await suggested(visitor)).toBe(0);
+      // A visit card counts as well, until it is known to be the card of the same person.
+      const carded = 'north-card@example.test';
+      const owner = await person('Here Three', 1, 'here-three@example.test');
+      await ownEmail(owner, carded, 'email_link');
+      const card = `00000000-0000-4000-8000-${String(nextId += 1).padStart(12, '0')}`;
+      await run(`INSERT INTO newcomer_submissions (id,name,email,locale,visit_date,source,campus_id)
+        VALUES (?1,'North Card',?2,'en','2026-07-05','staff',?3)`, card, carded, NORTH);
+      expect(await suggested(carded)).toBe(0);
+      await run('UPDATE newcomer_submissions SET linked_person_id=?1 WHERE id=?2', owner, card);
+      expect(await suggested(carded)).toBe(1);
     });
 
     it('keeps a confirmed link when the provider email changes, even to another member’s address', async () => {
