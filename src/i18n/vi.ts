@@ -2056,7 +2056,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.noResults": "Không có người nào phù hợp.",
   "groups.manage.members.add": "Thêm",
   "groups.manage.members.inlineTitle": "Thêm một người mới",
-  "groups.manage.members.inlineHint": "Nếu có email, họ trở thành thành viên thật có thể đăng nhập; nếu không có, họ được thêm làm thành viên chỉ có tên.",
+  "groups.manage.members.inlineHint": "Email hoặc số điện thoại mới cũng tạo một hồ sơ, nhưng không ai có thể đăng nhập bằng hồ sơ đó. Người muốn đăng nhập nên tự tạo tài khoản trước; sau đó hãy tìm và thêm họ. Nếu không có cả hai, họ được thêm làm thành viên chỉ có tên.",
   "groups.manage.members.firstName": "Tên",
   "groups.manage.members.lastName": "Họ",
   "groups.manage.members.email": "Email (không bắt buộc)",

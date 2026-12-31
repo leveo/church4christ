@@ -2057,7 +2057,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.noResults': 'Keine passenden Personen.',
   'groups.manage.members.add': 'Hinzufügen',
   'groups.manage.members.inlineTitle': 'Neue Person hinzufügen',
-  'groups.manage.members.inlineHint': 'Mit E-Mail-Adresse wird die Person ein echtes Mitglied, das sich anmelden kann; ohne wird sie nur mit Namen hinzugefügt.',
+  'groups.manage.members.inlineHint': 'Mit einer neuen E-Mail-Adresse oder Telefonnummer wird auch ein Profil angelegt, aber mit diesem Profil kann sich niemand anmelden. Wer sich anmelden möchte, sollte zuerst selbst ein Konto erstellen; füge die Person danach über die Suche hinzu. Ohne beides wird sie nur mit Namen hinzugefügt.',
   'groups.manage.members.firstName': 'Vorname',
   'groups.manage.members.lastName': 'Nachname',
   'groups.manage.members.email': 'E-Mail (optional)',

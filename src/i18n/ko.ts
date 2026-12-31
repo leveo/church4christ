@@ -2057,7 +2057,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.noResults': '일치하는 사람이 없어요.',
   'groups.manage.members.add': '추가',
   'groups.manage.members.inlineTitle': '새 사람 추가',
-  'groups.manage.members.inlineHint': '이메일이 있으면 로그인할 수 있는 정식 구성원이 되고, 없으면 이름만 등록된 구성원으로 추가돼요.',
+  'groups.manage.members.inlineHint': '새 이메일이나 전화번호를 입력하면 프로필도 만들어지지만, 그 프로필로는 로그인할 수 없어요. 로그인하려는 사람은 먼저 직접 계정을 만들어야 하며, 그다음 검색해서 추가해 주세요. 둘 다 입력하지 않으면 이름만 등록된 구성원으로 추가돼요.',
   'groups.manage.members.firstName': '이름',
   'groups.manage.members.lastName': '성',
   'groups.manage.members.email': '이메일 (선택)',

@@ -2057,7 +2057,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.noResults': 'Tiada orang sepadan.',
   'groups.manage.members.add': 'Tambah',
   'groups.manage.members.inlineTitle': 'Tambah orang baharu',
-  'groups.manage.members.inlineHint': 'Dengan e-mel, mereka menjadi ahli sebenar yang boleh log masuk; tanpa e-mel, mereka ditambah sebagai ahli nama sahaja.',
+  'groups.manage.members.inlineHint': 'E-mel atau nombor telefon baharu turut mencipta profil, tetapi tiada sesiapa boleh log masuk dengan profil itu. Orang yang ingin log masuk perlu mencipta akaun dahulu; kemudian tambahkan mereka melalui carian. Tanpa kedua-duanya, mereka ditambah sebagai ahli nama sahaja.',
   'groups.manage.members.firstName': 'Nama pertama',
   'groups.manage.members.lastName': 'Nama keluarga',
   'groups.manage.members.email': 'E-mel (pilihan)',

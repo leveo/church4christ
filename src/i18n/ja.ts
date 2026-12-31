@@ -2057,7 +2057,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.noResults": "該当する人がいません。",
   "groups.manage.members.add": "追加",
   "groups.manage.members.inlineTitle": "新しい人を追加",
-  "groups.manage.members.inlineHint": "メールアドレスがある場合は、ログインできる正式なメンバーになります。ない場合は、名前のみのメンバーとして追加されます。",
+  "groups.manage.members.inlineHint": "新しいメールアドレスまたは電話番号を入力するとプロフィールも作成されますが、そのプロフィールではログインできません。ログインを希望する人には先にアカウントを作成してもらい、その後で検索して追加してください。どちらも入力しない場合は、名前のみのメンバーとして追加されます。",
   "groups.manage.members.firstName": "名",
   "groups.manage.members.lastName": "姓",
   "groups.manage.members.email": "メールアドレス(任意)",

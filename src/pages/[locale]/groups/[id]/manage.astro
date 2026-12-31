@@ -367,7 +367,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
           <li>{t(locale, 'groups.manage.members.notAdded.nameOnly')}</li>
           <li>{t(locale, 'groups.manage.members.notAdded.office')}</li>
         </ul>
-        <p class="mt-3"><a href="#add-new-person" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
+        <p class="mt-3"><a href="#new-person-form" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
       </div>
     )}
 
@@ -490,7 +490,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
       </div>
 
       {/* 3b ── Inline create ─────────────────────────────────── */}
-      <form id="add-new-person" method="post" class="mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
+      <form id="new-person-form" method="post" class="mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
         <input type="hidden" name="action" value="add-inline" />
         <p class="text-sm font-semibold sm:col-span-2">{t(locale, 'groups.manage.members.inlineTitle')}</p>
         <p class="text-sm text-ink-muted sm:col-span-2">{t(locale, 'groups.manage.members.inlineHint')}</p>

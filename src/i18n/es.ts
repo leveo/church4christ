@@ -2057,7 +2057,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.noResults": "No hay personas coincidentes.",
   "groups.manage.members.add": "Añadir",
   "groups.manage.members.inlineTitle": "Añadir a una persona nueva",
-  "groups.manage.members.inlineHint": "Con un correo se convierte en un miembro real que puede iniciar sesión; sin él se añade como miembro solo con nombre.",
+  "groups.manage.members.inlineHint": "Un correo o teléfono nuevo también crea un perfil, pero nadie puede iniciar sesión con ese perfil. Quien quiera iniciar sesión debe crear primero una cuenta; después añádelo mediante la búsqueda. Sin ninguno de los dos, se añade como miembro solo con nombre.",
   "groups.manage.members.firstName": "Nombre",
   "groups.manage.members.lastName": "Apellido",
   "groups.manage.members.email": "Correo (opcional)",

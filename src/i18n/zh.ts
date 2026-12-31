@@ -2163,7 +2163,7 @@ export default {
   'groups.manage.members.noResults': '没有匹配的人。',
   'groups.manage.members.add': '添加',
   'groups.manage.members.inlineTitle': '添加新成员',
-  'groups.manage.members.inlineHint': '填写邮箱后即成为可登录的正式成员；不填则添加为仅姓名成员。',
+  'groups.manage.members.inlineHint': '填写新的邮箱或电话会同时建立个人资料，但无法用该资料登录。想要登录的人应先自行注册账号，再由您搜索添加。两者都不填，则添加为仅姓名成员。',
   'groups.manage.members.firstName': '名',
   'groups.manage.members.lastName': '姓',
   'groups.manage.members.email': '邮箱（可选）',

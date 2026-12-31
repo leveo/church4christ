@@ -15,6 +15,7 @@ than published to npm.
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
   phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
   is not in the group, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
   Staff are not notified of such an entry, before or after this change. If leaders added people by email or phone,
   ask them to check their member lists. Operator impact: no database migration; see
   [what the leader and the office can do](docs/features/groups.md#how-your-team-uses-it).

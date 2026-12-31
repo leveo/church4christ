@@ -2059,7 +2059,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.noResults': 'कोई मेल खाता व्यक्ति नहीं मिला।',
   'groups.manage.members.add': 'जोड़ें',
   'groups.manage.members.inlineTitle': 'नया व्यक्ति जोड़ें',
-  'groups.manage.members.inlineHint': 'ईमेल के साथ वे साइन इन कर सकने वाले वास्तविक सदस्य बन जाते हैं; बिना ईमेल के उन्हें केवल नाम वाले सदस्य के रूप में जोड़ा जाता है।',
+  'groups.manage.members.inlineHint': 'नया ईमेल या फ़ोन नंबर भरने पर एक प्रोफ़ाइल भी बनती है, लेकिन उस प्रोफ़ाइल से कोई साइन इन नहीं कर सकता। जो साइन इन करना चाहता है, वह पहले अपना खाता बनाए; फिर उसे खोज से जोड़ें। दोनों न भरने पर व्यक्ति केवल नाम वाले सदस्य के रूप में जुड़ता है।',
   'groups.manage.members.firstName': 'पहला नाम',
   'groups.manage.members.lastName': 'उपनाम',
   'groups.manage.members.email': 'ईमेल (वैकल्पिक)',

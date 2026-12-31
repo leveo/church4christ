@@ -2167,7 +2167,7 @@ export default {
   'groups.manage.members.noResults': 'No matching people.',
   'groups.manage.members.add': 'Add',
   'groups.manage.members.inlineTitle': 'Add a new person',
-  'groups.manage.members.inlineHint': 'With an email they become a real member who can sign in; without one they are added as a name-only member.',
+  'groups.manage.members.inlineHint': 'A new email or phone number also creates a profile, but nobody can sign in with that profile. Someone who wants to sign in should create an account first; then add them by search. With neither, they are added as a name-only member.',
   'groups.manage.members.firstName': 'First name',
   'groups.manage.members.lastName': 'Last name',
   'groups.manage.members.email': 'Email (optional)',
