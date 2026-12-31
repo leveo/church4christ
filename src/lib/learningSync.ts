@@ -403,10 +403,10 @@ async function readSubmissions(input: {
       if (limit) limitError = error;
       if (first && (group === null || group.length > 1)) {
         if (pagesRead > 0) bytesPerPage = own.rawBytes / pagesRead;
-        // After one page the size of a page is known, and that says how many people fit. Later, the
-        // estimate itself was wrong.
-        if (group === null) queue.unshift(...(pagesRead === 1 ? [null] : linked.map((learner) => [learner])));
-        else queue.unshift(pagesRead === 1 ? group : group.slice(0, Math.ceil(group.length / 2)));
+        // Now the size of a page is known, and that and the pages that are left say how many people fit.
+        // When the list of the whole class was longer than expected, people are asked for one by one.
+        if (group === null && pagesRead > 1) queue.unshift(...linked.map((learner) => [learner]));
+        else queue.unshift(group);
       } else stopped = true;
     } finally {
       if (first) firstReadBytes = 0;
