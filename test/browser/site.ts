@@ -70,6 +70,9 @@ async function openTab(cdp: Awaited<ReturnType<typeof connect>>, origin: string,
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method: string, params = {}) => cdp.send(method, params, sessionId);
   await send('Page.enable');
+  // English pages, whatever language the browser of this computer asks for.
+  await send('Network.enable');
+  await send('Network.setExtraHTTPHeaders', { headers: { 'Accept-Language': 'en' } });
 
   const read = async <T>(expression: string): Promise<T> => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, userGesture: true });

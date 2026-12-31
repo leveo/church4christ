@@ -83,6 +83,13 @@ beforeEach(async () => {
 });
 afterEach(() => window.close());
 
+it('tells another site the address of this one at most, never the link', async () => {
+  await follow(signinPath);
+  referrers.length = 0;
+  await tab.read(`fetch('${mailOrigin}/asset', { mode: 'no-cors' }).then(() => {})`);
+  await expect.poll(() => referrers).toEqual([`${site.origin}/`]);
+});
+
 it('signs in with an emailed link that another site opened, after refusing that site\'s own form', async () => {
   // A form of the other site changes nothing, and the person is told so.
   mailPage = `<form method="post" action="${site.origin}${signinPath}"><button>Go</button></form>`;
@@ -91,11 +98,6 @@ it('signs in with an emailed link that another site opened, after refusing that 
   expect(await tab.text()).toContain('nothing was changed');
 
   await follow(signinPath);
-  // The token stays here: another site learns the address of this one at most, never the path.
-  referrers.length = 0;
-  await tab.read(`fetch('${mailOrigin}/asset', { mode: 'no-cors' }).then(() => {})`);
-  await expect.poll(() => referrers).toEqual([`${site.origin}/`]);
-
   await tab.click(BUTTON);
   expect(await at()).toBe('/en/my/opportunities');
 
