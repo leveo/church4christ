@@ -61,6 +61,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'learning.staleBody': '마지막으로 완전히 동기화된 시각은 {date}이에요. 최신 상태는 제공 서비스에서 확인해 주세요.',
   'learning.neverSynced': '이 과정은 아직 첫 동기화가 완료되지 않았어요.',
   'learning.lastSynced': '마지막 동기화 {date}',
+  'learning.olderStatus': '일부 과제의 상태는 마지막 동기화보다 이전의 것이며, 그 후 바뀌었을 수 있습니다.',
   'learning.openCourse': '{provider}에서 과정 열기',
   'learning.upcomingTitle': '예정된 과제',
   'learning.upcomingEmpty': '예정된 과제나 퀴즈가 없어요.',

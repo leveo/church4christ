@@ -60,6 +60,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "learning.staleBody": "Lần đồng bộ hóa hoàn chỉnh gần nhất là {date}. Hãy mở nhà cung cấp để xem trạng thái mới nhất.",
   "learning.neverSynced": "Khóa học này chưa hoàn tất lần đồng bộ hóa đầu tiên.",
   "learning.lastSynced": "Đồng bộ hóa lần cuối {date}",
+  "learning.olderStatus": "Trạng thái của một số bài tập cũ hơn lần đồng bộ hóa cuối và có thể đã thay đổi kể từ đó.",
   "learning.openCourse": "Mở khóa học trong {provider}",
   "learning.upcomingTitle": "Bài sắp tới",
   "learning.upcomingEmpty": "Không có bài tập hoặc bài kiểm tra sắp tới.",

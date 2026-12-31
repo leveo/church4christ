@@ -6,7 +6,7 @@ import { card } from '../../../lib/adminUi';
 import { t } from '../../../lib/i18n';
 import { localePath, parseLocale } from '../../../lib/locales';
 import { listLearningCoursesForLearner, type LearningLearnerCourseView } from '../../../lib/learningLearnerDb';
-import { applyLearningLearnerResponseHeaders, formatLearningDateTime } from '../../../lib/learningLearnerUi';
+import { applyLearningLearnerResponseHeaders, formatLearningDateTime, hasOlderLearningStatus } from '../../../lib/learningLearnerUi';
 
 export const prerender = false;
 
@@ -100,6 +100,7 @@ const submissionName = (status: string | undefined) => status
                 {t(locale, 'learning.lastSynced', { date: formatLearningDateTime(course.lastSyncedAt, locale) })}
               </p>
             )}
+            {hasOlderLearningStatus(course) && <p class="mt-1 text-xs text-ink-subtle" data-older-status>{t(locale, 'learning.olderStatus')}</p>}
 
             <div class="mt-6 grid gap-6">
               <section aria-labelledby={`learning-upcoming-${course.courseId}`}>

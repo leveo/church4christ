@@ -61,6 +61,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'learning.staleBody': 'Die letzte vollständige Synchronisierung war am {date}. Öffne die Plattform für den aktuellen Stand.',
   'learning.neverSynced': 'Dieser Kurs hat die erste Synchronisierung noch nicht abgeschlossen.',
   'learning.lastSynced': 'Zuletzt synchronisiert: {date}',
+  'learning.olderStatus': 'Der Stand einiger Aufgaben ist älter als die letzte Synchronisierung und kann sich inzwischen geändert haben.',
   'learning.openCourse': 'Kurs in {provider} öffnen',
   'learning.upcomingTitle': 'Anstehende Aufgaben',
   'learning.upcomingEmpty': 'Keine anstehenden Aufgaben oder Quizze.',

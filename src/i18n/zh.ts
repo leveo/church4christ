@@ -64,6 +64,7 @@ export default {
   'learning.staleBody': '上次完整同步时间为 {date}。请前往学习平台查看最新状态。',
   'learning.neverSynced': '这门课程尚未完成首次同步。',
   'learning.lastSynced': '上次同步：{date}',
+  'learning.olderStatus': '部分作业的状态早于上次同步，之后可能已有变化。',
   'learning.openCourse': '在 {provider} 中打开课程',
   'learning.upcomingTitle': '即将到期',
   'learning.upcomingEmpty': '暂无即将到期的作业或测验。',

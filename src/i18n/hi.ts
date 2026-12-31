@@ -63,6 +63,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'learning.staleBody': 'अंतिम पूर्ण सिंक्रनाइज़ेशन {date} को हुआ था। नवीनतम स्थिति के लिए प्रदाता खोलें।',
   'learning.neverSynced': 'इस पाठ्यक्रम का पहला सिंक्रनाइज़ेशन पूरा नहीं हुआ है।',
   'learning.lastSynced': 'अंतिम सिंक्रनाइज़ेशन {date}',
+  'learning.olderStatus': 'कुछ असाइनमेंट की स्थिति अंतिम सिंक्रनाइज़ेशन से पुरानी है और तब से बदल चुकी हो सकती है।',
   'learning.openCourse': '{provider} में पाठ्यक्रम खोलें',
   'learning.upcomingTitle': 'आगामी कार्य',
   'learning.upcomingEmpty': 'कोई आगामी असाइनमेंट या क्विज़ नहीं है।',

@@ -1,5 +1,6 @@
 import { CHURCH_TZ } from './dates';
 import { localeMeta, pickByLocale, type Locale } from './locales';
+import type { LearningLearnerCourseView } from './learningLearnerDb';
 import { YOUTUBE_EMBED_ORIGIN } from './learningProviderUrls';
 
 export const LEARNING_LEARNER_CONTENT_SECURITY_POLICY = [
@@ -31,6 +32,13 @@ export function formatLearningDateTime(timestamp: string, locale: Locale): strin
     timeZone: CHURCH_TZ,
     timeZoneName: 'short',
   }).format(new Date(timestamp));
+}
+
+/** True when a status was not read by the last synchronization, for example in a class read in several parts. */
+export function hasOlderLearningStatus(course: Pick<LearningLearnerCourseView, 'lastSyncedAt' | 'activities'>): boolean {
+  const { lastSyncedAt } = course;
+  return lastSyncedAt !== null && course.activities.some(({ submission }) => (
+    submission !== null && Date.parse(submission.syncedAt) < Date.parse(lastSyncedAt)));
 }
 
 export function formatLearningFileSize(bytes: number | null, locale: Locale): string {

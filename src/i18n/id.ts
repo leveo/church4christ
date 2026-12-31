@@ -62,6 +62,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "learning.staleBody": "Sinkronisasi lengkap terakhir dilakukan pada {date}. Buka penyedia untuk melihat status terbaru.",
   "learning.neverSynced": "Kursus ini belum menyelesaikan sinkronisasi pertamanya.",
   "learning.lastSynced": "Terakhir disinkronkan {date}",
+  "learning.olderStatus": "Status beberapa tugas lebih lama daripada sinkronisasi terakhir dan mungkin sudah berubah sejak itu.",
   "learning.openCourse": "Buka kursus di {provider}",
   "learning.upcomingTitle": "Tugas mendatang",
   "learning.upcomingEmpty": "Tidak ada tugas atau kuis mendatang.",

@@ -61,6 +61,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "learning.staleBody": "最後に完全な同期が行われたのは{date}です。最新の状況はプロバイダーでご確認ください。",
   "learning.neverSynced": "このコースはまだ最初の同期が完了していません。",
   "learning.lastSynced": "最終同期:{date}",
+  "learning.olderStatus": "一部の課題の状況は最終同期より前のもので、その後変わっている可能性があります。",
   "learning.openCourse": "{provider}でコースを開く",
   "learning.upcomingTitle": "今後の課題",
   "learning.upcomingEmpty": "今後の課題や小テストはありません。",

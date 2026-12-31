@@ -61,6 +61,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "learning.staleBody": "La última sincronización completa fue {date}. Abre el proveedor para ver el estado más reciente.",
   "learning.neverSynced": "Este curso aún no ha completado su primera sincronización.",
   "learning.lastSynced": "Última sincronización: {date}",
+  "learning.olderStatus": "El estado de algunas tareas es anterior a la última sincronización y puede haber cambiado desde entonces.",
   "learning.openCourse": "Abrir curso en {provider}",
   "learning.upcomingTitle": "Trabajos próximos",
   "learning.upcomingEmpty": "No hay tareas ni cuestionarios próximos.",

@@ -65,6 +65,7 @@ export default {
   'learning.staleBody': 'The last complete synchronization was {date}. Open the provider for the latest status.',
   'learning.neverSynced': 'This course has not completed its first synchronization.',
   'learning.lastSynced': 'Last synchronized {date}',
+  'learning.olderStatus': 'The status of some assignments is older than the last synchronization and may have changed since.',
   'learning.openCourse': 'Open course in {provider}',
   'learning.upcomingTitle': 'Upcoming work',
   'learning.upcomingEmpty': 'No upcoming assignments or quizzes.',
