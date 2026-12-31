@@ -14,13 +14,12 @@ over.
 - **Joining is a request, not a free-for-all.** A visitor who finds a public group signs in (or
   creates an account with just a name and an email, confirmed with a six-digit code sent by email)
   and taps **Request to join**. The group admin approves or declines each request.
-- **Members without accounts still count.** A group admin adds members by searching the
-  church's existing profiles, or by typing just a first and last name — email and phone
-  optional. With neither, they are kept as a name-only member, the same way households record
-  children. A new email or phone number also creates a profile for them, but nobody can sign in
-  with that profile. If the email or phone number already belongs to somebody, no member is added,
-  and the page does not say so: search for the existing profile and add that instead. Someone who
-  wants to sign in should create an account first; then add them by search.
+- **Members without accounts still count.** A group admin searches first; the search finds only
+  active profiles. If it finds nobody, add the person by name only. That always works, also for a
+  second group. An email that already belongs to somebody adds no member. A phone number may not be
+  recognized and can create a second profile for the same person. Somebody who should sign in
+  creates an account first: signing up later with an email that was already entered here does not
+  give an account at once.
 - **Routine events, on a schedule.** Weekly meeting? Every-other-week dinner? Monthly hike?
   Group admins create **routine events** with a recurrence, and the site materializes the
   calendar of upcoming occurrences automatically.
