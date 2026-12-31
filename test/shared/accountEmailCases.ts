@@ -17,6 +17,7 @@ import {
 import { sendIdentitySigninLink } from '../../src/lib/identityNotify';
 import { approveIdentityRecovery, getIdentityRecoveryCase, listOpenIdentityRecoveryCases, vetoIdentityRecovery } from '../../src/lib/identityRecovery';
 import { runIdentityRecoveryExpiry } from '../../src/lib/identityRecoveryExpiry';
+import { getSecondApproval } from '../../src/lib/identityRecoveryWait';
 import {
   deliverIdentityRecoveryNotifications,
   deliverNewIdentityRecoveryNotifications,
@@ -38,7 +39,8 @@ let sequence = 640_000;
 /** PostgreSQL only: runs statements in a transaction that stays open until `end` is called. */
 export type OpenTransaction = (statements: AppStatement[]) => Promise<{ end: () => Promise<void> }>;
 
-export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDbEnv: () => DbEnv, openTransaction?: OpenTransaction): void {
+export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDbEnv: () => DbEnv, openTransaction?: OpenTransaction,
+  /** PostgreSQL only: a client whose default isolation level is stricter. */ getStrictDb = getDb): void {
   const run = (sql: string, ...values: unknown[]) => getDb().prepare(sql).bind(...values).run();
   const count = (sql: string, ...values: unknown[]) => getDb().prepare(sql).bind(...values).first<number>('n');
   const logged = async (to: string) => (await getDb().prepare('SELECT kind,status FROM email_log WHERE to_email=?1 ORDER BY id')
@@ -435,6 +437,17 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       expect(await approve(caseId, at)).toEqual(blocked);
     });
 
+    it.each([[51, 'refused'], [52, 'too_late']] as const)(
+      'says whether a refused address fits a waiting period of %i hours', async (hours, status) => {
+        const y = ++year;
+        const { caseId, email } = await recovery(y);
+        await hold(caseId, y, 1, 72);
+        await refuse(caseId, y, email, 26, REFUSED);
+        const notBefore = new Date(Date.UTC(y, 0, 1, hours, 2)).toISOString().slice(0, 19).replace('T', ' ');
+        expect(await getSecondApproval(getDb(), { case_id: caseId, created_at: `${y}-01-01 00:02:00`,
+          not_before_at: notBefore, expires_at: `${y}-01-08 00:01:00` }, `${y}-01-02 03:00:00`)).toMatchObject({ status });
+      });
+
     it('counts only the hours with that answer', async () => {
       const { y, caseId, email, at } = await held();
       await refuse(caseId, y, email, 24, 'E_INTERNAL_SERVER_ERROR');
@@ -812,7 +825,7 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       const vetoed = await recovery(y);
       await vetoIdentityRecovery(getDb(), vars, await hold(vetoed.caseId, y), `${y}-01-01 00:03:00`);
       const current = await recovery(y, undefined, { day: 2 });
-      await Promise.all([1, 2].map(() => runIdentityRecoveryExpiry(getDb(), `${y}-01-08 00:01:00`)));
+      await Promise.all([1, 2].map(() => runIdentityRecoveryExpiry(getStrictDb(), `${y}-01-08 00:01:00`)));
       expect(await Promise.all([ended, unreviewed, vetoed, current].map(({ caseId }) => state(caseId))))
         .toEqual(['expired', 'expired', 'rejected', 'open']);
       expect(await Promise.all([ended, unreviewed, vetoed, current].map(async ({ caseId }) => (await expiries(caseId)).length))).toEqual([1, 1, 0, 0]);

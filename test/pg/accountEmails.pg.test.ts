@@ -15,7 +15,14 @@ import { DATABASE_URL, hasPg, pgClient } from './helpers';
 describe.skipIf(!hasPg)('account emails', () => {
   const sql = hasPg ? pgClient() : (null as never);
   const db = hasPg ? new PgAdapter(sql) : (null as never);
-  afterAll(async () => { await sql?.end(); });
+  const strictUrl = () => {
+    const url = new URL(DATABASE_URL);
+    url.searchParams.set('default_transaction_isolation', 'repeatable read');
+    return url.href;
+  };
+  const strictSql = hasPg ? pgClient(strictUrl()) : (null as never);
+  const strictDb = hasPg ? new PgAdapter(strictSql) : (null as never);
+  afterAll(async () => { await sql?.end(); await strictSql?.end(); });
 
   const dbEnv = { DB_BACKEND: 'supabase', HYPERDRIVE: { connectionString: DATABASE_URL } };
   defineAccountEmailCases('PostgreSQL', () => db, () => dbEnv, async (statements) => {
@@ -32,7 +39,7 @@ describe.skipIf(!hasPg)('account emails', () => {
     });
     await Promise.race([started, transaction]);
     return { end: async () => { end(); await transaction; } };
-  });
+  }, () => strictDb);
 
   it.each(['finishes', 'fails'])('closes the connection of a delivery that %s', async (outcome) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -189,7 +189,7 @@ export default {
   'admin.identityRecovery.holding': '第一次批准已记录。',
   'admin.identityRecovery.secondFrom': '第二次批准最早可在 {time}（UTC）进行。',
   'admin.identityRecovery.secondWaiting': '发往某个旧的已验证邮箱的通知尚未发出。安全等待期从通知发出时开始计算。网站每小时尝试一次；如果邮件服务一直拒收该邮箱，大约一天后本页会说明该怎么做。',
-  'admin.identityRecovery.secondRefused': '邮件服务拒绝向某个旧的已验证邮箱投递。确认网站的其他邮件仍能发出后，第二次批准最早可在 {time}（UTC）进行，不再计入该邮箱。为此，第二位管理员在某个整点前约十分钟向自己的邮箱发送一次验证码，整点后约十分钟再发送一次，然后批准。网站会在两次之间再次尝试发送通知。',
+  'admin.identityRecovery.secondRefused': '邮件服务拒绝向某个旧的已验证邮箱投递。确认网站的其他邮件仍能发出后，第二次批准最早可在 {time}（UTC）进行，不再计入该邮箱。为此，第二位管理员在某个整点前约十分钟向自己的邮箱发送一次验证码，整点后约十分钟再发送一次，然后批准。网站会在两次之间再次尝试发送通知。第一次批准后约四天，网站将停止尝试；此后需要重新提交找回请求。',
   'admin.identityRecovery.secondUnsent': '发往某个旧的已验证邮箱的通知未能发出，网站不会再尝试发送。需要重新提交找回请求。',
   'admin.identityRecovery.secondTooLate': '此请求将于 {time}（UTC）结束，早于可以进行第二次批准的时间。需要重新提交找回请求。',
   'admin.identityRecovery.secondEnded': '此请求已于 {time}（UTC）结束。需要重新提交找回请求。',

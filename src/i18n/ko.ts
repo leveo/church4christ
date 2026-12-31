@@ -182,7 +182,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.identityRecovery.holding': '첫 번째 승인이 기록되었어요.',
   'admin.identityRecovery.secondFrom': '두 번째 승인은 {time}(UTC)부터 할 수 있어요.',
   'admin.identityRecovery.secondWaiting': '이전에 인증된 이메일 주소로 보낼 알림이 아직 발송되지 않았어요. 보안 보류는 알림을 보낸 시점부터 계산해요. 사이트가 매시간 발송을 시도하며, 이메일 서비스가 그 주소를 계속 거부하면 하루쯤 뒤 이 페이지에서 해야 할 일을 안내해요.',
-  'admin.identityRecovery.secondRefused': '이메일 서비스가 이전에 인증된 이메일 주소를 거부하고 있어요. 사이트의 다른 이메일이 계속 발송되는 것이 확인되면 이 주소를 빼고 {time}(UTC)부터 두 번째 승인을 할 수 있어요. 이를 위해 두 번째 관리자가 정각 약 10분 전에 자신의 주소로 인증 코드를 보내고, 정각 약 10분 후에 한 번 더 보낸 다음 승인하세요. 그 사이에 사이트가 알림 발송을 다시 시도해요.',
+  'admin.identityRecovery.secondRefused': '이메일 서비스가 이전에 인증된 이메일 주소를 거부하고 있어요. 사이트의 다른 이메일이 계속 발송되는 것이 확인되면 이 주소를 빼고 {time}(UTC)부터 두 번째 승인을 할 수 있어요. 이를 위해 두 번째 관리자가 정각 약 10분 전에 자신의 주소로 인증 코드를 보내고, 정각 약 10분 후에 한 번 더 보낸 다음 승인하세요. 그 사이에 사이트가 알림 발송을 다시 시도해요. 첫 번째 승인 후 약 4일이 지나면 발송 시도가 끝나며, 그 뒤에는 새 요청이 필요해요.',
   'admin.identityRecovery.secondUnsent': '이전에 인증된 이메일 주소로 알림을 보내지 못했고, 더 이상 발송을 시도하지 않아요. 복구하려면 새 요청이 필요해요.',
   'admin.identityRecovery.secondTooLate': '이 요청은 두 번째 승인이 가능해지기 전인 {time}(UTC)에 끝나요. 복구하려면 새 요청이 필요해요.',
   'admin.identityRecovery.secondEnded': '이 요청은 {time}(UTC)에 끝났어요. 복구하려면 새 요청이 필요해요.',

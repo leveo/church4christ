@@ -14,7 +14,9 @@ export const UNDELIVERABLE_AFTER_HOURS = 48;
 export const REFUSED_ADDRESS_CODE = 'E_RECIPIENT_SUPPRESSED';
 /**
  * In so many different clock hours the notice must have been answered with that code. That takes
- * more than 24 hours, which is how long the mail service avoids an address after a temporary problem.
+ * more than 24 hours, which is how long the mail service by default avoids an address after a soft
+ * bounce. The code does not tell apart the seven days after some hard bounces.
+ * https://developers.cloudflare.com/email-service/concepts/suppressions/
  */
 export const REFUSED_IN_HOURS = 26;
 /**
@@ -121,6 +123,9 @@ export async function getSecondApproval(db: AppDb, hold: RecoveryHoldPeriod, now
   const start = results.map((row) => row.start_at ?? (row.refused ? undeliverable : soonest))
     .reduce((latest, at) => (at > latest ? at : latest), hold.created_at);
   const at = format(time(start) + waitMs(hold));
+  // The hourly attempts are used up by then, so none can lie between two other emails.
+  const lastAttempt = format(time(hold.created_at) + (MAX_NOTICE_ATTEMPTS - 1) * 60 * 60_000);
+  if (at > lastAttempt && now < at && results.some((row) => row.refused)) return { status: 'too_late', at: hold.expires_at };
   if (at >= hold.expires_at) return { status: 'too_late', at: hold.expires_at };
   if (results.some((row) => row.start_at === null && !row.refused)) return { status: 'waiting' };
   // Whether other email is accepted counts on the day of the approval, not before.
