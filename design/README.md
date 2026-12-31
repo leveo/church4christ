@@ -147,7 +147,8 @@ runtime theme activation.
 
 ## Generate and verify
 
-Run these from the repository root after a design-source change:
+Run these from the repository root after a design-source change. In a new checkout, first run `npm ci` and
+`npm run cf-typegen`; without the generated types, `npm run check` reports thousands of errors.
 
 ```bash
 npm run tokens

@@ -303,7 +303,7 @@ data you care about.
 
 Before you open a PR, confirm:
 
-- [ ] `npm test`, `npm run check`, and `npm run tokens:check` all pass.
+- [ ] `npm test`, `npm run check` (in a new checkout after `npm run cf-typegen`), and `npm run tokens:check` all pass.
 - [ ] Styling uses design tokens only (no new hardcoded colors/fonts).
 - [ ] Any new or changed UI string is present in **both** `en.ts` and `zh.ts`.
 - [ ] New behavior is covered by tests.

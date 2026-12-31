@@ -1435,7 +1435,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expect(told).toBe(postponed);
       await year.run();
       expect(await returned()).toBe(0);
-    });
+      // Three runs and the page of every member take 11 to 12 seconds on PostgreSQL in CI, too near the usual limit of 20.
+    }, 60_000);
 
     it.each([50, 10])('reaches everyone on Canvas with %i rows per page', async (rowsPerPage) => {
       const year = await canvasYear(`canvas-rows-${rowsPerPage}`);

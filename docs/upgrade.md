@@ -9,12 +9,13 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
-**Children’s check-in, when you upgrade to 1.9.1 or go back from it.** Choose a day
+**Children’s check-in, when you upgrade to 1.9.1 or later, or go back.** Choose a day
 without a children’s program, and do not change versions while children are checked
 in. After going back, leave the kiosk closed for the rest of that day. Reopen the
-kiosk page on every tablet before the next program. Churches with several campuses
-first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
-confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191).
+kiosk page on every tablet before the next program. If you come from 1.9.0 or older, or go
+back to it, and have several campuses, first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
+confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191) and
+[Upgrading 1.9.1 to 1.9.2](#upgrading-191-to-192).
 
 ## 1. Identify what will change
 
@@ -69,7 +70,7 @@ record the backup timestamp and the source revision.
 Back up:
 
 1. **Database**
-   - D1: from a checkout newer than 1.9.1, `npm run backup` saves the export together with a
+   - D1: from a checkout of 1.9.2 or later, `npm run backup` saves the export together with a
      `.manifest.json` file that holds the row counts. `DB` is the binding in that checkout's
      `wrangler.jsonc`, so check that it names the right database:
 
@@ -119,17 +120,24 @@ Back up:
    do not put secret values in Git, a ticket, a changelog, `wrangler.jsonc`, or the backup
    manifest. Store values only in the approved secret manager.
 
-Then practice restoring the backup with `npm run restore`, following the
-[practice restore guide](restore.md), and check that the R2 copy contains expected recent uploads. A
-backup that has never been restored in a test environment is not a recovery plan. Read
+Then practice restoring the backup. Use `npm run restore` only for a D1 export or a PostgreSQL custom
+archive that it supports, and only with a new, empty target; follow the
+[practice restore guide](restore.md). For Supabase's own exports or managed backups, follow Supabase's
+restore procedure in a separate project. Then compare the row counts with the source, especially
+`service_attendance`, `service_type_checkin_events` and `newcomer_activity`.
+
+Also check that the R2 copy contains expected recent uploads. A backup that has never
+been restored in a test environment is not a recovery plan. Read
 [what the commands prove](#what-the-commands-prove) before you rely on the result. Restoring by hand
 with `pg_restore`, `psql` or Wrangler has known problems; read [Backups](#backups) first.
 
 ## 3. Rehearse the target revision in staging
 
-Restore a recent production backup into an isolated staging database and R2 bucket. Use
-`npm run restore` for the database ([practice restore guide](restore.md)); it needs an empty target
-and refuses backups from [older versions](#backups-you-already-have). Keep
+Restore a recent production backup into an isolated staging database and R2 bucket. For a D1 export or
+a supported PostgreSQL custom archive, use `npm run restore` ([practice restore guide](restore.md)); it
+needs a new, empty target and refuses backups from [older versions](#backups-you-already-have). For
+Supabase's own exports or managed backups, follow Supabase's restore procedure in a separate project
+and compare the row counts, as in [section 2](#2-back-up-before-staging-and-production). Keep
 staging email and payment paths non-production, and point all bindings at staging resources.
 Never run automated tests or seed commands against production data.
 
@@ -137,6 +145,7 @@ On the target source revision, run the same install and static checks used by CI
 
 ```bash
 npm ci
+npm run cf-typegen
 npm run docs:check
 npm run tokens:check
 npm test
@@ -189,11 +198,14 @@ default `wrangler.jsonc` both point to the staging resources. If migration/deplo
 separate staging configuration, first render or place those reviewed settings as that
 checkout's default `wrangler.jsonc`. Never perform a staging rehearsal or run its doctor from
 a checkout whose manifest or default Wrangler configuration contains production bindings.
-Then require the strict readiness check to pass:
+Then run the strict readiness check. It must list no errors and no warnings:
 
 ```bash
 npm run doctor -- --strict
 ```
+
+It also ends with an error code when only manual checks are left. Verify those by hand; the error
+code stays.
 
 For Supabase, provide the staging database connection in the environment when the doctor
 needs it. Resolve every error and warning before scheduling production. Also test a restore
@@ -224,7 +236,8 @@ compatibility sequence, the normal forward path is:
    `npm run db:migrate:remote` (D1) or, after secure `SUPABASE_DB_URL` injection,
    `npm run db:migrate:supabase` (Supabase/Postgres);
 4. deploy the exact reviewed source revision with `npm run deploy`;
-5. run `npm run doctor -- --strict` against production configuration;
+5. run `npm run doctor -- --strict` against production configuration. It must list no errors and no
+   warnings; it also ends with an error code when only manual checks are left;
 6. smoke-test sign-in, public pages, admin access, media, email, and the workflows the church
    depends on;
 7. record the deployed revision, migration result, verifier, and completion time.
@@ -244,7 +257,8 @@ and add a new numbered forward migration when correction is needed.
 The 1.1.0 Worker expects the complete Learning schema. From a 1.0.0 installation, rehearse the
 exact production topology in staging first: restore a fresh database and R2 backup, copy only the
 required secret *names/inventory* through the approved secret manager, apply the ten migrations
-below, deploy the candidate, run `npm run doctor -- --strict`, and exercise Learning-off plus each
+below, deploy the candidate, run `npm run doctor -- --strict` (read the result as in
+[section 3](#3-rehearse-the-target-revision-in-staging)), and exercise Learning-off plus each
 provider path the church plans to enable. Perform a separate restore drill with the pre-upgrade
 backup and 1.0.0 code before accepting the production window. Do not seed Genesis or use real
 production provider credentials in an automated rehearsal.
@@ -319,9 +333,12 @@ Code rollback and data recovery are different operations:
 - **Code rollback:** redeploy the previously recorded immutable revision only when it remains
   compatible with the schema after the forward migrations. Reverting Worker code does not
   undo database or R2 changes.
-- **Database restore:** restore the verified pre-upgrade backup into a new, empty database with
-  `npm run restore` ([practice restore guide](restore.md)), or use the provider's own recovery, when the
-  old code requires the old schema or when data was corrupted. This
+- **Database restore:** restore the verified pre-upgrade backup into a new, empty database when the
+  old code requires the old schema or when data was corrupted. Use `npm run restore` for a D1 export or a
+  supported PostgreSQL custom archive ([practice restore guide](restore.md)). For Supabase's own exports or
+  managed backups, follow Supabase's restore procedure in a separate project and compare the row counts, as in
+  [section 2](#2-back-up-before-staging-and-production). For another provider's snapshot, or D1 Time Travel, use that
+  provider's own procedure. A restore
   discards database writes made after the backup/restore point; account for that data loss and
   communicate it before restoring. Hosted backups and D1 Time Travel were not tested; read
   [Backups](#backups) first.
@@ -813,7 +830,7 @@ exports of a made-up 1.9.0 site into empty local databases:
 - **Not tested:** Supabase's managed backups and D1 Time Travel. Time Travel overwrites the database in place,
   so do not practice with it on the live site.
 
-These are problems of restoring by hand, on any version. Versions after 1.9.1 have commands that avoid
+These are problems of restoring by hand, on any version. Versions from 1.9.2 on have commands that avoid
 them: see [Backup and restore commands](#backup-and-restore-commands). If you restore by hand anyway, for
 the staging copy in [section 3](#3-rehearse-the-target-revision-in-staging) or a recovery in
 [section 5](#5-recovery-boundaries), use a new, empty database, never the live
@@ -845,20 +862,57 @@ codex plugin add planning-center-import@church4christ
 
 See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
-## Unreleased changes after 1.9.1
+## Upgrading 1.9.1 to 1.9.2
 
-The changes in this section need no database migration, binding, or secret on either backend. There is one new
-choice, for the children's check-in. Learning has a migration: see
-[its own section](#learning-programs-participant-links-and-larger-classes-after-191).
+**Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome, Firefox
+and WebKit, the engine of Safari. No setting fixes that, and none is needed after the update. Afterwards people use the
+link in the most recent email, or ask for a new one: a link works once and for ten minutes, and a newer
+request replaces it.
+
+Version 1.9.2 adds two migrations on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
+the minimum. On a day without a children's program:
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production). A 1.9.1 checkout does not have
+   `npm run backup`: use a separate checkout of 1.9.2 for it, or the export commands in that section.
+2. **Only if you connected Canvas:** add the new API permission to the developer key first; see
+   [Learning](#learning-programs-participant-links-and-larger-classes-new-in-192).
+3. **Get the 1.9.2 source** and run `npm ci`.
+4. **Apply the migrations before you deploy**, even if you do not use Learning. First check that the
+   command will reach the right database, as in [section 4](#4-apply-the-reviewed-production-upgrade). It applies every
+   file your database does not have yet, in the right order:
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0058_learning_unlink.sql`, then
+     `0059_learning_sync_continue.sql`.
+   - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies `0052_learning_unlink.sql`, then
+     `0053_learning_sync_continue.sql`. Number `0051` is [missing on purpose](#expenses-are-held-back-main-from-27-to-30-december-2026).
+5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site,
+   then run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are left.
+   The update is fine if it lists no errors and no warnings.
+6. **Reload** every open staff page, and reopen the kiosk on every tablet.
+7. **If your church never checks children out,** choose **Children → Kiosk → Pickup → Check-in only** now.
+8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Volunteer Console → Email**.
+9. **Only if you use Learning:** press **Sync now** once for each class. With Canvas, authorize each connection
+   again first.
+
+**Going back to 1.9.1** brings the sign-in fault back, and emails may be refused again. If you use Learning, parts of it
+stop working too; read [Going back to v1.9.1](#learning-programs-participant-links-and-larger-classes-new-in-192) before
+you update.
+
+From a version older than 1.9.1, also read the section for each version after yours. If your Supabase site was installed
+or updated from `main` between 27 and 30 December 2026, first read
+[Expenses are held back](#expenses-are-held-back-main-from-27-to-30-december-2026).
 
 ### Children's check-in follow-up
 
 - **If your church never checks children out, choose Children → Kiosk → Pickup → Check-in only right after
   upgrading.** Pickup stays recorded until you do. A visit that nobody closes then keeps the child from
-  checking in to another event, as before, and now also after midnight, for twelve hours after check-in. That
-  event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
-- **If you record pickup,** the kiosk accepts the code for twelve hours after check-in, also after midnight,
-  and **Today** lists a visit left open until the end of the next day.
+  checking in to another event for the rest of that day, as before, and now also after midnight, until twelve hours
+  after its check-in. That event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
+- **If you record pickup,** a code normally keeps working for the whole day of the check-in, as before. New is
+  that the kiosk also accepts it after midnight, until twelve hours after the check-in. **Today** lists a visit
+  left open until the end of the next day. The day still ends at
+  [midnight US Central time](#childrens-check-in), wherever your church is.
+- **Staff can check a child out from Today** only while pickup is recorded, only for a visit that was given a code,
+  and only on the day of the check-in and the day after.
 - **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open
   **Children → Today** and household pages. A page opened before the upgrade cannot check a child in, check a child
   out from **Today**, or change a family member; it asks for another look.
@@ -866,7 +920,7 @@ choice, for the children's check-in. Learning has a migration: see
   fifty from all connections together pause it everywhere. The kiosk then asks the family to see a staff member,
   who can check the child out under **Children → Today**.
 - **When the last adult leaves a household on their own profile page,** it closes, also if a child has earlier
-  check-ins. A child who is still checked in is then finished under **Children → Today**, because the kiosk no
+  check-ins. A child who is still checked in with a code is then finished under **Children → Today**, because the kiosk no
   longer shows the family.
 - **Staff can no longer remove the last adult or make them a child** while the household has other members. They
   add or link another adult first, or remove the children one by one. Deleting a person's profile stays possible
@@ -874,8 +928,9 @@ choice, for the children's check-in. Learning has a migration: see
 - **Look at People once after upgrading.** Households without an adult, also from before the upgrade, are listed
   there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
-  its pickups there. Its kiosk link stays closed.
-- **If you go back to 1.9.1,** reopen the same pages again.
+  its pickups there, on the day of the check-in or the day after. Its kiosk link stays closed.
+- **If you go back to 1.9.1,** leave the kiosk closed for the rest of that day, then reopen the same pages. 1.9.1 does not
+  have **Check-in only**: it gives codes and records pickup again.
 
 ### Staff pages keep to their campus
 
@@ -892,6 +947,171 @@ choice, for the children's check-in. Learning has a migration: see
   [what depends on the browser](features/multi-campus.md#what-depends-on-the-browser).
 - **Your own scripts** that send changes to staff pages must add `page_campus` to the address: the number of the
   selected campus, or `all` for **All campuses**. Every staff page names it in `<meta name="page_campus">`.
+
+### Backup and restore commands
+
+`npm run backup` saves a database together with a `.manifest.json` file: a checksum, the last migration and the
+number of rows in every table. `npm run restore` loads a backup into a new, empty database and checks it. The
+[practice restore guide](restore.md) has every step. Practice on a private computer, never on the live site.
+
+If the nightly D1 backup is on, it writes the same kind of manifest beside each file, from the first night after you
+deploy. The dashboard shows when the row counts could not be confirmed.
+
+#### What the commands prove
+
+- With a matching manifest, the file is unchanged since the backup, the migration history is complete, every
+  table has the recorded number of rows, and the main links between people, households, groups, check-ins and
+  registrations are intact. On PostgreSQL the numbers of constraints, triggers, access policies and tables with row
+  security match too. If anything came back short, the restore stops and never reports success.
+- They do not compare single values. A D1 export can change some line breaks, NUL characters and very large numbers. With a
+  manifest, the command names up to ten rows to check, or gives the total if there are more. It does not repair them.
+  Without a manifest, it can only say that this was not checked.
+- They do not cover uploaded media or Worker secrets.
+- We tested them with made-up data on local databases: D1 in the local emulator, and PostgreSQL 16 and 18. We
+  did not test a live Cloudflare or Supabase account, Supabase's managed backups, `supabase db dump`, or D1 Time
+  Travel. `npm run restore` refuses a target that is not empty. That includes a new Supabase project, because
+  Supabase puts its own tables in it. Expect a backup taken from a live Supabase database to stop during a practice
+  restore too; see [the limits](restore.md#postgresql).
+
+#### Backups you already have
+
+Keep them all. You do not have to upgrade the live site to test one: use a separate checkout of 1.9.2 or
+later on a private computer.
+
+- **D1 SQL exports and nightly files** from 1.8.0 or later, and **PostgreSQL custom dumps** (`pg_dump
+  --format=custom`) from 1.9.0 or later, unless they come from a live Supabase database: try them with `npm run restore`. They have no manifest, so the command
+  reports that completeness cannot be confirmed. Compare its row counts with your own records. On PostgreSQL it
+  warns if `service_attendance`, `service_type_checkin_events` or `newcomer_activity` is empty; that is normal only
+  if your church never used those features.
+- **Older backups** are refused, because their migration history is too short. Keep each one together with the
+  source version that made it. After you upgrade, make a new backup with `npm run backup`.
+- **Plain SQL files from PostgreSQL**, including those from `supabase db dump`, are refused. Restoring one with
+  `psql` can leave the same three tables empty without a clear error. Make a custom dump as well while the
+  original database still exists.
+- **A database that you restored by hand earlier** may already lack those rows, and so may every backup made from
+  it since. Check the three tables there, and keep the original dump: it can still contain the rows.
+
+## Expenses are held back (main from 27 to 30 December 2026)
+
+The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`
+from 27 to 30 December 2026. It was never in a release. It is taken out again and returns with a later finance
+update.
+
+**Nothing to do** if you installed a release, if your site runs on Cloudflare D1, or if your Supabase
+database never ran `migrations-supabase/0051_giving_expenses.sql`. This query shows whether it did:
+
+```sql
+SELECT name FROM _migrations WHERE name = '0051_giving_expenses.sql';
+```
+
+If it returns a row, you installed or updated from `main` in those days:
+
+- **Your data stays.** Updating drops nothing: the expense tables, their rows, the settings and the receipts
+  in the media bucket all remain. Do not delete the tables or the `_migrations` row, because the finance update
+  uses them as they are.
+- **Update as usual.** `npm run db:migrate:supabase` has nothing to undo, and doctor reports
+  `database.held-migration` as information, not as a problem.
+- **The expense pages disappear until then**, for members, approvers and finance. Export the list under
+  **Giving → Expenses** before you update, and finish open requests outside the site. If you already depend
+  on expenses, you can stay on the revision you have, but you then miss the fixes made since.
+- **QuickBooks: decide before you update.** Nothing is sent while expenses are held back, but waiting payments are
+  only postponed.
+  - *If you leave the connection as it is*, waiting payments are sent when the finance update arrives, or once
+    you sign in to QuickBooks again if the sign-in has expired by then. Do not enter them in QuickBooks by hand
+    in the meantime, or they are booked twice. Keep the `QUICKBOOKS_*` secrets.
+  - *If you choose **Disconnect** on the QuickBooks page*, the sign-in, the account chosen for each budget code, and
+    waiting payments that were never tried are deleted. You can enter those by hand. A payment that was tried
+    before stays in the queue, so look in QuickBooks whether it arrived. If it is not there, do not enter it by hand:
+    connect again when the finance update is here, and send it from the list of unsent payments. After connecting again,
+    you choose the accounts again, and that list also includes the payments you entered by hand; do not send those.
+  - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
+  - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
+- **Merge people only after the old version has stopped**, because it can still take in expenses while the new one
+  is starting.
+- **Some merges of two people records are refused.** This happens when the record to be merged away has expense
+  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The page shows only a
+  general message: that the operation was not created or, for a merge that was started or approved before the update,
+  that nothing changed. To see whether expenses are the reason, run this query, which
+  changes nothing, with the ids of the two records:
+
+  ```sql
+  SELECT p.id, p.display_name,
+    (SELECT COUNT(*) FROM expense_requests r WHERE r.person_id = p.id) AS requests,
+    (SELECT COUNT(*) FROM expense_approvers a WHERE a.person_id = p.id) AS approver_rules,
+    (SELECT COUNT(*) FROM expense_approvals w WHERE w.person_id = p.id AND w.status = 'pending') AS approvals_waiting
+  FROM people p WHERE p.id IN (101, 102);
+  ```
+
+  If only one record has expenses, keep that one and merge the other into it. If both have,
+  waiting for the finance update does not make the merge possible: the same checks come back, and requests cannot be
+  moved to another person. Finance has to deal with the expenses first, and two people who both have submitted
+  requests cannot be merged for now.
+
+  If the query says that a table does not exist, see which ones you have:
+
+  ```sql
+  SELECT to_regclass('expense_requests'), to_regclass('expense_approvers'), to_regclass('expense_approvals');
+  ```
+
+  If all three are empty, expenses are not the reason, and no merge is refused because of them. If only some are, every
+  merge is refused until the missing tables are restored from a backup.
+
+When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
+with the normal migrate command, even if they already ran a later number.
+
+## Learning: programs, participant links and larger classes (new in 1.9.2)
+
+- **Apply the two migrations** before deploying: D1 `migrations/0058_learning_unlink.sql` and
+  `migrations/0059_learning_sync_continue.sql` (`npm run db:migrate:remote`), or Supabase
+  `migrations-supabase/0052_learning_unlink.sql` and `migrations-supabase/0053_learning_sync_continue.sql`
+  (`npm run db:migrate:supabase`). They replace one trigger so that staff can remove a participant
+  link, and add five columns to `learning_sync_runs`: counters for what a synchronization left out or
+  postponed, and where the next one continues. No stored record changes.
+- **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
+  whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
+  is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
+  class at a time, so press **Sync now** for each class after you deploy. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
+- **Members see courses only through a link that staff confirmed.** Links that already exist keep
+  working. A synchronization does not add links by itself. Open **Admin → Learning → Participants**
+  beside each course to link everyone else.
+- **People who are inactive, deleted, merged, or no longer in the connection's campus** stop seeing
+  Learning courses.
+- **Google Classroom email permission is optional.** Existing connections keep working without it.
+  To get suggestions, add the scope to your consent screen and authorize again with the box ticked;
+  see the [deployment runbook](deploy.md#google-classroom-oauth-and-optional-pubsub).
+- **Canvas needs one new API permission.** Add
+  `url:GET|/api/v1/courses/:course_id/students/submissions` to the Canvas developer key before you
+  deploy, then authorize each Canvas connection again. Until then its synchronization may stop and ask
+  staff to authorize; members keep the last result. See the
+  [deployment runbook](deploy.md#canvas-oauth-and-signed-live-events).
+- **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
+  secrets that you already set.
+- **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
+- **Setup doctor** notices missing migrations only on Supabase. On D1, check that `npm run db:migrate:remote` listed both
+  files. Without them, **Admin → Learning** shows "Page not found".
+- **Older Canvas servers.** Canvas must say who may see an assignment. In the public Canvas source, release
+  branch `stable/2024-03-27` does and `stable/2024-03-13` does not. With an older server the assignments are left
+  out, and the Learning page says why.
+- **Going back to v1.9.1.** There is no down migration. v1.9.1 starts with the changed trigger and the extra columns,
+  but Learning works only in part. This was read in the code of v1.9.1:
+  - It does not accept work that was returned or graded without an online hand-in. As soon as this version has
+    stored such work for a member, v1.9.1 shows that member an error instead of **all** their Learning courses,
+    and its own synchronization of a class with such work stops.
+  - It also shows that error to a member with more than 1,000 activities or more than 1,000 attachments and links in all
+    courses together. In 1.9.2 each limit is 4,000.
+  - It accepts only its own list of permissions. Canvas connections that were authorized for this version, and Google
+    Classroom connections with the optional email permission, do not synchronize until you authorize them again after
+    going back. The Canvas developer key must still have the permissions of v1.9.1, so remove none until
+    you are sure that you will not go back.
+  - A connection with more than 50 linked participants does not synchronize.
+  - Its limits for one class are much smaller: 50 participants (also those who are not linked), activities, resources, and
+    submissions together, and fewer requests. Classes that synchronize now may stop.
+
+  Nothing is lost by this, and the courses return when you deploy this version again; Canvas connections that you
+  authorized again for v1.9.1 must then be authorized once more, and Google Classroom connections only if you want
+  the email suggestions. Back up the database before you upgrade, and prefer a fix in this version to going back.
+
+## Unreleased changes after 1.9.2
 
 ### Giving, pledges and mission trips under All campuses
 
@@ -1074,163 +1294,3 @@ UPDATE mission_trip_photos SET campus_id = (SELECT t.campus_id FROM mission_trip
 
 A trip can also be linked to a fund of another campus. Its page then has no **Support this mission** button. Open the trip
 in its campus, choose a fund, and save.
-
-### Backup and restore commands
-
-`npm run backup` saves a database together with a `.manifest.json` file: a checksum, the last migration and the
-number of rows in every table. `npm run restore` loads a backup into a new, empty database and checks it. The
-[practice restore guide](restore.md) has every step. Practice on a private computer, never on the live site.
-
-If the nightly D1 backup is on, it writes the same kind of manifest beside each file, from the first night after you
-deploy. The dashboard shows when the row counts could not be confirmed.
-
-#### What the commands prove
-
-- With a matching manifest, the file is unchanged since the backup, the migration history is complete, every
-  table has the recorded number of rows, and the main links between people, households, groups, check-ins and
-  registrations are intact. On PostgreSQL the numbers of constraints, triggers, access policies and tables with row
-  security match too. If anything came back short, the restore stops and never reports success.
-- They do not compare single values. A D1 export can change some line breaks, NUL characters and very large numbers. With a
-  manifest, the command names up to ten rows to check, or gives the total if there are more. It does not repair them.
-  Without a manifest, it can only say that this was not checked.
-- They do not cover uploaded media or Worker secrets.
-- We tested them with made-up data on local databases: D1 in the local emulator, and PostgreSQL 16 and 18. We
-  did not test a live Cloudflare or Supabase account, Supabase's managed backups, `supabase db dump`, or D1 Time
-  Travel. `npm run restore` refuses a target that is not empty. That includes a new Supabase project, because
-  Supabase puts its own tables in it. Expect a backup taken from a live Supabase database to stop during a practice
-  restore too; see [the limits](restore.md#postgresql).
-
-#### Backups you already have
-
-Keep them all. You do not have to upgrade the live site to test one: use a separate checkout of a version after
-1.9.1 on a private computer.
-
-- **D1 SQL exports and nightly files** from 1.8.0 or later, and **PostgreSQL custom dumps** (`pg_dump
-  --format=custom`) from 1.9.0 or later, unless they come from a live Supabase database: try them with `npm run restore`. They have no manifest, so the command
-  reports that completeness cannot be confirmed. Compare its row counts with your own records. On PostgreSQL it
-  warns if `service_attendance`, `service_type_checkin_events` or `newcomer_activity` is empty; that is normal only
-  if your church never used those features.
-- **Older backups** are refused, because their migration history is too short. Keep each one together with the
-  source version that made it. After you upgrade, make a new backup with `npm run backup`.
-- **Plain SQL files from PostgreSQL**, including those from `supabase db dump`, are refused. Restoring one with
-  `psql` can leave the same three tables empty without a clear error. Make a custom dump as well while the
-  original database still exists.
-- **A database that you restored by hand earlier** may already lack those rows, and so may every backup made from
-  it since. Check the three tables there, and keep the original dump: it can still contain the rows.
-
-## Expenses are held back (main from 27 to 30 December 2026)
-
-The expenses feature (reimbursements, approvals, budget upload and the QuickBooks connection) was on `main`
-from 27 to 30 December 2026. It was never in a release. It is taken out again and returns with a later finance
-update.
-
-**Nothing to do** if you installed a release, if your site runs on Cloudflare D1, or if your Supabase
-database never ran `migrations-supabase/0051_giving_expenses.sql`. This query shows whether it did:
-
-```sql
-SELECT name FROM _migrations WHERE name = '0051_giving_expenses.sql';
-```
-
-If it returns a row, you installed or updated from `main` in those days:
-
-- **Your data stays.** Updating drops nothing: the expense tables, their rows, the settings and the receipts
-  in the media bucket all remain. Do not delete the tables or the `_migrations` row, because the finance update
-  uses them as they are.
-- **Update as usual.** `npm run db:migrate:supabase` has nothing to undo, and doctor reports
-  `database.held-migration` as information, not as a problem.
-- **The expense pages disappear until then**, for members, approvers and finance. Export the list under
-  **Giving → Expenses** before you update, and finish open requests outside the site. If you already depend
-  on expenses, you can stay on the revision you have, but you then miss the fixes made since.
-- **QuickBooks: decide before you update.** Nothing is sent while expenses are held back, but waiting payments are
-  only postponed.
-  - *If you leave the connection as it is*, waiting payments are sent when the finance update arrives, or once
-    you sign in to QuickBooks again if the sign-in has expired by then. Do not enter them in QuickBooks by hand
-    in the meantime, or they are booked twice. Keep the `QUICKBOOKS_*` secrets.
-  - *If you choose **Disconnect** on the QuickBooks page*, the sign-in, the account chosen for each budget code, and
-    waiting payments that were never tried are deleted. You can enter those by hand. A payment that was tried
-    before stays in the queue, so look in QuickBooks whether it arrived. If it is not there, do not enter it by hand:
-    connect again when the finance update is here, and send it from the list of unsent payments. After connecting again,
-    you choose the accounts again, and that list also includes the payments you entered by hand; do not send those.
-  - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
-  - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
-- **Merge people only after the old version has stopped**, because it can still take in expenses while the new one
-  is starting.
-- **Some merges of two people records are refused.** This happens when the record to be merged away has expense
-  requests, is an approver, or has approvals waiting, because its expenses would stay behind. The page shows only a
-  general message: that the operation was not created or, for a merge that was started or approved before the update,
-  that nothing changed. To see whether expenses are the reason, run this query, which
-  changes nothing, with the ids of the two records:
-
-  ```sql
-  SELECT p.id, p.display_name,
-    (SELECT COUNT(*) FROM expense_requests r WHERE r.person_id = p.id) AS requests,
-    (SELECT COUNT(*) FROM expense_approvers a WHERE a.person_id = p.id) AS approver_rules,
-    (SELECT COUNT(*) FROM expense_approvals w WHERE w.person_id = p.id AND w.status = 'pending') AS approvals_waiting
-  FROM people p WHERE p.id IN (101, 102);
-  ```
-
-  If only one record has expenses, keep that one and merge the other into it. If both have,
-  waiting for the finance update does not make the merge possible: the same checks come back, and requests cannot be
-  moved to another person. Finance has to deal with the expenses first, and two people who both have submitted
-  requests cannot be merged for now.
-
-  If the query says that a table does not exist, see which ones you have:
-
-  ```sql
-  SELECT to_regclass('expense_requests'), to_regclass('expense_approvers'), to_regclass('expense_approvals');
-  ```
-
-  If all three are empty, expenses are not the reason, and no merge is refused because of them. If only some are, every
-  merge is refused until the missing tables are restored from a backup.
-
-When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
-with the normal migrate command, even if they already ran a later number.
-
-## Learning: programs, participant links and larger classes (after 1.9.1)
-
-- **Apply the two migrations** before deploying: D1 `migrations/0058_learning_unlink.sql` and
-  `migrations/0059_learning_sync_continue.sql` (`npm run db:migrate:remote`), or Supabase
-  `migrations-supabase/0052_learning_unlink.sql` and `migrations-supabase/0053_learning_sync_continue.sql`
-  (`npm run db:migrate:supabase`). They replace one trigger so that staff can remove a participant
-  link, and add five columns to `learning_sync_runs`: counters for what a synchronization left out or
-  postponed, and where the next one continues. No stored record changes.
-- **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
-  whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
-  is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
-  class at a time, so press **Sync now** for each class after you deploy. See [what is left out](features/learning.md#what-members-see-and-what-is-left-out).
-- **Members see courses only through a link that staff confirmed.** Links that already exist keep
-  working. A synchronization no longer adds links by itself. Open **Admin → Learning → Participants**
-  beside each course to link everyone else.
-- **People who are inactive, deleted, merged, or no longer in the connection's campus** stop seeing
-  Learning courses.
-- **Google Classroom email permission is optional.** Existing connections keep working without it.
-  To get suggestions, add the scope to your consent screen and authorize again with the box ticked;
-  see the [deployment runbook](deploy.md#google-classroom-oauth-and-optional-pubsub).
-- **Canvas needs one new API permission.** Add
-  `url:GET|/api/v1/courses/:course_id/students/submissions` to the Canvas developer key before you
-  deploy, then authorize each Canvas connection again. Until then its synchronization may stop and ask
-  staff to authorize; members keep the last result. See the
-  [deployment runbook](deploy.md#canvas-oauth-and-signed-live-events).
-- **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
-  secrets that you already set.
-- **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
-- **Setup doctor** expects the new migrations to be recorded.
-- **Older Canvas servers.** Canvas must say who may see an assignment. In the public Canvas source, release
-  branch `stable/2024-03-27` does and `stable/2024-03-13` does not. With an older server the assignments are left
-  out, and the Learning page says why.
-- **Going back to v1.9.1.** There is no down migration. v1.9.1 starts with the changed trigger and the extra columns,
-  but Learning works only in part. This was read in the code of v1.9.1:
-  - It does not accept work that was returned or graded without an online hand-in. As soon as this version has
-    stored such work for a member, v1.9.1 shows that member an error instead of **all** their Learning courses,
-    and its own synchronization of a class with such work stops.
-  - It accepts only its own list of permissions. Canvas connections that were authorized for this version, and Google
-    Classroom connections with the optional email permission, do not synchronize until you authorize them again after
-    going back. The Canvas developer key must still have the permissions of v1.9.1, so remove none until
-    you are sure that you will not go back.
-  - A connection with more than 50 linked participants does not synchronize.
-  - Its limits for one class are much smaller: 50 participants (also those who are not linked), activities, resources, and
-    submissions together, and fewer requests. Classes that synchronize now may stop.
-
-  Nothing is lost by this, and the courses return when you deploy this version again; Canvas connections that you
-  authorized again for v1.9.1 must then be authorized once more, and Google Classroom connections only if you want
-  the email suggestions. Back up the database before you upgrade, and prefer a fix in this version to going back.

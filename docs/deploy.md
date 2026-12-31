@@ -366,7 +366,7 @@ url:GET|/api/v1/courses/:course_id/students/submissions
 
 The requests use no `include` parameter, so the key setting **Allow Include Parameters** is not needed.
 
-Unreleased versions replace six permissions of version 1.9 with `students/submissions`, which reads
+Version 1.9.2 replaces six permissions of earlier versions with `students/submissions`, which reads
 the submissions of several learners at once. When upgrading a connected Canvas:
 
 1. Add `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key first.
@@ -827,9 +827,11 @@ you enabled:
 - **Backup artifact:** record the location and timestamp of a recent D1 export or Supabase
   backup, plus the separate plan for uploaded R2 media.
 - **Restore drill:** restore that artifact into a non-production environment and verify
-  representative records and media references before depending on it for recovery. Use
-  `npm run restore` as in the [practice restore guide](restore.md), and read
-  [what it proves](upgrade.md#what-the-commands-prove). Never practice on the live site.
+  representative records and media references before depending on it for recovery. For a D1 export or a
+  supported PostgreSQL custom archive, use `npm run restore` with a new, empty target, as in the
+  [practice restore guide](restore.md), and read [what it proves](upgrade.md#what-the-commands-prove). For Supabase's own
+  exports or managed backups, follow Supabase's restore procedure in a separate project and
+  [compare the row counts](upgrade.md#2-back-up-before-staging-and-production). Never practice on the live site.
 - **Monitoring:** configure a named owner and notifications for Worker, email, scheduled
   job, and backup failures, then confirm a test notification reaches that owner.
 
@@ -846,7 +848,9 @@ you enabled:
 - **Monitor and recover:** review Worker and email failures, verify scheduled backups, keep
   an off-site copy where appropriate, and rehearse restores before an incident.
 - **Never commit** `.dev.vars` or any secret — verify before every commit.
+
 Before opening a new installation to the public, visit `/admin/onboarding` as a real
 administrator and resolve the shared checklist. A super administrator acknowledges manual
 checks only after verification. Run `npm run doctor -- --strict` from the reviewed deployment
-checkout; bindings alone do not prove routes, jobs, backups, or restores.
+checkout. It must list no errors and no warnings; it also ends with an error code when only manual checks are left.
+Bindings alone do not prove routes, jobs, backups, or restores.

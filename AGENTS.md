@@ -84,6 +84,7 @@ AI-assisted, community review welcome.
 Use [CONTRIBUTING.md](CONTRIBUTING.md) for implementation rules. Keep UI dictionaries
 in parity and use design tokens. Add meaningful tests for changed behavior. Run focused
 tests for the touched paths; use `npm run check` and `npm run build` for application changes.
+In a new checkout run `npm run cf-typegen` once after `npm ci`, before the check.
 For feature catalog documentation, run `npm run docs:generate` and `npm run docs:check`.
 Keep the LF line endings specified in `.gitattributes`; setup recognizes the checked-in
 Wrangler baseline by its fingerprint. Run `npm run doctor` after installation, and report
