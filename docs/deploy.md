@@ -737,8 +737,8 @@ import of 1,000 people takes about 40 hours. People named by webhooks wait in li
 arrive within an hour. The line holds about 200 people; anybody beyond that is found by the next complete list. When a complete list has not shown somebody, the application asks for that person by id. Only
 a "not found" answer counts as deleted, never the absence from a list. This also finds changes and deletions whose
 webhook was lost. After an expired or replaced token, the synchronization goes on where it stopped once the new
-secret is set. The new token must belong to the same Planning Center organization. Otherwise nobody is marked as
-deleted, and the connection shows `sync_failed` when it asks for a missing person. Subscribe the webhook to the person events (created, updated, destroyed) and, if offered, the person merger event.
+secret is set. The new token must belong to the same Planning Center organization. Otherwise the
+synchronization reads and deletes nobody, and the connection shows `sync_failed`. Subscribe the webhook to the person events (created, updated, destroyed) and, if offered, the person merger event.
 
 Planning Center person identifiers are namespaced by organization. If an identity merge
 preview references either person's PCO mappings, the exact opaque mapping set is sealed

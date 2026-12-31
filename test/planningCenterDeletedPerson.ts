@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { organizationAnswer } from './planningCenterOrganization';
 import {
   claimPlanningCenterSyncJob, enqueuePlanningCenterSyncJob, planningCenterDatabaseId, runPlanningCenterSyncPass,
 } from '../src/lib/planningCenterSync';
@@ -16,17 +17,14 @@ const BASE = 'https://api.planningcenteronline.com';
 /** The cursor the webhook endpoint queues for an event about one person. */
 const exactCursor = (id: string) => `/people/v2/people/${id}?include=emails,phone_numbers`;
 
-/** The organization of the connection under test. */
-let connected = '';
-
 /** A made-up Planning Center: people it still has by id, everyone else is a 404. */
-function stubProvider(present: Record<string, string> = {}) {
+function stubProvider(db: AppDb, present: Record<string, string> = {}) {
   const requests: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     requests.push(url.pathname);
-    const organization = /^\/people\/v2$/u.test(url.pathname) ? connected : null;
-    if (organization) return Response.json({ data: { type: 'Organization', id: organization, attributes: {} } });
+    const organization = await organizationAnswer(db, url.href);
+    if (organization) return organization;
     const person = (id: string) => ({ type: 'Person', id, attributes: { name: `Test ${id}`, email: present[id] } });
     const exact = /^\/people\/v2\/people\/([0-9]+)$/u.exec(url.pathname)?.[1];
     if (exact) return present[exact] ? Response.json({ data: person(exact), included: [], links: {} }) : new Response(null, { status: 404 });
@@ -58,13 +56,11 @@ function failingDb(db: AppDb, matches: (sql: string, values: unknown[]) => boole
 
 export function planningCenterDeletedPerson(db: AppDb) {
   afterEach(async () => {
-    connected = '';
     vi.unstubAllGlobals();
     await db.prepare("UPDATE planning_center_connections SET state='disabled'").run();
   });
 
   const connect = async (id: number, campusId = 1) => {
-    connected ||= String(id);
     if (campusId !== 1) await db.prepare('INSERT INTO campuses(id,slug,name) VALUES(?1,?2,?3)').bind(campusId, `pco-deleted-${campusId}`, `Test ${campusId}`).run();
     await db.prepare("INSERT INTO planning_center_connections(id,campus_id,base_url,organization_id,state) VALUES(?1,?2,?3,?4,'active')")
       .bind(id, campusId, BASE, String(id)).run();
@@ -96,7 +92,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
   it('marks the mapping deleted, writes one receipt, keeps the church person and goes on', async () => {
     await connect(7411);
     await churchPerson(74110, 'kept@example.test');
-    stubProvider({ 7001: 'kept@example.test', 7002: 'other@example.test' });
+    stubProvider(db, { 7001: 'kept@example.test', 7002: 'other@example.test' });
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7411, stream: 'people' });
     await pass();
     const matched = await mapping(7411, '7001');
@@ -105,7 +101,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
     expect(before.map((rows) => rows.length)).toEqual([1, 1, 1, 1]);
     const sourceBefore = await source(matched!.source_record_id);
 
-    stubProvider({ 7002: 'other@example.test' });
+    stubProvider(db, { 7002: 'other@example.test' });
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7411, stream: 'people', cursor: exactCursor('7001') });
     expect(await pass()).toMatchObject({ retried: 0 });
     expect(await mapping(7411, '7001')).toMatchObject({ person_id: null, match_state: 'deleted', source_record_id: matched!.source_record_id });
@@ -133,7 +129,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
 
   it('goes on when the deleted person was never seen here', async () => {
     await connect(7412);
-    stubProvider();
+    stubProvider(db);
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7412, stream: 'people', cursor: exactCursor('7010') });
     expect(await pass()).toMatchObject({ retried: 0 });
     expect(await mapping(7412, '7010')).toBeNull();
@@ -143,7 +139,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
 
   it('recovers a job that was left running by the old error', async () => {
     await connect(7413);
-    stubProvider({ 7020: 'stuck@example.test' });
+    stubProvider(db, { 7020: 'stuck@example.test' });
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7413, stream: 'people' });
     await pass();
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7413, stream: 'people', cursor: exactCursor('7020') });
@@ -152,7 +148,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7413, stream: 'people' });
     expect(await job(7413)).toMatchObject({ state: 'running', cursor: exactCursor('7020') });
 
-    const requests = stubProvider();
+    const requests = stubProvider(db);
     await pass();
     expect((await mapping(7413, '7020'))?.match_state).toBe('deleted');
     expect(await deletions(7413)).toHaveLength(1);
@@ -164,7 +160,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
   it('synchronizes the other connections when one fails outside the provider request', async () => {
     await connect(7414);
     await connect(7415, 7415);
-    stubProvider({ 7030: 'first@example.test' });
+    stubProvider(db, { 7030: 'first@example.test' });
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7414, stream: 'people' });
     await pass();
     const queue = async () => {
@@ -174,7 +170,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
       await db.prepare('UPDATE planning_center_sync_jobs SET attempts=0 WHERE connection_id=7414').run();
       await db.prepare('UPDATE planning_center_sync_jobs SET attempts=5 WHERE connection_id=7415').run();
     };
-    stubProvider({ 7031: 'second@example.test' });
+    stubProvider(db, { 7031: 'second@example.test' });
 
     // Marking the deletion fails: the job is recorded as failed and keeps its place.
     await queue();

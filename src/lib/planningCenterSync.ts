@@ -331,10 +331,10 @@ async function syncPerson(db: AppDb, env: PlanningCenterCredentialEnv, input: { 
       input.connectionId, input.row.id, `linked:${linkedPersonId}`, payloadDigest, reviewCaseId).run();
   }
   // Until people decide, only the person who was linked before can be linked again, also after a deletion.
-  const undecided = prior && !linkedPersonId ? await db.prepare(`SELECT e.external_event_id FROM planning_center_external_evidence e
+  const undecided = prior && !linkedPersonId ? await db.prepare(`SELECT e.external_event_id,c.state FROM planning_center_external_evidence e
     JOIN identity_resolution_cases c ON c.id=e.review_case_id WHERE e.connection_id=?1 AND e.provider_person_id=?2 AND e.evidence_kind='person_changed'
-      AND c.state IN ('open','same_person','dismissed') ORDER BY c.id DESC LIMIT 1`).bind(input.connectionId, input.row.id).first<string>('external_event_id') : null;
-  const held = Boolean(otherOwner) || (undecided !== null && undecided !== `linked:${emailOwner?.personId ?? phoneOwner?.personId}`);
+      ORDER BY c.id DESC LIMIT 1`).bind(input.connectionId, input.row.id).first<{ external_event_id: string; state: string }>() : null;
+  const held = Boolean(otherOwner) || (!!undecided && undecided.state !== 'different_people' && undecided.external_event_id !== `linked:${emailOwner?.personId ?? phoneOwner?.personId}`);
   const personId = ownerConflict || held ? null : (emailOwner?.personId ?? phoneOwner?.personId ?? linkedPersonId);
   const matchState = ownerConflict || held ? 'review' : personId ? 'matched' : normalizedEmail || normalizedPhone ? 'review' : (prior?.match_state === 'review' ? 'review' : 'unmatched');
   await db.prepare(`INSERT INTO planning_center_person_mappings(connection_id,provider_person_id,source_record_id,person_id,match_state,provider_updated_at)
@@ -426,20 +426,18 @@ async function recordPlanningCenterSyncFailure(db: AppDb, lease: PlanningCenterS
   }
 }
 
-type SyncTarget = Readonly<{ env: PlanningCenterCredentialEnv; credentials: PlanningCenterCredentials; id: number; campus_id: number; base_url: string; organization_id: string; verified: { organization?: boolean } }>;
+type SyncTarget = Readonly<{ env: PlanningCenterCredentialEnv; credentials: PlanningCenterCredentials; id: number; campus_id: number; base_url: string; organization_id: string }>;
 
 function fetchPage(target: SyncTarget, path: string): Promise<PlanningCenterPage> {
   const { clientId, secret, userAgent } = target.credentials;
   return fetchPlanningCenterPage({ baseUrl: target.base_url, path, clientId, secret, userAgent });
 }
 
-/** With a token of another organization everybody would look deleted, so ask before the first deletion of a pass. */
+/** With a token of another organization everybody would look deleted, and strangers would be read in. */
 async function requireOrganization(target: SyncTarget): Promise<void> {
-  if (target.verified.organization) return;
   const { clientId, secret, userAgent } = target.credentials;
   const { id } = await fetchPlanningCenterOrganization({ baseUrl: target.base_url, clientId, secret, userAgent });
   if (id !== target.organization_id) throw new Error('planning_center_organization_mismatch');
-  target.verified.organization = true;
 }
 
 /** One person by id. Someone who is gone is an answer, not a failure. */
@@ -451,7 +449,6 @@ async function syncOnePerson(db: AppDb, target: SyncTarget, providerPersonId: st
     const linked = await db.prepare(`SELECT match_state FROM planning_center_person_mappings WHERE connection_id=?1 AND provider_person_id=?2`)
       .bind(target.id, providerPersonId).first<{ match_state: string }>();
     if (!linked || linked.match_state === 'deleted') return;
-    await requireOrganization(target);
     // Merged away or deleted? Read the merge while the link still says which church person it was.
     const mergers = await fetchPage(target, `/people/v2/person_mergers?where[person_to_remove_id]=${providerPersonId}`);
     await recordPlanningCenterMergerEvidence(db, { connectionId: target.id, page: mergers });
@@ -465,10 +462,10 @@ async function syncOnePerson(db: AppDb, target: SyncTarget, providerPersonId: st
 /** The next request would fail in the same way. */
 function stopsRequests(error: unknown): boolean {
   return error instanceof PlanningCenterRateLimitError
-    || (error instanceof Error && ['planning_center_http_401', 'planning_center_organization_mismatch'].includes(error.message));
+    || (error instanceof Error && error.message === 'planning_center_http_401');
 }
 
-/** Perhaps only this person, perhaps Planning Center itself: the second one in a pass stops it. */
+/** Perhaps only this person, perhaps Planning Center itself: after the second one in a pass only the list is tried. */
 function mayBeOutage(error: unknown): boolean {
   return error instanceof PlanningCenterTimeoutError || error instanceof TypeError || (error instanceof Error && /^planning_center_http_5\d\d$/u.test(error.message));
 }
@@ -486,21 +483,22 @@ async function peopleMissingFromList(db: AppDb, connectionId: number): Promise<s
 
 /** Up to a page of people by id, then one page of the list. Returns the next cursor; `keep` is what a failure leaves waiting. */
 async function syncPeopleStream(db: AppDb, target: SyncTarget, jobCursor: string | null, listPosition: string | null, keep: (cursor: string) => void): Promise<{ next: string | null; list: string | null }> {
+  await requireOrganization(target);
   const queue = queuedPeople(jobCursor);
-  const later = queue.slice(PLANNING_CENTER_PERSON_BATCH_SIZE);
   const failed: string[] = [];
-  let failure: unknown; let outages = 0;
-  for (const [index, id] of queue.slice(0, PLANNING_CENTER_PERSON_BATCH_SIZE).entries()) {
+  let failure: unknown; let outages = 0; let asked = 0;
+  while (asked < Math.min(queue.length, PLANNING_CENTER_PERSON_BATCH_SIZE) && outages < 2) {
+    const id = queue[asked]; asked += 1;
     // Somebody who fails goes to the end, so that the others get their turn.
-    keep(planningCenterPeopleCursor([...queue.slice(index + 1), ...failed, id]));
+    keep(planningCenterPeopleCursor([...queue.slice(asked), ...failed, id]));
     try { await syncOnePerson(db, target, id); }
     catch (error) {
+      if (stopsRequests(error)) throw error;
       if (mayBeOutage(error)) outages += 1;
-      if (stopsRequests(error) || outages > 1) throw error;
       failure ??= error; failed.push(id);
     }
   }
-  const waiting = [...later, ...failed];
+  const waiting = [...queue.slice(asked), ...failed];
   const path = (queue.length ? listPosition : jobCursor ?? listPosition) ?? PEOPLE_LIST;
   keep(waiting.length ? planningCenterPeopleCursor(waiting) : path);
   if (path === PEOPLE_LIST) await db.prepare(`INSERT INTO planning_center_sync_cursors(connection_id,stream,next_url,high_watermark) VALUES(?1,'people',NULL,datetime('now'))
@@ -554,7 +552,7 @@ export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv
         const cursor = await db.prepare(`SELECT next_url FROM planning_center_sync_cursors WHERE connection_id=?1 AND stream=?2`)
           .bind(connection.id, stream).first<{ next_url: string | null }>();
         const jobCursor = await db.prepare(`SELECT cursor FROM planning_center_sync_jobs WHERE id=?1 AND state='running'`).bind(lease.jobId).first<{ cursor: string | null }>();
-        const target = { env, credentials, ...connection, verified: {} };
+        const target = { env, credentials, ...connection };
         let result: { next: string | null; list: string | null };
         if (stream === 'people') result = await syncPeopleStream(db, target, jobCursor?.cursor ?? null, cursor?.next_url ?? null, (waiting) => { keep = waiting; });
         else {

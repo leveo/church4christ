@@ -189,7 +189,7 @@ export function planningCenterWeek(db: AppDb) {
     pco.fault = () => new Response(null, { status: 401 });
     pco.requests.length = 0;
     await hour(church);
-    expect(pco.requests.filter((path) => path.includes('/people/v2/people/'))).toHaveLength(1);
+    expect(pco.requests.filter((path) => path.includes('/people/v2/people'))).toEqual([]);
     expect(new Set(queued(await job(church)))).toEqual(new Set(['12', '13']));
     expect(await status(church)).toBe('sync_failed');
     pco.fault = () => undefined;
@@ -276,6 +276,16 @@ export function planningCenterWeek(db: AppDb) {
       expect(await link(church, '81')).toEqual({ person_id: null, match_state: 'review' });
     });
 
+    it('follows the newest decision when an older question is still open', async () => {
+      const { church, pco } = await undecided(); const third = await churchPerson(church, `c${church}@example.test`);
+      pco.set('81', { email: `a${church}@example.test` }); await hour(church);
+      pco.set('81', { email: `c${church}@example.test` }); await hour(church);
+      await db.prepare(`UPDATE identity_resolution_cases SET state='different_people',version=version+1
+        WHERE id=(SELECT MAX(id) FROM identity_resolution_cases WHERE campus_id=?1)`).bind(church).run();
+      await hour(church);
+      expect(await link(church, '81')).toEqual({ person_id: third, match_state: 'matched' });
+    });
+
     it('opens a case for a merge although an older question about the two was decided', async () => {
       const { church, pco, first, second } = await undecided();
       await db.prepare("UPDATE identity_resolution_cases SET state='different_people',version=version+1 WHERE campus_id=?1").bind(church).run();
@@ -290,34 +300,36 @@ export function planningCenterWeek(db: AppDb) {
   });
 
   describe('trouble', () => {
-    it('deletes nobody with a token of another organization', async () => {
+    it('deletes nobody and reads nobody in with a token of another organization', async () => {
       const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const person = await churchPerson(church, 'person91@example.test');
       pco.set('91', {}); pco.set('92', {}); await hour(church); await later(church);
       const saved = new Map(pco.people); pco.people.clear(); pco.organization = '999999';
+      pco.set('96', {}); await event(church, '97');
       for (let count = 0; count < 4; count += 1) await hour(church);
       expect(await link(church, '91')).toEqual({ person_id: person, match_state: 'matched' });
       expect(await states(church)).toEqual({ matched: 1, review: 1 });
       expect(await status(church)).toBe('sync_failed');
       pco.organization = String(church); pco.people = saved;
+      pco.set('97', {});
       await hour(church); await hour(church);
-      expect(await states(church)).toEqual({ matched: 1, review: 1 });
+      expect(await states(church)).toEqual({ matched: 1, review: 2 });
+      expect(await known(church, '97')).toMatchObject({ name: 'person 97' });
       expect(await status(church)).toBeNull();
     });
 
-    it('goes on with the others, the list and the missing people while one person always fails', async () => {
+    it('goes on with the others, the list and the missing people while some always fail', async () => {
       const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      for (const id of ['93', '94', '95']) pco.set(id, {});
+      for (const id of ['92', '93', '94', '95']) pco.set(id, {});
       await hour(church); await later(church);
-      pco.fault = (url) => (url.pathname.endsWith('/93') ? new Response(null, { status: 500 }) : undefined);
+      pco.fault = (url) => (/\/9[23]$/u.test(url.pathname) ? new Response(null, { status: 500 }) : undefined);
       pco.set('94', { name: 'Behind' }); pco.people.delete('95');
-      await event(church, '93'); await event(church, '94');
-      await hour(church);
+      for (const id of ['92', '93', '94']) await event(church, id);
+      await hour(church); await later(church); await hour(church);
       expect(await known(church, '94')).toMatchObject({ name: 'behind' });
-      expect(queued(await job(church))).toEqual(['93', '95']);
-      await hour(church);
+      for (let count = 0; count < 3; count += 1) await hour(church);
       expect(await link(church, '95')).toMatchObject({ match_state: 'deleted' });
-      expect(queued(await job(church))).toEqual(['93']);
+      expect(new Set(queued(await job(church)))).toEqual(new Set(['92', '93']));
     });
 
     it('reads on in the list while many people wait, and takes somebody without a usable name', async () => {

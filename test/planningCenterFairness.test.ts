@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { organizationAnswer } from './planningCenterOrganization';
 import {
   enqueueDuePlanningCenterSyncJobs,
   enqueuePlanningCenterSyncJob,
@@ -44,6 +45,8 @@ async function cleanupFleet(input: { campusBase: number; connectionBase: number;
 function stubPlanningCenterPages(): void {
   vi.stubGlobal('fetch', vi.fn(async (request: RequestInfo | URL) => {
     const url = new URL(typeof request === 'string' ? request : request instanceof URL ? request : request.url);
+    const organization = await organizationAnswer(env.DB, url.href);
+    if (organization) return organization;
     const exact = /^\/people\/v2\/people\/([0-9]{1,32})$/u.exec(url.pathname);
     return new Response(JSON.stringify({
       data: exact ? { type: 'Person', id: exact[1], attributes: { name: `Webhook ${exact[1]}` } } : [],
