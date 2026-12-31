@@ -232,9 +232,9 @@ const copy = gatheringsCopy(lang);
   ) : (
   <GatheringSurface mode="kiosk">
   <ol class="gathering-flow" aria-label={copy.kioskSteps}>{[copy.findHousehold, copy.selectChildren, pickup.recorded ? copy.keepCode : t(lang, 'kiosk.checkedIn')].map((label, i) => <li aria-current={i === (confirmation ? 2 : 1) ? 'step' : undefined}><b aria-hidden="true">{i + 1}</b>{label}</li>)}</ol>
-  {present.length > 0 && <p class={kioskNotice}>{present.join(', ')} — {t(lang, 'kiosk.alreadyPresent')}</p>}
-  {askStaff && <p role="alert" class={kioskNotice}>{t(lang, 'kiosk.askStaff')}</p>}
-  {retry && <p class={kioskNotice}>{t(lang, 'kiosk.refresh')}</p>}
+  {present.length > 0 && <p class={`mb-6 ${kioskNotice}`}>{present.join(', ')} — {t(lang, 'kiosk.alreadyPresent')}</p>}
+  {askStaff && <p role="alert" class={`mb-6 ${kioskNotice}`}>{t(lang, 'kiosk.askStaff')}</p>}
+  {retry && <p class={`mb-6 ${kioskNotice}`}>{t(lang, 'kiosk.refresh')}</p>}
   {
     confirmation && confirmation.code === null ? (
       <div class="kiosk-confirmation flex w-full flex-col items-center gap-6 text-center" role="status">

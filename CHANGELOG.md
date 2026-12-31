@@ -10,6 +10,32 @@ than published to npm.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
+  Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
+  over. A deletion removes only the link; the person's account, membership and records in the church stay. One
+  connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
+  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
+  `sync_failed`, and **Last success** should be recent. A stopped connection continues by itself. There is no database
+  migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
+  in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
+  read. Nobody counts as deleted only because a list left them out.
+- **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
+  case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
+  in review instead of moving; there is no page yet to decide such a case, see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
+
+## [1.9.2] - 2026-12-31
+
+Upgrading from 1.9.1: see [Upgrading 1.9.1 to 1.9.2](docs/upgrade.md#upgrading-191-to-192).
+**Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome, Firefox
+and WebKit, the engine of Safari. There are two new database migrations, D1 `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql`, or Supabase
+`0052_learning_unlink.sql` and `0053_learning_sync_continue.sql`; apply them before you deploy. If you use Learning, read
+[what going back to 1.9.1 means](docs/upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) first.
+Save open work on staff pages before the update, and reload staff pages and kiosk pages afterwards. If your church never checks children out, choose **Check-in only** right after the update.
+
 ### Added
 
 - **Children's check-in works for churches that never check children out.** Under **Children → Kiosk →
@@ -28,7 +54,7 @@ than published to npm.
   Operator impact: apply D1 `migrations/0058_learning_unlink.sql` and `migrations/0059_learning_sync_continue.sql`,
   or Supabase `migrations-supabase/0052_learning_unlink.sql` and `migrations-supabase/0053_learning_sync_continue.sql`,
   before deploying (one trigger and five columns, no stored record changes). Read
-  [the upgrade notes](docs/upgrade.md) before going back to 1.9.1 afterwards. One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
+  [the upgrade notes](docs/upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) before going back to 1.9.1 afterwards. One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
   against a real Google Classroom or Canvas account.
 - **Backup and restore commands.** `npm run backup` saves a D1 or PostgreSQL database with a manifest of its row
   counts. `npm run restore` loads a D1 SQL export or a PostgreSQL custom dump into a new, empty database and checks
@@ -52,9 +78,10 @@ than published to npm.
 
 ### Changed
 
-- **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
-  code for twelve hours after check-in, even when the date changed or no event is open, and does not check
-  the child in twice. **Today** lists open visits of the previous day under **Checked in yesterday, not checked
+- **Children who are still present after midnight.** With pickup recorded, the kiosk also accepts the pickup
+  code of a visit from the previous day, until twelve hours after its check-in, even when no event is open, and
+  does not check the child in twice. A code from the same day normally keeps working all day, as before.
+  **Today** lists open visits of the previous day that have a code under **Checked in yesterday, not checked
   out**, all day and whichever way the pickup choice was changed.
 - **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
   whose audience the provider does not state, is not stored, and earlier copies are removed at the next
@@ -115,30 +142,18 @@ than published to npm.
 
 - **Signing in with the emailed link works again.** After opening the link, the **Sign in** button answered
   "Forbidden", even for a new and valid link. The button that stops an account recovery and the volunteer
-  application form failed in the same way. **Affected: every church on v1.2.0 to v1.9.1**, seen in Chrome; other
-  browsers that follow the same web standard should behave alike. These pages told the browser to hide where a form
+  application form failed in the same way. **Affected: every church on v1.2.0 to v1.9.1**, seen in Chrome, Firefox and
+  WebKit, the engine of Safari, on a computer, where the fix was tried too. Safari itself, phones and the browsers inside
+  mail apps were not tried. These pages told the browser to hide where a form
   came from, and the site's protection against forged forms then refused it. That protection is unchanged, and no
   other site is ever told the link. **What to do:** update as soon as you can. There is no migration and no setting
-  to change; anyone who could not sign in asks for a new link after the update.
+  to change. After the update, use the link in the most recent email, or ask for a new one: a link works once and for
+  ten minutes, and a newer request replaces the earlier link.
 - **A refused form explains itself.** When the site refuses a form because the browser did not confirm that it came
   from this site, a page now says that nothing was changed and what to do, in all 12 languages, instead of one bare
   line in English. The ten languages other than English and Chinese were translated with AI help.
 - **The sign-in pages state the right time.** They said that a link is valid for 15 minutes; since v1.2.0 it has been
   10. The time itself is unchanged, and the pages now take the number from the code.
-- **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
-  Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
-  over. A deletion removes only the link; the person's account, membership and records in the church stay. One
-  connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
-  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
-  `sync_failed`, and **Last success** should be recent. A stopped connection continues by itself. There is no database
-  migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
-- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
-  in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
-  read. Nobody counts as deleted only because a list left them out.
-- **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
-  case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
-  in review instead of moving; there is no page yet to decide such a case, see the
-  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
@@ -180,12 +195,14 @@ than published to npm.
   answered with an error.
 - **Every email now carries a Message-ID and a date.** Emails were built without a Message-ID. Cloudflare
   documents that its email service refuses such a message, and the local simulator refused every one, so
-  sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them.
-  This was not tried on the real email service: after updating, send yourself a test from **Admin → Ministries →
-  Email**. No migration and no new setting.
+  sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them,
+  and one real sign-in email was accepted and arrived on a test site. After updating, send yourself a test from
+  **Admin → Volunteer Console → Email**. No migration and no new setting.
 - **The Email tab no longer says "Test sent" when the test email was refused.** It shows that the test failed,
   and saving a template says "Saved". The overview's number of emails sent in the last 7 days leaves out
   refused ones.
+- **Small corrections on the kiosk.** The Chinese pages use one word for the pickup code, and a red message no longer
+  touches the family name below it.
 
 ## [1.9.1] - 2026-12-30
 
