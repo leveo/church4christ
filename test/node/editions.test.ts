@@ -65,6 +65,22 @@ describe('feature guides', () => {
   });
 });
 
+describe('Chinese edition texts', () => {
+  // Limits are matched by position. Names, commands and paths must appear on both sides.
+  it('give every English limit a Chinese counterpart', () => {
+    const shared = /`[^`]+`|Cloudflare|D1|Supabase|PostgreSQL|Stripe|Markdown/g;
+    for (const { repo, limits, zh } of config.editions) {
+      expect(zh.limits, repo).toHaveLength(limits.length);
+      limits.forEach((limit, index) => {
+        const chinese = zh.limits[index];
+        expect(chinese, `${repo} limit ${index + 1}`).toMatch(/[\u4e00-\u9fff]/);
+        for (const word of limit.match(shared) ?? []) expect(chinese, `${repo} limit ${index + 1}`).toContain(word);
+        if (limit.includes('**Settings → Modules**')) expect(chinese).toContain('「设置 → 功能模块」');
+      });
+    }
+  });
+});
+
 describe('edition renderer', () => {
   it('renders a pinned, self-describing repository for every edition', async () => {
     const inputs = await loadEditionInputs();
@@ -100,6 +116,7 @@ describe('edition renderer', () => {
       // Setup writes AUTH_DEV_BYPASS_EMAIL, so nobody needs a sign-in link right after a local install.
       for (const text of [english, chinese]) expect(text, repo).toContain('AUTH_DEV_BYPASS_EMAIL');
       expect(english, repo).toMatch(/signs you in automatically/);
+      for (const limit of config.editions.find((e) => e.repo === repo)!.zh.limits) expect(chinese, repo).toContain(limit);
       expect(readme, repo).not.toMatch(/sign-in links print to the terminal instead|today's live/i);
     }
     const checkin = readmes['church-checkin'];
@@ -114,7 +131,7 @@ describe('edition renderer', () => {
     expect(checkin).toContain('「崇拜出席」');
     const groups = readmes['church-small-groups'];
     expect(groups).toContain('only paid events need Supabase and Stripe');
-    expect(groups).toContain('只有收费活动才需要 Supabase 和 Stripe');
+    expect(groups).toContain('只有付费活动才需要 Supabase 和 Stripe');
     expect(groups).not.toMatch(/needs the optional Supabase database/);
     // email.ts keeps codes and private links out of the terminal log.
     expect(groups).toContain('The code for a new account is not shown in the terminal');

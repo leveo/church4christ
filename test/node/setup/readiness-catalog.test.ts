@@ -60,6 +60,13 @@ describe('shared readiness catalog', () => {
     expect(() => validateReadinessCatalog(broken)).toThrow(/bilingual copy/);
   });
 
+  it('keeps acknowledgements of the recovery checks valid', () => {
+    // A higher version makes every church confirm the check again, so raise it only on purpose.
+    for (const id of ['backups', 'restore-drill']) {
+      expect(catalog.checks.find((entry: { id: string }) => entry.id === id).manualVersion, id).toBe(1);
+    }
+  });
+
   it('accepts optional supported-language copy but still requires en and zh', () => {
     const extended = structuredClone(catalog);
     extended.checks[0].title.es = 'Identidad';

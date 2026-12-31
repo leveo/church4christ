@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import readiness from '../../config/readiness.json';
 import { checkCatalog, checkDesign, checkDictionary, translatableText } from '../../scripts/i18n/lib.mjs';
 
 const en = {
@@ -74,5 +76,23 @@ describe('translation quality gates', () => {
     expect(checkCatalog('es', base, partial, { complete: false }).errors).toEqual([]);
     expect(checkCatalog('es', base, partial, { complete: true }).errors.length).toBe(4);
     expect(checkCatalog('es', base, { readiness: { ghost: { title: 'x' } } }, { complete: false }).errors.join()).toMatch(/ghost is not in the catalog/);
+  });
+
+  it('checks the Supabase advice only where a readiness check has one', () => {
+    const copy = { title: { en: 'Backups', zh: '备份' }, description: { en: 'Back up data.', zh: '备份数据。' }, remediation: { en: 'Schedule one.', zh: '安排一个。' } };
+    const base = { capabilities: {}, presets: {}, readiness: [{ id: 'backups', ...copy, supabaseRemediation: { en: 'Use the provider.', zh: '使用服务商。' } }, { id: 'other', ...copy }] };
+    const text = { title: 'Copias', description: 'Guarda los datos.', remediation: 'Programa una.' };
+    const errors = (backups: object) => checkCatalog('es', base, { readiness: { backups, other: text } }, { complete: true }).errors;
+    expect(errors({ ...text, supabaseRemediation: 'Usa el proveedor.' })).toEqual([]);
+    expect(errors(text)).toEqual([expect.stringMatching(/backups\.supabaseRemediation is missing/)]);
+  });
+
+  it('exports the Supabase advice for translators', () => {
+    const exported = JSON.parse(execFileSync(process.execPath, ['scripts/i18n/export-keys.mjs'], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+    for (const check of readiness.checks) {
+      for (const code of ['en', 'zh'] as const) {
+        expect(exported[code].catalog.readiness[check.id].supabaseRemediation, check.id).toBe(check.supabaseRemediation?.[code]);
+      }
+    }
   });
 });

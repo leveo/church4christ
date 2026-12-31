@@ -22,7 +22,9 @@ than published to npm.
   site signs the first administrator in automatically; with several open campuses only a super administrator can choose
   **Check-in only**; group sign-up events are free on D1; and the website edition has no sermon search, event calendar,
   email about new prayer requests, or admin editor for articles. The README, the feature guides and the module descriptions
-  no longer promise a sermon search, an event calendar or a live check-in roster.
+  no longer promise a sermon search, an event calendar or a live check-in roster. The Chinese part of every edition README now
+  has the same limits as the English, such as when paid events need Supabase and Stripe. The small groups texts now say
+  that a profile created from a member's new email cannot be used to sign in.
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
