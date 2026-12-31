@@ -171,6 +171,18 @@ export function groupNotAddedCases() {
       await expectSaved(await add(1, await ben(), { ...entry, phone: '+1 202-555-0149' }));
     });
 
+    it('names the cause of a refused extension or name', async () => {
+      const cases: Array<[Entry, RegExp]> = [
+        [{ first: 'Lee', last: 'Local', phone: '+1 202 555 0149 ext 5' }, /Phone[^:<]*: Check the phone number\./],
+        [{ first: '-', last: '.', email: 'no.letters@example.test' }, /First name: Enter a name with at least one letter or number\./],
+      ];
+      for (const [entry, message] of cases) {
+        const response = await add(1, await ben(), entry);
+        expect(response.status).toBe(200);
+        expect(/<div[^>]*data-form-errors[^>]*>[\s\S]*?<\/div>/.exec(await response.text())?.[0]).toMatch(message);
+      }
+    });
+
     it('adds the person in the campus of the group, also under All campuses', async () => {
       const leaderId = await newPerson('North Leader', 'north.leader@example.test');
       try {
@@ -324,6 +336,30 @@ export function groupNotAddedCases() {
           expect(await (await get(manage(id), leader)).text()).toContain('Robin Uptown');
           expect((await roster(id)).filter((member) => Number(member.person_id) === Number(personId))).toHaveLength(1);
         }
+      });
+
+      it('says that a request was already decided, unless the result is the same', async () => {
+        const personId = await northPerson('Robin Uptown', EMAILS[1]);
+        const ask = () => withDb(async (db) => (await db
+          .prepare('INSERT INTO group_join_requests (group_id, campus_id, person_id) VALUES (?1, 8, ?2) RETURNING id').bind(GROUPS[0], personId).first<number>('id'))!);
+        const decide = (request: number, decision: string) =>
+          post(manage(GROUPS[0]), `action=decide&request_id=${request}&decision=${decision}`, leader);
+        const refused = async (response: Response) => {
+          expect(response.status).toBe(200);
+          const page = await response.text();
+          expect(page).toContain('This request was already decided');
+          expect(page).not.toContain('Saved.');
+        };
+        const first = await ask();
+        await expectSaved(await decide(first, 'reject'));
+        await expectSaved(await decide(first, 'reject')); // a second click
+        await refused(await decide(first, 'approve'));
+        expect(await roster(GROUPS[0])).toHaveLength(1);
+        const second = await ask();
+        await expectSaved(await decide(second, 'approve'));
+        await expectSaved(await decide(second, 'approve'));
+        await refused(await decide(second, 'reject'));
+        expect(await roster(GROUPS[0])).toHaveLength(2);
       });
 
       it('says that nobody was added when the profile is gone', async () => {

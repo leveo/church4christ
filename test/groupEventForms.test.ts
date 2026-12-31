@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { LOCALES } from '../src/lib/locales';
+import { t } from '../src/lib/i18n';
 import { parseGroupEventForm, parseInlineMemberForm } from '../src/lib/groupEventForms';
 
 const fdOf = (entries: Record<string, string>) => {
@@ -118,6 +120,13 @@ describe('parseInlineMemberForm', () => {
     for (const phone of ['202-555-0147', '555-1234', 'call me']) {
       const r = parseInlineMemberForm(fdOf({ first_name: 'Ada', last_name: 'L', phone }));
       expect(r).toEqual({ ok: false, errors: { phone: 'groups.manage.members.errPhone' } });
+    }
+  });
+
+  it('has a text that fits each cause in every language', () => {
+    for (const locale of LOCALES) {
+      expect([locale, t(locale, 'groups.manage.members.errPhoneFormat').includes('+1 202 555 0147')]).toEqual([locale, true]);
+      expect([locale, t(locale, 'groups.manage.members.errName').includes('+')]).toEqual([locale, false]);
     }
   });
 

@@ -2152,6 +2152,7 @@ export default {
   'groups.manage.requests.requested': 'Requested {date}',
   'groups.manage.requests.approve': 'Approve',
   'groups.manage.requests.reject': 'Reject',
+  'groups.manage.requests.decided': 'This request was already decided, so nothing was changed. Check the member list.',
 
   'groups.manage.members.title': 'Members',
   'groups.manage.members.none': 'No members yet.',
@@ -2174,8 +2175,8 @@ export default {
   'groups.manage.members.phone': 'Phone (optional)',
   'groups.manage.members.addButton': 'Add member',
   'groups.manage.members.errPhone': 'Start the phone number with + and the country code, for example +1 202 555 0147.',
-  'groups.manage.members.errPhoneFormat': 'Enter a name with at least one letter or number.',
-  'groups.manage.members.errName': 'Check the phone number. Enter only +, the country code and the number, without an extension, for example +1 202 555 0147.',
+  'groups.manage.members.errPhoneFormat': 'Check the phone number. Enter only +, the country code and the number, without an extension, for example +1 202 555 0147.',
+  'groups.manage.members.errName': 'Enter a name with at least one letter or number.',
   'groups.manage.members.addFailed': 'Nobody was added. This profile is not available in this campus anymore. Search for the name again, or ask the church office.',
   'groups.manage.members.notAdded.title': 'This person was not added to the group.',
   'groups.manage.members.notAdded.unsent': 'A new person could not be created with these contact details. The church office has not been told about this.',

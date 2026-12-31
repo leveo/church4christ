@@ -2148,6 +2148,7 @@ export default {
   'groups.manage.requests.requested': '申请于 {date}',
   'groups.manage.requests.approve': '通过',
   'groups.manage.requests.reject': '拒绝',
+  'groups.manage.requests.decided': '此申请先前已经处理，因此没有作任何更改。请查看成员名单。',
 
   'groups.manage.members.title': '成员',
   'groups.manage.members.none': '暂无成员。',
@@ -2170,8 +2171,8 @@ export default {
   'groups.manage.members.phone': '电话（可选）',
   'groups.manage.members.addButton': '添加成员',
   'groups.manage.members.errPhone': '电话请以 + 和国家代码开头，例如 +1 202 555 0147。',
-  'groups.manage.members.errPhoneFormat': '请输入姓名，至少包含一个文字或数字。',
-  'groups.manage.members.errName': '请检查电话号码。只填写 +、国家代码和号码，不要填写分机号，例如 +1 202 555 0147。',
+  'groups.manage.members.errPhoneFormat': '请检查电话号码。只填写 +、国家代码和号码，不要填写分机号，例如 +1 202 555 0147。',
+  'groups.manage.members.errName': '请输入姓名，至少包含一个文字或数字。',
   'groups.manage.members.addFailed': '没有添加任何人。本堂点已找不到此人的资料。请重新按姓名搜索，或联系教会办公室。',
   'groups.manage.members.notAdded.title': '未能将此人添加到小组。',
   'groups.manage.members.notAdded.unsent': '无法用这些联系方式建立新的人员资料。系统没有通知教会办公室。',

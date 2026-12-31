@@ -21,6 +21,7 @@ import {
   updateGroup,
   listJoinRequests,
   decideJoinRequest,
+  isGroupMember,
   listMembers,
   addMemberByPerson,
   addMemberInline,
@@ -97,7 +98,7 @@ const idOf = (v: FormDataEntryValue | null): number | null => (/^\d+$/.test(Stri
 
 // Load render data once (successful actions redirect, so the echo paths — the two
 // validated forms — render against pre-mutation data, which is correct).
-const [members, joinRequests, events, upcoming] = await Promise.all([
+let [members, joinRequests, events, upcoming] = await Promise.all([
   listMembers(db, group.id),
   listJoinRequests(db, group.id),
   listEventsForGroup(db, group.id),
@@ -131,6 +132,7 @@ let eventFailedId: string | null = null; // id whose event form failed ('' = the
 let inlineErrors: Record<string, string> = {};
 let inlineNotAdded = false; // the contact details need a check, so nobody was added
 let addFailed = false; // the profile is gone, so nobody was added
+let alreadyDecided = false; // somebody else decided the other way before
 let specialErrors: Record<string, string> = {};
 let fileError: string | null = null; // group-file upload failure (file_type/file_empty/file_too_large)
 let postFd: FormData | null = null;
@@ -170,15 +172,20 @@ if (Astro.request.method === 'POST') {
     const decision = String(fd.get('decision') ?? '');
     // Scope to THIS group's pending requests — a forged request_id must not reach another
     // group. The list on the page leaves out a request whose profile is gone; ask for the row.
-    if (
-      requestId !== null &&
-      (decision === 'approve' || decision === 'reject') &&
-      (await db.prepare("SELECT id FROM group_join_requests WHERE id = ?1 AND group_id = ?2 AND status = 'pending'")
-        .bind(requestId, group.id).first<number>('id')) !== null
-    ) {
-      addFailed = !await added(() => decideJoinRequest(db, requestId, decision === 'approve', user.id));
-    }
-    if (!addFailed) return savedRedirect();
+    const readRequest = () => db.prepare('SELECT person_id, status FROM group_join_requests WHERE id = ?1 AND group_id = ?2')
+      .bind(requestId, group.id).first<{ person_id: number; status: string }>();
+    const request = requestId === null ? null : await readRequest();
+    if (requestId !== null && request && (decision === 'approve' || decision === 'reject')) {
+      const approve = decision === 'approve';
+      if (request.status === 'pending') addFailed = !await added(() => decideJoinRequest(db, requestId, approve, user.id));
+      // An old page, or somebody else at the same time: say it unless the result is what was asked for.
+      if (!addFailed) {
+        alreadyDecided = approve
+          ? !await isGroupMember(db, group.id, request.person_id)
+          : (await readRequest())?.status !== 'rejected';
+      }
+    } else alreadyDecided = true;
+    if (!addFailed && !alreadyDecided) return savedRedirect();
   } else if (action === 'add-person') {
     const personId = idOf(fd.get('person_id'));
     addFailed = personId === null || !await added(() => addMemberByPerson(db, group.id, personId));
@@ -305,6 +312,9 @@ if (Astro.request.method === 'POST') {
   }
 }
 
+// The request that somebody else decided is gone from the list, and the member may be there.
+if (alreadyDecided) [members, joinRequests] = await Promise.all([listMembers(db, group.id), listJoinRequests(db, group.id)]);
+
 // A POST that renders was refused, so ?saved=1 left over from the change before must not show.
 const saved = Astro.request.method !== 'POST' && Astro.url.searchParams.has('saved');
 
@@ -371,6 +381,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
     <nav class="group-section-links" aria-label={pageTitle}>{['requests','members','events','attendance','visibility', ...(hasPortal ? ['files'] : []), ...(hasRegistration ? ['special'] : [])].map(key => <a href={`#group-${key}`}>{t(locale, `groups.manage.${key}.title`)}</a>)}</nav>
     {saved && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
     {addFailed && <p class={`mt-4 ${noticeErr}`} role="alert">{t(locale, 'groups.manage.members.addFailed')}</p>}
+    {alreadyDecided && <p class={`mt-4 ${noticeErr}`} role="alert">{t(locale, 'groups.manage.requests.decided')}</p>}
     {/* The form is far down the page, so what is wrong with it is also said here. */}
     {Object.keys(inlineErrors).length > 0 && (
       <div class={`mt-4 ${noticeErr}`} role="alert" data-form-errors>

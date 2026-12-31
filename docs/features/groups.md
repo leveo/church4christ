@@ -72,16 +72,18 @@ group. Two kinds of profile are therefore left out.
 form added:
 
 1. A super administrator signs out and signs in again. The form in step 4 is shown only for ten minutes after that.
-2. On a site with several campuses, choose **All campuses**. With one campus selected, People leaves out every
-   inactive profile, also those of that campus.
+2. On a site with several campuses, choose **All campuses**. With one campus selected, People leaves out the
+   profiles that a form created and nobody activated yet, also those of that campus.
 3. Open **Admin → People**, find the person by one part of the name, and check that it is the same person. Go on
    only if the email of the profile is a placeholder that starts with `provisional+` and ends with
    `@identity.invalid`. A profile with a real address was deactivated by somebody, and activating it lets that
    person sign in again.
 4. Tick **Active** under **Access & status** and choose **Update flags**.
 
-The person is now active in the campus where the profile was created, and in no other. The admins of a group in that
-campus can find the person by name. Activating a profile with a placeholder address does not let the person sign in.
+The person is now active in the campus where the profile was created, and is added to no other. If **Active** is already
+ticked, but the person is missing in that campus, an earlier version activated them in the main campus only: choose
+**Update flags** again. The admins of a group in that campus can find the person by name. Activating a profile with a
+placeholder address does not let the person sign in.
 
 *The person belongs to another campus only.* A super administrator opens **Admin → Campuses**, chooses the campus of the
 group, and saves the person under **Campus roles** with the role **Member** and **Active membership** ticked. Do this only for

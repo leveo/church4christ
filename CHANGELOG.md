@@ -17,7 +17,8 @@ than published to npm.
   was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
   The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
   A phone number without a country code, and adding by email or phone under **All campuses**, no longer end in an error page.
-  If the profile was deleted in the meantime, adding or approving somebody says that nobody was added.
+  If the profile was deleted in the meantime, adding or approving somebody says that nobody was added, and
+  a join request that somebody else already decided says so.
   Staff are not notified of such an entry, before or after this change. If leaders added people by email or phone,
   ask them to check their member lists. Operator impact: no database migration; see
   [what the leader and the office can do](docs/features/groups.md#how-your-team-uses-it).
@@ -33,7 +34,8 @@ than published to npm.
 - **Activating a profile activates it in its own campus.** For a profile that a group or the newcomer form of another
   campus created, **Update flags** made the person active in the main campus instead, so the staff and group leaders of their
   campus did not find them. The person is now active in the campus where the profile was created, and joins the main
-  campus only with a role or grant there. A membership that a campus ended stays ended. Operator impact: no database migration.
+  campus only with a role or grant there. A membership that another campus ended stays ended, also in the main campus for
+  somebody without a role there. As before, this form sets the role in the main campus. Operator impact: no database migration.
   If somebody was activated before and is missing in their campus, open the profile under **All campuses** and choose **Update flags** again.
 - **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
   churches on Supabase to practice with `npm run restore`, which refuses Supabase's own exports and managed backups. They now

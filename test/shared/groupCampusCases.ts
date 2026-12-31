@@ -240,6 +240,28 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       expect(await memberships()).toEqual([[2, 'member', 1], [3, 'admin', 0]]);
     });
 
+    it('lets the main campus decide about somebody of another campus, unless they have a role there', async () => {
+      const save = (active: boolean, role: 'member' | 'editor' = 'member') =>
+        setPersonFlags(open(), PERSON, { role, active, superAdmin: false, adminAreas: [] });
+      const main = (active: boolean) =>
+        upsertCampusMembership(open(), { campusId: 1, personId: PERSON, role: 'member', finance: false, adminAreas: [], active });
+      await create(2);
+      // Activated in the main campus only, as before this change; the form repairs it.
+      await main(true);
+      await open().prepare('UPDATE people SET active = 1 WHERE id = ?1').bind(PERSON).run();
+      await main(false); // the office ends the wrong one
+      await save(true);
+      expect(await memberships()).toEqual([[1, 'member', 0], [2, 'member', 1]]);
+      await main(true);
+      for (const active of [false, true]) {
+        await save(active);
+        expect(await memberships()).toEqual([[1, 'member', 1], [2, 'member', 1]]);
+      }
+      await main(false);
+      await save(true, 'editor');
+      expect(await memberships()).toEqual([[1, 'editor', 1], [2, 'member', 1]]);
+    });
+
     it('adds the main campus only with a role or grant for it', async () => {
       await create(2, 1);
       await setPersonFlags(open(), PERSON, { role: 'member', active: false });
