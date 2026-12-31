@@ -71,7 +71,8 @@ A card marked **Not linked** belongs to nobody in People yet. Assigning, notes, 
 follow-up work as for any card. To link it, open the card and look under **Possible matches**:
 
 - **A person is listed:** open the profile, check that it is the same person, then choose **Link
-  exact match**. An inactive profile has to be activated in People first, by a super admin.
+  exact match**. An inactive profile has to be activated in People first, by a super admin. On a site
+  with several campuses, they choose **All campuses** for this.
 - **Another newcomer card is listed:** open it. It is often an earlier visit of the same person.
 - **Nobody is listed:** look for the name in People. If you find the person and the card has a phone
   number, add it to the profile with `+` and the country code; the match then appears on the card. The

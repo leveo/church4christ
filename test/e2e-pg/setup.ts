@@ -80,6 +80,8 @@ async function resetAndReseed(): Promise<void> {
     const list = tables.map((t) => `"${t.tablename}"`).join(', ');
     await sql.unsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
   }
+  // A campus that a file added would otherwise show campus columns in the next one.
+  await sql.unsafe('DELETE FROM campuses WHERE id <> 1');
 
   step = 'reseed';
   for (const statement of seedStatements(seedSql)) {
