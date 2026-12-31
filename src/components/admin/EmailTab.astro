@@ -14,9 +14,9 @@ interface Props {
   templates: EmailTemplate[];
   selectedKey: TemplateKey;
   log: EmailLogRow[];
-  testSent: boolean;
+  testResult: string | null;
 }
-const { lang, rules, templates, selectedKey, log, testSent } = Astro.props;
+const { lang, rules, templates, selectedKey, log, testResult } = Astro.props;
 
 const ruleDefs = [
   { key: 'remind7', label: 'admin.console.rule.remind7', sub: 'admin.console.rule.remind7sub' },
@@ -89,7 +89,8 @@ const logCls: Record<string, string> = {
             </div>
             <div class="mt-3 flex gap-2.5 flex-wrap">
               <button name="_action" value="saveTemplate" class={btn}>{t(lang, 'admin.console.email.save')}</button>
-              <button name="_action" value="sendTest" class={btnSecondary}>{testSent ? t(lang, 'admin.console.email.testSent') : t(lang, 'admin.console.email.sendTest')}</button>
+              <button name="_action" value="sendTest" class={btnSecondary}>{testResult === 'sent' ? t(lang, 'admin.console.email.testSent') : t(lang, 'admin.console.email.sendTest')}</button>
+              {testResult === 'failed' && <span class="self-center text-sm text-danger" role="alert">{t(lang, 'admin.console.email.sendTest')}: {t(lang, 'admin.console.logStatus.failed')}</span>}
             </div>
           </form>
         );

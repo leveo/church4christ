@@ -71,6 +71,25 @@ describe('email rules toggle POST', () => {
   });
 });
 
+describe('email template test send', () => {
+  const send = async (fields: string) => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const res = await post('/admin/ministries?tab=email', `_action=sendTest&locale=en&${fields}`, { cookie });
+    expect(res.status).toBe(303);
+    return (await get(res.headers.get('location')!, { cookie })).text();
+  };
+
+  it('says "Test sent" only when an email went out', async () => {
+    const sent = await send('template_key=request&subject=Hello&body=Hi');
+    expect(sent).toContain('Test sent');
+    expect(sent).not.toContain('Send test: Failed');
+    // An unknown template without a subject or body sends nothing.
+    const failed = await send('template_key=none');
+    expect(failed).not.toContain('Test sent');
+    expect(failed).toContain('Send test: Failed');
+  });
+});
+
 describe('/admin/reports.csv neutralization', () => {
   it('prefixes a single quote on a formula-like display name', async () => {
     await env.DB.batch([
