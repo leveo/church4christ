@@ -88,6 +88,31 @@ describe('email template test send', () => {
     expect(failed).not.toContain('Test sent');
     expect(failed).toContain('Send test: Failed');
   });
+
+  it('says the test failed when the email service refuses it', async () => {
+    const bindings = env as unknown as Record<string, unknown>;
+    const { EMAIL_E2E_SINK, EMAIL } = bindings;
+    let attempts = 0;
+    let page: string;
+    try {
+      Object.assign(bindings, { EMAIL_E2E_SINK: '0', EMAIL: { async send() { attempts++; throw new Error('refused'); } } });
+      page = await send('template_key=request&subject=Hello&body=Hi');
+    } finally {
+      Object.assign(bindings, { EMAIL_E2E_SINK, EMAIL });
+    }
+    expect(attempts).toBe(1);
+    expect(page).not.toContain('Test sent');
+    expect(page).toContain('Send test: Failed');
+  });
+
+  it('says "Saved", not "Test sent", after saving a template', async () => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const res = await post('/admin/ministries?tab=email', '_action=saveTemplate&locale=en&template_key=request&subject=Hello&body=Hi', { cookie });
+    expect(res.status).toBe(303);
+    const page = await (await get(res.headers.get('location')!, { cookie })).text();
+    expect(page).toContain('Saved.');
+    expect(page).not.toContain('Test sent');
+  });
 });
 
 describe('/admin/reports.csv neutralization', () => {

@@ -49,6 +49,7 @@ describe.skipIf(!hasPg)('cross-backend parity (Postgres)', () => {
     const before = await countRecentEmails(db);
     await logEmail(db, { to_email: 'parity-sent@example.com', kind: 'parity', status: 'sent' });
     await logEmail(db, { to_email: 'parity-failed@example.com', kind: 'parity', status: 'failed' });
+    await db.prepare(`INSERT INTO email_log (to_email, kind, status, created_at) VALUES ('parity-old@example.com', 'parity', 'sent', datetime('now', '-8 days'))`).run();
     expect(await countRecentEmails(db)).toBe(before + 1);
   });
 
