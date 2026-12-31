@@ -77,6 +77,15 @@ Rate limiting is an abuse-control layer. Operators must also protect email deliv
 administrator accounts, and Worker secrets, and respond to unusual claims, recovery vetoes,
 and the review backlog.
 
+## When somebody is deleted in Planning Center
+
+With the optional [Planning Center synchronization](../deploy.md#9-optional-configure-planning-center-synchronization),
+a person deleted there keeps everything here: the account and sign-in, campus membership, contacts and all records.
+Only the link between the two records is marked as deleted, with a receipt. Nothing is hidden. If the person is
+restored in Planning Center, the link comes back through the verified contact. A person merged into another profile
+there loses the link in the same way; if both profiles belonged to different church people, a review case opens, and
+nothing is merged automatically.
+
 ## Migration boundaries
 
 | Migration | Provided boundary |

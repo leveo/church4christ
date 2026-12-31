@@ -893,6 +893,17 @@ choice, for the children's check-in. Learning has a migration: see
 - **Your own scripts** that send changes to staff pages must add `page_campus` to the address: the number of the
   selected campus, or `all` for **All campuses**. Every staff page names it in `<meta name="page_campus">`.
 
+### Planning Center synchronization
+
+For churches that use the [synchronization](deploy.md#9-optional-configure-planning-center-synchronization), not the
+import plugin.
+
+- **Look at the connection** under **People → Identity → Planning Center** some hours after the update. It should not show
+  `sync_failed`, and **Last success** should be recent. A connection that had stopped continues by itself. With many
+  people, reading the whole list again takes hours; see the limits in the deployment guide.
+- **Before you go back to 1.9.1,** pause the connection. That version stops when several people wait in line, and again
+  at the next changed or deleted person. Resume the connection once a later version is installed again.
+
 ### Backup and restore commands
 
 `npm run backup` saves a database together with a `.manifest.json` file: a checksum, the last migration and the

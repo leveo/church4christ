@@ -13,7 +13,6 @@ const credentials = {
   PLANNING_CENTER_WEBHOOK_SECRET: 'planning-center-webhook-secret-test',
 };
 const BASE = 'https://api.planningcenteronline.com';
-const LIST = '/people/v2/people?include=emails,phone_numbers';
 /** The cursor the webhook endpoint queues for an event about one person. */
 const exactCursor = (id: string) => `/people/v2/people/${id}?include=emails,phone_numbers`;
 
@@ -106,14 +105,12 @@ export function planningCenterDeletedPerson(db: AppDb) {
     expect(await deletions(7411)).toMatchObject([{
       provider_person_id: '7001', source_record_id: matched!.source_record_id, source_version: sourceBefore!.version, source_digest: sourceBefore!.source_digest,
     }]);
-    expect(await job(7411)).toEqual({ state: 'pending', cursor: LIST, last_error_code: null, lease_token_hash: null });
+    expect(await job(7411)).toEqual({ state: 'succeeded', cursor: null, last_error_code: null, lease_token_hash: null });
     expect(await connectionError(7411)).toBeNull();
     // Only the link to Planning Center goes: the account, membership, contacts and source record stay.
     expect(await churchRecords(74110)).toEqual(before);
     expect(await source(matched!.source_record_id)).toEqual(sourceBefore);
-
-    await pass();
-    expect(await job(7411)).toMatchObject({ state: 'succeeded', cursor: null });
+    // The same pass goes on with the list.
     expect((await mapping(7411, '7002'))?.match_state).toBe('review');
 
     // Planning Center repeats its events: the same deletion again changes nothing.
@@ -134,7 +131,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
     expect(await pass()).toMatchObject({ retried: 0 });
     expect(await mapping(7412, '7010')).toBeNull();
     expect(await deletions(7412)).toEqual([]);
-    expect(await job(7412)).toMatchObject({ state: 'pending', cursor: LIST });
+    expect(await job(7412)).toMatchObject({ state: 'succeeded', cursor: null });
   });
 
   it('recovers a job that was left running by the old error', async () => {
@@ -174,7 +171,7 @@ export function planningCenterDeletedPerson(db: AppDb) {
 
     // Marking the deletion fails: the job is recorded as failed and keeps its place.
     await queue();
-    await pass(undefined, failingDb(db, (sql) => /^UPDATE planning_center_person_mappings/u.test(sql)));
+    await pass(undefined, failingDb(db, (sql) => sql.startsWith('SELECT m.source_record_id')));
     expect(await job(7414)).toEqual({ state: 'failed', cursor: exactCursor('7030'), last_error_code: 'sync_failed', lease_token_hash: null });
     expect(await connectionError(7414)).toBe('sync_failed');
     expect(await job(7414, 'person_mergers')).toMatchObject({ state: 'succeeded' });

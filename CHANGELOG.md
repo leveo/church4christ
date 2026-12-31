@@ -125,13 +125,19 @@ than published to npm.
   line in English. The ten languages other than English and Chinese were translated with AI help.
 - **The sign-in pages state the right time.** They said that a link is valid for 15 minutes; since v1.2.0 it has been
   10. The time itself is unchanged, and the pages now take the number from the code.
-- **A person deleted in Planning Center no longer stops the synchronization.** The people sync of that connection
-  stopped at the deleted person and tried the same one again every hour, and other connections could be left out. Now
-  only the link to Planning Center is marked as deleted. The person's account, membership and records in the church
-  stay as they are. A connection that fails no longer keeps the others from being synchronized. Operator impact: no
-  database migration and no setting; a stopped sync continues by itself after the update. If several people were
-  deleted while it was stopped, some may still be shown as linked. Tested with made-up data on D1 and PostgreSQL, not
-  with a live Planning Center account.
+- **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
+  Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
+  over. A deletion removes only the link; the person's account, membership and records in the church stay. One
+  connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
+  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
+  `sync_failed`, and **Last success** should be recent. A stopped connection continues by itself. There is no database
+  migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they all wait
+  in line. People whose webhook never arrived are found when the whole list has been read, and nobody counts as
+  deleted only because a list left them out.
+- **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
+  case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
+  for review instead of moving. Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a

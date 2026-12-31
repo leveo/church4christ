@@ -189,7 +189,7 @@ describe('Planning Center bounded scheduler fairness', () => {
     const result = await runPlanningCenterSyncPass(sourceEnv, env.DB, new Date('2031-02-01T02:00:00Z'));
     expect(result).toMatchObject({ claimed: 2, completed: 2, retried: 0 });
     expect(await env.DB.prepare(`SELECT state,attempts,cursor FROM planning_center_sync_jobs WHERE connection_id=?1 AND stream='people'`).bind(last).first())
-      .toMatchObject({ state: 'pending', attempts: 1, cursor: '/people/v2/people?include=emails,phone_numbers' });
+      .toMatchObject({ state: 'succeeded', attempts: 1, cursor: null });
     expect(await env.DB.prepare(`SELECT last_success_at FROM planning_center_connections WHERE id=?1`).bind(last).first<string>('last_success_at')).not.toBeNull();
   });
 });

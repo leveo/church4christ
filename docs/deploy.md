@@ -717,6 +717,27 @@ a recent email step-up. Both hourly and manual enqueue are bounded and fair acro
 connections. Sync jobs use durable leases and persisted retry times; official rate headers
 and `Retry-After` delay the next attempt instead of causing a tight retry loop.
 
+What the synchronization does with a person:
+
+- **New or changed.** The name, email and phone that Planning Center has are kept as evidence, and a verified contact
+  that belongs to one active member of the campus links the two records. A change becomes a new version of the
+  evidence. It never changes the person's name, contacts, membership or campus here. Another campus or an inactive
+  profile in Planning Center therefore changes nothing here either. An answer older than the last one is ignored.
+- **Details that now belong to somebody else here.** The link is not moved. It goes to review, and a review case for the
+  two church people opens. The link stays in review until the case is decided.
+- **Deleted.** Only the link is removed. The person's account, membership, contacts and records in the church stay. If
+  the person comes back in Planning Center, the next synchronization links them again. To remove somebody from the
+  church, do that under **People**.
+- **Merged.** Before the link of a missing person is removed, the application asks Planning Center for a merge. If both
+  profiles were linked to different church people, a review case opens. Nothing is merged here.
+
+Each hourly run takes up to 25 people named by webhooks and one list page of 25 people for each connection, so a first
+import of 1,000 people takes about 40 hours. Every person named by a webhook waits in line, also when several
+arrive within an hour. When a complete list has not shown somebody, the application asks for that person by id. Only
+a "not found" answer counts as deleted, never the absence from a list. This also finds changes and deletions whose
+webhook was lost. After an expired or replaced token, the synchronization goes on where it stopped once the new
+secret is set. Subscribe the webhook to the person events (created, updated, destroyed) and, if offered, the person merger event.
+
 Planning Center person identifiers are namespaced by organization. If an identity merge
 preview references either person's PCO mappings, the exact opaque mapping set is sealed
 with the preview. The database requires high-risk two-person approval plus a bound
