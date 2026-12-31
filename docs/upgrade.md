@@ -869,7 +869,7 @@ the minimum. On a day without a children's program:
 5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site, then run `npm run doctor -- --strict`.
 6. **Reload** every open staff page, and reopen the kiosk on every tablet.
 7. **If your church never checks children out,** choose **Children → Kiosk → Pickup → Check-in only** now.
-8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Ministries → Email**.
+8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Volunteer Console → Email**.
 9. **Only if you use Learning:** press **Sync now** once for each class. With Canvas, authorize each connection
    again first.
 

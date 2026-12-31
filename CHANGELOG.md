@@ -179,7 +179,7 @@ Save open work on staff pages before the update, and reload staff pages and kios
   documents that its email service refuses such a message, and the local simulator refused every one, so
   sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them,
   and one real sign-in email was accepted and arrived on a test site. After updating, send yourself a test from
-  **Admin → Ministries → Email**. No migration and no new setting.
+  **Admin → Volunteer Console → Email**. No migration and no new setting.
 - **The Email tab no longer says "Test sent" when the test email was refused.** It shows that the test failed,
   and saving a template says "Saved". The overview's number of emails sent in the last 7 days leaves out
   refused ones.
