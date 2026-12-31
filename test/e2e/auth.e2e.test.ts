@@ -60,6 +60,7 @@ describe('/auth/[token] magic-link consume', () => {
       expect(refused.headers.get('set-cookie'), from).toBeNull();
       expect(refused.headers.get('cache-control'), from).toBe('no-store');
       expect(refused.headers.get('x-frame-options'), from).toBe('DENY');
+      expect(refused.headers.get('referrer-policy'), from).toBe('strict-origin');
       expect(refused.headers.get('content-type'), from).toContain('text/html');
       const html = await refused.text();
       expect(html, from).toContain('请换一个浏览器打开');

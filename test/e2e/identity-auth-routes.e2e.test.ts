@@ -222,6 +222,12 @@ describe('verified-owner signin route', () => {
     expect(replay.headers.get('set-cookie') ?? '').not.toContain(`${SESSION_COOKIE}=`);
   });
 
+  it('sends the page that asks for a code with a policy that lets its form through', async () => {
+    const page = await get('/en/identity/continue');
+    expect(page.status).toBe(200);
+    expect(page.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
+
   it('rejects a modern link when the required campus query is absent', async () => {
     await seedVerifiedOwner(5, 'mark.liu@example.com', 98300);
     const begun = await beginSignin(env.DB, IDENTITY_ENV, {

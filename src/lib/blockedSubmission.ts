@@ -11,6 +11,8 @@ export async function blockedSubmission(request: Request, { enabled, default: si
   const respond = (body: string, type: string) => {
     const res = new Response(body, { status: 403, headers: { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' } });
     applySecurityHeaders(res.headers);
+    // The address may hold a link that still works; the page's own link must not pass it on.
+    res.headers.set('referrer-policy', 'strict-origin');
     return res;
   };
   if (!request.headers.get('accept')?.includes('text/html')) return respond('Forbidden', 'text/plain');
