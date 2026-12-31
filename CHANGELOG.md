@@ -25,6 +25,19 @@ than published to npm.
   member list did not show them. New members now take the campus of the group, also when staff work under
   **All campuses**. Operator impact: no database migration. Members stored under the main campus before this change
   are not moved; compare the member lists of groups in other campuses and tell your administrator about missing names.
+- **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
+  churches on Supabase to practice with `npm run restore`, which refuses Supabase's own exports and managed backups. They now
+  point to Supabase's restore procedure in a separate project; the checklist does so in all twelve languages. Operator impact: no
+  database migration. A church on Supabase that already acknowledged the backup or restore check should read the corrected
+  advice once and check that its backup can be restored; see the
+  [upgrade notes](docs/upgrade.md#backup-and-restore-advice-on-supabase).
+- **Edition READMEs describe the real behavior.** Every statement was compared with the code. Among the corrections: a local
+  site signs the first administrator in automatically; with several open campuses only a super administrator can choose
+  **Check-in only**; group sign-up events are free on D1; and the website edition has no sermon search, event calendar,
+  email about new prayer requests, or admin editor for articles. The README, the feature guides and the module descriptions
+  no longer promise a sermon search, an event calendar or a live check-in roster. The Chinese part of every edition README now
+  has the same limits as the English, such as when paid events need Supabase and Stripe. The small groups texts now say
+  how to add a member who has no active profile.
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its

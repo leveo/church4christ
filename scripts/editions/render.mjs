@@ -109,7 +109,9 @@ Prefer the terminal only? Run \`npm run setup -- --mode local --preset ${edition
 instead of the form and answer the prompts.
 
 Open the address the installer prints (usually \`http://localhost:4321\`). On your own
-computer, sign-in links print to the terminal instead of being emailed.
+computer, \`npm run dev\` signs you in automatically as the first administrator, because setup
+writes that email as \`AUTH_DEV_BYPASS_EMAIL\` in \`.dev.vars\`. To test the real sign-in, remove
+that line, restart, and request a link: it prints to the terminal instead of being emailed.
 
 ## Good to know
 
@@ -135,8 +137,15 @@ ${edition.zh.summary}
 
 ${list(edition.zh.features)}
 
+#### 使用前请了解
+
+${list(edition.zh.limits)}
+
 本仓库是 [Church4Christ](${main}) 的单一功能版本，不包含另外的代码。按上面的快速开始安装后，
-得到的是完整的 Church4Christ ${version}，只预先开启了这一组功能；以后可以在「设置 → 模块」里开启更多功能。
+得到的是完整的 Church4Christ ${version}，只预先开启了这一组功能；以后可以在「设置 → 功能模块」里开启更多功能。
+
+在自己的电脑上运行 \`npm run dev\` 时，网站会自动以首位管理员的身份登录，因为安装程序已把该邮箱写入 \`.dev.vars\` 的 \`AUTH_DEV_BYPASS_EMAIL\`。
+要测试真正的登录，请删除这一行、重新启动并申请登录链接；链接会显示在终端里，不会寄出邮件。
 
 Church4Christ 是 [EquipWorks](https://equipworks.org/cn) 的项目。EquipWorks 是一个以 AI 为原生开发方式的基督教技术事工，目前仍处于组织筹建阶段。
 

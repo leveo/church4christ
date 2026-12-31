@@ -1113,6 +1113,16 @@ with the normal migrate command, even if they already ran a later number.
 
 ## Unreleased changes after 1.9.2
 
+### Backup and restore advice on Supabase
+
+**Who should check.** Churches on Supabase that already acknowledged **Backups** or **Restore drill** in the
+**Launch checklist**. The old advice told them to practice with `npm run restore`, which refuses Supabase's own exports and
+managed backups. The checklist hides its advice while a check is acknowledged, and the upgrade keeps your acknowledgements.
+
+**What to do once.** Read the corrected advice in [section 2](#2-back-up-before-staging-and-production). Then check that your backup can really
+be restored: follow Supabase's restore procedure in a separate project, and compare the row counts with the source. Churches
+on D1 have nothing to do. There is no database migration.
+
 ### Giving, pledges and mission trips under All campuses
 
 **Who should check.** Churches with several campuses that use Giving, Pledges or Missions, if a super administrator ever

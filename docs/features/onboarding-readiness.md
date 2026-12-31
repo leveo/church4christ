@@ -30,6 +30,9 @@ items are expected: the checklist does not treat a configured value as proof tha
 email, routes, scheduled jobs, backups, or restores work. See the
 [feature visual capture notes](../design/feature-visuals.md) for reproduction details.
 
+The advice for backups and the restore drill depends on the database of the site. On Supabase, or another
+PostgreSQL server, the page shows the optional `supabaseRemediation` text of a check instead of `remediation`.
+
 ## Access and acknowledgements
 
 Every authenticated real administrator can read the admin checklist. It is an always-on,

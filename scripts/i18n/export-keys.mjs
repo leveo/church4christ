@@ -25,7 +25,7 @@ function catalogFor(code) {
   const out = { capabilities: {}, presets: {}, readiness: {} };
   for (const [id, def] of Object.entries(data.catalogBase.capabilities)) out.capabilities[id] = { label: def.labels[code], description: def.descriptions[code] };
   for (const [id, def] of Object.entries(data.catalogBase.presets)) out.presets[id] = { label: def.labels[code], description: def.descriptions[code] };
-  for (const check of data.catalogBase.readiness) out.readiness[check.id] = { title: check.title[code], description: check.description[code], remediation: check.remediation[code] };
+  for (const check of data.catalogBase.readiness) out.readiness[check.id] = { title: check.title[code], description: check.description[code], remediation: check.remediation[code], ...(check.supabaseRemediation && { supabaseRemediation: check.supabaseRemediation[code] }) };
   return out;
 }
 

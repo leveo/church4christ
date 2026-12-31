@@ -175,18 +175,26 @@ export function groupNotAddedCases() {
         await db.prepare('INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (7, ?1, 1) ON CONFLICT DO NOTHING').bind(leaderId).run();
         await db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin) VALUES (700, 7, ?1, 'North Leader', 1)").bind(leaderId).run();
       });
-      const at = (who: Record<string, string>, campus: string) => ({ cookie: `${who.cookie}; c4c_campus=${campus}` });
-      const leader = at(await session(leaderId, 'north.leader@example.test'), 'north');
-      const office = at(await session(1, 'admin@example.com'), 'all');
+      try {
+        const at = (who: Record<string, string>, campus: string) => ({ cookie: `${who.cookie}; c4c_campus=${campus}` });
+        const leader = at(await session(leaderId, 'north.leader@example.test'), 'north');
+        const office = at(await session(1, 'admin@example.com'), 'all');
 
-      await expectSaved(await add(700, leader, { first: 'Nia', last: 'North', email: 'nia.north@example.test' }));
-      await expectSaved(await add(700, office, { first: 'Omar', last: 'North', email: 'omar.north@example.test' }));
-      await expectSaved(await add(700, office, { first: 'Pat', last: 'Nameonly' }));
-      const refused = { first: 'Someone', last: 'Else', email: 'nia.north@example.test' };
-      await expectNotAdded(await add(700, office, refused), refused);
+        await expectSaved(await add(700, leader, { first: 'Nia', last: 'North', email: 'nia.north@example.test' }));
+        await expectSaved(await add(700, office, { first: 'Omar', last: 'North', email: 'omar.north@example.test' }));
+        await expectSaved(await add(700, office, { first: 'Pat', last: 'Nameonly' }));
+        const refused = { first: 'Someone', last: 'Else', email: 'nia.north@example.test' };
+        await expectNotAdded(await add(700, office, refused), refused);
 
-      const page = await (await get(manage(700), leader)).text();
-      for (const name of ['nia north', 'omar north', 'Pat Nameonly']) expect(page).toContain(name);
+        const page = await (await get(manage(700), leader)).text();
+        for (const name of ['nia north', 'omar north', 'Pat Nameonly']) expect(page).toContain(name);
+      } finally {
+        // The files share one PostgreSQL database, and others expect a single open campus.
+        await withDb(async (db) => {
+          await db.prepare("UPDATE groups SET deleted_at = datetime('now') WHERE id = 700").run();
+          await db.prepare('UPDATE campuses SET active = 0 WHERE id = 7').run();
+        });
+      }
     });
 
     it('shows the notice in Chinese on the Chinese page', async () => {

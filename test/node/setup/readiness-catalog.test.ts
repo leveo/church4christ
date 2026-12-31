@@ -37,6 +37,36 @@ describe('shared readiness catalog', () => {
     }
   });
 
+  it('gives every language a Supabase text that keeps npm run restore and backup to what they accept', () => {
+    const files = readdirSync('src/i18n/catalog').filter((file) => file.endsWith('.json'));
+    for (const [id, guide, command] of [
+      ['restore-drill', 'docs/upgrade.md', 'npm run restore'],
+      ['backups', 'docs/supabase-setup.md', 'npm run backup'],
+    ]) {
+      const check = catalog.checks.find((entry: { id: string }) => entry.id === id);
+      const texts = [check.supabaseRemediation.en, check.supabaseRemediation.zh, ...files.map((file) =>
+        JSON.parse(readFileSync('src/i18n/catalog/' + file, 'utf8')).readiness[id].supabaseRemediation)];
+      for (const text of texts) {
+        expect(text).toContain('Supabase');
+        expect(text).toContain(guide);
+        // The command comes after Supabase's own way and only for PostgreSQL.
+        expect(text.indexOf('Supabase')).toBeLessThan(text.indexOf(command));
+        expect(text).toContain('PostgreSQL');
+        expect(text).not.toMatch(/\bD1\b/);
+      }
+    }
+    const broken = structuredClone(catalog);
+    delete broken.checks.find((entry: { id: string }) => entry.id === 'backups').supabaseRemediation.zh;
+    expect(() => validateReadinessCatalog(broken)).toThrow(/bilingual copy/);
+  });
+
+  it('keeps acknowledgements of the recovery checks valid', () => {
+    // A higher version makes every church confirm the check again, so raise it only on purpose.
+    for (const id of ['backups', 'restore-drill']) {
+      expect(catalog.checks.find((entry: { id: string }) => entry.id === id).manualVersion, id).toBe(1);
+    }
+  });
+
   it('accepts optional supported-language copy but still requires en and zh', () => {
     const extended = structuredClone(catalog);
     extended.checks[0].title.es = 'Identidad';

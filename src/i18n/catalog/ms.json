@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "Khutbah",
-      "description": "Terbitkan arkib khutbah yang boleh dicari."
+      "description": "Terbitkan arkib khutbah mengikut tahun."
     },
     "prayer-sheets": {
       "label": "Lembaran Doa",
@@ -194,12 +194,14 @@
     "backups": {
       "title": "Sandaran",
       "description": "Bukti kelayakan yang dikonfigurasikan tidak membuktikan sandaran yang boleh digunakan wujud.",
-      "remediation": "Jalankan sandaran, sahkan destinasinya yang dilindungi dan simpan fail .manifest.json bersamanya. Lihat docs/restore.md."
+      "remediation": "Jalankan sandaran, sahkan destinasinya yang dilindungi dan simpan fail .manifest.json bersamanya. Lihat docs/restore.md.",
+      "supabaseRemediation": "Buat tiga eksport Supabase sendiri (peranan, skema dan data) atau pastikan pelan anda menyediakan sandaran terurus, dan simpan eksport itu di tempat yang dilindungi. Pada pelayan PostgreSQL lain, gunakan npm run backup. Lihat docs/supabase-setup.md, bahagian 10."
     },
     "restore-drill": {
       "title": "Latihan pemulihan",
       "description": "Latihan pemulihan mesti diulang setiap 90 hari.",
-      "remediation": "Pulihkan sandaran dengan npm run restore ke pangkalan data kosong yang terasing (lihat docs/restore.md), sahkannya, kemudian akui semakan ini."
+      "remediation": "Pulihkan sandaran dengan npm run restore ke pangkalan data kosong yang terasing (lihat docs/restore.md), sahkannya, kemudian akui semakan ini.",
+      "supabaseRemediation": "Pulihkan eksport Supabase sendiri atau sandaran terurus ke dalam projek berasingan dengan prosedur pemulihan Supabase, kemudian bandingkan bilangan baris dengan sumber asal. Gunakan npm run restore hanya untuk arkib PostgreSQL format tersuai yang disokong dan pangkalan data baharu yang kosong. Lihat docs/upgrade.md, bahagian 2, kemudian akui semakan ini."
     }
   }
 }
