@@ -862,6 +862,21 @@ codex plugin add planning-center-import@church4christ
 
 See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
+## Upgrading after 1.9.2: Portuguese locales
+
+This unreleased change splits Brazilian Portuguese from European Portuguese. Apply the new
+forward migration before deploying the new code: D1 `0060_pt_br_locale.sql`, Supabase
+`0054_pt_br_locale.sql`. There is no new binding, secret, or cron trigger.
+
+- Existing `pt` data was Brazilian. The migration inserts `pt-BR` into `supported_locales` and
+  rewrites `pt` to `pt-BR` on person languages, translation rows, `locale.enabled` /
+  `locale.default`, per-language site identity keys, navigation labels, and page-builder text.
+- `pt` remains available as European Portuguese. Turn it on in **Settings → Languages** only
+  when the church wants that variety.
+- Public URLs for Brazilian pages become `/pt-BR/…`. While European `pt` is off and `pt-BR` is
+  on, a request for `/pt/…` redirects to the same path under `/pt-BR/`.
+- Back up first, then apply migrations with the normal step in section 2.
+
 ## Upgrading 1.9.1 to 1.9.2
 
 **Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome, Firefox

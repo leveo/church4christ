@@ -10,7 +10,7 @@ claim this is right for everyone.
 
 - **Small and mid-size churches, Christian fellowships, and small nonprofits** — especially
   ones without a professional web team or a line item for software.
-- **Multilingual and immigrant congregations.** Twelve interface languages, including English
+- **Multilingual and immigrant congregations.** Thirteen interface languages, including English
   and Chinese (Simplified and Traditional), are a first-class feature here, not a paid add-on or an afterthought. Adding another
   language is a documented checklist, not a rebuild.
 - **Ministries that want to own their content and their members' data** — in plain,
@@ -141,7 +141,7 @@ difference is in what you optimize for:
   public site, which brings back exactly the cost and upkeep this project avoids. This
   project unifies the **public site + content CMS + volunteer scheduling** in one
   self-controlled codebase.
-- **Language and customization.** Multilingual and immigrant-church needs (twelve interface
+- **Language and customization.** Multilingual and immigrant-church needs (thirteen interface
   languages, including Simplified and Traditional Chinese) are often poorly served by template-based SaaS. Here they are
   a core, fully-customizable feature.
 

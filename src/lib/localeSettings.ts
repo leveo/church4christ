@@ -109,5 +109,8 @@ export async function saveLocaleSettings(
 /** The language to render for a signed-in person: their saved `lang` when that
  *  locale is enabled, otherwise the installation default. */
 export function userLocale(lang: string | null | undefined, settings: LocaleSettings): SupportedLocale {
-  return isSupportedLocale(lang) && settings.enabled.includes(lang) ? lang : settings.default;
+  // Saved `pt` meant Brazilian before the split. Keep that reading until a church
+  // turns European Portuguese on; the data migration rewrites the stored value.
+  const resolved = lang === 'pt' && !settings.enabled.includes('pt') && settings.enabled.includes('pt-BR') ? 'pt-BR' : lang;
+  return isSupportedLocale(resolved) && settings.enabled.includes(resolved) ? resolved : settings.default;
 }

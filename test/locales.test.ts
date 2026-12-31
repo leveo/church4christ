@@ -9,8 +9,8 @@ import {
 } from '../src/lib/locales';
 
 describe('locale constants', () => {
-  it('exposes the 12 supported languages with en as the default', () => {
-    expect(LOCALES).toEqual(['en', 'zh', 'es', 'pt', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi']);
+  it('exposes the 13 supported languages with en as the default', () => {
+    expect(LOCALES).toEqual(['en', 'zh', 'es', 'pt', 'pt-BR', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi']);
     expect(DEFAULT_LOCALE).toBe('en');
   });
 });
@@ -19,6 +19,7 @@ describe('parseLocale', () => {
   it('accepts known locale segments', () => {
     expect(parseLocale('en')).toBe('en');
     expect(parseLocale('zh')).toBe('zh');
+    expect(parseLocale('pt-BR')).toBe('pt-BR');
   });
 
   it('rejects unknown / empty segments', () => {
@@ -65,6 +66,9 @@ describe('pathWithoutLocale', () => {
 describe('pickLocaleFromHeader', () => {
   it('picks the highest-q language that maps to a known locale', () => {
     expect(pickLocaleFromHeader('zh-CN,zh;q=0.9,en;q=0.8')).toBe('zh');
+    expect(pickLocaleFromHeader('pt-BR,pt;q=0.8')).toBe('pt-BR');
+    expect(pickLocaleFromHeader('pt-PT,pt;q=0.8')).toBe('pt');
+    expect(pickLocaleFromHeader('pt')).toBe('pt-BR');
     expect(pickLocaleFromHeader('en-US,en;q=0.9')).toBe('en');
     expect(pickLocaleFromHeader('en;q=0.8,zh;q=0.9')).toBe('zh');
   });
@@ -100,8 +104,9 @@ import {
 
 describe('locale registry', () => {
   it('describes every language with BCP-47, hreflang, Intl and script metadata', () => {
-    expect(SUPPORTED_LOCALES).toEqual(['en', 'zh', 'es', 'pt', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi']);
-    expect(LOCALE_REGISTRY.pt).toMatchObject({ bcp47: 'pt-BR', hreflang: 'pt-BR', intl: 'pt-BR', ogLocale: 'pt_BR', script: 'latin' });
+    expect(SUPPORTED_LOCALES).toEqual(['en', 'zh', 'es', 'pt', 'pt-BR', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi']);
+    expect(LOCALE_REGISTRY.pt).toMatchObject({ bcp47: 'pt-PT', hreflang: 'pt-PT', intl: 'pt-PT', ogLocale: 'pt_PT', script: 'latin' });
+    expect(LOCALE_REGISTRY['pt-BR']).toMatchObject({ bcp47: 'pt-BR', hreflang: 'pt-BR', intl: 'pt-BR', ogLocale: 'pt_BR', script: 'latin' });
     expect(LOCALE_REGISTRY.ja).toMatchObject({ script: 'kana', cjk: true });
     expect(LOCALE_REGISTRY.ko).toMatchObject({ script: 'hangul', cjk: true });
     expect(LOCALE_REGISTRY.hi).toMatchObject({ script: 'devanagari', cjk: false });

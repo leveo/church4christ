@@ -2,7 +2,7 @@
 
 Thanks for helping — bug reports, translations, docs, and features are all welcome. We
 especially welcome native speakers who can review and validate the existing translations
-in the 12 interface languages for accuracy, natural phrasing, and church or theological
+in the 13 interface languages for accuracy, natural phrasing, and church or theological
 wording. This project aims to lower the starting and ongoing maintenance cost of a
 customized church-management system and website, and it stays focused by keeping a few
 rules tight. This guide gets you set up and explains those rules.
@@ -31,7 +31,7 @@ fits the project. Small, well-scoped fixes can go straight to a pull request.
 Include steps to reproduce, what you expected, and your environment. Use fictional data
 only. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
-**Translations and native-speaker review.** The interface ships in 12 languages. Beyond
+**Translations and native-speaker review.** The interface ships in 13 languages. Beyond
 feature requests and bug reports, we especially welcome native speakers to review and
 validate the existing translations for accuracy, natural phrasing, and theological or
 church terminology. There are two ways to submit a language update.
@@ -86,7 +86,7 @@ to adjust after feedback. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md
 
 If you are new to the project, start with a small, well-defined task:
 
-- **Native-speaker translation review.** Check existing wording in any of the 12
+- **Native-speaker translation review.** Check existing wording in any of the 13
   interface languages for accuracy, natural phrasing, and church or theological terms.
   Use the
   [Translation review & update](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)

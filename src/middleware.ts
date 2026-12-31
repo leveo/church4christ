@@ -251,12 +251,30 @@ const handleRequest = (async (context, next) => {
       const cleanTarget = sameOriginTarget(context.url.origin, `${clean.pathname}${clean.search}`);
       if (!cleanTarget) return finish(badRequest());
       const redirect = context.redirect(cleanTarget, 302);
-      if (isSupportedLocale(requestedLang) && localeSettings.enabled.includes(requestedLang)) {
+      const chosenLang = requestedLang === 'pt' && !localeSettings.enabled.includes('pt') && localeSettings.enabled.includes('pt-BR')
+        ? 'pt-BR'
+        : requestedLang;
+      if (isSupportedLocale(chosenLang) && localeSettings.enabled.includes(chosenLang)) {
         redirect.headers.append(
           'set-cookie',
-          `${LOCALE_COOKIE}=${requestedLang}; Path=/; Max-Age=31536000; SameSite=Lax${context.url.protocol === 'https:' ? '; Secure' : ''}`,
+          `${LOCALE_COOKIE}=${chosenLang}; Path=/; Max-Age=31536000; SameSite=Lax${context.url.protocol === 'https:' ? '; Secure' : ''}`,
         );
       }
+      applySecurityHeaders(redirect.headers);
+      return finish(redirect);
+    }
+
+    // Legacy Brazilian URLs used `/pt/…`. After the pt / pt-BR split, send those
+    // requests to `/pt-BR/…` when Brazilian is enabled and European `pt` is not.
+    if (
+      locale === 'pt' &&
+      readsLocale &&
+      !localeSettings.enabled.includes('pt') &&
+      localeSettings.enabled.includes('pt-BR')
+    ) {
+      const localeTarget = sameOriginTarget(context.url.origin, `${localePath('pt-BR', rest)}${context.url.search}`);
+      if (!localeTarget) return finish(badRequest());
+      const redirect = context.redirect(localeTarget, 302);
       applySecurityHeaders(redirect.headers);
       return finish(redirect);
     }

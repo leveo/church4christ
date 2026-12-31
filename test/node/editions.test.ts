@@ -40,12 +40,12 @@ describe('product texts', () => {
   it('promise no sermon search in any language: the archive only lists sermons by year', () => {
     const search = /search|durchsuch|búsqueda|recherche|consultable|खोज|dicari|検索|검색|busca|pesquis|tìm kiếm|搜索/i;
     const translated = readdirSync('src/i18n/catalog').filter((file) => file.endsWith('.json'));
-    expect(translated).toHaveLength(10);
+    expect(translated).toHaveLength(11);
     const { en, zh } = catalog.capabilities.sermons.descriptions;
     for (const text of [en, zh, ...translated.map((file) =>
       JSON.parse(readFileSync(`src/i18n/catalog/${file}`, 'utf8')).capabilities.sermons.description)]) expect(text).not.toMatch(search);
-    const readmes = readdirSync('.').filter((file) => /^README(\.\w+)?\.md$/.test(file));
-    expect(readmes).toHaveLength(12);
+    const readmes = readdirSync('.').filter((file) => /^README(\.[\w-]+)?\.md$/.test(file));
+    expect(readmes).toHaveLength(13);
     for (const file of readmes) {
       const row = readFileSync(file, 'utf8').split('\n').find((line) => line.includes('](docs/features/sermons.md)**'));
       expect(row, file).toBeDefined();

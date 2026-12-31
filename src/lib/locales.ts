@@ -30,7 +30,7 @@ export interface LocaleMeta {
   readonly cjk: boolean;
 }
 
-export const SUPPORTED_LOCALES = ['en', 'zh', 'es', 'pt', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi'] as const;
+export const SUPPORTED_LOCALES = ['en', 'zh', 'es', 'pt', 'pt-BR', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi'] as const;
 /** A language the code base ships support for (registry member). */
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 /** Application-wide alias kept for the many call sites that predate the registry. */
@@ -42,7 +42,8 @@ export const LOCALE_REGISTRY: Readonly<Record<SupportedLocale, LocaleMeta>> = {
   en: { code: 'en', bcp47: 'en', hreflang: 'en', intl: 'en-US', ogLocale: 'en_US', nativeName: 'English', script: 'latin', cjk: false },
   zh: { code: 'zh', bcp47: 'zh-Hans', hreflang: 'zh-Hans', intl: 'zh-CN', ogLocale: 'zh_CN', nativeName: '中文', script: 'han', cjk: true },
   es: { code: 'es', bcp47: 'es', hreflang: 'es', intl: 'es-ES', ogLocale: 'es_ES', nativeName: 'Español', script: 'latin', cjk: false },
-  pt: { code: 'pt', bcp47: 'pt-BR', hreflang: 'pt-BR', intl: 'pt-BR', ogLocale: 'pt_BR', nativeName: 'Português (Brasil)', script: 'latin', cjk: false },
+  pt: { code: 'pt', bcp47: 'pt-PT', hreflang: 'pt-PT', intl: 'pt-PT', ogLocale: 'pt_PT', nativeName: 'Português (Portugal)', script: 'latin', cjk: false },
+  'pt-BR': { code: 'pt-BR', bcp47: 'pt-BR', hreflang: 'pt-BR', intl: 'pt-BR', ogLocale: 'pt_BR', nativeName: 'Português (Brasil)', script: 'latin', cjk: false },
   fr: { code: 'fr', bcp47: 'fr', hreflang: 'fr', intl: 'fr-FR', ogLocale: 'fr_FR', nativeName: 'Français', script: 'latin', cjk: false },
   de: { code: 'de', bcp47: 'de', hreflang: 'de', intl: 'de-DE', ogLocale: 'de_DE', nativeName: 'Deutsch', script: 'latin', cjk: false },
   ja: { code: 'ja', bcp47: 'ja', hreflang: 'ja', intl: 'ja-JP', ogLocale: 'ja_JP', nativeName: '日本語', script: 'kana', cjk: true },
@@ -71,6 +72,13 @@ export const LEGACY_ENABLED_LOCALES: readonly SupportedLocale[] = ['en', 'zh'];
 
 export function isSupportedLocale(value: unknown): value is SupportedLocale {
   return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value);
+}
+
+/** Canonical registry code for a case-insensitive locale tag, or null. */
+export function canonicalSupportedLocale(value: unknown): SupportedLocale | null {
+  if (typeof value !== 'string') return null;
+  const lower = value.trim().toLowerCase();
+  return SUPPORTED_LOCALES.find((code) => code.toLowerCase() === lower) ?? null;
 }
 
 export function localeMeta(locale: string): LocaleMeta {
@@ -230,9 +238,28 @@ function rankedTags(accept: string | null): string[] {
     .map((entry) => entry.tag);
 }
 
-/** Match one language tag to a supported locale by primary subtag (zh-TW -> zh). */
+/** Match one language tag to a supported locale.
+ *  Exact codes win (`pt-BR` → `pt-BR`). Regional Portuguese tags map next
+ *  (`pt-PT` → `pt`). A bare `pt` prefers Brazilian when that locale is enabled,
+ *  because existing churches and most `pt` browsers on this product have been
+ *  Brazilian; Portugal browsers normally send `pt-PT`. Other tags fall back to
+ *  the primary subtag (`zh-TW` → `zh`). */
 function matchTag(tag: string, candidates: readonly SupportedLocale[]): SupportedLocale | null {
-  const primary = tag.split('-')[0];
+  const lower = tag.toLowerCase();
+  if (lower === 'pt-br' || lower.startsWith('pt-br-')) {
+    return candidates.includes('pt-BR') ? 'pt-BR' : null;
+  }
+  if (lower === 'pt-pt' || lower.startsWith('pt-pt-')) {
+    return candidates.includes('pt') ? 'pt' : null;
+  }
+  if (lower === 'pt') {
+    if (candidates.includes('pt-BR')) return 'pt-BR';
+    if (candidates.includes('pt')) return 'pt';
+    return null;
+  }
+  const exact = candidates.find((code) => code.toLowerCase() === lower);
+  if (exact) return exact;
+  const primary = lower.split('-')[0];
   return candidates.find((code) => code === primary) ?? null;
 }
 
@@ -263,6 +290,8 @@ export function negotiateLocale(
   enabled: readonly SupportedLocale[],
   defaultLocale: SupportedLocale,
 ): SupportedLocale {
-  const fromCookie = input.cookie && isSupportedLocale(input.cookie) && enabled.includes(input.cookie) ? input.cookie : null;
+  const cookie = input.cookie ?? null;
+  const aliasedCookie = cookie === 'pt' && !enabled.includes('pt') && enabled.includes('pt-BR') ? 'pt-BR' : cookie;
+  const fromCookie = aliasedCookie && isSupportedLocale(aliasedCookie) && enabled.includes(aliasedCookie) ? aliasedCookie : null;
   return fromCookie ?? pickLocaleFromHeader(input.acceptLanguage, enabled, defaultLocale);
 }

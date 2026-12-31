@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "Mensagens",
-      "description": "Publique um arquivo de mensagens organizado por ano."
+      "description": "Publique um ficheiro de mensagens organizado por ano."
     },
     "prayer-sheets": {
       "label": "Folhas de oração",
@@ -22,7 +22,7 @@
     },
     "serve": {
       "label": "Escala de voluntários",
-      "description": "Coordene ministérios, equipes, escalas e lembretes."
+      "description": "Coordene ministérios, equipas, escalas e lembretes."
     },
     "gifts": {
       "label": "Dons espirituais",
@@ -94,7 +94,7 @@
     },
     "pledges": {
       "label": "Promessas de fé",
-      "description": "Gerencie campanhas de promessas com cronogramas de contribuição, metas e registro de cartões em papel."
+      "description": "Gerencie campanhas de promessas com cronogramas de contribuição, metas e registo de cartões em papel."
     },
     "missions": {
       "label": "Missões",
@@ -124,7 +124,7 @@
     },
     "volunteer-scheduling": {
       "label": "Escala de voluntários",
-      "description": "Ministérios, equipes, escalas de serviço, lembretes e um questionário de dons espirituais."
+      "description": "Ministérios, equipas, escalas de serviço, lembretes e um questionário de dons espirituais."
     },
     "small-groups": {
       "label": "Pequenos grupos",
@@ -132,7 +132,7 @@
     },
     "event-registration": {
       "label": "Inscrições em eventos",
-      "description": "Inscrições em eventos com suas próprias perguntas, lista de espera, gestão para a equipe e recepção na entrada."
+      "description": "Inscrições em eventos com suas próprias perguntas, lista de espera, gestão para a equipa e recepção na entrada."
     }
   },
   "readiness": {
@@ -152,8 +152,8 @@
       "remediation": "Atualize os horários dos cultos em Configurações."
     },
     "admin-grants": {
-      "title": "Permissões da equipe",
-      "description": "Revise o acesso de administradores limitados e da equipe com escopo.",
+      "title": "Permissões da equipa",
+      "description": "Revise o acesso de administradores limitados e da equipa com escopo.",
       "remediation": "Revise as permissões de função e de área em Pessoas."
     },
     "people-migration": {
@@ -173,7 +173,7 @@
     },
     "origin-domain-email": {
       "title": "Origem, domínio e entrega",
-      "description": "Verifique os vínculos de execução e a entrega em produção fora do aplicativo.",
+      "description": "Verifique os vínculos de execução e a entrega em produção fora do aplicação.",
       "remediation": "Verifique o domínio, os vínculos, o e-mail, o armazenamento e o modo de pagamento do Stripe (teste ou ao vivo, após o checklist de entrada em produção)."
     },
     "routes-jobs": {
@@ -194,14 +194,14 @@
     "backups": {
       "title": "Backups",
       "description": "Credenciais configuradas não provam que existe um backup utilizável.",
-      "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o arquivo .manifest.json. Consulte docs/restore.md.",
-      "supabaseRemediation": "Faça as três exportações próprias do Supabase (papéis, esquema e dados) ou confirme que seu plano inclui backups gerenciados, e guarde as exportações em um local protegido. Em outro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, seção 10."
+      "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o ficheiro .manifest.json. Consulte docs/restore.md.",
+      "supabaseRemediation": "Faça as três exportações próprias do Supabase (papéis, esquema e dados) ou confirme que seu plano inclui backups gerenciados, e guarde as exportações em um local protegido. Em outro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, secção 10."
     },
     "restore-drill": {
       "title": "Simulado de restauração",
       "description": "Um simulado de restauração deve ser repetido a cada 90 dias.",
       "remediation": "Restaure um backup com npm run restore em um banco de dados vazio e isolado (consulte docs/restore.md), verifique-o e depois confirme esta verificação.",
-      "supabaseRemediation": "Restaure as exportações próprias do Supabase ou um backup gerenciado em um projeto separado com o procedimento de restauração do Supabase e depois compare o número de linhas com o original. Use npm run restore somente para um arquivo PostgreSQL em formato personalizado compatível e um banco de dados novo e vazio. Consulte docs/upgrade.md, seção 2, e depois confirme esta verificação."
+      "supabaseRemediation": "Restaure as exportações próprias do Supabase ou um backup gerenciado em um projeto separado com o procedimento de restauração do Supabase e depois compare o número de linhas com o original. Use npm run restore somente para um ficheiro PostgreSQL em formato personalizado compatível e um banco de dados novo e vazio. Consulte docs/upgrade.md, secção 2, e depois confirme esta verificação."
     }
   }
 }

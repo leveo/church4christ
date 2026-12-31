@@ -10,6 +10,17 @@ than published to npm.
 
 ## [Unreleased]
 
+### Changed
+
+- **European Portuguese (`pt`) and Brazilian Portuguese (`pt-BR`) are separate interface languages.**
+  The previous `pt` locale was Brazilian. Existing `/pt/` links redirect to `/pt-BR/` when Brazilian
+  is enabled and European Portuguese is not. Apply D1 migration `0060_pt_br_locale.sql` or Supabase
+  migration `0054_pt_br_locale.sql` before deploying: saved `pt` language settings, person languages,
+  and translation rows move to `pt-BR`. Brazilian copy uses the native-review terms, including
+  `unidade` for a church location. The European `pt` files are an AI-assisted adaptation and need
+  native review. Operator impact: apply the new forward migration before deploying; see
+  [docs/upgrade.md](docs/upgrade.md) and [docs/i18n.md](docs/i18n.md).
+
 ### Fixed
 
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or

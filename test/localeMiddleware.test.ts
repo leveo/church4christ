@@ -74,6 +74,14 @@ describe('language routing middleware', () => {
     expect(loc(res)).toBe('/en/');
   });
 
+  it('redirects legacy Brazilian /pt/ URLs to /pt-BR/ when only Brazilian is enabled', async () => {
+    await saveLocaleSettings(db, ['en', 'pt-BR'], 'en');
+    const get = await run('/pt/sermons/2026?x=1');
+    expect(get.res.status).toBe(302);
+    expect(loc(get.res)).toBe('/pt-BR/sermons/2026?x=1');
+    expect(get.next).not.toHaveBeenCalled();
+  });
+
   it('redirects a disabled locale to the same path in the default locale (GET only)', async () => {
     await saveLocaleSettings(db, ['en'], 'en');
     const get = await run('/zh/sermons/2026?x=1');

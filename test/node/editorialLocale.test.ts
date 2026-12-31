@@ -3,7 +3,7 @@ import { editorialEligible, hidesHanRows } from '../../src/lib/editorialLocale';
 
 describe('legacy editorial eligibility', () => {
   it('hides Han-bearing rows only for Latin-script languages', () => {
-    for (const code of ['en', 'es', 'pt', 'fr', 'de', 'ms', 'id', 'vi']) {
+    for (const code of ['en', 'es', 'pt', 'pt-BR', 'fr', 'de', 'ms', 'id', 'vi']) {
       expect(hidesHanRows(code), code).toBe(true);
       expect(editorialEligible(code, '主日崇拜'), code).toBe(false);
       expect(editorialEligible(code, 'Sunday service'), code).toBe(true);

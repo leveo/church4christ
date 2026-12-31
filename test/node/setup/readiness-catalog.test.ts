@@ -25,7 +25,7 @@ describe('shared readiness catalog', () => {
 
   it('points both recovery checks to the restore guide in every language', () => {
     const files = readdirSync('src/i18n/catalog').filter((file) => file.endsWith('.json'));
-    expect(files).toHaveLength(10);
+    expect(files).toHaveLength(11);
     for (const id of ['backups', 'restore-drill']) {
       const { remediation } = catalog.checks.find((entry: { id: string }) => entry.id === id);
       const texts = [remediation.en, remediation.zh, ...files.map((file) =>
