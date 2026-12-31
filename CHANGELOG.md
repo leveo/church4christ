@@ -14,8 +14,7 @@ than published to npm.
 
 Upgrading from 1.9.1: see [Upgrading 1.9.1 to 1.9.2](docs/upgrade.md#upgrading-191-to-192).
 **Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome, Firefox
-and WebKit, the engine of Safari. There are two new
-database migrations, D1 `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql`, or Supabase
+and WebKit, the engine of Safari. There are two new database migrations, D1 `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql`, or Supabase
 `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql`; apply them before you deploy. If you use Learning, read
 [what going back to 1.9.1 means](docs/upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) first.
 Save open work on staff pages before the update, and reload staff pages and kiosk pages afterwards. If your church never checks children out, choose **Check-in only** right after the update.
@@ -126,11 +125,12 @@ Save open work on staff pages before the update, and reload staff pages and kios
 
 - **Signing in with the emailed link works again.** After opening the link, the **Sign in** button answered
   "Forbidden", even for a new and valid link. The button that stops an account recovery and the volunteer
-  application form failed in the same way. **Affected: every church on v1.2.0 to v1.9.1**, seen in Chrome; other
-  browsers that follow the same web standard should behave alike. These pages told the browser to hide where a form
+  application form failed in the same way. **Affected: every church on v1.2.0 to v1.9.1**, seen in Chrome, Firefox and
+  WebKit, the engine of Safari, on a computer, where the fix was tried too. Safari itself, phones and the browsers inside
+  mail apps were not tried. These pages told the browser to hide where a form
   came from, and the site's protection against forged forms then refused it. That protection is unchanged, and no
   other site is ever told the link. **What to do:** update as soon as you can. There is no migration and no setting
-  to change; anyone who could not sign in asks for a new link after the update.
+  to change; after the update, people can use a link that is unused and has not expired, or ask for a new one.
 - **A refused form explains itself.** When the site refuses a form because the browser did not confirm that it came
   from this site, a page now says that nothing was changed and what to do, in all 12 languages, instead of one bare
   line in English. The ten languages other than English and Chinese were translated with AI help.
