@@ -266,10 +266,11 @@ export async function syncPlanningCenterPeoplePage(db: AppDb, env: PlanningCente
 
 export async function markPlanningCenterPersonDeleted(db: AppDb, input: { connectionId: number; providerPersonId: string }): Promise<boolean> {
   if (!/^[0-9]{1,32}$/u.test(input.providerPersonId)) throw new Error('planning_center_provider_id_invalid');
-  const mapping = await db.prepare(`SELECT source_record_id,source_version,source_digest,match_state FROM planning_center_person_mappings WHERE connection_id=?1 AND provider_person_id=?2`)
-    .bind(input.connectionId, input.providerPersonId).first<{ source_record_id: number; source_version: number | null; source_digest: string | null; match_state: string }>();
+  const mapping = await db.prepare(`SELECT m.source_record_id,s.version AS source_version,s.source_digest,m.match_state FROM planning_center_person_mappings m
+    JOIN identity_source_records s ON s.id=m.source_record_id WHERE m.connection_id=?1 AND m.provider_person_id=?2`)
+    .bind(input.connectionId, input.providerPersonId).first<{ source_record_id: number; source_version: number; source_digest: string; match_state: string }>();
   if (!mapping) return false;
-  await db.prepare(`UPDATE planning_center_person_mappings SET person_id=NULL,match_state='deleted',updated_at=CURRENT_TIMESTAMP WHERE connection_id=?1 AND provider_person_id=?2`)
+  await db.prepare(`UPDATE planning_center_person_mappings SET person_id=NULL,match_state='deleted',updated_at=CURRENT_TIMESTAMP WHERE connection_id=?1 AND provider_person_id=?2 AND match_state<>'deleted'`)
     .bind(input.connectionId, input.providerPersonId).run();
   const payloadDigest = await sha256Utf8(`planning-center-deleted:v1\0${input.connectionId}\0${input.providerPersonId}`);
   await db.prepare(`INSERT INTO planning_center_sync_receipts(receipt_id,connection_id,provider_person_id,source_record_id,source_version,source_digest,payload_digest,action)
@@ -311,7 +312,18 @@ export async function recordPlanningCenterMergerEvidence(db: AppDb, input: { con
   return recorded;
 }
 
-/** Traffic-independent bounded sweeper. Webhooks/manual actions only enqueue durable jobs. */
+async function recordPlanningCenterSyncFailure(db: AppDb, lease: PlanningCenterSyncLease, error: unknown): Promise<void> {
+  if (error instanceof PlanningCenterRateLimitError) await failPlanningCenterSyncJob(db, { lease, code: 'rate_limited', retryAt: error.retryAt });
+  else if (error instanceof PlanningCenterTimeoutError) await failPlanningCenterSyncJob(db, { lease, code: 'timeout' });
+  else if (error instanceof PlanningCenterNotFoundError) await failPlanningCenterSyncJob(db, { lease, code: 'not_found', retry: false });
+  else await failPlanningCenterSyncJob(db, { lease, code: error instanceof Error && error.message === 'planning_center_next_invalid' ? 'cursor_invalid' : 'sync_failed', retry: false });
+}
+
+/**
+ * Traffic-independent bounded sweeper. Webhooks/manual actions only enqueue durable jobs.
+ * A failure is recorded on its own job and connection, and the other connections still run.
+ * A failure that cannot be recorded is thrown at the end, so the pass does not look successful.
+ */
 export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv, db: AppDb, now = new Date()): Promise<{ claimed: number; completed: number; retried: number }> {
   let credentials: PlanningCenterCredentials;
   try { credentials = planningCenterCredentials(env); } catch (error) { if (error instanceof Error && error.message === 'planning_center_not_configured') return { claimed: 0, completed: 0, retried: 0 }; throw error; }
@@ -327,26 +339,35 @@ export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv
       LIMIT ${PLANNING_CENTER_CONNECTION_BATCH_SIZE}`).bind(now.toISOString())
     .all<{ id: number; campus_id: number; base_url: string; oldest_due_job_at: string | Date }>();
   let claimed = 0; let completed = 0; let retried = 0; let timeouts = 0;
+  const unrecorded: unknown[] = [];
   for (const connection of connections.results) {
     if (timeouts >= PLANNING_CENTER_MAX_TIMEOUTS) break;
     let connectionClaimed = 0;
     let connectionFailed = false;
     for (const stream of ['people', 'person_mergers'] as const) {
-      await ensurePlanningCenterSyncJob(db, { connectionId: connection.id, stream });
-      const lease = await claimPlanningCenterSyncJob(db, { connectionId: connection.id, stream, now });
-      if (!lease) continue;
-      claimed += 1;
-      connectionClaimed += 1;
-      const cursor = await db.prepare(`SELECT next_url FROM planning_center_sync_cursors WHERE connection_id=?1 AND stream=?2`)
-        .bind(connection.id, stream).first<{ next_url: string | null }>();
-      const jobCursor = await db.prepare(`SELECT cursor FROM planning_center_sync_jobs WHERE id=?1 AND state='running'`).bind(lease.jobId).first<{ cursor: string | null }>();
-      const requestedPath = jobCursor?.cursor ?? cursor?.next_url ?? (stream === 'people' ? '/people/v2/people?include=emails,phone_numbers' : '/people/v2/person_mergers');
-      const exactPerson = stream === 'people' && /^\/people\/v2\/people\/[0-9]{1,32}$/u.test(new URL(requestedPath, connection.base_url).pathname);
+      let lease: PlanningCenterSyncLease | null = null;
       try {
-        const page = await fetchPlanningCenterPage({ baseUrl: connection.base_url, path: requestedPath, clientId: credentials.clientId, secret: credentials.secret, userAgent: credentials.userAgent });
-        if (stream === 'people') await syncPlanningCenterPeoplePage(db, { ...env, ...credentials }, { connectionId: connection.id, campusId: connection.campus_id, page });
-        else await recordPlanningCenterMergerEvidence(db, { connectionId: connection.id, page });
-        const next = exactPerson ? (cursor?.next_url ?? '/people/v2/people?include=emails,phone_numbers') : nextPlanningCenterUrl(connection.base_url, page.links);
+        await ensurePlanningCenterSyncJob(db, { connectionId: connection.id, stream });
+        lease = await claimPlanningCenterSyncJob(db, { connectionId: connection.id, stream, now });
+        if (!lease) continue;
+        claimed += 1;
+        connectionClaimed += 1;
+        const cursor = await db.prepare(`SELECT next_url FROM planning_center_sync_cursors WHERE connection_id=?1 AND stream=?2`)
+          .bind(connection.id, stream).first<{ next_url: string | null }>();
+        const jobCursor = await db.prepare(`SELECT cursor FROM planning_center_sync_jobs WHERE id=?1 AND state='running'`).bind(lease.jobId).first<{ cursor: string | null }>();
+        const requestedPath = jobCursor?.cursor ?? cursor?.next_url ?? (stream === 'people' ? '/people/v2/people?include=emails,phone_numbers' : '/people/v2/person_mergers');
+        const exactPersonId = stream === 'people' ? /^\/people\/v2\/people\/([0-9]{1,32})$/u.exec(new URL(requestedPath, connection.base_url).pathname)?.[1] : undefined;
+        let page: PlanningCenterPage | null = null;
+        try {
+          page = await fetchPlanningCenterPage({ baseUrl: connection.base_url, path: requestedPath, clientId: credentials.clientId, secret: credentials.secret, userAgent: credentials.userAgent });
+        } catch (error) {
+          // Asking for one person who is gone is an answer, not a failure.
+          if (!exactPersonId || !(error instanceof PlanningCenterNotFoundError)) throw error;
+          await markPlanningCenterPersonDeleted(db, { connectionId: connection.id, providerPersonId: exactPersonId });
+        }
+        if (page && stream === 'people') await syncPlanningCenterPeoplePage(db, { ...env, ...credentials }, { connectionId: connection.id, campusId: connection.campus_id, page });
+        else if (page) await recordPlanningCenterMergerEvidence(db, { connectionId: connection.id, page });
+        const next = exactPersonId || !page ? (cursor?.next_url ?? '/people/v2/people?include=emails,phone_numbers') : nextPlanningCenterUrl(connection.base_url, page.links);
         const queuedRerun = await db.prepare(`SELECT rerun_requested FROM planning_center_sync_jobs WHERE id=?1 AND state='running'`).bind(lease.jobId).first<{ rerun_requested: number }>();
         if (await completePlanningCenterSyncJob(db, { lease, nextUrl: next, now })) {
           if (!queuedRerun?.rerun_requested) await saveCursor(db, { connectionId: connection.id, stream, nextUrl: next });
@@ -354,27 +375,20 @@ export async function runPlanningCenterSyncPass(env: PlanningCenterCredentialEnv
         } else { retried += 1; connectionFailed = true; }
       } catch (error) {
         connectionFailed = true;
-        if (error instanceof PlanningCenterRateLimitError) { await failPlanningCenterSyncJob(db, { lease, code: 'rate_limited', retryAt: error.retryAt }); retried += 1; }
-        else if (error instanceof PlanningCenterTimeoutError) { await failPlanningCenterSyncJob(db, { lease, code: 'timeout' }); retried += 1; timeouts += 1; }
-        else if (error instanceof PlanningCenterNotFoundError) {
-          const exact = /^\/people\/v2\/people\/([0-9]{1,32})$/u.exec(new URL(requestedPath, connection.base_url).pathname);
-          if (stream !== 'people' || !exact) { await failPlanningCenterSyncJob(db, { lease, code: 'not_found', retry: false }); retried += 1; }
-          else {
-            await markPlanningCenterPersonDeleted(db, { connectionId: connection.id, providerPersonId: exact[1] });
-            const next = cursor?.next_url ?? '/people/v2/people?include=emails,phone_numbers';
-            const queuedRerun = await db.prepare(`SELECT rerun_requested FROM planning_center_sync_jobs WHERE id=?1 AND state='running'`).bind(lease.jobId).first<{ rerun_requested: number }>();
-            if (await completePlanningCenterSyncJob(db, { lease, nextUrl: next, now })) { if (!queuedRerun?.rerun_requested) await saveCursor(db, { connectionId: connection.id, stream, nextUrl: next }); completed += 1; }
-            else retried += 1;
-          }
-        }
-        else { await failPlanningCenterSyncJob(db, { lease, code: error instanceof Error && error.message === 'planning_center_next_invalid' ? 'cursor_invalid' : 'sync_failed', retry: false }); retried += 1; }
+        if (!lease) { unrecorded.push(error); continue; }
+        retried += 1;
+        if (error instanceof PlanningCenterTimeoutError) timeouts += 1;
+        try { await recordPlanningCenterSyncFailure(db, lease, error); } catch (failure) { unrecorded.push(failure); }
       }
     }
-    if (connectionClaimed === 2 && !connectionFailed) {
-      await db.prepare(`UPDATE planning_center_connections SET last_success_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?1`).bind(connection.id).run();
-    } else if (connectionFailed) {
-      await db.prepare(`UPDATE planning_center_connections SET last_error_code='sync_failed',updated_at=CURRENT_TIMESTAMP WHERE id=?1`).bind(connection.id).run();
-    }
+    try {
+      if (connectionClaimed === 2 && !connectionFailed) {
+        await db.prepare(`UPDATE planning_center_connections SET last_success_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?1`).bind(connection.id).run();
+      } else if (connectionFailed) {
+        await db.prepare(`UPDATE planning_center_connections SET last_error_code='sync_failed',updated_at=CURRENT_TIMESTAMP WHERE id=?1`).bind(connection.id).run();
+      }
+    } catch (error) { unrecorded.push(error); }
   }
+  if (unrecorded.length) throw unrecorded[0];
   return { claimed, completed, retried };
 }

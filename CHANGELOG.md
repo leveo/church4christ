@@ -125,6 +125,12 @@ than published to npm.
   line in English. The ten languages other than English and Chinese were translated with AI help.
 - **The sign-in pages state the right time.** They said that a link is valid for 15 minutes; since v1.2.0 it has been
   10. The time itself is unchanged, and the pages now take the number from the code.
+- **A person deleted in Planning Center no longer stops the synchronization.** The people sync of that connection
+  stopped at the deleted person and tried the same one again every hour, and other connections could be left out. Now
+  only the link to Planning Center is marked as deleted. The person's account, membership and records in the church
+  stay as they are. A connection that fails no longer keeps the others from being synchronized. Operator impact: no
+  database migration and no setting; a stopped sync continues by itself after the update. Tested with made-up data on
+  D1 and PostgreSQL, not with a live Planning Center account.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
