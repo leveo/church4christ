@@ -71,17 +71,25 @@ describe('edition renderer', () => {
       // Setup writes AUTH_DEV_BYPASS_EMAIL, so nobody needs a sign-in link right after a local install.
       for (const text of [english, chinese]) expect(text, repo).toContain('AUTH_DEV_BYPASS_EMAIL');
       expect(english, repo).toMatch(/signs you in automatically/);
-      expect(readme, repo).not.toMatch(/sign-in links print to the terminal|live roster/i);
+      expect(readme, repo).not.toMatch(/sign-in links print to the terminal instead|today's live/i);
     }
     const checkin = readmes['church-checkin'];
     expect(checkin).toMatch(/several open campuses, only a super administrator/);
     expect(checkin).toMatch(/no checkout is recorded/);
     expect(checkin).toContain('只有超级管理员可以选择');
     expect(checkin).toContain('儿童事工 → 签到台 → 接送登记');
+    expect(checkin).toContain('名单还会显示接送码和签退时间；家长遗失接送码时，同工可以直接办理签退');
     expect(checkin).not.toContain('报到机');
     const groups = readmes['church-small-groups'];
     expect(groups).toContain('only paid events need Supabase and Stripe');
     expect(groups).toContain('只有收费活动才需要 Supabase 和 Stripe');
+    expect(groups).not.toMatch(/needs the optional Supabase database/);
+    // email.ts keeps codes and private links out of the terminal log.
+    expect(groups).toContain('The code for a new account is not shown in the terminal');
+    expect(readmes['church-event-registration']).toContain('guest codes and private registration links are left out there');
+    for (const repo of ['church-volunteer-scheduling', 'church-small-groups', 'church-event-registration']) {
+      expect(readmes[repo], repo).toMatch(/schedule, only (on|by) a deployed site/);
+    }
     const website = readmes['church-website-cms'];
     expect(website).not.toMatch(/archive\*\* with search|public calendar|prayer request notices|可搜索|活动日历/);
     // Neither module has an admin page, so staff cannot edit them without the project files.

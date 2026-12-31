@@ -14,7 +14,7 @@ than published to npm.
 
 - **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
   churches on Supabase to practice with `npm run restore`, which refuses Supabase's own exports and managed backups. They now
-  point to Supabase's restore procedure in a separate project, in all twelve languages. Operator impact: no database migration.
+  point to Supabase's restore procedure in a separate project; the checklist does so in all twelve languages. Operator impact: no database migration.
 - **Edition READMEs describe the real behavior.** Every statement was compared with the code. Among the corrections: a local
   site signs the first administrator in automatically; with several open campuses only a super administrator can choose
   **Check-in only**; group sign-up events are free on D1; and the website edition has no sermon search, event calendar,

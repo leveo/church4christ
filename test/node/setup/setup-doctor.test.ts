@@ -647,7 +647,8 @@ describe('doctor capability services check', () => {
       complete.find((entry) => entry.code === 'services.backup-absent')?.remediation]) {
       expect(text).toContain("Supabase's restore procedure in a separate project, and compare the row counts");
       expect(text).toContain('npm run restore only for a supported PostgreSQL custom archive and a new, empty database');
-      expect(text).not.toMatch(/npm run backup|Practice with npm run restore/);
+      expect(text).toContain('On another PostgreSQL server, use npm run backup.');
+      expect(text).not.toContain('Practice with npm run restore');
     }
     const local = await checkServices({ catalog, manifest: baseManifest, presence: { worker: true, r2: true, hyperdrive: false, email: false, emailDevLog: true, identityVerificationSecretStatus: 'valid', identitySourceKeyStatus: 'valid', identityRecoveryKeyStatus: 'valid', stripeSecretKey: false, stripeWebhookSecret: false, backup: false } });
     expect(local.map((entry) => entry.code)).toEqual(['services.worker-ok', 'services.r2-ok', 'services.email-dev', 'services.identity-verification-secret-ok', 'services.identity-source-key-ok', 'services.identity-recovery-key-ok', 'services.backup-absent']);

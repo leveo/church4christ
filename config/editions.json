@@ -37,7 +37,7 @@
         { "path": "docs/features/people-households.md", "label": "People & households" },
         { "path": "docs/features/service-attendance.md", "label": "Service attendance (optional add-on)" }
       ],
-      "demo": "Choose **Administrator**, then open **Children** in the admin menu. The **Kiosk** tab opens the tablet view.",
+      "demo": "Choose **Administrator**, then open **Children** in the admin menu. The **Kiosk** tab shows the link and QR code for the tablet view.",
       "zh": {
         "title": "开源教会儿童报到系统",
         "summary": "家长在平板上为孩子签到，儿童事工同工可以看到今天有谁签到。教会可以选择是否用接送码登记接送。",
@@ -119,7 +119,7 @@
       ],
       "limits": [
         "Group events with public sign-up use the Registration feature, which is off here; turn it on later in **Settings → Modules**. Free events run on the default Cloudflare D1 database; only paid events need Supabase and Stripe.",
-        "Attendance emails need an email provider and are sent on a schedule, only by a deployed site. On your own computer, a signed-in group leader opens the same checklist from the group's manage page."
+        "Attendance emails need an email provider and are sent on a schedule, only by a deployed site. On your own computer, a signed-in group leader opens the same checklist from the group's manage page. The code for a new account is not shown in the terminal, so test sign-up on a deployed site."
       ],
       "screenshots": [
         { "path": "docs/images/groups/directory.png", "alt": "The public small groups directory" },
@@ -168,7 +168,7 @@
       "limits": [
         "This edition runs on the default Cloudflare D1 database, where every event is free. Paid events need a Supabase (PostgreSQL) database and a Stripe account. If you plan to charge, install with Supabase from the start (`npm run setup -- --mode local --preset event-registration --backend supabase`); an existing D1 site is not moved to Supabase automatically.",
         "Rooms, tables, and small groups for retreats and banquets come from the separate Event Logistics feature. It is off here; turn it on later in **Settings → Modules**.",
-        "Confirmation, reminder, and sign-in emails need an email provider when deployed. On your own computer, confirmation and sign-in emails print to the terminal; reminders run on a schedule, only on a deployed site."
+        "Confirmation, reminder, and sign-in emails need an email provider when deployed. On your own computer, sign-in links print to the terminal, but guest codes and private registration links are left out there, so test guest sign-up on a deployed site. Reminders run on a schedule, only on a deployed site."
       ],
       "screenshots": [
         { "path": "docs/images/registration/public-list.png", "alt": "The public list of events, each marked Free" },

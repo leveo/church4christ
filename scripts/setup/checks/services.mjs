@@ -152,7 +152,7 @@ export async function checkServices(options) {
   // `npm run restore` refuses Supabase's own exports and managed backups, and the backup
   // credentials only serve the nightly D1 export (docs/upgrade.md, section 2).
   const onSupabase = options.manifest.database === 'supabase';
-  const supabaseRecovery = "Make Supabase's own three exports or use its managed backups, practice with Supabase's restore procedure in a separate project, and compare the row counts. Use npm run restore only for a supported PostgreSQL custom archive and a new, empty database. See docs/upgrade.md, section 2.";
+  const supabaseRecovery = "Make Supabase's own three exports or use its managed backups, practice with Supabase's restore procedure in a separate project, and compare the row counts. On another PostgreSQL server, use npm run backup. Use npm run restore only for a supported PostgreSQL custom archive and a new, empty database. See docs/upgrade.md, section 2.";
   checks.push(options.presence.backup
     ? result('services.backup-ok', 'info', 'Optional backup configuration is present.', onSupabase
       ? `It only serves the nightly D1 backup, which does not run on this database. ${supabaseRecovery}`

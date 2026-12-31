@@ -195,7 +195,7 @@
       "title": "Backups",
       "description": "Credenciais configuradas não provam que existe um backup utilizável.",
       "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o arquivo .manifest.json. Consulte docs/restore.md.",
-      "supabaseRemediation": "Faça as três exportações próprias do Supabase (funções, esquema e dados) ou confirme que seu plano inclui backups gerenciados, e guarde as exportações em um local protegido. Em outro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, seção 10."
+      "supabaseRemediation": "Faça as três exportações próprias do Supabase (papéis, esquema e dados) ou confirme que seu plano inclui backups gerenciados, e guarde as exportações em um local protegido. Em outro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, seção 10."
     },
     "restore-drill": {
       "title": "Simulado de restauração",
