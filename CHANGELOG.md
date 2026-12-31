@@ -12,6 +12,15 @@ than published to npm.
 
 ### Fixed
 
+- **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
+  or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
+  queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
+  longer reads that a card was received when it was not. A double click stores one card. The form, the queue
+  and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
+  changing the status of a card and creating a visitor from it work again. Operator impact: no database migration.
+  Churches outside the US and Canada should set the default country calling code; see the
+  [upgrade notes](docs/upgrade.md#newcomer-cards).
+
 - **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
   churches on Supabase to practice with `npm run restore`, which refuses Supabase's own exports and managed backups. They now
   point to Supabase's restore procedure in a separate project; the checklist does so in all twelve languages. Operator impact: no

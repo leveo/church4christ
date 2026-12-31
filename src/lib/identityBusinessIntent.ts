@@ -1,4 +1,5 @@
 import type { AppDb } from './appDb';
+import { scopeDatabase } from './campusScope';
 import type { DbBackend } from './dbProvider';
 import { beginSignup, claimSignupSessionDelivery, completeVerifiedSignup } from './identityAccount';
 import { createNewcomerSubmission } from './newcomerDb';
@@ -392,7 +393,7 @@ export async function createNewcomerObservationIntent(db: AppDb, env: BusinessEn
     ]); } catch { /* remain unlinked rather than guessing an identity */ }
     return { status: 'review' };
   }
-  await createNewcomerSubmission(db, null, 'public', input.intake, {
+  await createNewcomerSubmission(scopeDatabase(db, input.campusId), null, 'public', input.intake, {
     backend: input.backend, operationId: input.intentId,
     identitySourceRecordId: source.sourceRecordId, linkedPersonId: provisional.personId,
   });
@@ -431,6 +432,36 @@ export async function createNewcomerObservationIntent(db: AppDb, env: BusinessEn
   }
   return { status: 'consumed', submissionId: input.intentId, provisionalPersonId: provisional.personId,
     createdProvisional: provisional.created };
+}
+
+/** Whether the card with this id is stored in the campus. */
+export async function newcomerCardStored(db: AppDb, campusId: number, id: string): Promise<boolean> {
+  return await scopeDatabase(db, campusId).prepare('SELECT id FROM newcomer_submissions WHERE id=?1')
+    .bind(id).first<string>('id') !== null;
+}
+
+/**
+ * Stores a card from the public form, once for each intentId. A card whose contact details
+ * need a check is stored without a link to a person, and staff decide. Returns only when the
+ * card is stored; anything else throws.
+ */
+export async function storeNewcomerCard(
+  db: AppDb, env: BusinessEnv, input: Parameters<typeof createNewcomerObservationIntent>[2],
+): Promise<void> {
+  const stored = () => newcomerCardStored(db, input.campusId, input.intentId);
+  if (await stored()) return;
+  try {
+    if ((await createNewcomerObservationIntent(db, env, input)).status === 'consumed') return;
+  } catch { /* the card itself matters more than its link */ }
+  if (await stored()) return;
+  try {
+    await createNewcomerSubmission(scopeDatabase(db, input.campusId), null, 'public', input.intake, {
+      backend: input.backend, operationId: input.intentId,
+    });
+  } catch (error) {
+    // The same card sent a second time may have been stored in the meantime.
+    if (!await stored()) throw error;
+  }
 }
 
 export async function createGroupMemberObservation(db: AppDb, env: BusinessEnv, input: {

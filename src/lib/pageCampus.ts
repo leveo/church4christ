@@ -33,7 +33,7 @@ export const isLearningSetup = (pathname: string): boolean =>
 
 /** Pages that belong to one campus: while only one is active, they use it even under All campuses. */
 export const followsSoleCampus = ({ pathname, searchParams }: URL): boolean =>
-  pathname.startsWith('/kiosk/') || isLearningSetup(pathname)
+  pathname.startsWith('/kiosk/') || isLearningSetup(pathname) || /^\/[^/]+\/new-here\/?$/.test(pathname)
   || (/^\/admin\/children\/?$/.test(pathname) && ['events', 'kiosk'].includes(searchParams.get('tab') ?? ''));
 
 export const isRead = (method: string): boolean => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';

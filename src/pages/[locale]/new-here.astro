@@ -2,13 +2,15 @@
 import { env } from 'cloudflare:workers';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
 import Base from '../../layouts/Base.astro';
-import { btn, lab, tin } from '../../lib/adminUi';
+import { btn, errorText, lab, noticeErr, tin } from '../../lib/adminUi';
 import { listNewcomerFormDefinition } from '../../lib/newcomerDb';
-import { createNewcomerObservationIntent } from '../../lib/identityBusinessIntent';
+import { newcomerCardStored, storeNewcomerCard } from '../../lib/identityBusinessIntent';
 import type { IdentityAuthEnv } from '../../lib/identityAuth';
 import type { IdentitySourceKeyEnv } from '../../lib/identityGateway';
+import { internationalPhone, newcomerCardId, newcomerFieldMessages } from '../../lib/newcomerForm';
 import { consumeNewcomerPublicRateLimit, readNewcomerUrlencodedForm } from '../../lib/newcomerHttp';
 import { validateNewcomerIntake } from '../../lib/newcomerValidation';
+import { getSmsSettings } from '../../lib/smsSettings';
 import { todayInTz } from '../../lib/dates';
 import { t } from '../../lib/i18n';
 import { parseLocale } from '../../lib/locales';
@@ -27,70 +29,85 @@ const identityVars = env as unknown as NewcomerIdentityEnv;
 const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
 const fieldName = (id: number) => `answer_${id}`;
 const allowed = [
-  'website', 'name', 'email', 'phone', 'visit_date', 'service_type_id', 'contact_consent',
+  'website', 'card', 'name', 'email', 'phone', 'visit_date', 'service_type_id', 'contact_consent',
   ...definition.fields.map((field) => fieldName(field.id)),
 ];
 let sent = false;
-let unavailable = false;
-if (Astro.request.method === 'POST') {
-  const secret = identityVars.NEWCOMER_RATE_LIMIT_SECRET;
-  if (!secret || !campus) {
-    unavailable = true;
-    Astro.response.status = 503;
-  } else {
-    const read = await readNewcomerUrlencodedForm(Astro.request, allowed);
-    if (read.ok) {
-      const form = read.fields;
-      if (!form.website) {
-        const answers: Array<{ fieldId: number; value: string | boolean }> = [];
-        for (const field of definition.fields) {
-          const value = form[fieldName(field.id)];
-          if (field.type === 'checkbox') answers.push({ fieldId: field.id, value: value === 'true' });
-          else if (value !== undefined && value !== '') answers.push({ fieldId: field.id, value });
-        }
-        const parsed = validateNewcomerIntake('public', {
-          name: form.name ?? '', email: form.email ?? '', phone: form.phone ?? '', locale,
-          visitDate: form.visit_date ?? '',
-          serviceTypeId: /^\d+$/.test(form.service_type_id ?? '') ? Number(form.service_type_id) : null,
-          contactConsent: form.contact_consent === 'true', answers,
-        }, {
-          activeServiceTypeIds: definition.activeServiceTypeIds,
-          fields: definition.fields.map((field) => ({
-            id: field.id, key: field.key, type: field.type, required: field.required,
-            options: field.options.map((option) => option.value),
-          })),
-        });
-        if (parsed.ok) {
-          const rate = await consumeNewcomerPublicRateLimit(Astro.locals.db, {
-            backend: Astro.locals.dbBackend, secret,
-            email: parsed.value.email, phone: parsed.value.phone,
-            cfConnectingIp: Astro.request.headers.get('CF-Connecting-IP'),
-          });
-          if (rate.ok) {
-            try {
-              const operationId = crypto.randomUUID();
-              await createNewcomerObservationIntent(Astro.locals.rawDb, identityVars, {
-                campusId: campus.id, intentId: operationId, backend: Astro.locals.dbBackend, intake: parsed.value,
-              });
-            } catch { /* public response remains deliberately generic */ }
-          } else if (rate.reason === 'unavailable') {
-            unavailable = true;
-            Astro.response.status = 503;
-          }
-        }
-      }
-      sent = !unavailable;
+// Without a campus or the rate limit secret no card can be stored, so no form is offered.
+const available = !!campus && !!identityVars.NEWCOMER_RATE_LIMIT_SECRET;
+/** Shown above the form when the card was not stored. */
+let notice = '';
+let messages: Record<string, string> = {};
+let form: Record<string, string> = {};
+const refuse = (status: number, key: string) => {
+  Astro.response.status = status;
+  notice = key;
+};
+if (!available) Astro.response.status = 503;
+if (Astro.request.method === 'POST' && available) {
+  const secret = identityVars.NEWCOMER_RATE_LIMIT_SECRET!;
+  const campusId = campus!.id;
+  const read = await readNewcomerUrlencodedForm(Astro.request, allowed);
+  if (read.ok) form = read.fields;
+  if (!read.ok) refuse(400, 'newcomers.public.notReceived');
+  else if (form.website) sent = true; // only programs fill in the hidden field
+  else {
+    const answers: Array<{ fieldId: number; value: string | boolean }> = [];
+    for (const field of definition.fields) {
+      const value = form[fieldName(field.id)];
+      if (field.type === 'checkbox') answers.push({ fieldId: field.id, value: value === 'true' });
+      else if (value !== undefined && value !== '') answers.push({ fieldId: field.id, value });
+    }
+    const phone = form.phone?.trim() ?? '';
+    const parsed = validateNewcomerIntake('public', {
+      name: form.name ?? '', email: form.email?.trim() ?? '',
+      phone: phone && internationalPhone(phone, (await getSmsSettings(Astro.locals.rawDb)).countryCode), locale,
+      visitDate: form.visit_date ?? '',
+      serviceTypeId: /^\d+$/.test(form.service_type_id ?? '') ? Number(form.service_type_id) : null,
+      contactConsent: form.contact_consent === 'true', answers,
+    }, {
+      activeServiceTypeIds: definition.activeServiceTypeIds,
+      fields: definition.fields.map((field) => ({
+        id: field.id, key: field.key, type: field.type, required: field.required,
+        options: field.options.map((option) => option.value),
+      })),
+    });
+    if (!parsed.ok) {
+      messages = newcomerFieldMessages(parsed.issues);
+      refuse(400, Object.keys(messages).length ? 'newcomers.public.fixErrors' : 'newcomers.public.notReceived');
     } else {
-      sent = true;
+      try {
+        const intentId = await newcomerCardId(secret, campusId, form.card, parsed.value);
+        const rate = await consumeNewcomerPublicRateLimit(Astro.locals.db, {
+          backend: Astro.locals.dbBackend, secret,
+          email: parsed.value.email, phone: parsed.value.phone,
+          cfConnectingIp: Astro.request.headers.get('CF-Connecting-IP'),
+        });
+        if (rate.ok) {
+          await storeNewcomerCard(Astro.locals.rawDb, identityVars, {
+            campusId, intentId, backend: Astro.locals.dbBackend, intake: parsed.value,
+          });
+          sent = true;
+        } else if (await newcomerCardStored(Astro.locals.rawDb, campusId, intentId)) sent = true; // sent twice
+        else refuse(rate.reason === 'limited' ? 429 : 503, 'newcomers.public.notReceived');
+      } catch {
+        // Every stored card gets the same answer; this one says only that nothing was stored.
+        console.error('newcomer card not stored');
+        refuse(503, 'newcomers.public.notReceived');
+      }
     }
   }
 }
+// Kept while the visitor corrects the form, so sending it twice still stores one card.
+const cardToken = form.card || crypto.randomUUID();
+const value = (name: string) => form[name] ?? '';
+const invalid = (name: string) => (messages[name] ? { 'aria-invalid': 'true' as const, 'aria-describedby': `${name}-err` } : {});
 const today = todayInTz();
 ---
 
 <Base title={t(locale, 'newcomers.public.title')} locale={locale} noindex>
   <WelcomeForm locale={locale} kind="connection">
-    {unavailable ? (
+    {!available ? (
       <div class="rounded-lg border border-border bg-surface-raised p-6">
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'newcomers.public.unavailableTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'newcomers.public.unavailableBody')}</p>
@@ -104,26 +121,31 @@ const today = todayInTz();
       <>
         <h1 class="font-display text-heading-md font-bold">{t(locale, 'newcomers.public.title')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'newcomers.public.intro')}</p>
-        <form method="post" class="mt-6 space-y-4">
+        {notice && <p class={`mt-4 ${noticeErr}`} role="alert">{t(locale, notice)}</p>}
+        <form method="post" action={`?campus=${encodeURIComponent(campus!.slug)}`} class="mt-6 space-y-4">
+          <input type="hidden" name="card" value={cardToken} />
           <div aria-hidden="true" style="position:absolute;left:-9999px" tabindex="-1">
             <label>Website<input name="website" tabindex="-1" autocomplete="off" /></label>
           </div>
-          <label class="block"><span class={lab}>{t(locale, 'newcomers.name')}</span><input class={tin} name="name" required autocomplete="name" /></label>
-          <label class="block"><span class={lab}>{t(locale, 'newcomers.email')}</span><input class={tin} type="email" name="email" autocomplete="email" /></label>
-          <label class="block"><span class={lab}>{t(locale, 'newcomers.phone')}</span><input class={tin} type="tel" name="phone" autocomplete="tel" /></label>
+          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.name')}</span><input class={tin} name="name" value={value('name')} required autocomplete="name" {...invalid('name')} /></label>{messages.name && <p id="name-err" class={errorText}>{t(locale, messages.name)}</p>}</div>
+          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.email')}</span><input class={tin} type="email" name="email" value={value('email')} autocomplete="email" {...invalid('email')} /></label>{messages.email && <p id="email-err" class={errorText}>{t(locale, messages.email)}</p>}</div>
+          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.phone')}</span><input class={tin} type="tel" name="phone" value={value('phone')} autocomplete="tel" {...invalid('phone')} /></label>{messages.phone && <p id="phone-err" class={errorText}>{t(locale, messages.phone)}</p>}</div>
           <p class="text-sm text-ink-muted">{t(locale, 'newcomers.contactHelp')}</p>
-          <label class="block"><span class={lab}>{t(locale, 'newcomers.visitDate')}</span><input class={tin} type="date" name="visit_date" value={today} required /></label>
-          <label class="block"><span class={lab}>{t(locale, 'newcomers.service')}</span><select class={tin} name="service_type_id"><option value="">{t(locale, 'newcomers.none')}</option>{definition.activeServiceTypeIds.map((id) => <option value={id}>{id}</option>)}</select></label>
-          {definition.fields.map((field) => field.type === 'textarea' ? (
-            <label class="block"><span class={lab}>{field.label}</span><textarea class={tin} name={fieldName(field.id)} required={field.required}></textarea>{field.help && <span class="mt-1 block text-sm text-ink-muted">{field.help}</span>}</label>
-          ) : field.type === 'select' ? (
-            <label class="block"><span class={lab}>{field.label}</span><select class={tin} name={fieldName(field.id)} required={field.required}><option value="">{t(locale, 'newcomers.none')}</option>{field.options.map((option) => <option value={option.value}>{option.label}</option>)}</select></label>
-          ) : field.type === 'checkbox' ? (
-            <label class="flex items-center gap-2"><input type="checkbox" name={fieldName(field.id)} value="true" required={field.required} /><span>{field.label}</span></label>
-          ) : (
-            <label class="block"><span class={lab}>{field.label}</span><input class={tin} name={fieldName(field.id)} required={field.required} /></label>
-          ))}
-          <label class="flex items-start gap-2"><input class="mt-1" type="checkbox" name="contact_consent" value="true" required /><span>{t(locale, 'newcomers.public.consent')}</span></label>
+          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.visitDate')}</span><input class={tin} type="date" name="visit_date" value={value('visit_date') || today} required {...invalid('visit_date')} /></label>{messages.visit_date && <p id="visit_date-err" class={errorText}>{t(locale, messages.visit_date)}</p>}</div>
+          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.service')}</span><select class={tin} name="service_type_id" {...invalid('service_type_id')}><option value="">{t(locale, 'newcomers.none')}</option>{definition.activeServiceTypeIds.map((id) => <option value={id} selected={value('service_type_id') === String(id)}>{id}</option>)}</select></label>{messages.service_type_id && <p id="service_type_id-err" class={errorText}>{t(locale, messages.service_type_id)}</p>}</div>
+          {definition.fields.map((field) => {
+            const name = fieldName(field.id);
+            return <div>{field.type === 'textarea' ? (
+              <label class="block"><span class={lab}>{field.label}</span><textarea class={tin} name={name} required={field.required} {...invalid(name)}>{value(name)}</textarea>{field.help && <span class="mt-1 block text-sm text-ink-muted">{field.help}</span>}</label>
+            ) : field.type === 'select' ? (
+              <label class="block"><span class={lab}>{field.label}</span><select class={tin} name={name} required={field.required} {...invalid(name)}><option value="">{t(locale, 'newcomers.none')}</option>{field.options.map((option) => <option value={option.value} selected={value(name) === option.value}>{option.label}</option>)}</select></label>
+            ) : field.type === 'checkbox' ? (
+              <label class="flex items-center gap-2"><input type="checkbox" name={name} value="true" checked={value(name) === 'true'} required={field.required} {...invalid(name)} /><span>{field.label}</span></label>
+            ) : (
+              <label class="block"><span class={lab}>{field.label}</span><input class={tin} name={name} value={value(name)} required={field.required} {...invalid(name)} /></label>
+            )}{messages[name] && <p id={`${name}-err`} class={errorText}>{t(locale, messages[name])}</p>}</div>;
+          })}
+          <div><label class="flex items-start gap-2"><input class="mt-1" type="checkbox" name="contact_consent" value="true" checked={value('contact_consent') === 'true'} required {...invalid('contact_consent')} /><span>{t(locale, 'newcomers.public.consent')}</span></label>{messages.contact_consent && <p id="contact_consent-err" class={errorText}>{t(locale, messages.contact_consent)}</p>}</div>
           <button class={`${btn} w-full justify-center`} type="submit">{t(locale, 'newcomers.public.submit')}</button>
         </form>
       </>

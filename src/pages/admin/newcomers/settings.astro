@@ -63,7 +63,7 @@ const copy = careToolsCopy(lang);
 ---
 <Admin title={t(lang, 'admin.newcomers.settings')}>
   <CareWorkspace variant="newcomer-settings">
-    <div class="care-heading"><div><p class="care-eyebrow">{copy.settings}</p><h1>{t(lang, 'admin.newcomers.settings')}</h1><p class="care-intro">{copy.settingsIntro}</p></div><a class={btnSecondary} href="/admin/newcomers">&larr; {t(lang, 'admin.newcomers.queue')}</a></div>
+    <div class="care-heading"><div><p class="care-eyebrow">{copy.settings}</p><h1>{t(lang, 'admin.newcomers.settings')}</h1><p class="care-intro">{copy.settingsIntro} {t(lang, 'admin.newcomers.settingsShared')}</p></div><a class={btnSecondary} href="/admin/newcomers">&larr; {t(lang, 'admin.newcomers.queue')}</a></div>
     {saved && <p class={`mb-4 ${noticeOk}`} role="status">{t(lang, 'admin.newcomers.saved')}</p>}{error && <p class={`mb-4 ${noticeErr}`} role="alert">{t(lang, 'admin.newcomers.error')}</p>}
     <nav class="care-record-nav" aria-label={copy.settingsNav}><a href="#welcome-stages">{copy.stages} <span>{english.statuses.length}</span></a><a href="#welcome-fields">{copy.fields} <span>{english.fields.length}</span></a></nav>
     <section id="welcome-stages" class="care-config-section">

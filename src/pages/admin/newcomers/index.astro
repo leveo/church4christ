@@ -5,7 +5,7 @@ import AvatarInitials from '../../../components/AvatarInitials.astro';
 import { careCopy } from '../../../i18n/designCare';
 import Admin from '../../../layouts/Admin.astro';
 import { hasAreaAccess } from '../../../lib/adminAreas';
-import { btn, btnSecondary, noticeErr, tin } from '../../../lib/adminUi';
+import { badge, btn, btnSecondary, noticeErr, tin } from '../../../lib/adminUi';
 import { listNewcomerQueue } from '../../../lib/newcomerDb';
 import { parseNewcomerQueueFilters } from '../../../lib/newcomerValidation';
 import { todayInTz } from '../../../lib/dates';
@@ -79,7 +79,7 @@ const stages = [...new Map(page.rows.map((row) => [row.statusId, row.statusLabel
         const overdue = row.nextFollowUpDate !== null && row.nextFollowUpDate < today;
         return <tr data-overdue={overdue ? 'true' : undefined}>
           <td><div class="care-identity"><AvatarInitials name={row.name} sizeClass="h-10 w-10 text-sm" /><div><a href={`/admin/newcomers/${row.id}`}>{row.name}</a><span class="care-subline">{row.email ?? row.phone ?? '—'}</span></div></div></td>
-          <td><span class="rounded-full bg-primary-soft px-2 py-1 text-xs text-on-primary-soft">{row.statusLabel}</span></td><td class="whitespace-nowrap tabular-nums">{row.visitDate}</td>
+          <td><span class="rounded-full bg-primary-soft px-2 py-1 text-xs text-on-primary-soft">{row.statusLabel}</span>{row.linkedPersonId === null && <span class={`ml-2 whitespace-nowrap bg-warn-soft text-warn ${badge}`}>{t(lang, 'admin.newcomers.notLinked')}</span>}</td><td class="whitespace-nowrap tabular-nums">{row.visitDate}</td>
           <td><span class={overdue ? 'care-overdue' : 'whitespace-nowrap tabular-nums'}>{row.nextFollowUpDate ?? '—'}{overdue && <small>{t(lang, 'admin.newcomers.overdue')}</small>}</span></td>
           <td>{t(lang, `admin.newcomers.${row.source}`)}</td><td><a class="whitespace-nowrap text-xs font-semibold text-primary hover:underline" href={`/admin/newcomers/${row.id}`} aria-label={`${copy.openRecord}: ${row.name}`}>{copy.openRecord} →</a></td>
         </tr>;
