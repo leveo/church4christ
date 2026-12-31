@@ -236,7 +236,8 @@ function weekStartOf(dateStr: string): string {
  * `created` holds the createdAt the picker showed for each child: SQLite can give
  * a removed member's id to the next one, who must not be admitted from an old page.
  * With `recordPickup` false the visit gets no code, and nothing but a visit to the
- * same event on the same day stands in its way. */
+ * same event on the same day stands in its way. After a pickup, that visit starts
+ * again without a code under the same rule: only for the pickup time the page showed. */
 export async function checkInChildren(
   db: AppDb,
   input: {
@@ -316,7 +317,7 @@ ${recordPickup ? `         AND NOT EXISTS (
       child.id, householdId, input.created ? input.created.get(child.id) ?? '' : null,
       ...(recordPickup
         ? [date, eventId, window.floor, candidate, seen, window.previous, window.cutoff, candidate] : []),
-      recordPickup ? input.pickups?.get(child.id) ?? null : null);
+      input.pickups?.get(child.id) ?? null);
   });
   const results = (await db.batch<{ household_member_id: number; child_name: string }>([...locks, ...writes])).slice(locks.length);
   const checkedIn: string[] = [];
@@ -451,17 +452,18 @@ export async function todayRoster(db: AppDb, date: string): Promise<RosterRow[]>
   return results;
 }
 
-/** Yesterday's visits that were never closed, so staff can finish them after the kiosk's 12 hours too. */
+/** Yesterday's visits with a code that were never closed. Staff see them all day, also when the
+ * kiosk refuses the code because of its age or because pickup recording was switched off meanwhile. */
 export async function yesterdayRoster(db: AppDb, window: PickupWindow): Promise<RosterRow[]> {
   const { results } = await db
-    .prepare(`${ROSTER} WHERE c.checkin_date = ? AND c.checked_in_at >= ? AND c.checked_out_at IS NULL
+    .prepare(`${ROSTER} WHERE c.checkin_date = ? AND c.checked_out_at IS NULL
               AND c.security_code <> '' ORDER BY c.checked_in_at, c.id`)
-    .bind(window.previous, window.floor)
+    .bind(window.previous)
     .all<RosterRow>();
   return results;
 }
 
-/** Visits whose pickup code was given out and not used yet — what turning pickup recording off affects. */
+/** Visits whose pickup code the kiosk would still accept — what turning pickup recording off affects. */
 export async function unusedCodes(db: AppDb, window: PickupWindow): Promise<RosterRow[]> {
   const { results } = await db
     .prepare(`${ROSTER} WHERE ${waitingSql('c')} ORDER BY c.checked_in_at, c.id`)

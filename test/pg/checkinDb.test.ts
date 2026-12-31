@@ -2,7 +2,7 @@ import { familyVisits, familyBatch, returnVisit } from '../shared/childrenVisits
 import { checkInOnly, openVisitsDoNotBlock, overnightVisit, switchPickup } from '../shared/childrenPickup';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { checkInChildren, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
+import { checkInChildren, checkOutChild, getHouseholdForKiosk, todayRoster, weeklyStats } from '../../src/lib/checkinDb';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { DATABASE_URL, hasPg, inFlight, pgClient } from './helpers';
 
@@ -108,6 +108,39 @@ describe.skipIf(!hasPg)('children check-in result contracts (PostgreSQL)', () =>
       for (const row of rows) expect(row.securityCode).toMatch(/^[A-HJKMNP-Z2-9]{4}$/);
     } finally {
       await Promise.all(clients.map(client => client.end()));
+    }
+  });
+
+  it('admits a return once from two devices, whichever choice each of them read', async () => {
+    for (const recording of [[false, false], [false, true], [true, false]]) {
+      const date = `2026-09-0${2 + recording.indexOf(true)}`;
+      const visit = { eventId: 10, householdId: 1, memberIds: [1], date };
+      const scoped = scopeDatabase(db, 1);
+      const code = (await checkInChildren(scoped, visit, 'supabase')).code!;
+      const [{ checkinId }] = await todayRoster(db, date);
+      expect(await checkOutChild(scoped, { checkinId, householdId: 1, date, code })).toBe(true);
+      const pickups = new Map([[1, (await todayRoster(db, date))[0].checkedOutAt!]]);
+      const clients = [pgClient(), pgClient()];
+      try {
+        // Connect first: only the wait for the lock may count below.
+        for (const client of clients) await client.unsafe('SELECT 1');
+        const pending = await sql.begin(async tx => {
+          await tx.unsafe('LOCK TABLE household_members IN EXCLUSIVE MODE');
+          const requests = clients.map((client, i) => inFlight(checkInChildren(
+            scopeDatabase(new PgAdapter(client), 1), { ...visit, pickups, recordPickup: recording[i] }, 'supabase')));
+          await vi.waitFor(async () => {
+            expect(await tx.unsafe(`SELECT 1 FROM pg_locks JOIN pg_stat_activity USING (pid)
+              WHERE NOT granted AND datname = current_database()`)).toHaveLength(2);
+          }, { timeout: 3000 });
+          return { requests };
+        });
+        const receipts = await Promise.all(pending.requests);
+        expect(receipts.map(r => r.checkedIn.length).sort()).toEqual([0, 1]);
+        const winner = receipts.find(r => r.checkedIn.length)!;
+        expect(await todayRoster(db, date)).toMatchObject([{ checkinId, securityCode: winner.code ?? '', checkedOutAt: null }]);
+      } finally {
+        await Promise.all(clients.map(client => client.end()));
+      }
     }
   });
 

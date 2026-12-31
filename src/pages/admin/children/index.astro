@@ -58,6 +58,9 @@ const rawDb = Astro.locals.rawDb;
 const pickup = await getPickupSetting(rawDb);
 const today = todayInTz();
 const present12h = pickupWindow(today, pickup.since);
+/** The choice reaches every open campus, so with several of them it belongs to a super administrator. */
+const mayChangePickup = async () => user.isSuperAdmin
+  || (await rawDb.prepare('SELECT id FROM campuses WHERE active = 1 LIMIT 2').all()).results.length < 2;
 
 if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
@@ -102,6 +105,7 @@ if (Astro.request.method === 'POST') {
   }
 
   if (action === 'record-pickup') {
+    if (!await mayChangePickup()) return new Response(t(lang, 'admin.children.pickup.superOnly'), { status: 403 });
     const value = fd.get('pickup');
     if (value !== '0' && value !== '1') return to('kiosk');
     // The kiosk stops accepting codes families already hold, so staff confirm that first.
@@ -141,6 +145,7 @@ let codes: RosterRow[] = [];
 let events: CheckinEvent[] = [];
 let kioskToken = '';
 let showCampus = false;
+let pickupEditable = false;
 
 if (tab === 'dashboard') stats = await weeklyStats(db, { today });
 else if (tab === 'today') {
@@ -148,13 +153,15 @@ else if (tab === 'today') {
   // A church with one campus needs no campus column.
   showCampus = Astro.locals.campusMode === 'all'
     && (await rawDb.prepare('SELECT id FROM campuses LIMIT 2').all()).results.length > 1;
-  if (pickup.recorded) yesterday = await yesterdayRoster(db, present12h);
-  else codes = await unusedCodes(db, present12h);
+  yesterday = await yesterdayRoster(db, present12h);
+  // Staff compare every code that is still out, also one the kiosk refused before for its age.
+  if (!pickup.recorded) codes = roster.filter((row) => row.securityCode !== '' && row.checkedOutAt === null);
 }
 else if (tab === 'events') events = await listEventsAdmin(db);
 else if (tab === 'kiosk') {
   if (Astro.locals.campus) kioskToken = await ensureKioskToken(db);
-  if (pickup.recorded && url.searchParams.get('codes') === '1') codes = await unusedCodes(rawDb, present12h);
+  pickupEditable = await mayChangePickup();
+  if (pickupEditable && pickup.recorded && url.searchParams.get('codes') === '1') codes = await unusedCodes(rawDb, present12h);
 }
 
 const kioskUrl = kioskToken ? `${Astro.url.origin}/kiosk/${kioskToken}?campus=${Astro.locals.campus!.slug}` : '';
@@ -241,14 +248,20 @@ const copy = gatheringsCopy(lang);
         <>
         {url.searchParams.get('changed') === '1' && <p role="alert" class={`mb-4 ${noticeErr}`}>{t(lang, 'admin.children.today.changed')}</p>}
         {url.searchParams.get('off') === '1' && <p role="status" class={`mb-4 ${noticeErr}`}>{t(lang, 'kiosk.pickupOff')}</p>}
-        {codes.length > 0 && (
+        {!pickup.recorded && codes.length + yesterday.length > 0 && (
           <section class="mb-6" aria-labelledby="children-codes-heading">
             <h2 id="children-codes-heading" class="font-semibold">{t(lang, 'admin.children.today.codes')}</h2>
             <p class="mb-3 mt-1 text-sm text-ink-muted">{t(lang, 'admin.children.today.codesHint')}</p>
-            <ChildRoster rows={codes} lang={lang} campus={showCampus} show="codes" />
+            {codes.length > 0 && <ChildRoster rows={codes} lang={lang} campus={showCampus} show="codes" />}
+            {yesterday.length > 0 && (
+              <>
+                <h3 class="mb-2 mt-4 text-sm font-semibold">{t(lang, 'admin.children.today.yesterday')} · {formatDate(present12h.previous, lang)}</h3>
+                <ChildRoster rows={yesterday} lang={lang} campus={showCampus} show="codes" />
+              </>
+            )}
           </section>
         )}
-        {yesterday.length > 0 && (
+        {pickup.recorded && yesterday.length > 0 && (
           <section class="mb-6" aria-labelledby="children-yesterday-heading">
             <div class="gathering-section-heading"><h2 id="children-yesterday-heading" class="font-semibold">{t(lang, 'admin.children.today.yesterday')}</h2><p class="text-xs text-ink-muted">{formatDate(present12h.previous, lang)}</p></div>
             <ChildRoster rows={yesterday} lang={lang} campus={showCampus} show="pickup" />
@@ -398,7 +411,7 @@ const copy = gatheringsCopy(lang);
       tab === 'kiosk' && (
         <section id="children-pickup" class="gathering-panel mt-6" aria-labelledby="children-pickup-heading">
           <h2 id="children-pickup-heading" class="font-semibold">{t(lang, 'admin.children.pickup.heading')}</h2>
-          <p class="mt-1 text-sm text-ink-muted">{t(lang, 'admin.children.pickup.intro')}</p>
+          <p class="mt-1 text-sm text-ink-muted">{t(lang, pickupEditable ? 'admin.children.pickup.intro' : 'admin.children.pickup.superOnly')}</p>
           {url.searchParams.get('saved') === '1' && <p role="status" class={`mt-3 ${noticeOk}`}>{t(lang, 'admin.settings.saved')}</p>}
           {codes.length > 0 && (
             <div role="alert" class={`mt-3 ${noticeErr}`}>
@@ -411,6 +424,12 @@ const copy = gatheringsCopy(lang);
               </form>
             </div>
           )}
+          {!pickupEditable ? (
+            <div class="mt-4">
+              <p class="font-medium">{t(lang, `admin.children.pickup.${pickup.recorded ? 'on' : 'off'}`)}</p>
+              <p class="mt-1 text-sm text-ink-muted">{t(lang, `admin.children.pickup.${pickup.recorded ? 'on' : 'off'}Hint`)}</p>
+            </div>
+          ) : (
           <form method="post" class="mt-4 flex flex-col gap-4">
             <input type="hidden" name="action" value="record-pickup" />
             {([['1', 'on', pickup.recorded], ['0', 'off', !pickup.recorded]] as const).map(([value, key, checked]) => (
@@ -422,6 +441,7 @@ const copy = gatheringsCopy(lang);
             ))}
             <div><button type="submit" class={btn}>{t(lang, 'admin.children.events.save')}</button></div>
           </form>
+          )}
         </section>
       )
     }

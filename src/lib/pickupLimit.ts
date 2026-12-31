@@ -12,12 +12,14 @@ export const PICKUP_TRIES = 10;
 /**
  * Wrong codes accepted for one household in ten minutes, whatever connections they
  * come from. One connection stops at PICKUP_TRIES, so a stranger needs five of them to
- * pause a family. Fifty tries reach one of the 923,521 codes with a chance of about 1 in
- * 18,000 per window, however many addresses somebody has.
+ * pause a family. On IPv6 that is a small hurdle: each /64 counts as a connection, and one
+ * home line can have many of them. Staff checkout is not affected. Fifty tries reach one of
+ * the 923,521 codes with a chance of about 1 in 18,000 per window, however many addresses
+ * somebody has.
  */
 export const HOUSEHOLD_TRIES = 50;
 
-/** One bucket per IPv4 address or IPv6 /64, the range a single device can pick from. */
+/** One bucket per IPv4 address or IPv6 /64. A device picks addresses within its /64, but a line can have several. */
 function connection(address: string | null): string {
   const value = (address ?? '').trim().toLowerCase();
   if (!value || value.length > 64 || /[^0-9a-f:.]/.test(value)) return 'unknown';

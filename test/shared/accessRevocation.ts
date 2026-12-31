@@ -102,8 +102,9 @@ export function accessCases() {
         await setPersonFlags(db, 52, { role: 'admin', adminAreas: ['serve', 'people'] });
         const membership = { campusId: 77, personId: 52, role: 'admin' as const, finance: false };
         await upsertCampusMembership(db, { ...membership, active: true, adminAreas: ['serve', 'people'] });
+        // The seeded plans of this service type are all on Sundays, so a Wednesday is always free.
         await db.prepare(`INSERT INTO plans (id, campus_id, service_type_id, plan_date, title)
-          VALUES (77,77,1,date('now','+10 days'),'East Plan')`).run();
+          VALUES (77,77,1,date('now','weekday 3','+7 days'),'East Plan')`).run();
         await db.prepare(`INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status, assigned_by)
           VALUES (77,77,1,52,'C','report@example.test')`).run();
         const cookie = await session(db, 52);

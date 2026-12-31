@@ -2,9 +2,11 @@
 // worker on D1 (test/e2e) and PostgreSQL (test/e2e-pg).
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setPersonFlags } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
+import { upsertCampusMembership } from '../../src/lib/campusDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { addDays, todayInTz, toUtcSql } from '../../src/lib/dates';
+import { addDays, formatDate, todayInTz, toUtcSql } from '../../src/lib/dates';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { listServiceAttendanceReport } from '../../src/lib/serviceAttendanceDb';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
@@ -15,7 +17,7 @@ const TODAY = '/admin/children?tab=today';
 const SETTINGS = '/admin/children?tab=kiosk';
 const OFF = 'Pickup is not recorded here. Nothing was changed.';
 const NO_CODE = 'This church does not use pickup codes.';
-const YESTERDAY = 'Still here from yesterday';
+const YESTERDAY = 'Checked in yesterday, not checked out';
 const UNUSED = 'Pickup codes not used yet';
 const PRESENT = 'Already checked in.';
 
@@ -147,6 +149,51 @@ export function childrenPickupCases() {
         await db.prepare('DELETE FROM campuses WHERE id = 86').run();
       }
     }));
+
+    it('is changed only by a super administrator when there are several campuses', () => withDb(async db => {
+      const settings = async () => (await db.prepare("SELECT key, value FROM settings WHERE key IN ('children.record_pickup', 'children.pickup_since') ORDER BY key").all<{ key: string; value: string }>()).results;
+      const change = (value: number, cookie: string) => post(SETTINGS, `action=record-pickup&pickup=${value}&confirm=1`, { cookie });
+      const membership = { personId: 87, role: 'admin' as const, active: true, finance: false, adminAreas: ['children' as const] };
+      try {
+        await db.prepare(`INSERT INTO people (id, first_name, last_name, display_name, email, role)
+          VALUES (87, 'Dale', 'Staff', 'Dale Staff', 'dale@example.test', 'admin')`).run();
+        await setPersonFlags(db, 87, { role: 'admin', adminAreas: ['children'] });
+        await upsertCampusMembership(db, { ...membership, campusId: 1 });
+        const staff = await session(87, 'dale@example.test');
+        // With one campus the children's administrator decides.
+        expect(await page(SETTINGS, { cookie: staff })).toContain('name="pickup" value="0"');
+        for (const value of [0, 1]) expect((await change(value, staff)).status).toBe(303);
+        const before = await settings();
+        expect(before.map(row => row.key)).toEqual(['children.pickup_since', 'children.record_pickup']);
+
+        await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (86, 'dale', 'Dale')").run();
+        await upsertCampusMembership(db, { ...membership, campusId: 86 });
+        for (const cookie of [staff, `${staff}; c4c_campus=dale`]) {
+          const html = await page(SETTINGS, { cookie });
+          expect(html).toContain('Only a super administrator can change this');
+          expect(html).toMatch(/id="children-pickup"[\s\S]*Record pickup[\s\S]*<\/section>/);
+          expect(html).not.toContain('Check-in only');
+          expect(html).not.toContain('name="pickup"');
+          for (const value of [0, 1]) expect((await change(value, cookie)).status).toBe(403);
+          expect((await post(SETTINGS, 'action=record-pickup&pickup=0', { cookie })).status).toBe(403);
+          expect(await settings()).toEqual(before);
+        }
+        // They see the choice a super administrator made, also from within one campus.
+        expect((await change(0, `${await admin()}; c4c_campus=dale`)).status).toBe(303);
+        const off = await settings();
+        expect(await page(SETTINGS, { cookie: staff })).toContain('Check-in only');
+        expect((await change(1, staff)).status).toBe(403);
+        expect(await settings()).toEqual(off);
+        // A campus that was switched off has no kiosk, so one campus is left.
+        await db.prepare('UPDATE campuses SET active = 0 WHERE id = 86').run();
+        expect((await change(1, staff)).status).toBe(303);
+        expect(await stored(db)).toBe('1');
+      } finally {
+        await db.prepare('DELETE FROM campus_memberships WHERE person_id = 87').run();
+        await db.prepare('DELETE FROM people WHERE id = 87').run();
+        await db.prepare('DELETE FROM campuses WHERE id = 86').run();
+      }
+    }));
   });
 
   describe('without pickup recording', () => {
@@ -261,11 +308,11 @@ export function childrenPickupCases() {
       const next = await room(db, 'Kit Next');
       expect(await admit(oak.url, next, oak.members)).toContain(NO_CODE);
 
-      // After midnight it is still a code to compare, not a child who is still here.
+      // After midnight it is still a code to compare, named with its day, and there is nothing to check out.
       await overnight(db, visit.id, 3);
       const night = await page(TODAY, { cookie });
-      expect(section(night, UNUSED)).toContain(code);
-      expect(night).not.toContain(YESTERDAY);
+      expect(section(night, UNUSED).split(YESTERDAY)[1]).toContain(code);
+      expect(night).not.toContain('value="checkout"');
 
       // After a short switch the family's code works again.
       await record(true);
@@ -274,13 +321,57 @@ export function childrenPickupCases() {
       expect((await visits(db, oak.members[0]))[0].checked_out_at).toBeTruthy();
     }));
 
-    it('does not bring back old visits when it is turned on', () => withDb(async db => {
+    it('shows a child who came back without a code as present', () => withDb(async db => {
+      const event = await room(db, 'Kit Loft');
+      const oak = await family(db, 'Kit Oat');
+      const [member] = oak.members;
+      const cookie = await admin();
+      const early = fields(await page(oak.url), event, [member]);
+      const code = receipt(await (await post(oak.url, early)).text())!;
+      const [visit] = await visits(db, member);
+      await post(oak.url, `action=checkout&checkinId=${visit.id}&code=${code}`);
+      const [closed] = await visits(db, member);
+      expect(closed.checked_out_at).toBeTruthy();
+      await record(false);
+
+      // A page from before the pickup starts nothing and confirms nothing.
+      const refused = await (await post(oak.url, early)).text();
+      expect(refused).toContain('reopen the household page');
+      expect(refused).not.toContain(NO_CODE);
+      expect(await visits(db, member)).toEqual([closed]);
+
+      // Two devices show the household after the pickup, and both send the return.
+      const picker = await page(oak.url);
+      expect(picker).not.toContain('Checked in: Kit Loft');
+      const devices = [fields(picker, event, [member]), fields(await page(oak.url), event, [member])];
+      const answers = await Promise.all(devices.map(async form => (await post(oak.url, form)).text()));
+      for (const answer of answers) {
+        expect(answer).toMatch(/role="status"[\s\S]*Kit Oat 1[\s\S]*Kit Loft/);
+        expect(answer).toContain(NO_CODE);
+      }
+      const present = [{ ...closed, security_code: '', checked_out_at: null }];
+      expect(await visits(db, member)).toEqual(present);
+      expect(await page(oak.url)).toContain('Checked in: Kit Loft');
+
+      await record(true);
+      const row = (await page(TODAY, { cookie })).match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*Kit Oat 1[\s\S]*?<\/tr>/)![0];
+      const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(cell => cell[1].trim());
+      expect(cells[3]).toBe('—');
+      expect(cells[4]).toMatch(/^\d\d:\d\d$/);
+      expect(cells[5]).toBe('—');
+      // The pages from before change nothing now either.
+      for (const form of [early, ...devices]) expect(await (await post(oak.url, form)).text()).toContain(PRESENT);
+      expect(await visits(db, member)).toEqual(present);
+    }));
+
+    it('keeps old visits for staff and their codes refused when it is turned on', () => withDb(async db => {
       const event = await room(db, 'Kit Hall');
       const [oak, elm, fig] = [await family(db, 'Kit Ash'), await family(db, 'Kit Bay'), await family(db, 'Kit Fig')];
       const cookie = await admin();
       // One visit with a code and one without, both left open yesterday.
-      await admit(oak.url, event, oak.members);
-      await overnight(db, (await visits(db, oak.members[0]))[0].id, 14);
+      const code = receipt(await admit(oak.url, event, oak.members))!;
+      const [old] = await visits(db, oak.members[0]);
+      await overnight(db, old.id, 14);
       expect(section(await page(TODAY, { cookie }), YESTERDAY)).toContain('Kit Ash 1');
       // The third was left open earlier on the same day, more than twelve hours ago.
       await admit(fig.url, event, fig.members);
@@ -288,15 +379,31 @@ export function childrenPickupCases() {
         .bind(toUtcSql(new Date(Date.now() - 13 * 3_600_000)), fig.members[0]).run();
       expect(await page(fig.url)).toContain('value="checkout"');
       await record(false);
+      // The kiosk refused the first code already. Staff see both visits and which day they are from.
+      const off = section(await page(TODAY, { cookie }), UNUSED);
+      expect(off).toContain('Kit Fig 1');
+      expect(off.split(formatDate(addDays(todayInTz(), -1), 'en'))[1]).toContain('Kit Ash 1');
+      expect(off).toContain(code);
       await admit(elm.url, event, elm.members);
       await overnight(db, (await visits(db, elm.members[0]))[0].id, 2);
       await record(true);
-      expect(await page(TODAY, { cookie })).not.toContain(YESTERDAY);
+      const on = section(await page(TODAY, { cookie }), YESTERDAY);
+      expect(on).toContain('Kit Ash 1');
+      expect(on).not.toContain('Kit Bay 1');
+      const pickup = `action=checkout&checkinId=${old.id}&code=${code}`;
+      expect(await (await post(oak.url, pickup)).text()).toContain('Please ask a staff member');
+      expect(await visits(db, oak.members[0])).toEqual([old]);
       expect(await page(fig.url)).not.toContain('value="checkout"');
       for (const kit of [oak, elm]) {
         expect(await page(kit.url)).not.toContain('value="checkout"');
         expect(receipt(await admit(kit.url, event, kit.members))).toBeTruthy();
       }
+      // Staff finish yesterday's visit, and today's stays open.
+      const form = [...on.matchAll(/<form\b[\s\S]*?<\/form>/g)].map(match => match[0])
+        .find(text => text.includes(`name="checkinId" value="${old.id}"`))!;
+      const data = new URLSearchParams([...form.matchAll(/name="([^"]*)" value="([^"]*)"/g)].map(match => [match[1], match[2]]));
+      expect((await post(TODAY, data.toString(), { cookie })).headers.get('location')).toBe(TODAY);
+      expect((await visits(db, oak.members[0])).map(row => !!row.checked_out_at)).toEqual([true, false]);
     }));
 
     it('leaves a check-in without a code as it is', () => withDb(async db => {

@@ -847,15 +847,16 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
 ## Unreleased changes after 1.9.1
 
-No database migration, binding, or secret on either backend. There is one new choice, for the children's
-check-in.
+The changes in this section need no database migration, binding, or secret on either backend. There is one new
+choice, for the children's check-in. Learning has a migration: see
+[its own section](#learning-programs-participant-links-and-larger-classes-after-191).
 
 ### Children's check-in follow-up
 
 - **If your church never checks children out, choose Children → Kiosk → Pickup → Check-in only right after
   upgrading.** Pickup stays recorded until you do. A visit that nobody closes then keeps the child from
   checking in to another event, as before, and now also after midnight, for twelve hours after check-in. That
-  event and its attendance would be counted too low.
+  event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
 - **If you record pickup,** the kiosk accepts the code for twelve hours after check-in, also after midnight,
   and **Today** lists a visit left open until the end of the next day.
 - **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open

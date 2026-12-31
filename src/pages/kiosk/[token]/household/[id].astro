@@ -117,11 +117,12 @@ if (Astro.request.method === 'POST') {
         skipped = result.skipped;
         if (!pickup.recorded && skipped.length) {
           // There is no code to protect, so a repeated check-in shows the same confirmation.
+          // A visit that ended in a pickup is not one: that page was out of date.
           const current = await loadHousehold();
           if (current instanceof Response) return current;
           const here = current?.children.filter(child => memberIds.includes(child.memberId)
             && created.get(child.memberId) === child.createdAt
-            && child.checkins.some(entry => entry.date === date && entry.eventId === eventId)) ?? [];
+            && child.checkins.some(entry => entry.date === date && entry.eventId === eventId && !entry.checkedOutAt)) ?? [];
           names = here.map(child => child.name);
           skipped = skipped.filter(id => !here.some(child => child.memberId === id));
         }
@@ -180,9 +181,9 @@ if (Astro.request.method === 'POST') {
 // After pickup, a fresh picker can start a new visit at the same or another event.
 // Without pickup recording every child can always be checked in again.
 const hasOpenCheckin = (c: KioskChildStatus) => pickup.recorded && c.checkins.some((ci) => ci.waiting);
-/** Today's check-ins that are not waiting for pickup, named next to the child. */
+/** Today's open check-ins that are not waiting for pickup, named next to the child. */
 const eventsToday = (c: KioskChildStatus) => c.checkins
-  .filter((ci) => ci.date === date && (!pickup.recorded || (!ci.waiting && !ci.checkedOutAt)))
+  .filter((ci) => ci.date === date && !ci.checkedOutAt && !(pickup.recorded && ci.waiting))
   .map((ci) => ci.eventName).join(', ');
 const notCheckedIn = confirmation ? [] : household!.children.filter((c) => !hasOpenCheckin(c));
 const checkedIn = confirmation ? [] : household!.children.filter(hasOpenCheckin);

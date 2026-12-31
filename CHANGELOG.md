@@ -14,7 +14,8 @@ than published to npm.
 
 - **Children's check-in works for churches that never check children out.** Under **Children → Kiosk →
   Pickup** an administrator can choose **Check-in only**: no pickup code, no checkout, and a child can
-  check in to every event. Before, an open visit kept a child from a second event on the same day, so that
+  check in to every event. The website then does not check who collects a child. With several campuses only a super
+  administrator can change it. Before, an open visit kept a child from a second event on the same day, so that
   event and its service attendance were counted too low. **Record pickup** stays the default. Operator
   impact: no database migration; choose once for the whole church. See
   [the feature page](docs/features/children-checkin.md).
@@ -52,7 +53,8 @@ than published to npm.
 
 - **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
   code for twelve hours after check-in, even when the date changed or no event is open, and does not check
-  the child in twice. **Today** lists open visits of the previous day under **Still here from yesterday**.
+  the child in twice. **Today** lists open visits of the previous day under **Checked in yesterday, not checked
+  out**, all day and whichever way the pickup choice was changed.
 - **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
   whose audience the provider does not state, is not stored, and earlier copies are removed at the next
   synchronization. Canvas modules are no longer read because their list does not say who can open them, so
@@ -80,8 +82,8 @@ than published to npm.
 - **Household changes follow the person shown.** A page opened before the family list changed asks
   for another look instead of saving, and "Saved" appears only when something was saved. When the last
   adult leaves, the household closes in one step, also while a child is being checked in; earlier
-  check-ins stay in the history. On Supabase, changing the primary contact and checking the
-  same family in at the same time no longer get in each other's way.
+  check-ins stay in the history. The page now says what is deleted and what is kept. On
+  Supabase, changing the primary contact and checking the same family in at the same time no longer get in each other's way.
 - **Staff cannot leave children in a household without an adult by accident.** Under **People**, the last
   adult cannot be removed or made a child while the household has other members. The page says what to do:
   add or link another adult first, or remove the children one by one, which staff can now do on the same

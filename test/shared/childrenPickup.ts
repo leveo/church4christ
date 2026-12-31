@@ -73,12 +73,28 @@ export async function openVisitsDoNotBlock(raw: AppDb, backend: DbBackend) {
   expect(await admit(DAY, 411, { recordPickup: false })).toMatchObject({ checkedIn: [], skipped: [411] });
   expect((await rows())[0]).toEqual(before[0]);
   expect((await unusedCodes(db, pickupWindow(DAY))).map(row => row.securityCode)).toEqual([code]);
-  // A finished pickup is not undone by checking in again without recording.
+  // After a pickup, only a page that shows that pickup starts a new visit.
   expect(await checkOutChild(db, { ...visit, date: DAY, checkinId: before[0].id, code })).toBe(true);
   const closed = (await rows())[0];
-  const pickups = new Map([[411, closed.checked_out_at!]]);
-  expect(await admit(DAY, 411, { recordPickup: false, pickups })).toMatchObject({ checkedIn: [], skipped: [411] });
+  const back = (time?: string) => admit(DAY, 411, { recordPickup: false, pickups: time ? new Map([[411, time]]) : undefined });
+  for (const old of [undefined, '2027-06-12 09:00:00']) {
+    expect(await back(old)).toEqual({ code: null, checkedIn: [], skipped: [411] });
+  }
   expect((await rows())[0]).toEqual(closed);
+  // Two devices show the same pickup and send it together: one new visit.
+  const both = await Promise.all([back(closed.checked_out_at!), back(closed.checked_out_at!)]);
+  expect(both.map(result => result.checkedIn.length).sort()).toEqual([0, 1]);
+  expect(both.map(result => result.code)).toEqual([null, null]);
+  const present = (await rows())[0];
+  expect(present).toMatchObject({ id: closed.id, security_code: '', checked_out_at: null });
+  expect(await rows()).toHaveLength(2);
+  // The used code and the old pickup page mean nothing for the new visit.
+  expect(await checkOutChild(db, { ...visit, date: DAY, checkinId: closed.id, code })).toBe(false);
+  expect(await pickupComplete(db, { ...visit, date: DAY, checkinId: closed.id })).toBe(false);
+  // With recording on again the child is still listed as present, and the old page changes nothing.
+  expect(await admit(DAY, 411, { pickups: new Map([[411, closed.checked_out_at!]]) })).toMatchObject({ code: null, skipped: [411] });
+  expect((await rows())[0]).toEqual(present);
+  expect((await todayRoster(db, DAY)).find(row => row.checkinId === closed.id)).toMatchObject({ securityCode: '', checkedOutAt: null });
 }
 
 // PostgreSQL keeps the rows of earlier tests, so each case has its own dates.
@@ -166,8 +182,10 @@ export async function switchPickup(raw: AppDb, backend: DbBackend) {
     const { recorded, since } = await getPickupSetting(raw);
     expect({ recorded, since }).toEqual({ recorded: true, since: '2027-10-10 11:00:00' });
     const window = pickupWindow(SUN2, since, sunday);
-    expect(await yesterdayRoster(db, window)).toEqual([]);
+    // The kiosk refuses the old code for good, and staff still see the visit that day.
+    expect(await yesterdayRoster(db, window)).toMatchObject([{ checkinId: morning.id, checkedOutAt: null }]);
     expect(await unusedCodes(db, window)).toEqual([]);
+    expect(await checkOutChild(db, { householdId: 431, date: SUN2, checkinId: morning.id, code: morning.security_code, window })).toBe(false);
 
     // A code given out less than twelve hours ago keeps working after a short switch.
     await checkedInAt(morning.id, '2027-10-10 00:00:00');

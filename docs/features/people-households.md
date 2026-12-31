@@ -35,8 +35,16 @@ email that is logged, so no one falls through the cracks.
 **A member's own profile and household.** When someone signs in and opens their profile,
 they can fill in their birthday and address and manage their family's household card:
 create one (they become its primary contact), edit the name, address, and phone, and add
-or remove name-only family members like children. Leaving a household is one click, and if
-they were the last adult in it, the household and its dependents are cleaned up with them.
+or remove name-only family members like children. Leaving a household is one click. If they were the
+last adult in it, or the last member with an account, the household closes for everyone:
+
+- **Deleted:** the household entries of family members without earlier check-ins.
+- **Kept:** the names of family members with earlier check-ins, those check-ins, and the household's name,
+  address and phone number. They no longer appear in the member pages, the kiosk search or the exports. Accounts
+  are kept too.
+
+The website has no tool for deleting what is kept. If a family asks for that, see
+[When a family asks you to delete its data](children-checkin.md#when-a-family-asks-you-to-delete-its-data).
 
 ![A member's household card on their profile](../images/public/profile-household.png)
 
