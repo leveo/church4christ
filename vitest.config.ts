@@ -80,7 +80,7 @@ export default defineConfig(async () => {
           test: {
             name: 'workers',
             include: ['test/**/*.test.ts'],
-            exclude: ['test/e2e/**', 'test/e2e-pg/**', 'test/pg/**', ...NODE_ONLY, ...INSTALLER],
+            exclude: ['test/e2e/**', 'test/e2e-pg/**', 'test/browser/**', 'test/pg/**', ...NODE_ONLY, ...INSTALLER],
             setupFiles: ['./test/setup.ts'],
             // A handful of cases crossed the 5 s default when other suites shared the
             // machine; none of them hangs, so they get room to finish.
