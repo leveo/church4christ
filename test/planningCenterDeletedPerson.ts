@@ -144,6 +144,8 @@ export function planningCenterDeletedPerson(db: AppDb) {
     await pass();
     await enqueuePlanningCenterSyncJob(db, { connectionId: 7413, stream: 'people', cursor: exactCursor('7020') });
     expect(await claimPlanningCenterSyncJob(db, { connectionId: 7413, stream: 'people', now: new Date(Date.now() - 3_600_000) })).not.toBeNull();
+    // The hourly run queues the stream again while it looks as if it were still running.
+    await enqueuePlanningCenterSyncJob(db, { connectionId: 7413, stream: 'people' });
     expect(await job(7413)).toMatchObject({ state: 'running', cursor: exactCursor('7020') });
 
     const requests = stubProvider();

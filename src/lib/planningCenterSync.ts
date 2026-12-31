@@ -316,7 +316,12 @@ async function recordPlanningCenterSyncFailure(db: AppDb, lease: PlanningCenterS
   if (error instanceof PlanningCenterRateLimitError) await failPlanningCenterSyncJob(db, { lease, code: 'rate_limited', retryAt: error.retryAt });
   else if (error instanceof PlanningCenterTimeoutError) await failPlanningCenterSyncJob(db, { lease, code: 'timeout' });
   else if (error instanceof PlanningCenterNotFoundError) await failPlanningCenterSyncJob(db, { lease, code: 'not_found', retry: false });
-  else await failPlanningCenterSyncJob(db, { lease, code: error instanceof Error && error.message === 'planning_center_next_invalid' ? 'cursor_invalid' : 'sync_failed', retry: false });
+  else {
+    // Only the kind of error and its database code: a message can contain personal data.
+    const cause = error instanceof Error ? (error as { code?: unknown }).code ?? /SQLITE_[A-Z_]+/u.exec(error.message)?.[0] : undefined;
+    console.error('planning center sync failed', lease.connectionId, lease.stream, error instanceof Error ? error.name : 'unknown', cause ?? '');
+    await failPlanningCenterSyncJob(db, { lease, code: error instanceof Error && error.message === 'planning_center_next_invalid' ? 'cursor_invalid' : 'sync_failed', retry: false });
+  }
 }
 
 /**

@@ -129,8 +129,9 @@ than published to npm.
   stopped at the deleted person and tried the same one again every hour, and other connections could be left out. Now
   only the link to Planning Center is marked as deleted. The person's account, membership and records in the church
   stay as they are. A connection that fails no longer keeps the others from being synchronized. Operator impact: no
-  database migration and no setting; a stopped sync continues by itself after the update. Tested with made-up data on
-  D1 and PostgreSQL, not with a live Planning Center account.
+  database migration and no setting; a stopped sync continues by itself after the update. If several people were
+  deleted while it was stopped, some may still be shown as linked. Tested with made-up data on D1 and PostgreSQL, not
+  with a live Planning Center account.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
