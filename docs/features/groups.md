@@ -49,6 +49,23 @@ name, remove, promote another admin), pending join requests with Approve/Reject 
 public/private switch, and the group's routine events. No admin-area access is needed — a
 group admin is an ordinary member with extra rights over their own group only.
 
+**When a new person is not added.** Some contact details need a check before a new person can be created
+from them. The page then says that the person was **not added** and keeps what was typed. It does not say
+why or show anything about anybody else, and staff are not notified. The group admin can:
+
+- look in the member list, then search for the person by **name** and add them from there. A second email
+  address is not searched, the name is;
+- correct the email or phone and add the person again. A phone number starts with its country code;
+- clear both the email and the phone. The person is then a name-only member, without a profile;
+- ask the church office.
+
+**What the office can do.** Somebody whom another group or the newcomer form added has a profile that is still
+**inactive**, and the search on the group page leaves inactive profiles out. Check that it is the same person
+first. Then a super administrator confirms their own sign-in at `/en/reauth`, opens **Admin → People**, finds the
+person by name, ticks **Active** under **Access & status** and chooses **Update flags**. The form is shown only
+after that confirmation. The group admin can now find the person by name. Activating does not let the person sign in. If there is no profile to add, for example because the
+contact belongs to a household or to a deleted profile, add the person by name only.
+
 **Joining a group (member or visitor).** The **Groups** link in the site navigation lists
 every public group. Opening one shows its description, its upcoming gatherings, and who leads
 it. A signed-in visitor can request to join on the spot; a signed-out one is invited to sign
@@ -132,5 +149,6 @@ member's profile as activity history.
   `test/groupForms.test.ts`, `test/groupEventForms.test.ts` (workers project),
   `test/pg/groupRegDb.test.ts` and the `groupDb`/`groupEventDb` blocks in
   `test/pg/parity.test.ts` (Postgres), the group link-up cases in
-  `test/shared/regBuilderCases.ts` (D1 and Postgres), and `test/e2e/groups.e2e.test.ts` (built worker).
+  `test/shared/regBuilderCases.ts` (D1 and Postgres), `test/e2e/groups.e2e.test.ts` (built worker), and
+  `test/e2e/groupNotAddedCases.ts` (built worker, D1 and Postgres).
   See [Modules](modules.md) for the on/off behavior.

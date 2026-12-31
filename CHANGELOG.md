@@ -12,6 +12,12 @@ than published to npm.
 
 ### Fixed
 
+- **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
+  phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
+  is not in the group, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  Staff are not notified of such an entry, before or after this change. If leaders added people by email or phone,
+  ask them to check their member lists. Operator impact: no database migration; see
+  [what the leader and the office can do](docs/features/groups.md#how-your-team-uses-it).
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its

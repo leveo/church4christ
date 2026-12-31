@@ -129,6 +129,7 @@ if (hasRegistration) {
 let eventErrors: Record<string, string> = {};
 let eventFailedId: string | null = null; // id whose event form failed ('' = the create form)
 let inlineErrors: Record<string, string> = {};
+let inlineNotAdded = false; // the contact details need a check, so nobody was added
 let specialErrors: Record<string, string> = {};
 let fileError: string | null = null; // group-file upload failure (file_type/file_empty/file_too_large)
 let postFd: FormData | null = null;
@@ -181,11 +182,13 @@ if (Astro.request.method === 'POST') {
     else {
       if (parsed.data.email || parsed.data.phone) {
         if (Astro.locals.campusMode !== 'campus' || !Astro.locals.campus) throw new Error('group_identity_campus_required');
-        await createGroupMemberObservation(Astro.locals.rawDb, env as unknown as IdentitySourceKeyEnv, {
+        const result = await createGroupMemberObservation(Astro.locals.rawDb, env as unknown as IdentitySourceKeyEnv, {
           campusId: Astro.locals.campus.id, operationId: crypto.randomUUID(), groupId: group.id, member: parsed.data,
         });
+        // Anything but 'created' added nobody. Say so, and keep the form filled in.
+        inlineNotAdded = result.status !== 'created';
       } else await addMemberInline(db, group.id, parsed.data);
-      return savedRedirect();
+      if (!inlineNotAdded) return savedRedirect();
     }
   } else if (action === 'remove-member') {
     const memberId = idOf(fd.get('member_id'));
@@ -324,7 +327,7 @@ const ev = echoing
       };
 
 // Inline add-member echo.
-const inlineEchoing = postFd !== null && Object.keys(inlineErrors).length > 0;
+const inlineEchoing = postFd !== null && (inlineNotAdded || Object.keys(inlineErrors).length > 0);
 const gi = (n: string) => (inlineEchoing ? String(postFd?.get(n) ?? '') : '');
 
 // Create-special-event echo (registration module only).
@@ -351,7 +354,22 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
     </a>
     <MemberPageHeader title={pageTitle} description={group.name} />
     <nav class="group-section-links" aria-label={pageTitle}>{['requests','members','events','attendance','visibility', ...(hasPortal ? ['files'] : []), ...(hasRegistration ? ['special'] : [])].map(key => <a href={`#group-${key}`}>{t(locale, `groups.manage.${key}.title`)}</a>)}</nav>
-    {saved && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
+    {saved && !inlineNotAdded && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
+    {/* Speaks of "these contact details" only: never whose they are, or which one is in use. */}
+    {inlineNotAdded && (
+      <div class={`mt-4 ${noticeErr}`} role="alert" data-not-added>
+        <p class="font-semibold">{t(locale, 'groups.manage.members.notAdded.title')}</p>
+        <p class="mt-1">{t(locale, 'groups.manage.members.notAdded.unsent')}</p>
+        <p class="mt-3">{t(locale, 'groups.manage.members.notAdded.todo')}</p>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+          <li>{t(locale, 'groups.manage.members.notAdded.member', { section: t(locale, 'groups.manage.members.searchTitle') })}</li>
+          <li>{t(locale, 'groups.manage.members.notAdded.fix')}</li>
+          <li>{t(locale, 'groups.manage.members.notAdded.nameOnly')}</li>
+          <li>{t(locale, 'groups.manage.members.notAdded.office')}</li>
+        </ul>
+        <p class="mt-3"><a href="#add-new-person" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
+      </div>
+    )}
 
     {/* 1 ── Visibility ─────────────────────────────────────────── */}
     <section id="group-visibility" class={`mt-8 ${card}`}>
@@ -472,7 +490,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
       </div>
 
       {/* 3b ── Inline create ─────────────────────────────────── */}
-      <form method="post" class="mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
+      <form id="add-new-person" method="post" class="mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
         <input type="hidden" name="action" value="add-inline" />
         <p class="text-sm font-semibold sm:col-span-2">{t(locale, 'groups.manage.members.inlineTitle')}</p>
         <p class="text-sm text-ink-muted sm:col-span-2">{t(locale, 'groups.manage.members.inlineHint')}</p>
