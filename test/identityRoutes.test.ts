@@ -123,6 +123,13 @@ describe('identity route boundaries', () => {
     expect(legacyEmailChangePage).toContain('privateMetadata');
   });
 
+  it('makes only the first attempt for a new notice from the recovery pages', () => {
+    const pages = import.meta.glob<string>(['../src/pages/*/recover.astro', '../src/pages/admin/people/identity/recovery/*.astro'],
+      { query: '?raw', import: 'default', eager: true });
+    const calls = Object.values(pages).flatMap((source) => source.match(/deliver\w*Notifications\(/gu) ?? []);
+    expect(calls).toEqual(['deliverNewIdentityRecoveryNotifications(', 'deliverNewIdentityRecoveryNotifications(']);
+  });
+
   it('sends the completed recovery warning instead of the pending-request notice after execution', () => {
     expect(recoveryAdminPage).toContain('notificationLocale: lang');
     expect(recoveryAdminPage).toContain('deliverNewIdentityRecoveryNotifications');

@@ -392,8 +392,13 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       // One email went out 90 minutes before. Refusals within an hour of it count from the third on.
       await logEmail('somebody-else@example.test', 90);
       const id = await holdNotice(caseId, email);
-      const refusal = () => run(`INSERT INTO identity_recovery_notification_receipts(outbox_id,event,attempt,error_code,created_at)
-        VALUES(?1,'failed',1,'send_failed',datetime('now','-100 minutes'))`, id);
+      const receipt = (event: string, error: string | null) => run(`INSERT INTO identity_recovery_notification_receipts(outbox_id,event,attempt,error_code,created_at)
+        VALUES(?1,?2,1,?3,datetime('now','-100 minutes'))`, id, event, error);
+      const refusal = () => receipt('failed', 'send_failed');
+      for (let i = 0; i < 3; i += 1) {
+        await receipt('claimed', null);
+        await receipt('failed', 'payload_invalid');
+      }
       await refusal();
       await refusal();
       expect(await approve(caseId, at)).toEqual(blocked);
@@ -423,6 +428,48 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       await run(`UPDATE identity_recovery_notification_outbox SET state='failed',lease_token_hash=NULL,lease_expires_at=NULL,
         last_error_code='payload_invalid' WHERE id=?1`, await holdNotice(caseId, email));
       expect(await approve(caseId, `${y}-01-05 00:00:00`)).toEqual(blocked);
+    });
+
+    it('counts only attempts that the mail service refused', async () => {
+      const y = ++year;
+      const { caseId, email } = await recovery(y);
+      await hold(caseId, y);
+      const id = await holdNotice(caseId, email);
+      for (let attempt = 0; attempt < 21; attempt += 1) {
+        await run(`UPDATE identity_recovery_notification_outbox SET state='claimed',attempt_count=attempt_count+1,
+          lease_token_hash=?1,lease_expires_at='2030-01-01 00:00:00' WHERE id=?2`, 'a'.repeat(64), id);
+        await run(`UPDATE identity_recovery_notification_outbox SET state='failed',lease_token_hash=NULL,lease_expires_at=NULL,
+          last_error_code='payload_invalid' WHERE id=?1`, id);
+      }
+      await refuse(caseId, y, email, 23);
+      await logEmail('somebody-else@example.test');
+      expect(await approve(caseId, `${y}-01-05 00:00:00`)).toEqual(blocked);
+      await refuse(caseId, y, email, 1, 23);
+      expect(await approve(caseId, `${y}-01-05 00:00:00`)).toMatchObject({ status: 'completed' });
+    });
+
+    it('waits for an earlier address without a notice', async () => {
+      const y = ++year;
+      const { caseId, personId } = await recovery(y);
+      await hold(caseId, y);
+      await deliver(caseId, `${y}-01-01 00:03:00`);
+      await run(`INSERT INTO identity_recovery_owner_snapshots(case_id,contact_point_id,snapshot_role,expected_owner_person_id,expected_generation)
+        SELECT ?1,id,'target_auth',?2,0 FROM contact_points WHERE normalized_value=?3`, caseId, personId, await addEmail(personId));
+      expect(await second(caseId, `${y}-01-05 00:00:00`)).toEqual({ status: 'waiting' });
+      expect(await approve(caseId, `${y}-01-05 00:00:00`)).toEqual(blocked);
+    });
+
+    it('says when a request has ended, whether its notice was sent or not', async () => {
+      const y = ++year;
+      const sent = await recovery(y);
+      const waiting = await recovery(y);
+      await hold(sent.caseId, y);
+      await hold(waiting.caseId, y);
+      await deliver(sent.caseId, `${y}-01-01 00:03:00`);
+      for (const { caseId } of [sent, waiting]) {
+        expect((await second(caseId, `${y}-01-08 00:00:59`))?.status).toBe(caseId === sent.caseId ? 'from' : 'waiting');
+        expect(await second(caseId, `${y}-01-08 00:01:00`)).toEqual({ status: 'ended', at: `${y}-01-08 00:01:00` });
+      }
     });
 
     it('counts from the first approval when no email address is known', async () => {

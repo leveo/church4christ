@@ -5,8 +5,8 @@ import type { AppDb } from './appDb';
 
 /** A notice may count as undeliverable from this long after the first approval. */
 export const UNDELIVERABLE_AFTER_HOURS = 48;
-/** The hourly job makes one attempt a run, so this many take about a day. */
-export const UNDELIVERABLE_ATTEMPTS = 24;
+/** The hourly job makes one attempt a run, so this many refusals take about a day. */
+export const UNDELIVERABLE_REFUSALS = 24;
 /** So many refusals must fall within an hour of an email that did go out to somebody else. */
 export const REFUSALS_BESIDE_WORKING_MAIL = 3;
 
@@ -38,7 +38,9 @@ const undeliverableFrom = (hold: RecoveryHoldPeriod) => format(time(hold.created
  */
 const noticeStarts = (caseId: string, undeliverable: string) => `SELECT CASE
     WHEN o.state='sent' THEN o.sent_at
-    WHEN o.state='failed' AND o.last_error_code='send_failed' AND o.attempt_count>=${UNDELIVERABLE_ATTEMPTS}
+    WHEN o.state='failed' AND o.last_error_code='send_failed'
+      AND (SELECT COUNT(*) FROM identity_recovery_notification_receipts r
+        WHERE r.outbox_id=o.id AND r.event='failed' AND r.error_code='send_failed')>=${UNDELIVERABLE_REFUSALS}
       AND NOT EXISTS (SELECT 1 FROM email_log own WHERE own.created_at>=o.created_at
         AND own.status<>'failed' AND lower(own.to_email)=cp.normalized_value)
       AND (SELECT COUNT(*) FROM identity_recovery_notification_receipts r
