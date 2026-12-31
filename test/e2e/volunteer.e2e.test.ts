@@ -11,7 +11,7 @@
 // use the sunday() helper rather than a pinned calendar date.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { get, icalDate, ORIGIN, post, sunday, send } from './helpers';
+import { get, icalDate, ORIGIN, post, sunday, send, submitFrom } from './helpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { uploadKey } from '../../src/lib/upload';
 import { beginTeamApplicationIntent } from '../../src/lib/identityBusinessIntent';
@@ -104,14 +104,15 @@ describe('/en/serve/apply (public)', () => {
     const email = 'applicant.e2e@example.com';
     const intentId = crypto.randomUUID();
     const applicationsBefore = await env.DB.prepare('SELECT count(*) n FROM team_applications WHERE team_id=2').first<number>('n');
-    const res = await post(
+    const res = await submitFrom(
+      await get('/en/serve/apply'),
       '/en/serve/apply',
       new URLSearchParams({ action: 'begin', intent_id: intentId, team_id: '2', name: 'New Applicant',
         email, phone: '+12125550100', message: 'hi' }).toString(),
     );
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin');
     const freshBody = await res.text();
     expect(freshBody).toContain('name="code"');
     expect(freshBody).toContain('name="intent_id"');
@@ -148,7 +149,7 @@ describe('/en/serve/apply (public)', () => {
     }).toString());
     expect(response.status).toBe(303);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin');
     expect(response.headers.get('set-cookie') ?? '').toContain(`${SESSION_COOKIE}=`);
     expect(await env.DB.prepare(`SELECT count(*) n FROM team_applications a JOIN people p ON p.id=a.person_id
       WHERE a.team_id=2 AND p.email=?1`).bind(email).first<number>('n')).toBe(1);
@@ -191,7 +192,7 @@ describe('/en/serve/apply (public)', () => {
       team_id: '3', name: 'Impostor', email: 'other@example.com' }).toString(), { cookie });
     expect(res.status).toBe(303);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin');
     expect(res.headers.get('location')).toBe('/en/serve/apply?sent=1');
     const app = await env.DB
       .prepare(`SELECT person_id, status FROM team_applications WHERE team_id = 3 AND person_id = 5`)

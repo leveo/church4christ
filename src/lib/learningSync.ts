@@ -16,7 +16,7 @@ import {
   type ResolvedLearningEnrollment,
   type ResolvedLearningSubmission,
 } from './learningDb';
-import { NOTHING_LEFT_OUT } from './learningLeftOut';
+import { NOTHING_LEFT_OUT, type LearningKeptRow } from './learningLeftOut';
 import {
   LEARNING_LIMITS,
   LearningProviderError,
@@ -204,6 +204,8 @@ async function collectPages<T extends object>(options: {
   readonly call: (page: LearningPageRequest, operation: LearningOperationContext) => Promise<LearningProviderPage<T>>;
   readonly uniquenessKey: (item: T) => string;
   readonly entityKind: 'enrollment' | 'activity' | 'resource' | 'submission';
+  /** Told after each page that has a next one; it can stop the read by throwing. */
+  readonly afterPage?: (pagesRead: number) => void;
 }): Promise<readonly T[]> {
   let pageNumber = 1;
   let pageToken: string | null = null;
@@ -231,6 +233,7 @@ async function collectPages<T extends object>(options: {
     if (seenTokens.has(page.nextPageToken)) {
       throw new LearningSynchronizationError('malformed_response', options.operation.scope.provider);
     }
+    options.afterPage?.(pageNumber);
     seenTokens.add(page.nextPageToken);
     pageToken = page.nextPageToken;
     pageNumber += 1;
@@ -249,6 +252,7 @@ const CANVAS_LEARNERS_PER_READ = 15;
  * of one read, and null reads the whole class. Only linked learners are asked for. Classroom can
  * filter by one learner only, so when a read per learner does not fit in the pages that are left,
  * the class is read as one list and the records of everyone else are dropped, never stored.
+ * The order of `linked` is kept, so what does not fit is always at its end.
  */
 export function submissionReads(input: {
   readonly providerKind: LearningProviderKind;
@@ -269,23 +273,170 @@ export function submissionReads(input: {
     Math.ceil(linked.length / CANVAS_LEARNERS_PER_READ),
     Math.min(PARALLEL_SUBMISSION_READS, linked.length, pages(linked.length)),
   );
-  return Array.from({ length: groups }, (_, group) => linked.filter((_id, index) => index % groups === group));
+  return Array.from({ length: groups }, (_, group) => linked.slice(
+    Math.floor((group * linked.length) / groups), Math.floor(((group + 1) * linked.length) / groups),
+  ));
 }
 
-/** Runs a few reads at a time, starts no more after a failure, and settles before it reports one. */
-async function inParallel<T>(tasks: readonly (() => Promise<T>)[]): Promise<readonly T[]> {
-  const results: T[] = [];
+/** A read that turned out to need more pages or bytes than are left. Its rows are dropped. */
+class PagesShortError extends Error {}
+
+/**
+ * Reads the submissions, a few reads at a time. What does not fit in this synchronization is left
+ * for the next one, instead of failing the same way every time.
+ *
+ * - A read reserves the pages it is expected to need, so that reads which run at the same time do not
+ *   all stop half-way. The first page of the first read shows how many rows a page really has; the
+ *   other reads wait for it.
+ * - Only a finished read counts. People whose read did not finish or start are returned as `postponed`.
+ * - The read of the person who comes first goes before the others: they leave it the bytes it is
+ *   expected to need, and when it does not fit it starts again with fewer people, down to one. When not
+ *   even that fits, the synchronization fails, whatever else was read: the next one would start with
+ *   the same person and get no further, so that person would wait for ever.
+ */
+async function readSubmissions(input: {
+  readonly groups: readonly (readonly string[] | null)[];
+  readonly linked: readonly string[];
+  readonly students: number;
+  /** Work that is stored for each person, and the rows the provider sends for each person. */
+  readonly assignments: number;
+  readonly rowsPerLearner: number;
+  readonly rowsPerPage: () => number | null;
+  readonly operation: LearningOperationContext;
+  readonly now: () => number;
+  readonly budget: GlobalBudget;
+  readonly call: (
+    learners: readonly string[] | null, page: LearningPageRequest, operation: LearningOperationContext,
+  ) => Promise<LearningProviderPage<LearningProviderSubmission>>;
+}): Promise<{ readonly submissions: readonly LearningProviderSubmission[]; readonly postponed: readonly string[] }> {
+  const { budget, operation, linked } = input;
+  const queue = [...input.groups];
+  const submissions: LearningProviderSubmission[] = [];
+  const finished = new Set<string>();
   const failures: unknown[] = [];
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_SUBMISSION_READS, tasks.length) }, async () => {
-    while (next < tasks.length && failures.length === 0) {
-      const index = next;
-      next += 1;
-      try { results[index] = await tasks[index](); } catch (error) { failures.push(error); }
+  let limitError: LearningSynchronizationError | null = null;
+  let reservedPages = 0;
+  let reservedItems = 0;
+  /** What the read of the first person is expected to take in total, while it runs. */
+  let firstReadBytes = 0;
+  /** Known after that read was too long once. */
+  let bytesPerPage = 0;
+  let stopped = false;
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+
+  const freePages = (): number => operation.maxPages - budget.pageCount - reservedPages;
+  const pagesFor = (group: readonly string[] | null): number => Math.max(1, Math.ceil(
+    ((group === null ? input.students : group.length) * input.rowsPerLearner)
+      / (input.rowsPerPage() ?? LEARNING_LIMITS.maxPageItems),
+  ));
+  const itemsFor = (group: readonly string[] | null): number => (group ?? linked).length * input.assignments;
+  const fits = (group: readonly string[] | null): boolean => pagesFor(group) <= freePages()
+    && itemsFor(group) <= operation.maxItems - budget.itemCount - reservedItems
+    && pagesFor(group) * bytesPerPage <= operation.maxRawBytes - budget.rawBytes;
+  const isFirst = (group: readonly string[] | null): boolean => !finished.has(linked[0])
+    && (group === null || group[0] === linked[0]);
+
+  const read = async (wanted: readonly string[] | null): Promise<void> => {
+    const first = isFirst(wanted);
+    let group = wanted;
+    if (!fits(group)) {
+      if (group === null) {
+        queue.push(...linked.map((learner) => [learner]));
+        return;
+      }
+      stopped = true;
+      let room = group.length;
+      while (room > 0 && !fits(group.slice(0, room))) room -= 1;
+      if (room === 0 && !first) return;
+      group = group.slice(0, Math.max(1, room));
     }
+    // How many pages somebody needs is only an estimate, and a first page can be short or empty. Nobody can
+    // read fewer than one person, so then only the real limits of the run count.
+    const forced = first && (!fits(group) || group?.length === 1);
+    const items = itemsFor(group);
+    let pages = pagesFor(group);
+    let pagesRead = 0;
+    reservedPages += pages;
+    reservedItems += items;
+    // Counted apart from the rest until the read is complete; only the pages are really spent.
+    const own: GlobalBudget = {
+      itemCount: 0, rawBytes: 0, normalizedBytes: 0, uniquenessBytes: 0, keys: new Set<string>(),
+      get pageCount() { return budget.pageCount; },
+      set pageCount(value) {
+        budget.pageCount = value;
+        if (pages > 0) { pages -= 1; reservedPages -= 1; }
+      },
+    };
+    try {
+      const rows = await collectPages({
+        operation, now: input.now, budget: own,
+        call: (page, childOperation) => input.call(group, page, childOperation),
+        uniquenessKey: learningProviderSubmissionSubjectKey,
+        entityKind: 'submission',
+        afterPage: (count) => {
+          pagesRead = count;
+          if (budget.rawBytes + own.rawBytes > operation.maxRawBytes) {
+            throw new LearningSynchronizationError('pagination_limit', operation.scope.provider);
+          }
+          const more = Math.max(1, pagesFor(group) - count);
+          if (!forced && more - pages > freePages()) throw new PagesShortError();
+          if (first) {
+            firstReadBytes = (own.rawBytes / count) * (count + more);
+            if (!forced && budget.rawBytes + firstReadBytes > operation.maxRawBytes) throw new PagesShortError();
+          }
+          reservedPages += more - pages;
+          pages = more;
+          release();
+        },
+      });
+      if (
+        budget.itemCount + own.itemCount > operation.maxItems
+        || budget.rawBytes + own.rawBytes + (first ? 0 : firstReadBytes) > operation.maxRawBytes
+        || budget.normalizedBytes + own.normalizedBytes > operation.maxNormalizedBytes
+        || budget.uniquenessBytes + own.uniquenessBytes > operation.maxUniqueKeyBytes
+      ) throw new LearningSynchronizationError('pagination_limit', operation.scope.provider);
+      budget.itemCount += own.itemCount;
+      budget.rawBytes += own.rawBytes;
+      budget.normalizedBytes += own.normalizedBytes;
+      budget.uniquenessBytes += own.uniquenessBytes;
+      submissions.push(...rows);
+      for (const learner of group ?? linked) finished.add(learner);
+    } catch (error) {
+      const limit = error instanceof LearningSynchronizationError && error.code === 'pagination_limit';
+      if (!limit && !(error instanceof PagesShortError)) throw error;
+      if (limit) limitError = error;
+      if (first && (group === null || group.length > 1)) {
+        if (pagesRead > 0) bytesPerPage = own.rawBytes / pagesRead;
+        // Now the size of a page is known, and that and the pages that are left say how many people fit.
+        // When the list of the whole class was longer than expected, people are asked for one by one.
+        if (group === null && pagesRead > 1) queue.unshift(...linked.map((learner) => [learner]));
+        else queue.unshift(group);
+      } else stopped = true;
+    } finally {
+      if (first) firstReadBytes = 0;
+      reservedPages -= pages;
+      reservedItems -= items;
+    }
+  };
+
+  // Starts no more after a failure, and settles before it reports one.
+  await Promise.all(Array.from({ length: PARALLEL_SUBMISSION_READS }, async (_, worker) => {
+    if (worker > 0) await released;
+    while (queue.length > 0 && (!stopped || isFirst(queue[0])) && failures.length === 0) {
+      try { await read(queue.shift()!); } catch (error) { failures.push(error); }
+      release();
+    }
+    release();
   }));
   if (failures.length > 0) throw failures[0];
-  return results;
+  if (input.groups.length > 0 && !finished.has(linked[0])) {
+    throw limitError ?? new LearningSynchronizationError('pagination_limit', operation.scope.provider);
+  }
+  return Object.freeze({
+    submissions: Object.freeze(submissions),
+    postponed: Object.freeze(input.groups.length === 0 ? [] : linked.filter((learner) => !finished.has(learner))),
+  });
 }
 
 function subjectFor(operation: LearningOperationContext) {
@@ -522,32 +673,39 @@ export async function synchronizeLearningCourse(
     const resolvedEnrollments = resolvePreloadedEnrollments(
       enrollments, preResolvedPeople, operation, now,
     );
-    const groups = submissionReads({
-      providerKind, pagesLeft: operation.maxPages - budget.pageCount,
-      assignments: activities.filter((item) => item.kind !== 'material').length,
-      students: enrollments.filter((item) => item.role === 'student').length,
-      linked: resolvedEnrollments.map((item) => item.providerEnrollment)
-        // Someone who has not accepted the invitation has no work, and Canvas may refuse to be asked.
-        .filter((item) => item.role === 'student' && (item.state === 'active' || item.state === 'completed'))
-        .map((item) => item.externalUserId),
-    });
-    const submissions = (await inParallel(groups.map((externalUserIds) => () => collectPages({
+    // Someone who has not accepted the invitation has no work, and Canvas may refuse to be asked.
+    const asked = new Set(resolvedEnrollments.map((item) => item.providerEnrollment)
+      .filter((item) => item.role === 'student' && (item.state === 'active' || item.state === 'completed'))
+      .map((item) => item.externalUserId));
+    // In the order of the preloaded people, which starts where the last synchronization stopped.
+    const linked = preResolvedPeople.filter((person) => asked.has(person.externalUserId));
+    const assignments = activities.filter((item) => item.kind !== 'material').length;
+    const students = enrollments.filter((item) => item.role === 'student').length;
+    const linkedIds = linked.map((person) => person.externalUserId);
+    const { submissions, postponed } = await readSubmissions({
+      groups: submissionReads({
+        providerKind, pagesLeft: operation.maxPages - budget.pageCount, assignments, students, linked: linkedIds,
+      }),
+      linked: linkedIds, students, assignments,
+      rowsPerLearner: assignments + (providerAdapter.leftOut?.leftOutWork ?? 0),
+      rowsPerPage: () => providerAdapter.submissionRowsPerPage?.() ?? null,
       operation, now, budget,
-      call: (page, childOperation) => invokeLearningProvider(providerAdapter, {
+      call: (externalUserIds, page, childOperation) => invokeLearningProvider(providerAdapter, {
         method: 'syncSubmissions', request: {
           subject: { ...courseSubject, externalActivityId: null, externalEnrollmentId: null },
           externalUserIds, page, operation: childOperation,
         }, now,
       }),
-      uniquenessKey: learningProviderSubmissionSubjectKey,
-      entityKind: 'submission',
-    }))).catch((error: unknown) => {
+    }).catch((error: unknown) => {
       const safe = classify(error, providerKind);
       // The sign-in was good a moment ago, so what is missing is a permission.
       throw new LearningSynchronizationError(safe.code === 'authentication_required' ? 'permission_denied' : safe.code, providerKind, {
         httpStatus: safe.httpStatus, retryAfterSeconds: safe.retryAfterSeconds, connectionAccepted: true,
       });
-    })).flat();
+    });
+    const postponedIds = new Set(postponed);
+    const postponedPeople = linked.filter((person) => postponedIds.has(person.externalUserId));
+    const leftOut = providerAdapter.leftOut?.summary(externalCourseId) ?? NOTHING_LEFT_OUT;
     checkActive(operation, now);
     const resolvedSubmissionValues = resolvedSubmissions(submissions, resolvedEnrollments, providerKind);
     checkActive(operation, now);
@@ -556,7 +714,13 @@ export async function synchronizeLearningCourse(
       course: courseValue as LearningCourse, urlPolicy, syncedAt,
       enrollments: resolvedEnrollments, activities, resources,
       submissions: resolvedSubmissionValues,
-      leftOut: providerAdapter.leftOut?.summary(externalCourseId) ?? NOTHING_LEFT_OUT,
+      leftOut: postponedPeople.length === 0 ? leftOut : {
+        ...leftOut,
+        postponedCount: postponedPeople.length, continueFrom: postponedPeople[0].personId,
+        kept: [...leftOut.kept, ...postponedPeople.map((person): LearningKeptRow => (
+          ['submission', null, person.externalEnrollmentId]
+        ))],
+      },
     }, () => checkActive(operation, now), reservedInvocationQueries);
   } catch (error) {
     const safe = classify(error, providerKind);

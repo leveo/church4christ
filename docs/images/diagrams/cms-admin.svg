@@ -14,7 +14,7 @@
   <text x="105" y="144" font-size="13" fill="#565B6B" text-anchor="middle">/signin</text>
   <rect x="230" y="96" width="160" height="64" rx="8" fill="#C29A5B"/>
   <text x="310" y="124" font-size="14" fill="#232630" text-anchor="middle">Magic link emailed</text>
-  <text x="310" y="144" font-size="13" fill="#232630" text-anchor="middle">single use · 15 min</text>
+  <text x="310" y="144" font-size="13" fill="#232630" text-anchor="middle">single use · 10 min</text>
   <rect x="440" y="96" width="160" height="64" rx="8" fill="#31487A"/>
   <text x="520" y="124" font-size="14" fill="#FFFFFF" text-anchor="middle">Click it</text>
   <text x="520" y="144" font-size="13" fill="#DDD9CF" text-anchor="middle">session cookie set</text>

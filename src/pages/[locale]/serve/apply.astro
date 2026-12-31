@@ -38,7 +38,7 @@ if (!locale) {
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('Pragma', 'no-cache');
-Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('Referrer-Policy', 'strict-origin');
 const user = Astro.locals.user;
 type ApplyEnv = EmailEnv & IdentityAuthEnv & IdentitySourceKeyEnv & { SESSION_SECRET?: string };
 const vars = env as unknown as ApplyEnv;
@@ -98,7 +98,7 @@ if (Astro.request.method === 'POST') {
             location: localePath(locale, '/serve/apply?sent=1'),
             'set-cookie': sessionCookie(jwt, import.meta.env.PROD),
             'cache-control': 'no-store',
-            'referrer-policy': 'no-referrer',
+            'referrer-policy': 'strict-origin',
           } });
         }
       } else verificationState = 'invalid';
@@ -129,7 +129,7 @@ if (Astro.request.method === 'POST') {
           return new Response(null, { status: 303, headers: {
             location: localePath(locale, '/serve/apply?sent=1'),
             'cache-control': 'no-store',
-            'referrer-policy': 'no-referrer',
+            'referrer-policy': 'strict-origin',
           } });
         }
         const begun = await beginTeamApplicationIntent(identityDb, vars, {

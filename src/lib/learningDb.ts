@@ -553,10 +553,15 @@ function sameCourse(value: { connectionId: number; provider: LearningProviderKin
 }
 
 function normalizedLeftOut(rawValue: unknown): LearningLeftOutSummary {
-  const value = exact(rawValue, ['skippedCount', 'withheldCount', 'kept']);
+  const value = exact(rawValue, [
+    'skippedCount', 'withheldCount', 'unknownAudienceCount', 'postponedCount', 'continueFrom', 'kept',
+  ]);
   return Object.freeze({
     skippedCount: integer(value.skippedCount, 0, LEARNING_LIMITS.maxSyncItems),
     withheldCount: integer(value.withheldCount, 0, LEARNING_LIMITS.maxSyncItems),
+    unknownAudienceCount: integer(value.unknownAudienceCount, 0, LEARNING_LIMITS.maxSyncItems),
+    postponedCount: integer(value.postponedCount, 0, LEARNING_LIMITS.maxSyncItems),
+    continueFrom: value.continueFrom === null ? null : integer(value.continueFrom),
     kept: Object.freeze(array(value.kept, LEARNING_LIMITS.maxSyncItems).map((candidate) => {
       const [scope, first, second] = array(candidate, 3);
       if (!['activity', 'activities', 'withheld', 'person', 'resource', 'submission'].includes(scope as string)
@@ -773,7 +778,11 @@ const KEPT_PAYLOAD: readonly PayloadColumn[] = [['scope', 'TEXT'], ['first_id', 
  */
 function keptSql(kept: string) {
   const some = (condition: string): string => `EXISTS (SELECT 1 FROM ${kept} k WHERE ${condition})`;
-  const shared = (id: string): string => `NOT ${some(`k.scope='withheld' AND k.first_id=${id}`)}`;
+  // These two sets are read once per statement. Asking them again for every stored row would make a
+  // large class, where hundreds of people wait for the next run, too slow to be written.
+  const shared = (id: string): string => `${id} NOT IN (SELECT k.first_id FROM ${kept} k WHERE k.scope='withheld')`;
+  const waiting = (enrollmentId: string): string => `${enrollmentId} IN (SELECT k.second_id FROM ${kept} k
+      WHERE k.scope='submission' AND k.first_id IS NULL AND k.second_id IS NOT NULL)`;
   const named = (id: string): string => some(`(k.scope='activity' AND k.first_id=${id})
       OR (k.scope='activities' AND substr(${id},1,length(k.first_id))=k.first_id)`);
   const person = (enrollmentId: string): string => some(
@@ -785,7 +794,8 @@ function keptSql(kept: string) {
     resource: (activityId: string, resourceId: string): string => `(${shared(activityId)} AND (${named(activityId)}
       OR ${some(`k.scope='resource' AND (k.first_id IS NULL OR k.first_id=${activityId})
         AND (k.second_id IS NULL OR k.second_id=${resourceId})`)}))`,
-    submission: (activityId: string, enrollmentId: string): string => `(${shared(activityId)} AND (${named(activityId)}
+    submission: (activityId: string, enrollmentId: string): string => `(${shared(activityId)} AND (${waiting(enrollmentId)}
+      OR ${named(activityId)}
       OR ${person(enrollmentId)}
       OR ${some(`k.scope='submission' AND (k.first_id IS NULL OR k.first_id=${activityId})
         AND (k.second_id IS NULL OR k.second_id=${enrollmentId})`)}))`,
@@ -805,6 +815,19 @@ function missingIdentitySql(db: AppDb, enrollments: string, connectionId: string
       WHERE i.connection_id=${connectionId} AND i.external_user_id=p.external_user_id
         AND i.person_id=p.person_id AND i.status='active'
         AND ${learningEligiblePersonSql('person', 'owner.campus_id')}))`;
+}
+
+/**
+ * The order in which the linked people of a class are read: by people.id, starting where the last
+ * complete synchronization stopped. So whoever did not fit then is the first now, and nobody waits
+ * longer than it takes to go around once. The order never depends on what is stored about somebody.
+ */
+export function learningContinueOrderSql(personId: string, connectionId: string, externalCourseId: string): string {
+  return `CASE WHEN ${personId}>=COALESCE((SELECT run.continue_from FROM learning_sync_runs run
+      WHERE run.id=(SELECT MAX(latest.id) FROM learning_sync_runs latest
+        JOIN learning_courses course ON course.id=latest.course_id
+        WHERE course.connection_id=${connectionId} AND course.external_course_id=${externalCourseId}
+          AND latest.status='succeeded')),0) THEN 0 ELSE 1 END,${personId}`;
 }
 
 /** True while the course is mapped and its program is not archived. */
@@ -933,6 +956,8 @@ export async function completeLearningCourseSync(
         enrollmentJson, activityJson,
       ),
     // Claim the run and count what this generation changes, before anything is written.
+    // A snapshot has the course of its activity, so its course is not asked for again below: with old table
+    // statistics PostgreSQL then read every snapshot of the class for each person and activity.
     db.prepare(`UPDATE learning_sync_runs SET finalization_marker=?1,
         changed_count=
           (SELECT COUNT(*) FROM ${rows.enrollments('?9')} p WHERE NOT EXISTS (
@@ -961,7 +986,7 @@ export async function completeLearningCourseSync(
             CROSS JOIN learning_submission_snapshots s
             WHERE a.course_id=?4 AND a.external_activity_id=p.external_activity_id
               AND e.course_id=?4 AND e.external_enrollment_id=p.external_enrollment_id
-              AND s.course_id=?4 AND s.activity_id=a.id AND s.enrollment_id=e.id AND s.status=p.status
+              AND s.activity_id=a.id AND s.enrollment_id=e.id AND s.status=p.status
               AND s.late=p.late AND s.attempt_number=p.attempt_number
               AND s.submitted_at IS NOT DISTINCT FROM p.submitted_at
               AND s.returned_at IS NOT DISTINCT FROM p.returned_at
@@ -1119,12 +1144,14 @@ export async function completeLearningCourseSync(
         own.connectionId, own.provider, own.externalCourseId, own.runId, finalizationMarker,
       ),
     db.prepare(`UPDATE learning_sync_runs SET status='succeeded',finished_at=?1,
-      scanned_count=?2,skipped_count=?8,withheld_count=?9,error_code=NULL
+      scanned_count=?2,skipped_count=?8,withheld_count=?9,unknown_audience_count=?10,
+      postponed_count=?11,continue_from=?12,error_code=NULL
       WHERE id=?4 AND connection_id=?3 AND course_id=?5 AND status='running'
         AND finalization_marker=?6 AND lease_marker=?7 AND lease_expires_at>?1
       RETURNING id AS run_id,changed_count,removed_count,event_count`).bind(
         snapshot.syncedAt, scannedCount, own.connectionId, own.runId, own.courseId,
         finalizationMarker, own.marker, snapshot.leftOut.skippedCount, snapshot.leftOut.withheldCount,
+        snapshot.leftOut.unknownAudienceCount, snapshot.leftOut.postponedCount, snapshot.leftOut.continueFrom,
       ),
     db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,status='active',
       operation_expires_at=NULL,last_successful_sync_at=?1,last_error_code=NULL,updated_at=?1

@@ -50,6 +50,21 @@ export async function send(target: string, init: RequestInit = {}): Promise<Resp
   return SELF.fetch(url.toString(), init);
 }
 
+/**
+ * Submit a form the way a browser does from `page`. Browsers send `Origin: null` with a
+ * page's own form when its Referrer-Policy is `no-referrer` (Fetch standard, "append a
+ * request Origin header"), so a test that always sends the real origin misses that.
+ */
+export function submitFrom(page: Response, path: string, body = '', headers: Record<string, string> = {}): Promise<Response> {
+  return post(path, body, {
+    accept: 'text/html,application/xhtml+xml',
+    'sec-fetch-site': 'same-origin',
+    'sec-fetch-mode': 'navigate',
+    origin: page.headers.get('referrer-policy') === 'no-referrer' ? 'null' : ORIGIN,
+    ...headers,
+  });
+}
+
 export function post(
   path: string,
   body: string,

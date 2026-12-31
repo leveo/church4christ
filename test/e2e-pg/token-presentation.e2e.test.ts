@@ -23,4 +23,12 @@ describe('Postgres retired email-change presentation', () => {
     }
   });
 
+  it('explains a form of another site that Astro refused, and goes on working', async () => {
+    const refused = await post('/auth/unknown-presentation-token', '', {
+      origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site', accept: 'text/html', 'accept-language': 'zh',
+    });
+    expect([refused.status, refused.headers.get('referrer-policy')]).toEqual([403, 'strict-origin']);
+    expect(await refused.text()).toContain(t('zh', 'requestBlocked.title'));
+    expect((await get('/auth/unknown-presentation-token')).status).toBe(200);
+  });
 });

@@ -4,7 +4,7 @@ import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
 import type { EmailEnv } from '../../lib/email';
 import { beginSignin } from '../../lib/identityAccount';
-import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
+import { IDENTITY_CHALLENGE_MINUTES, identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
 import { scheduleIdentityDelivery } from '../../lib/identityDelivery';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentitySigninLink } from '../../lib/identityNotify';
@@ -73,7 +73,7 @@ if (Astro.request.method === 'POST') {
     {sent ? (
       <div class="rounded-lg border border-border bg-surface-raised p-6" role="status">
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'signin.sentTitle')}</h1>
-        <p class="mt-3 text-ink-muted">{t(locale, 'signin.sentBody')}</p>
+        <p class="mt-3 text-ink-muted">{t(locale, 'signin.sentBody', { minutes: IDENTITY_CHALLENGE_MINUTES })}</p>
       </div>
     ) : (
       <>

@@ -49,8 +49,12 @@ export interface LearningAdminSyncCourse extends LearningSyncTarget {
   readonly lastSyncedAt: string | null;
   /** Rows that could not be read in the last complete synchronization. */
   readonly skippedCount: number;
-  /** Items of that synchronization that are not for the whole class, or not known to be. */
+  /** Items of that synchronization that are not for the whole class. */
   readonly withheldCount: number;
+  /** Items it left out because the provider did not say who may see them. */
+  readonly unknownAudienceCount: number;
+  /** Linked people whose assignment status is read by the next synchronization. */
+  readonly postponedCount: number;
 }
 
 export interface LearningSyncLogEntry {
@@ -213,13 +217,16 @@ export async function listLearningSyncTargets(
 export async function listLearningAdminSyncCourses(
   db: AppDb,
   limit = 50,
+  offset = 0,
 ): Promise<readonly LearningAdminSyncCourse[]> {
-  const boundedLimit = learningValidation.integer(limit, 1, 100);
+  const boundedLimit = learningValidation.integer(limit, 1, 101);
+  const boundedOffset = learningValidation.integer(offset, 0, LEARNING_LIMITS.databaseInteger);
   const result = await db.prepare(`SELECT course.id AS course_id,
       course.connection_id AS connection_id, course.provider AS provider,
       course.external_course_id AS external_course_id,
       course.display_name AS display_name, course.last_synced_at AS last_synced_at,
-      COALESCE(run.skipped_count,0) AS skipped_count, COALESCE(run.withheld_count,0) AS withheld_count
+      COALESCE(run.skipped_count,0) AS skipped_count, COALESCE(run.withheld_count,0) AS withheld_count,
+      COALESCE(run.unknown_audience_count,0) AS unknown_audience_count, COALESCE(run.postponed_count,0) AS postponed_count
     FROM learning_courses course
     JOIN learning_programs program ON program.id=course.program_id
     JOIN learning_provider_connections connection ON connection.id=course.connection_id
@@ -229,7 +236,8 @@ export async function listLearningAdminSyncCourses(
     WHERE course.lifecycle_state='active' AND course.deleted_at IS NULL
       AND program.status='active' AND program.deleted_at IS NULL
       AND connection.status='active' AND connection.deleted_at IS NULL
-    ORDER BY course.display_name, course.id LIMIT ?1`).bind(boundedLimit).all<Record<string, unknown>>();
+    ORDER BY course.display_name, course.id LIMIT ?1 OFFSET ?2`)
+    .bind(boundedLimit, boundedOffset).all<Record<string, unknown>>();
   if (!result || !Array.isArray(result.results) || result.results.length > boundedLimit) {
     throw new LearningSynchronizationError('internal_error', 'google_classroom');
   }
@@ -242,6 +250,8 @@ export async function listLearningAdminSyncCourses(
     lastSyncedAt: row.last_synced_at === null ? null : learningValidation.timestamp(row.last_synced_at),
     skippedCount: learningValidation.integer(Number(row.skipped_count), 0, LEARNING_LIMITS.maxSyncItems),
     withheldCount: learningValidation.integer(Number(row.withheld_count), 0, LEARNING_LIMITS.maxSyncItems),
+    unknownAudienceCount: learningValidation.integer(Number(row.unknown_audience_count), 0, LEARNING_LIMITS.maxSyncItems),
+    postponedCount: learningValidation.integer(Number(row.postponed_count), 0, LEARNING_LIMITS.maxSyncItems),
   })));
 }
 
