@@ -290,6 +290,8 @@ describe('Learning from an empty installation to the member’s page', () => {
       .toBe(`${participants()}&error=changed`);
     expect((await read('teacher', `${participants()}&error=changed`)).html).toContain('Nothing was unlinked');
     expect((await read('grace', `/en/learn/${courseId}`)).status).toBe(200);
+    expect((await submit('teacher', '/admin/learning/link-participant', { ...fields, link_version: String(Number(fields.link_version) + 1) })).location)
+      .toBe(`${participants()}&error=changed`);
     expect((await submit('teacher', '/admin/learning/link-participant', fields)).location).toBe(`${participants()}&saved=unlinked`);
     for (const round of [1, 2]) {
       expect((await read('grace', `/en/learn/${courseId}`)).status).toBe(404);
@@ -302,6 +304,52 @@ describe('Learning from an empty installation to the member’s page', () => {
         }, { timeout: 10_000, interval: 100 });
       }
     }
+  });
+
+  it('shows local times and what the last synchronization left out or postponed', async () => {
+    const run = Number((await one("SELECT MAX(id) AS id FROM learning_sync_runs WHERE status='succeeded'")).id);
+    await env.DB.prepare('UPDATE learning_sync_runs SET unknown_audience_count=2,postponed_count=3 WHERE id=?1').bind(run).run();
+    const { last_synced_at: raw } = await one('SELECT last_synced_at FROM learning_courses WHERE id=?1', courseId);
+    const { html } = await read('teacher', '/admin/learning');
+    expect(html).toContain('Items left out because Google Classroom did not say who may see them: 2.');
+    expect(html).not.toContain('the Canvas server is probably too old');
+    expect(html).toContain('did not fit in the last sync: 3.');
+    const shown = new RegExp(`<time datetime="${String(raw)}"[^>]*>([^<]+)</time>`, 'u').exec(html)?.[1];
+    expect(shown).toMatch(/\d{4}/u);
+    expect(shown).not.toContain(String(raw));
+    await env.DB.prepare('UPDATE learning_sync_runs SET unknown_audience_count=0,postponed_count=0 WHERE id=?1').bind(run).run();
+  });
+
+  it('reaches the classes after the first page, also with a message on the page', async () => {
+    await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<52)
+      INSERT INTO learning_courses (id,program_id,connection_id,provider,external_course_id,display_name,launch_url)
+      SELECT 5000+i,(SELECT MIN(id) FROM learning_programs),?1,'google_classroom','many-'||i,'Many '||(100+i),'https://classroom.google.com/c/many' FROM n`)
+      .bind(connectionId).run();
+    try {
+      const first = (await read('teacher', '/admin/learning')).html;
+      expect(first).toContain('href="/admin/learning?courses_page=2#learning-sync"');
+      expect(first).not.toContain('Many 152');
+      const second = (await read('teacher', '/admin/learning?saved=sync_started&courses_page=2')).html;
+      expect(second).toContain('Many 152');
+      expect(second).not.toContain('Many 101');
+      expect(second).toContain('href="/admin/learning#learning-sync"');
+      expect(second).not.toContain('courses_page=3');
+      expect(second).toContain('name="courses_page" value="2"');
+      expect(second).toMatch(/bg-success\/10/u);
+      // A page that does not exist (any more) shows the first one.
+      expect((await read('teacher', '/admin/learning?courses_page=9')).html).toContain('Many 101');
+    } finally { await env.DB.prepare('DELETE FROM learning_courses WHERE id>5000').run(); }
+  });
+
+  it('offers to unmap a Google class while no program is active', async () => {
+    const page = `/admin/learning/google/courses?connection_id=${connectionId}`;
+    await env.DB.prepare("UPDATE learning_programs SET status='archived'").run();
+    try {
+      const { html } = await read('teacher', page);
+      expect(html).toContain('Create a Learning program before mapping');
+      expect(html).toMatch(/Bible 101[\s\S]*name="action" value="unmap"/u);
+      expect(html).not.toContain('name="action" value="map"');
+    } finally { await env.DB.prepare("UPDATE learning_programs SET status='active'").run(); }
   });
 
   it('opens the Canvas course page with settings that exist only on the running worker', async () => {

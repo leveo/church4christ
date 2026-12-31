@@ -1090,6 +1090,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       expectedRevision: Number((await connectionRow(mapped.connectionId)).revision),
     });
     const inactive = () => count("SELECT COUNT(*) AS n FROM learning_enrollments WHERE course_id=?1 AND state='inactive'", mapped.courseId);
+    // Unmapping needs no active program.
+    await setLearningProgramStatus(db, { programId: await programOf(mapped.courseId), status: 'archived', actorPersonId: STAFF });
     await unmap();
     expect(await inactive()).toBe(2);
     // A class unmapped by an earlier version still has its enrollments; mapping it again ends them too.

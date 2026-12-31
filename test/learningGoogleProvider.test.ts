@@ -334,7 +334,7 @@ describe('Google Classroom provider adapter', () => {
       });
       expect(page.items).toEqual([]);
       expect(adapter.leftOut?.summary('123')).toEqual({
-        skippedCount: 1, withheldCount: 0,
+        skippedCount: 1, withheldCount: 0, unknownAudienceCount: 0, postponedCount: 0, continueFrom: null,
         kept: [['submission', 'coursework:quiz-1', learningSyntheticEnrollmentId({
           provider: 'google_classroom', externalCourseId: '123', externalUserId: 'student-1',
         })]],

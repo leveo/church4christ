@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { LOCALES } from '../../../src/lib/locales';
 
 const read = (path: string) => existsSync(path) ? readFileSync(path, 'utf8') : '';
 const feature = read('docs/features/learning.md');
@@ -92,5 +93,32 @@ describe('Learning module introduction documentation', () => {
     expect(feature).toMatch(/setup[^\n]*--demo-data/i);
     expect(feature).toMatch(/screenshot runbook[^\n]*(directly|deliberately)[^\n]*(dev-seed|same seed)/i);
     expect(feature).not.toMatch(/Genesis fixture is loaded only by[^\n]*--demo-data/i);
+  });
+
+  it('does not promise in any language that stored content always stays, and warns about continued access', () => {
+    // [usually, may keep access]: the page about a class says both, the page about its members the second.
+    const wording: Record<string, readonly [string, string]> = {
+      en: ['usually stays', 'may keep access'], de: ['in der Regel', 'möglicherweise den Zugriff'],
+      es: ['normalmente', "puede conservar el acceso"], fr: ['en général', "peut garder l'accès"],
+      hi: ['आम तौर पर', 'पहुँच'], id: ['biasanya', 'mungkin tetap punya akses'], ja: ['通常', '引き続き閲覧できる'],
+      ko: ['보통', '계속 볼 수도'], ms: ['biasanya', 'mungkin masih mempunyai akses'],
+      pt: ['normalmente', 'pode manter o acesso'], vi: ['thường', 'vẫn còn quyền truy cập'], zh: ['通常', '仍可访问'],
+    };
+    expect(Object.keys(wording).sort()).toEqual([...LOCALES].sort());
+    for (const [locale, [usually, access]] of Object.entries(wording)) {
+      const text = (key: string) => read(`src/i18n/${locale}.ts`).split(/\r?\n/u).find((line) => line.includes(key));
+      expect(text('admin.learning.page.skipped'), locale).toContain(usually);
+      expect(text('admin.learning.page.skipped'), locale).toContain(access);
+      expect(text('admin.learning.participants.skipped'), locale).toContain(access);
+    }
+    const guide = feature.replace(/\s+/gu, ' ');
+    expect(guide).not.toContain('whatever was stored for it earlier stays as it was');
+    expect(guide).toContain('unreadable items of that list are hidden until a synchronization can read them again');
+    expect(guide).toContain('a student who left may keep access until that entry can be read');
+  });
+
+  it('says what happens to returned work after going back to the previous version', () => {
+    const upgrade = read('docs/upgrade.md').replace(/\s+/gu, ' ');
+    expect(upgrade).toMatch(/Going back to the previous version\.[^#]*returned or graded without an online hand-in[^#]*error instead of \*\*all\*\* their Learning courses/u);
   });
 });

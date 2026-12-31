@@ -44,6 +44,10 @@ function send(route: APIRoute, path: string, body: string, options: {
 const linkBody = (course: number, account: string, person: number) => (
   `action=link&course_id=${course}&external_user_id=${account}&person_id=${person}`
 );
+/** The link version that the Participants page would put into the form. */
+const newestUnlink = async (connectionId: number, personId: number) => (await db.prepare(`SELECT COALESCE(MAX(id),0) AS id
+  FROM identity_audit_events WHERE event_type='learning_identity_unlinked' AND subject_person_id=?1 AND metadata_json LIKE ?2`)
+  .bind(personId, `{"connectionId":${connectionId},%`).first<{ id: number }>())!.id;
 const links = async () => (await db.prepare(`SELECT connection_id,external_user_id,person_id
   FROM learning_identity_links WHERE connection_id IN (62010,62020) ORDER BY id`).all()).results;
 const programs = async () => (await db.prepare(`SELECT display_name,status,campus_id FROM learning_programs
@@ -165,14 +169,18 @@ describe('staff Learning form routes', () => {
     expect(classroom.calls).toEqual([]);
     await send1(linkBody(NORTH_COURSE, 'north-1', 62_005), NORTH);
     const [{ id }] = (await db.prepare('SELECT id FROM learning_identity_links WHERE connection_id=62020').all<{ id: number }>()).results;
-    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, 1)).headers.get('location')).toBe(missing);
+    const version = await newestUnlink(62_020, 62_005);
+    // A form without the version, as a page of the earlier release sends it, removes nothing.
+    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, NORTH)).headers.get('location'))
+      .toBe(`/admin/learning/participants?course_id=${NORTH_COURSE}&error=failed`);
+    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005&link_version=${version}`, 1)).headers.get('location')).toBe(missing);
     // The link id of another connection does nothing through a course the staff member may use.
-    expect((await send1(`action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, 1)).headers.get('location'))
+    expect((await send1(`action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005&link_version=${version}`, 1)).headers.get('location'))
       .toBe(`/admin/learning/participants?course_id=${HOME_COURSE}&error=changed`);
     expect(await links()).toHaveLength(1);
     // Unlinking must keep working while the provider is down.
     classroom.outage = 503;
-    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005`, NORTH)).headers.get('location'))
+    expect((await send1(`action=unlink&course_id=${NORTH_COURSE}&identity_link_id=${id}&external_user_id=north-1&person_id=62005&link_version=${version}`, NORTH)).headers.get('location'))
       .toBe(`/admin/learning/participants?course_id=${NORTH_COURSE}&saved=unlinked`);
     expect(await links()).toEqual([]);
   });
@@ -181,11 +189,12 @@ describe('staff Learning form routes', () => {
     const page = `/admin/learning/participants?course_id=${HOME_COURSE}`;
     await send(linkPost, 'link-participant', linkBody(HOME_COURSE, 'home-1', 62_003));
     const [{ id }] = (await db.prepare('SELECT id FROM learning_identity_links WHERE connection_id=62010').all<{ id: number }>()).results;
+    const version = await newestUnlink(62_010, 62_003);
     await db.prepare("UPDATE learning_provider_connections SET status='error' WHERE id=62010").run();
     try {
       expect((await send(linkPost, 'link-participant', linkBody(HOME_COURSE, 'home-2', 62_004))).headers.get('location'))
         .toBe(`${page}&error=roster`);
-      expect((await send(linkPost, 'link-participant', `action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}&external_user_id=home-1&person_id=62003`))
+      expect((await send(linkPost, 'link-participant', `action=unlink&course_id=${HOME_COURSE}&identity_link_id=${id}&external_user_id=home-1&person_id=62003&link_version=${version}`))
         .headers.get('location')).toBe(`${page}&saved=unlinked`);
       expect(await links()).toEqual([]);
     } finally { await db.prepare("UPDATE learning_provider_connections SET status='active' WHERE id=62010").run(); }
