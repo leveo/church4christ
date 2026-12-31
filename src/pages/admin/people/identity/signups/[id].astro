@@ -1,0 +1,190 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../../../../layouts/Admin.astro';
+import IdentityWorkspace from '../../../../../components/admin/care/IdentityWorkspace.astro';
+import { badge, badgeInactive, btn, btnDanger, btnSecondary, card, noticeErr, noticeOk } from '../../../../../lib/adminUi';
+import { formatDate, utcToDatetimeLocal } from '../../../../../lib/dates';
+import type { EmailEnv } from '../../../../../lib/email';
+import { badForm, readFormData } from '../../../../../lib/http';
+import { loadDict, t } from '../../../../../lib/i18n';
+import { sendIdentitySignupDecision } from '../../../../../lib/identityNotify';
+import { userLocale } from '../../../../../lib/localeSettings';
+import { localePath, type Locale } from '../../../../../lib/locales';
+import { hasRecentStepUp } from '../../../../../lib/sessionAssurance';
+import {
+  decideSignupReview, getSignupReview, putBackSignupAddress, SIGNUP_REVIEW_DECISIONS,
+  type SignupReviewDecision, type SignupReviewProfile, type SignupReviewRefusal,
+} from '../../../../../lib/signupReview';
+
+const user = Astro.locals.user!;
+if (!user.isSuperAdmin) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const db = Astro.locals.rawDb;
+const campusId = Astro.locals.campusMode === 'campus' ? Astro.locals.campus!.id : null;
+const caseId = /^\d{1,10}$/u.test(Astro.params.id ?? '') ? Number(Astro.params.id) : 0;
+const path = (id: number) => `/admin/people/identity/signups/${id}`;
+
+let error: SignupReviewRefusal | 'confirm' | 'step_up' | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await readFormData(Astro.request);
+  if (!form) return badForm();
+  const action = String(form.get('action') ?? '');
+  const actor = { caseId, campusId, actorPersonId: user.id, assurance: Astro.locals.assurance };
+  if (form.get('confirm') !== 'yes') error = 'confirm';
+  else {
+    const result = action === 'put_back'
+      ? await putBackSignupAddress(db, { ...actor, actorEmail: user.email })
+      : (SIGNUP_REVIEW_DECISIONS as readonly string[]).includes(action)
+        ? await decideSignupReview(db, { ...actor, decision: action as SignupReviewDecision, profileIds: form.getAll('profile').map(Number) })
+        : { status: 'refused' as const, reason: 'not_offered' as const };
+    if (result.status === 'done') {
+      let outcome = 'done';
+      if (result.notice) {
+        const locale = userLocale(result.lang, Astro.locals.locales);
+        await loadDict(locale);
+        outcome = await sendIdentitySignupDecision(env as unknown as EmailEnv, db, {
+          to: result.to, locale, notice: result.notice, campusSlug: result.campusSlug,
+        }) ? 'sent' : 'unsent';
+      }
+      return Astro.redirect(`${path(caseId)}?result=${outcome}`, 303);
+    }
+    error = result.status === 'refused' ? result.reason : 'step_up';
+  }
+}
+
+const review = await getSignupReview(db, { caseId, campusId, lang });
+if (!review) return new Response(null, { status: 404 });
+// An older request of the same address opens the newest one.
+if (review.caseId !== caseId && Astro.request.method === 'GET') return Astro.redirect(path(review.caseId), 303);
+
+const outcome = review.state === 'open' ? null : Astro.url.searchParams.get('result');
+const confirmed = hasRecentStepUp(Astro.locals.assurance);
+const decides = review.state === 'open' || review.putBack?.blocks.length === 0;
+// The code goes through a campus that the administrator belongs to, also when All campuses is selected.
+const own = decides && !confirmed ? await db.prepare(`SELECT c.slug FROM campus_memberships m JOIN campuses c ON c.id=m.campus_id
+  WHERE m.person_id=?1 AND m.active=1 AND c.active=1 ORDER BY CASE WHEN c.id=CAST(?2 AS INTEGER) THEN 0 ELSE 1 END,c.is_default DESC,c.id LIMIT 1`)
+  .bind(user.id, campusId).first<string>('slug') : null;
+const reauth = own ? `${localePath(lang, '/reauth')}?campus=${encodeURIComponent(own)}` : null;
+
+const say = (key: string, values?: Record<string, string | number>) => t(lang, `admin.signupReview.${key}`, values);
+/** Reasons name the menu entries that staff look for. */
+const why = (key: string) => say(key, { all: t(lang, 'admin.campuses.all'), security: t(lang, 'security.title') });
+const day = (utc: string | null) => utc ? formatDate(utcToDatetimeLocal(utc).slice(0, 10), lang) : '';
+const errorKey = (reason: NonNullable<typeof error>) => ['confirm', 'already_decided'].includes(reason) ? `error.${reason}`
+  : reason === 'step_up' ? 'stepUp' : ['changed', 'not_offered'].includes(reason) ? 'error.changed' : `block.${reason}`;
+const holds = (holds: NonNullable<SignupReviewProfile['holds']>) => [
+  ...(holds.household ? [`${say('holds.household')}: ${holds.household} (${holds.householdMembers})`] : []),
+  ...(['children', 'groups', 'teams', 'registrations', 'gifts', 'notes', 'newcomerCards'] as const)
+    .filter((key) => holds[key] > 0).map((key) => `${say(`holds.${key}`)}: ${holds[key]}`),
+  ...(['birthday', 'postalAddress', 'phone', 'planningCenter'] as const).filter((key) => holds[key]).map((key) => say(`holds.${key}`)),
+];
+const help = (decision: SignupReviewDecision) => say(decision === 'new_account' && review.profiles.length === 0 ? 'help.new_account_only' : `help.${decision}`);
+const confirmText = (decision: SignupReviewDecision) => say(decision === 'same_person' ? 'confirm.same_person'
+  : decision === 'new_account' && review.profiles.length > 0 ? 'confirm.new_account' : 'confirm.other');
+const button = (decision: SignupReviewDecision) => decision === 'same_person' ? btn : decision === 'decline' ? btnDanger : btnSecondary;
+const offered = SIGNUP_REVIEW_DECISIONS.flatMap((decision) => {
+  const blocks = review.decisions[decision];
+  return blocks ? [{ decision, blocks }] : [];
+});
+const link = 'font-semibold text-primary hover:underline';
+---
+
+<Admin title={say('title')}>
+  <IdentityWorkspace locale={lang}>
+  <p class="text-sm text-ink-muted"><a class="hover:underline" href="/admin/people/identity/signups">{say('title')}</a></p>
+  <h1 class="mt-1 break-words font-display text-heading-md font-bold">{review.address}</h1>
+
+  {error && <p class={`mt-4 ${noticeErr}`} role="alert">{why(errorKey(error))}</p>}
+  {(outcome === 'sent' || outcome === 'done') && <p class={`mt-4 ${noticeOk}`} role="status">{say(`result.${outcome}`)}</p>}
+  {outcome === 'unsent' && <p class={`mt-4 ${noticeErr}`} role="alert">{say('result.unsent')}</p>}
+  {review.state !== 'open' && (
+    <section class={`mt-6 ${card}`}>
+      <dl class="grid gap-3 sm:grid-cols-3">
+        <div><dt class="text-sm text-ink-muted">{say('decision')}</dt><dd class="font-semibold">{say(`resolution.${review.resolution}`)}</dd></div>
+        <div><dt class="text-sm text-ink-muted">{say('decidedBy')}</dt><dd>{review.decidedBy ?? '—'}</dd></div>
+        <div><dt class="text-sm text-ink-muted">{say('date')}</dt><dd>{day(review.decidedAt)}</dd></div>
+      </dl>
+    </section>
+  )}
+
+  <section class={`mt-6 ${card}`} aria-labelledby="requests-heading">
+    <h2 id="requests-heading">{say('requests')}</h2>
+    <ul class="mt-3 space-y-4">
+      {review.requests.map((request) => <li>
+        <p><span class="font-semibold">{request.name}</span> <span class="text-sm text-ink-muted">· {request.campus} · {day(request.at)}</span></p>
+        {request.team && <p class="mt-1 text-sm">{say('application')}: {request.team}</p>}
+        {request.message && <p class="mt-1 whitespace-pre-wrap break-words text-sm text-ink-muted">{request.message}</p>}
+        {review.state === 'open' && request.team && <p class="mt-1 text-sm text-ink-muted">{say(request.filed ? 'filed' : 'notFiled')}</p>}
+      </li>)}
+    </ul>
+  </section>
+
+  {review.state === 'open' && (
+    <section class={`mt-6 ${card}`} aria-labelledby="profiles-heading">
+      <h2 id="profiles-heading">{say('profiles')}</h2>
+      {review.account && <p class="mt-3">{say('account')} <a class={link} href={`/admin/people/${review.account.id}`}>{review.account.name}</a></p>}
+      {!review.account && review.profiles.length === 0 && <p class="mt-3 text-ink-muted">{say('noProfile')}</p>}
+      {!review.account && <ul class="mt-3 space-y-4">
+        {review.profiles.map((profile) => <li class="rounded-md border border-border p-4">
+          {profile.holds === null ? <p>{say('elsewhere')}</p> : <>
+            <p>
+              {profile.deleted ? <span class="font-semibold">{profile.name}</span> : <a class={link} href={`/admin/people/${profile.id}`}>{profile.name}</a>}
+              <span class="text-sm text-ink-muted"> · #{profile.id}</span>
+              {profile.deleted && <span class={`${badge} ${badgeInactive} ml-2`}>{say('deleted')}</span>}
+            </p>
+            {holds(profile.holds).length === 0 ? <p class="mt-2 text-sm text-ink-muted">{say('holds.nothing')}</p>
+              : <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">{holds(profile.holds).map((line) => <li>{line}</li>)}</ul>}
+          </>}
+        </li>)}
+      </ul>}
+      {review.earlier.length > 0 && <p class="mt-3 text-sm">{say('earlier')}: {review.earlier.map((person) => `${person.name} (#${person.id})`).join(', ')}</p>}
+      {review.households.length > 0 && <p class="mt-3 text-sm">{say('households')}: {review.households.join(', ')}</p>}
+      {review.planningCenter && <p class="mt-3 text-sm">{say('planningCenter')}</p>}
+    </section>
+  )}
+
+  {decides && !confirmed && (
+    <div class={`mt-6 ${card}`} role="note">
+      <p>{say('stepUp')}</p>
+      {reauth && <p class="mt-4"><a class={btn} href={reauth} target="_blank" rel="noopener">{say('stepUpLink')}</a></p>}
+    </div>
+  )}
+
+  {review.state === 'open' && (
+    <section class={`mt-6 ${card}`} aria-labelledby="decide-heading">
+      <h2 id="decide-heading">{say('decide')}</h2>
+      {review.decisions.same_person && <p class="mt-3 max-w-3xl text-sm">{say('ask')}</p>}
+      <div class="mt-4 divide-y divide-border">
+        {offered.map(({ decision, blocks }) => <div class="py-5 first:pt-0 last:pb-0">
+          <h3 class="text-sm font-semibold">{say(`action.${decision}`)}</h3>
+          <p class="mt-1 max-w-3xl text-sm text-ink-muted">{help(decision)}</p>
+          {blocks.length > 0 ? <div class="mt-3 rounded-md border border-border bg-surface-sunken p-4 text-sm">
+            <p class="font-semibold">{say('refused')}</p>
+            <ul class="mt-2 list-disc space-y-1 pl-5">{blocks.map((block) => <li>{why(`block.${block}`)}</li>)}</ul>
+          </div> : confirmed && <form method="post" action={path(review.caseId)} class="mt-3 space-y-3">
+            <input type="hidden" name="action" value={decision} />
+            {review.profiles.map((profile) => <input type="hidden" name="profile" value={profile.id} />)}
+            <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required class="shrink-0" /><span>{confirmText(decision)}</span></label>
+            <button type="submit" class={button(decision)}>{say(`action.${decision}`)}</button>
+          </form>}
+        </div>)}
+      </div>
+    </section>
+  )}
+
+  {review.putBack && (
+    <section class={`mt-6 ${card}`} aria-labelledby="put-back-heading">
+      <h2 id="put-back-heading">{say('action.put_back')}</h2>
+      <p class="mt-2 max-w-3xl text-sm text-ink-muted">{say('help.put_back')}</p>
+      {review.putBack.blocks.length > 0 ? <div class="mt-3 rounded-md border border-border bg-surface-sunken p-4 text-sm">
+        <p class="font-semibold">{say('refused')}</p>
+        <ul class="mt-2 list-disc space-y-1 pl-5">{review.putBack.blocks.map((block) => <li>{why(`block.${block}`)}</li>)}</ul>
+      </div> : confirmed && <form method="post" action={path(review.caseId)} class="mt-3 space-y-3">
+        <input type="hidden" name="action" value="put_back" />
+        <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required class="shrink-0" /><span>{say('confirm.put_back')}</span></label>
+        <button type="submit" class={btnDanger}>{say('action.put_back')}</button>
+      </form>}
+    </section>
+  )}
+  </IdentityWorkspace>
+</Admin>

@@ -28,7 +28,8 @@ name are the same person.
    so an old code cannot survive a privilege reduction, logout, or concurrent change.
    A new account is compared by its confirmed email address only. If the address belongs to a
    profile or a household, also to a deleted one or in the past, or to a Planning Center
-   record, the request goes to review. Earlier gifts and registrations stay unattached: each
+   record, the request goes to review, and a super administrator decides under
+   [Sign-ups to check](people-households.md#sign-ups-to-check). Earlier gifts and registrations stay unattached: each
    needs its own proof, and an account that is newer than the record is not one. **My events**
    lists registrations with the confirmed address of the account, as before. If the name and
    email index is not up to date, the page asks for the same code again.

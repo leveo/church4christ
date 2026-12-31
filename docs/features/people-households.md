@@ -126,14 +126,48 @@ add under **People**. The profile holds an email address that nobody has confirm
 
 - **Sign-in** sends nothing to such an address. **Account recovery** can send a code, but the page then says only that
   the request was received. It does not open the profile.
-- **Sign-up** with the same address sends a code. After the code, the page says that the church needs to review the request,
-  because the address belongs to a profile. Staff have no page yet to finish that review.
+- **Sign-up** with the same address sends a code. After the code, the page says that an email with the next step will follow.
+  A super administrator then decides under [Sign-ups to check](#sign-ups-to-check). This is how an imported person gets access to
+  their profile.
 - **Sign-up with another address works.** It creates a separate account. The
   church then has two profiles for this person: the imported one with its household and history, and the new one, which
-  can sign in. Use the new one for tasks that need a sign-in, such as serving. The two cannot be merged yet, because
-  a merge needs two profiles that can both sign in.
+  can sign in. The two cannot be merged yet, because a merge needs two profiles that can both sign in. So ask people to sign up with
+  the address that the church has.
 
 Do not delete the imported profile to free its address: a deleted profile keeps it.
+
+#### Sign-ups to check
+
+**People → Sign-ups to check** lists people who confirmed an email address that the church already knows: a profile uses it or
+used it before, or a household or a Planning Center record has it. Only super administrators see the page, and a decision needs
+a confirmation of their own email address in the last ten minutes. Several requests from one address are one row and get one
+decision.
+
+Ask the person first, for example by phone. The same name or address proves nothing: families share addresses, and old
+addresses are given to new people.
+
+| Decision | What happens |
+| --- | --- |
+| **Same person** | The person can sign in and sees everything in the profile: household, children, gifts and registrations. The confirmed address becomes the address of the profile; another address stays on it as a contact. |
+| **Different person: new account** | The person gets a new, empty account. The profile keeps everything else but loses the address, and shows a placeholder address that no email reaches. |
+| **Decline** | No account is made. The email asks the person to use their own address or to contact the church office. |
+| **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has the link to sign up. |
+| **Close** | Offered when the address has an account by now. No email is sent. |
+
+After the first two decisions, volunteer applications that came with the newest name go to their teams.
+
+**Not possible now.** The page says why, and what to do:
+
+- **Same person** needs exactly one profile that is not deleted or merged. A profile with admin or finance rights, or whose
+  person leads something, must lose that role first; give it again afterwards.
+- **Same person** and **Different person** are refused when the profile has a confirmed email address or an open account
+  recovery. A confirmed address means that the owner can sign in with it.
+- A profile of another campus is decided under **All campuses**.
+
+**Putting an address back.** Open the decision under **Recently decided**. This works while nothing belongs to the new account:
+it is closed, and the earlier profile has its address again. Later the address stays with the new account.
+
+Every decision is in the identity audit history, with the numbers of the profile and the address but not the address itself.
 
 This is deliberately a **create-only** operation. It does not update or merge people,
 revive soft-deleted people, change an existing person's email, attach rows to an existing

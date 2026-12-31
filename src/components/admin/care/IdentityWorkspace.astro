@@ -8,6 +8,7 @@ const { locale } = Astro.props;
 const path = Astro.url.pathname;
 const links = [
   { href: '/admin/people', label: t(locale, 'admin.identityMerge.backToPeople'), icon: 'people' },
+  { href: '/admin/people/identity/signups', label: t(locale, 'admin.signupReview.title'), icon: 'people' },
   { href: '/admin/people/identity/merge', label: t(locale, 'admin.identityMerge.queue'), icon: 'people' },
   { href: '/admin/people/identity/recovery', label: t(locale, 'admin.identityRecovery.queue'), icon: 'lock' },
   { href: '/admin/people/identity/planning-center', label: isChinese(locale) ? 'Planning Center 同步' : 'Planning Center sync', icon: 'settings' },

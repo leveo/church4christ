@@ -1316,8 +1316,9 @@ email address only. An address that belongs to a profile, a household or a Plann
 when the profile is deleted or the address was used in the past. For an address with an account, the code signs the person in.
 
 **People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
-household or Planning Center record has the address. Their old request stays in the database and needs no action.
-People whom staff added or imported still cannot sign in with that address; see
+household or Planning Center record has the address. Requests that still wait are listed under
+[Sign-ups to check](#sign-ups-to-check).
+People whom staff added or imported can sign in only after a super administrator has decided about their sign-up; see
 [Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
 
 **If the code is deployed without the migration.** Sign-up stays safe, but some people are asked for the same code
@@ -1325,3 +1326,17 @@ again and again. Apply the migration; a new deployment is not needed.
 
 **Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter
 comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created meanwhile stay valid.
+
+### Sign-ups to check
+
+**What to do.** There is no migration. After the deployment, open **People → Sign-ups to check** as a super administrator. The list
+also has requests from before this version, so it can be long at first. Decide the newest ones first: those people are
+waiting for an answer.
+
+**What each decision does** is described in
+[Sign-ups to check](features/people-households.md#sign-ups-to-check). Each one sends the person an email, except
+**Close**. Check that email works before you decide many requests.
+
+**Going back.** Deploy the older code. Decisions stay valid, and open requests keep waiting, but there is no page for them.
+A profile whose address went to a different person keeps its placeholder address; put the address back **before** you go back,
+if you want to undo that.
