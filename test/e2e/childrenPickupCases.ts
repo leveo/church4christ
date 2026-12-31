@@ -165,6 +165,9 @@ export function childrenPickupCases() {
         for (const value of [0, 1]) expect((await change(value, staff)).status).toBe(303);
         const before = await settings();
         expect(before.map(row => row.key)).toEqual(['children.pickup_since', 'children.record_pickup']);
+        const oak = await family(db, 'Kit Dale');
+        expect(receipt(await admit(oak.url, await room(db, 'Kit Dale Room'), oak.members))).toBeTruthy();
+        expect(await page(SETTINGS + '&codes=1', { cookie: staff })).toContain('name="confirm"');
 
         await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (86, 'dale', 'Dale')").run();
         await upsertCampusMembership(db, { ...membership, campusId: 86 });
@@ -174,6 +177,8 @@ export function childrenPickupCases() {
           expect(html).toMatch(/id="children-pickup"[\s\S]*Record pickup[\s\S]*<\/section>/);
           expect(html).not.toContain('Check-in only');
           expect(html).not.toContain('name="pickup"');
+          // The question about unused codes is only for somebody who can answer it.
+          expect(await page(SETTINGS + '&codes=1', { cookie })).not.toContain('name="confirm"');
           for (const value of [0, 1]) expect((await change(value, cookie)).status).toBe(403);
           expect((await post(SETTINGS, 'action=record-pickup&pickup=0', { cookie })).status).toBe(403);
           expect(await settings()).toEqual(before);
@@ -333,6 +338,11 @@ export function childrenPickupCases() {
       const [closed] = await visits(db, member);
       expect(closed.checked_out_at).toBeTruthy();
       await record(false);
+      // A used code is nothing to compare any more.
+      const today = await page(TODAY, { cookie });
+      expect(today).toContain('Kit Oat 1');
+      expect(today).not.toContain(code);
+      expect(today).not.toContain(UNUSED);
 
       // A page from before the pickup starts nothing and confirms nothing.
       const refused = await (await post(oak.url, early)).text();
@@ -362,6 +372,32 @@ export function childrenPickupCases() {
       // The pages from before change nothing now either.
       for (const form of [early, ...devices]) expect(await (await post(oak.url, form)).text()).toContain(PRESENT);
       expect(await visits(db, member)).toEqual(present);
+    }));
+
+    it('does not confirm an old page because of a visit to another event or day', () => withDb(async db => {
+      const [event, other] = [await room(db, 'Kit Nook'), await room(db, 'Kit Yard')];
+      const oak = await family(db, 'Kit Rye');
+      const [member] = oak.members;
+      const early = fields(await page(oak.url), event, [member]);
+      const code = receipt(await (await post(oak.url, early)).text())!;
+      const [visit] = await visits(db, member);
+      await post(oak.url, `action=checkout&checkinId=${visit.id}&code=${code}`);
+      await record(false);
+      const refused = async () => {
+        const before = await visits(db, member);
+        const html = await (await post(oak.url, early)).text();
+        expect(html).toContain('reopen the household page');
+        expect(html).not.toContain(NO_CODE);
+        expect(await visits(db, member)).toEqual(before);
+      };
+      // The child is at another event now.
+      expect(await admit(oak.url, other, [member])).toContain(NO_CODE);
+      await refused();
+      // The child was at the same event late yesterday.
+      const late = (await visits(db, member)).find(row => row.event_id === other)!;
+      await overnight(db, late.id, 3);
+      await db.prepare('UPDATE checkins SET event_id = ? WHERE id = ?').bind(event, late.id).run();
+      await refused();
     }));
 
     it('keeps old visits for staff and their codes refused when it is turned on', () => withDb(async db => {
@@ -404,6 +440,9 @@ export function childrenPickupCases() {
       const data = new URLSearchParams([...form.matchAll(/name="([^"]*)" value="([^"]*)"/g)].map(match => [match[1], match[2]]));
       expect((await post(TODAY, data.toString(), { cookie })).headers.get('location')).toBe(TODAY);
       expect((await visits(db, oak.members[0])).map(row => !!row.checked_out_at)).toEqual([true, false]);
+      // Switched off once more, the list still has the visit whose code the kiosk refuses for its age.
+      await record(false);
+      expect(section(await page(TODAY, { cookie }), UNUSED)).toContain('Kit Fig 1');
     }));
 
     it('leaves a check-in without a code as it is', () => withDb(async db => {
