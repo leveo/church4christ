@@ -28,6 +28,13 @@ describe('Google Classroom participants read for staff', () => {
     expect(roster.participants.find((row) => row.externalUserId === 'hidden')?.displayName).toBeNull();
   });
 
+  it('refuses a page that lacks its list but has other fields, and takes an empty answer as an empty list', async () => {
+    const classroom = new FakeClassroom();
+    const answer = (body: unknown) => readGoogleClassroomRoster({ ...request(classroom), fetcher: async () => json(body) });
+    await expect(answer({ members: [{ userId: 's1' }] })).rejects.toMatchObject({ code: 'malformed_response' });
+    await expect(answer({})).resolves.toEqual({ participants: [], truncated: false, skippedCount: 0 });
+  });
+
   it('asks for an email address only with the optional permission, and never without it', async () => {
     const classroom = new FakeClassroom();
     classroom.addCourse('c1', 'Genesis').students.push({ id: 's1', name: 'Sam', email: 'Sam@Example.test' });

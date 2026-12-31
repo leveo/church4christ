@@ -115,7 +115,7 @@ const PAGE_VALUE = /^_|^(?:[^.]*_)?id$|Id$|_created$/;
 const PAGE_FIELDS = new Set([
   'action', 'op', 'intent', 'next', 'version', 'expectedVersion', 'rev', 'revision', 'stamp', 'request_key', 'visitCode', 'visitTime',
   'back', 'tab', 'scope', 'limit', 'idx', 'dir', 'make', 'find', 'force', 'decision', 'leader', 'provider', 'campus',
-  'rule_key', 'template_key', 'image_key', 'poster', 'table_ids', 'pos_open', 'participant', 'reg_answers', 'logistics_section', 'locale.enabled_form',
+  'rule_key', 'template_key', 'image_key', 'poster', 'table_ids', 'pos_open', 'participant', 'reg_answers', 'logistics_section', 'locale.enabled_form', 'link_version', 'courses_page',
 ]);
 const CREDENTIAL = /pass|secret|token|credential|private|(?<!country_)code$|api_?key/i;
 // Numbers of other records that a person types, not the page.

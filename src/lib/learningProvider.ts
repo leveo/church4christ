@@ -252,6 +252,11 @@ export interface LearningProvider {
   readonly provider: LearningProviderKind;
   /** What the reads of this adapter left out so far. One adapter serves one synchronization. */
   readonly leftOut?: LearningLeftOut;
+  /**
+   * How many rows a full page of submissions really has, or null before one was seen. A provider may
+   * send fewer rows than were asked for.
+   */
+  readonly submissionRowsPerPage?: () => number | null;
   healthCheck(request: LearningHealthRequest): Promise<LearningProviderHealth>;
   listCourses(request: LearningListCoursesRequest): Promise<LearningProviderPage<LearningCourse>>;
   syncCourse(request: LearningSyncCourseRequest): Promise<LearningCourse>;

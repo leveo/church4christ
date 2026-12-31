@@ -120,6 +120,9 @@ describe('community management in the built Worker', () => {
     const page = await get('/en/my/workflows', { cookie: member });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('Welcome contact');
+    const chinese = await (await get('/zh/my/workflows', { cookie: member })).text();
+    expect(chinese).toMatch(/<h1[^>]*>我的跟进任务<\/h1>/u);
+    expect(chinese).not.toContain('My follow-up tasks');
     const task = await env.DB.prepare(
       "SELECT id FROM workflow_tasks WHERE title='Welcome contact'",
     ).first<{ id: string }>();

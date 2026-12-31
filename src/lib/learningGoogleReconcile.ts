@@ -10,6 +10,7 @@ import type { LearningCredentialKeyRing } from './learningCredentials';
 import {
   LEARNING_MAX_ATOMIC_ENTITIES,
   LEARNING_MAX_RESERVED_D1_QUERIES,
+  learningContinueOrderSql,
   learningEligiblePersonSql,
   type LearningSyncCompletion,
 } from './learningDb';
@@ -161,8 +162,8 @@ async function preloadIdentities(
     JOIN people person ON person.id=identity.person_id
     WHERE identity.connection_id=?1 AND identity.status='active'
       AND ${learningEligiblePersonSql('person', 'connection.campus_id')}
-    ORDER BY identity.id LIMIT ?2`)
-    .bind(connectionId, LEARNING_MAX_ATOMIC_ENTITIES + 1)
+    ORDER BY ${learningContinueOrderSql('identity.person_id', '?1', '?3')} LIMIT ?2`)
+    .bind(connectionId, LEARNING_MAX_ATOMIC_ENTITIES + 1, externalCourseId)
     .all<Record<string, unknown>>();
   if (
     !result || !Array.isArray(result.results)

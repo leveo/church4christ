@@ -12,6 +12,7 @@ import {
   applyLearningLearnerResponseHeaders,
   formatLearningDateTime,
   formatLearningFileSize,
+  hasOlderLearningStatus,
 } from '../../../lib/learningLearnerUi';
 
 export const prerender = false;
@@ -124,6 +125,7 @@ const openResourceLabel = (title: string) => t(locale, 'learning.openResource').
         ) : course.lastSyncedAt && (
           <p class="mt-5 text-xs text-ink-subtle">{t(locale, 'learning.lastSynced', { date: formatLearningDateTime(course.lastSyncedAt, locale) })}</p>
         )}
+        {hasOlderLearningStatus(course) && <p class="mt-1 text-xs text-ink-subtle" data-older-status>{t(locale, 'learning.olderStatus')}</p>}
 
         <div class="learning-player">
           <aside class="learning-contents">

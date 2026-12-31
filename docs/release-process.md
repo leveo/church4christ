@@ -54,8 +54,8 @@ Version 1.9.0 adds Supabase forward file `0050_rls_all_tables.sql` and no D1 fil
 remains the latest D1 forward file.
 Version 1.9.1 adds no migrations; `0057_sms.sql` (D1) and `0050_rls_all_tables.sql` (Supabase) are
 the latest forward files in a release.
-Not released yet: `main` after 1.9.1 adds one pair for Learning, `0058_learning_unlink.sql` (D1) and
-`0052_learning_unlink.sql` (Supabase).
+Not released yet: `main` after 1.9.1 adds two pairs for Learning, `0058_learning_unlink.sql` and
+`0059_learning_sync_continue.sql` (D1), and `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql` (Supabase).
 
 ### The one exception: Supabase 0051
 
@@ -64,7 +64,7 @@ Not released yet: `main` after 1.9.1 adds one pair for Learning, `0058_learning_
 a tagged release, and it is safe because the file returns unchanged, under the same name and number, with
 the finance update. Databases that already ran it then skip it. It is not a precedent.
 
-- `0051` stays reserved. `0052_learning_unlink.sql` follows it, so the next new Supabase migration is `0053`. `test/node/heldMigration.test.ts` fails if another
+- `0051` stays reserved. `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql` follow it, so the next new Supabase migration is `0054`. `test/node/heldMigration.test.ts` fails if another
   file takes the number or if this one returns with different content.
 - Until 0051 returns, other migrations run before it on existing databases and after it on new ones. They must not
   depend on it, touch its tables, or change what it relies on: the constraint `giving_audit_events_action_check`, and
