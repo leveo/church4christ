@@ -182,7 +182,7 @@ the Workers Free plan was not measured.
   and one run 10 MB. The answers are not stored.
 
 The rest follows in the next runs. A course stops completely when its participants, assignments, and materials do
-not fit in one run, or not even one person's assignments do. The Learning page then names it and says that
+not fit in one run, or when the assignments of the person who comes next do not, even if others would fit. The Learning page then names it and says that
 the last sync stopped, and members keep the previous result. Start a new class for the next term, or link fewer people. A member's own pages show
 up to 4,000 activities and 4,000 attachments across all of their courses.
 

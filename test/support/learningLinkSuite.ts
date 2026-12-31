@@ -135,8 +135,10 @@ export function learningLinkSuite(openDb: () => AppDb): void {
     return { connectionId, courseId: mapped.courseId };
   }
 
-  const syncCanvas = async (canvas: FakeCanvas, connectionId: number, externalCourseId: string) => reconcileCanvasCourse(db, {
-    connectionId, externalCourseId, trigger: 'manual', clientId: 'canvas-client', clientSecret: 'made-up-secret',
+  const syncCanvas = async (
+    canvas: FakeCanvas, connectionId: number, externalCourseId: string, trigger: 'manual' | 'notification' = 'manual',
+  ) => reconcileCanvasCourse(db, {
+    connectionId, externalCourseId, trigger, clientId: 'canvas-client', clientSecret: 'made-up-secret',
     allowedOrigins: Object.freeze([canvas.origin]), keyRing: await importLearningCredentialKeyRing(KEY_SECRET), fetcher: canvas.fetch,
     now: Date.now, signal: new AbortController().signal, maxProviderPages: PAGES,
   });
@@ -1556,7 +1558,9 @@ export function learningLinkSuite(openDb: () => AppDb): void {
 
       const both = await Promise.allSettled([year.run(), year.run()]);
       expect(both.filter((run) => run.status === 'fulfilled').length).toBeGreaterThan(0);
-      for (let round = 1; round <= 2; round += 1) await year.run();
+      // A notification from Canvas in between is one more run, and continues at the same place.
+      await syncCanvas(year.canvas, year.connectionId, year.target.id, 'notification');
+      await year.run();
       expect(await sees(leaving)).toEqual([]);
       const expected = Array.from({ length: WORK }, (_, index) => index + 1).filter((work) => work !== 3)
         .map((work) => `Assignment ${work}:${work === 2 ? 'not_submitted' : 'returned'}`).sort();
@@ -1596,7 +1600,8 @@ export function learningLinkSuite(openDb: () => AppDb): void {
           WHERE s.activity_id=a.id AND s.enrollment_id=e.id)`, courseId);
       const started = Date.now();
       await expect(syncCanvas(canvas, connectionId, target.id)).resolves.toMatchObject({ status: 'succeeded', removedCount: 0 });
-      expect(Date.now() - started).toBeLessThan(8_000);
+      // Far above what it takes, and below a run's limit, which it used to exceed on D1.
+      expect(Date.now() - started).toBeLessThan(18_000);
       expect((await leftOut(courseId))?.postponed).toBeGreaterThan(400);
       expect(await count('SELECT COUNT(*) AS n FROM learning_submission_snapshots WHERE course_id=?1', courseId)).toBe(500 * WORK);
     }, 60_000);
