@@ -132,6 +132,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'signup.codeLabel': 'Kod pengesahan',
   'signup.verify': 'Sahkan dan teruskan',
   'signup.invalidCode': 'Kod itu tidak sah, telah tamat tempoh atau sudah digunakan. Semak e-mel dan cuba lagi.',
+  'signup.retryCode': 'Proses ini belum dapat diselesaikan. Kod anda masih sah: sila masukkan sekali lagi.',
   'signup.reviewTitle': 'Kami sedang menyemak akaun anda',
   'signup.reviewBody': 'E-mel anda telah disahkan, tetapi kami perlu menyemak padanan akaun sebelum anda boleh log masuk. Kami akan menghubungi anda tentang langkah seterusnya.',
   'signup.haveAccount': 'Sudah mempunyai akaun?',

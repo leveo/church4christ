@@ -131,7 +131,10 @@ async function cleanSignupPerson(db: AppDb, input: {
   campusId: number;
   signupOperationId: string;
   contactPointId: number;
+  sourceRecordId: number;
 }): Promise<number | null> {
+  // A new account says nothing about a record that is older than itself. Only a record that came later, or the
+  // one this sign-up was made for, may be attached with the sign-up as proof; an older one goes to review.
   return db.prepare(`SELECT signup.result_person_id FROM identity_account_operations signup
     JOIN identity_challenges c ON c.id=signup.challenge_id
     JOIN identity_account_proof_uses proof ON proof.operation_id=signup.operation_id AND proof.challenge_id=signup.challenge_id
@@ -145,8 +148,10 @@ async function cleanSignupPerson(db: AppDb, input: {
       AND (SELECT COUNT(*) FROM person_contact_links l WHERE l.contact_point_id=c.contact_point_id AND l.ended_at IS NULL)=1
       AND NOT EXISTS (SELECT 1 FROM household_contact_links h WHERE h.campus_id=?2 AND h.contact_point_id=c.contact_point_id AND h.ended_at IS NULL)
       AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active' AND p.auth_disabled_at IS NULL
-      AND redirect.loser_person_id IS NULL`)
-    .bind(input.signupOperationId, input.campusId, input.contactPointId).first<number>('result_person_id');
+      AND redirect.loser_person_id IS NULL
+      AND EXISTS (SELECT 1 FROM identity_source_records s WHERE s.id=?4 AND (s.created_at>proof.created_at
+        OR EXISTS (SELECT 1 FROM identity_business_intents bi WHERE bi.source_record_id=s.id AND bi.signup_operation_id=signup.operation_id)))`)
+    .bind(input.signupOperationId, input.campusId, input.contactPointId, input.sourceRecordId).first<number>('result_person_id');
 }
 
 async function markReview(db: AppDb, op: ClaimOperation): Promise<{ status: 'review'; operationId: string }> {
@@ -225,7 +230,7 @@ export async function completeSourceClaim(db: AppDb, env: IdentityAuthEnv, input
     proofKind = 'claim_owner';
   } else if (op.expected_owner_person_id === null && input.signupOperationId) {
     personId = await cleanSignupPerson(db, { campusId: op.campus_id, signupOperationId: input.signupOperationId,
-      contactPointId: op.expected_contact_point_id });
+      contactPointId: op.expected_contact_point_id, sourceRecordId: op.source_record_id });
     if (personId !== null) proofKind = 'clean_signup';
   }
   if (personId === null || proofKind === null) return markReview(db, op);

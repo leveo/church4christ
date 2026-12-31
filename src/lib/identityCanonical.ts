@@ -48,6 +48,44 @@ export async function refreshIdentityPersonCanonicalKeys(
   }
 }
 
+const REINDEX_BATCH = 256;
+const REINDEX_ROUNDS = 4;
+
+/**
+ * Refreshes up to 1,024 rows, so that a sign-up can finish the index after a large change instead of meeting it
+ * again and again. Each round is one read and one batch, because D1 Free allows 50 queries per request. A batch
+ * that meets a concurrent person edit is repeated row by row for a small part.
+ */
+export async function reindexIdentityPersonCanonicalKeysWithin(db: AppDb): Promise<CanonicalRefreshResult> {
+  let refreshed = 0;
+  try {
+    for (let round = 0; round < REINDEX_ROUNDS; round++) {
+      const stale = await db.prepare(`SELECT k.person_id,p.email,p.display_name FROM identity_person_canonical_keys k
+        JOIN people p ON p.id=k.person_id WHERE k.is_current=0 ORDER BY k.person_id LIMIT ?1`)
+        .bind(REINDEX_BATCH + 1).all<StalePerson>();
+      const selected = stale.results.slice(0, REINDEX_BATCH);
+      if (selected.length > 0) await db.batch(selected.map((row) => exactKeyStatement(db, row)));
+      refreshed += selected.length;
+      if (stale.results.length <= REINDEX_BATCH) return Object.freeze({ complete: true, refreshed, failed: false });
+    }
+    return Object.freeze({ complete: false, refreshed, failed: false });
+  } catch {
+    const rest = await refreshIdentityPersonCanonicalKeys(db);
+    return Object.freeze({ ...rest, refreshed: refreshed + rest.refreshed });
+  }
+}
+
+/**
+ * Completes the index row of a person created earlier in the same batch, whose id is not known yet. The insert
+ * trigger on people has already written the row with its source values.
+ */
+export function newIdentityPersonCanonicalKeyStatement(db: AppDb, input: { email: string; displayName: string }) {
+  return db.prepare(`UPDATE identity_person_canonical_keys SET legacy_email_key=?1,normalized_name_key=?2,
+      normalization_version=?3,is_current=1,updated_at=datetime('now')
+    WHERE person_id=(SELECT id FROM people WHERE email=?4)`)
+    .bind(normalizeEmail(input.email), normalizeName(input.displayName), IDENTITY_CANONICAL_NORMALIZATION_VERSION, input.email);
+}
+
 /** Maintenance entrypoint for setup/admin jobs; request paths use one bounded batch. */
 export async function reindexIdentityPersonCanonicalKeys(db: AppDb, maxBatches = 10_000): Promise<number> {
   if (!Number.isSafeInteger(maxBatches) || maxBatches < 1) throw new Error('identity_canonical_reindex_invalid');

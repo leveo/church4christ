@@ -21,7 +21,7 @@ import { LOCALES, type Locale, type SupportedLocale } from './locales';
 import { parseAdminAreasForRole } from './adminAreas';
 import { normalizeEmail } from './identityNormalize';
 import { hasRecentStepUp, type SessionAssurance } from './sessionAssurance';
-import { hasEmailIdentityCollision } from './identityCollision';
+import { hasEmailIdentityCollision, staffContactPointStatement } from './identityCollision';
 import { isUniqueViolation } from './dbErrors';
 
 type Role = PersonInput['role'];
@@ -236,10 +236,9 @@ export async function savePerson(
     ];
     appendMembershipColumns(cols, binds, input);
     await db.batch([
-      // Plain INSERT (rather than ON CONFLICT) makes a contact-only race fail
-      // closed and rolls the whole batch back.
-      db.prepare(`INSERT INTO contact_points(kind, normalized_value, display_value)
-        VALUES('email', ?1, ?2)`).bind(normalizedEmail, input.email.trim()),
+      // Fails and rolls the whole batch back if somebody started to use the
+      // address after the check above.
+      staffContactPointStatement(db, { normalized: normalizedEmail, display: input.email.trim() }),
       db.prepare(`INSERT INTO people (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...binds),
       db.prepare(`INSERT INTO person_contact_links(person_id, contact_point_id, kind, source, notification_enabled)
         SELECT p.id, c.id, 'email', 'admin_people', 1

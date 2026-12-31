@@ -131,6 +131,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "signup.codeLabel": "Mã xác minh",
   "signup.verify": "Xác minh và tiếp tục",
   "signup.invalidCode": "Mã không hợp lệ, đã hết hạn hoặc đã được dùng. Hãy kiểm tra email và thử lại.",
+  "signup.retryCode": "Hiện chưa thể hoàn tất. Mã của bạn vẫn còn hiệu lực: vui lòng nhập lại.",
   "signup.reviewTitle": "Chúng tôi đang xem xét tài khoản của bạn",
   "signup.reviewBody": "Email của bạn đã được xác minh, nhưng chúng tôi cần xem xét việc khớp tài khoản trước khi đăng nhập. Chúng tôi sẽ liên hệ với bạn về bước tiếp theo.",
   "signup.haveAccount": "Đã có tài khoản?",
