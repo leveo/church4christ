@@ -172,9 +172,30 @@ describe('message headers', () => {
     expect(Math.abs(Date.parse(date) - Date.now())).toBeLessThan(60_000);
   });
 
-  it('keeps the Message-ID well formed when the sender address is not', () => {
-    expect(only(headers('serve@church.example>\r\nBcc: x'), 'Message-ID')).toMatch(/^<[0-9a-f-]{36}@[A-Za-z0-9.-]+>$/);
-    expect(only(headers('serve@'), 'Message-ID')).toMatch(/^<[0-9a-f-]{36}@church4christ\.invalid>$/);
+  it.each([
+    'serve@', 'serve', 'serve@.church.example', 'serve@church.example.', 'serve@church..example', 'serve@-church.example',
+    'serve@教会.example', 'serve@教会.公司', `serve@${'a'.repeat(64)}.example`, `serve@${'church.'.repeat(200)}example`,
+    'Church <serve@church.example>', 'serve@church.example\n', 'serve@church.example>\r\nBcc: x',
+  ])('keeps the Message-ID valid for the sender setting %j', (from) => {
+    expect(only(headers(from), 'Message-ID')).toMatch(/^<[0-9a-f-]{36}@church4christ\.invalid>$/);
+  });
+
+  it('gives messages of the same millisecond different Message-IDs', () => {
+    vi.useFakeTimers({ now: new Date('2026-01-02T03:04:05.678Z') });
+    try {
+      const all = Array.from({ length: 200 }, () => headers('serve@church.example'));
+      expect(new Set(all.map((lines) => only(lines, 'Message-ID'))).size).toBe(200);
+      expect(only(all[0], 'Date')).toBe('Fri, 02 Jan 2026 03:04:05 +0000');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('adds no header through the sender, recipient, name or subject', () => {
+    const evil = '\r\nBcc: evil@example.com\nX-Evil: 1\rX-Evil: 2';
+    const mime = buildMime(`serve@church.example>${evil}`, { ...base, to: `a@example.com${evil}`, toName: `Ann${evil}`, subject: `Hi${evil}` });
+    const names = mime.split('\r\n\r\n')[0].split(/\r\n|\r|\n/).map((line) => line.split(':')[0]);
+    expect(names).toEqual(['From', 'To', 'Subject', 'Date', 'Message-ID', 'MIME-Version', 'Content-Type']);
   });
 });
 

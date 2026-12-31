@@ -120,11 +120,15 @@ function dispositionFilename(raw: string): string {
   return `filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-/** A new, globally unique Message-ID (RFC 5322) under the sender's domain. Cloudflare
- *  documents that its email service refuses a raw message without one. */
+/** Labels of letters, digits and inner hyphens, joined by single dots. */
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+
+/** A new, globally unique Message-ID (RFC 5322) under the sender's domain, or under a
+ *  reserved one when the sender setting has no plain host name. Cloudflare documents that
+ *  its email service refuses a raw message without a Message-ID. */
 function messageId(from: string): string {
-  const domain = from.slice(from.lastIndexOf('@') + 1).replace(/[^A-Za-z0-9.-]/g, '');
-  return `<${crypto.randomUUID()}@${domain || 'church4christ.invalid'}>`;
+  const domain = /@([^@]*)$/.exec(from)?.[1] ?? '';
+  return `<${crypto.randomUUID()}@${HOST_NAME.test(domain) ? domain : 'church4christ.invalid'}>`;
 }
 
 /** Build the MIME message: multipart/alternative (base64 text + html parts), wrapped
