@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { IDENTITY_CHALLENGE_MINUTES } from './identityAuth';
 import { pickLocaleFromHeader, type SupportedLocale } from './locales';
 
 /** Locale-free emailed links take their language from the request. Pass `locale` to follow the
@@ -17,7 +18,7 @@ export function tokenPagePresentation(
   return {
     locale,
     title: t(locale, `${prefix}.title`),
-    body: t(locale, `${prefix}.body`, { site: t(locale, 'site.name'), email }),
+    body: t(locale, `${prefix}.body`, { site: t(locale, 'site.name'), email, minutes: IDENTITY_CHALLENGE_MINUTES }),
     action: kind === 'attendance' ? '' : t(locale, `${prefix}.${state === 'confirm' ? 'button' : 'retry'}`),
     retryHref: `/${locale}/signin`,
   };

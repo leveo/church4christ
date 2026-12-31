@@ -113,6 +113,18 @@ than published to npm.
 
 ### Fixed
 
+- **Signing in with the emailed link works again.** After opening the link, the **Sign in** button answered
+  "Forbidden", even for a new and valid link. The button that stops an account recovery and the volunteer
+  application form failed in the same way. **Affected: every church on v1.2.0 to v1.9.1**, seen in Chrome; other
+  browsers that follow the same web standard should behave alike. These pages told the browser to hide where a form
+  came from, and the site's protection against forged forms then refused it. That protection is unchanged, and no
+  other site is ever told the link. **What to do:** update as soon as you can. There is no migration and no setting
+  to change; anyone who could not sign in asks for a new link after the update.
+- **A refused form explains itself.** When the site refuses a form because the browser did not confirm that it came
+  from this site, a page now says that nothing was changed and what to do, in all 12 languages, instead of one bare
+  line in English. The ten languages other than English and Chinese were translated with AI help.
+- **The sign-in pages state the right time.** They said that a link is valid for 15 minutes; since v1.2.0 it has been
+  10. The time itself is unchanged, and the pages now take the number from the code.
 - **Authorizing accepts the full answer of Google and Canvas.** The return address may contain documented
   extra values such as the granted scopes; it used to be refused.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a

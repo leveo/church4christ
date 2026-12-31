@@ -5,6 +5,8 @@ import { hasValidIdentityVerificationSecret } from './identitySecret';
 export type IdentityAuthEnv = { IDENTITY_VERIFICATION_SECRET?: string };
 export type IdentityChallengePurpose = 'login' | 'signup' | 'claim' | 'contact_change' | 'recovery' | 'step_up';
 export type IdentityChallengeSource = 'web' | 'mobile_web' | 'kiosk' | 'admin' | 'provider';
+/** How long an emailed sign-in link or code can be used. The texts take the number from here. */
+export const IDENTITY_CHALLENGE_MINUTES = 10;
 const trustedRequestContextBrand: unique symbol = Symbol('identity_trusted_request_context');
 export type IdentityTrustedRequestContext = Readonly<{ cfConnectingIp: string | null; deviceId: string | null; [trustedRequestContextBrand]: true }>;
 type ChallengeKind = 'otp' | 'link';
@@ -42,7 +44,7 @@ function clock(value?: string): { now: string; expiry: string; rateExpiry: strin
   const instant = value === undefined ? new Date() : new Date(`${value.replace(' ', 'T')}Z`);
   if (!Number.isFinite(instant.getTime()) || (value !== undefined && format(instant) !== value)) throw new Error('identity_clock_invalid');
   const now = format(instant);
-  const expires = new Date(instant.getTime() + 10 * 60_000);
+  const expires = new Date(instant.getTime() + IDENTITY_CHALLENGE_MINUTES * 60_000);
   instant.setUTCMinutes(Math.floor(instant.getUTCMinutes() / 15) * 15, 0, 0);
   const window = format(instant);
   instant.setUTCMinutes(instant.getUTCMinutes() + 15);

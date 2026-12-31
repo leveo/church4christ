@@ -32,6 +32,7 @@ import { loadSessionPerson, loadSessionUserByEmail, type SessionPerson } from '.
 import { canAccess, classifyRoute, regEventStaffGate } from './lib/routePolicy';
 import { adminAreaForPath, hasAreaAccess } from './lib/adminAreas';
 import { requireRegRole } from './lib/regAccess';
+import { blockedSubmission } from './lib/blockedSubmission';
 import { hasValidMutationProvenance } from './lib/csrf';
 import { assertRowLockSupport } from './lib/appDb';
 import { openDb, type DbEnv } from './lib/dbProvider';
@@ -307,12 +308,7 @@ const handleRequest = (async (context, next) => {
     // the endpoint's raw-body HMAC boundary; no other current or future webhook
     // inherits that exemption. SameSite=Lax remains a browser-session backstop.
     if (!hasValidMutationProvenance(context.request)) {
-      const res = new Response('Forbidden', {
-        status: 403,
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-      });
-      applySecurityHeaders(res.headers);
-      return finish(res);
+      return finish(await blockedSubmission(context.request, localeSettings));
     }
 
     // Session: reload the person row every request so deactivation / soft-delete /
@@ -539,11 +535,14 @@ const handleRequest = (async (context, next) => {
     if (!isAsset) {
       applySecurityHeaders(res.headers);
       // Bearer-token URLs and the Team OTP continuation must never be cached or
-      // sent as referrers. This runs after the baseline helper because its
+      // sent in a referrer. This runs after the baseline helper because its
       // general policy is intentionally less strict for ordinary public pages.
       if (/^\/auth\/[^/]+\/?$/u.test(pathname) || /^\/recovery-veto\/[^/]+\/?$/u.test(rest) || rest === '/serve/apply') {
         res.headers.set('cache-control', 'no-store');
-        res.headers.set('referrer-policy', 'no-referrer');
+        // Only the site's own address is sent, never the token in the path. Not
+        // no-referrer: browsers then post the page's own form with `Origin: null`,
+        // which the same-origin check above must refuse.
+        res.headers.set('referrer-policy', 'strict-origin');
         res.headers.set('x-content-type-options', 'nosniff');
       }
       // Any page rendered with a user is personal — never store it in a shared
