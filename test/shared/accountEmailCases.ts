@@ -344,7 +344,7 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       expect(await listed()).toEqual(await getIdentityRecoveryCase(getDb(), 1, caseId));
     });
 
-    it('records the time after sending, not the start of the run', async () => {
+    it('records the time after sending', async () => {
       const y = ++year;
       const { caseId } = await recovery(y);
       vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(y, 0, 1, 1) });

@@ -54,7 +54,7 @@ export async function prepareIdentityRecoveryNotification(db: AppDb, env: Identi
   const payload = input.category === 'hold_old_contact'
     ? await encryptIdentityRecoveryPayload(material, input.vetoToken ?? '')
     : null;
-  // A block link belongs to one approval, so its notice is never left out silently.
+  // A block link belongs to one approval, so its notice is stored together with that approval.
   return db.prepare(`INSERT INTO identity_recovery_notification_outbox
       (case_id,category,contact_point_id,recipient_hash,locale,payload_key_id,payload_ciphertext)
     VALUES(?1,?2,?3,?4,?5,?6,?7)
@@ -138,7 +138,7 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
       errorCode = 'payload_invalid';
     }
     if (ok) {
-      // The waiting period counts from here, so this is the time after sending, not of the run.
+      // The waiting period counts from here, so this is the time after sending.
       const sentAt = input.now ?? format(new Date());
       const acknowledged = await db.prepare(`UPDATE identity_recovery_notification_outbox
         SET state='sent',lease_token_hash=NULL,lease_expires_at=NULL,last_error_code=NULL,sent_at=?1
