@@ -49,6 +49,7 @@ import {
   followsSoleCampus,
   isLearningSetup,
   isRead,
+  isAttendanceLink,
   isStaffRoute,
   pageCampusChanged,
   pageCampusOf,
@@ -439,10 +440,11 @@ const handleRequest = (async (context, next) => {
 
     // Global/backend gates are the ceiling; a campus may turn additional modules
     // off but can never enable a globally disabled or backend-incompatible one.
+    const installed = modules;
     if (campusContext.mode === 'campus') {
       modules = narrowCampusModules(campusContext.moduleSwitches ?? [], modules);
       context.locals.modules = modules;
-      if (mod && !modules.has(mod)) {
+      if (mod && !modules.has(mod) && !isAttendanceLink(rest)) {
         const rendered = await context.rewrite('/404');
         const res = new Response(rendered.body, { status: 404, headers: rendered.headers });
         applySecurityHeaders(res.headers);
@@ -455,13 +457,16 @@ const handleRequest = (async (context, next) => {
     // available. A failed read leaves every window open (the on/off switch above
     // is the safety gate; a window is a convenience).
     let publicModules: Set<string> = modules;
+    let attendanceClosed = false;
     try {
-      publicModules = publicModuleSet(modules, await getModuleWindows(db), todayInTz());
+      const windows = await getModuleWindows(db);
+      publicModules = publicModuleSet(modules, windows, todayInTz());
+      attendanceClosed = isAttendanceLink(rest) && !publicModuleSet(installed, windows, todayInTz()).has('groups');
     } catch {
       publicModules = modules;
     }
     context.locals.publicModules = publicModules;
-    if (mod && modules.has(mod) && !publicModules.has(mod) && isPublicModulePath(rest, mod)) {
+    if (attendanceClosed || (mod && modules.has(mod) && !publicModules.has(mod) && isPublicModulePath(rest, mod))) {
       const rendered = await context.rewrite('/404');
       const res = new Response(rendered.body, { status: 404, headers: rendered.headers });
       applySecurityHeaders(res.headers);

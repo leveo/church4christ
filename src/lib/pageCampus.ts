@@ -36,6 +36,9 @@ export const followsSoleCampus = ({ pathname, searchParams }: URL): boolean =>
   pathname.startsWith('/kiosk/') || isLearningSetup(pathname)
   || (/^\/admin\/children\/?$/.test(pathname) && ['events', 'kiosk'].includes(searchParams.get('tab') ?? ''));
 
+/** The emailed attendance link. It names no campus, so the page checks the campus of its group. */
+export const isAttendanceLink = (rest: string): boolean => /^\/attendance\/(?!o\/)[^/]+\/?$/.test(rest);
+
 export const isRead = (method: string): boolean => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
 
 /** The value a page carries: the campus id, or `all`. */
