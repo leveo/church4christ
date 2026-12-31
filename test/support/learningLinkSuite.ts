@@ -1657,7 +1657,12 @@ export function learningLinkSuite(openDb: () => AppDb): void {
       const started = Date.now();
       const clock = vi.spyOn(Date, 'now');
       const endless = async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (!String(input).includes('/studentSubmissions')) return classroom.fetch(input, init);
+        if (!String(input).includes('/studentSubmissions')) {
+          const other = await classroom.fetch(input, init);
+          // The other lists count for the same limit.
+          if (limit !== 'bytes' || !String(input).includes('/students')) return other;
+          return new Response((await other.text()).padEnd(1_000_000), other);
+        }
         pages += 1;
         if (limit === 'time') clock.mockReturnValue(started + pages * 5_000);
         return new Response(JSON.stringify({
@@ -1668,7 +1673,7 @@ export function learningLinkSuite(openDb: () => AppDb): void {
         await expect(sync(mapped, endless)).rejects.toMatchObject({ code: limit === 'time' ? 'timeout' : 'pagination_limit' });
       } finally { clock.mockRestore(); }
       if (limit === 'time') expect(pages).toBeLessThanOrEqual(6);
-      else if (limit === 'bytes') expect(pages).toBe(11);
+      else if (limit === 'bytes') expect(pages).toBe(10);
       else expect(pages).toBeGreaterThan(30);
       expect(pages).toBeLessThanOrEqual(PAGES);
     });

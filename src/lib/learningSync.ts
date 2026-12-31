@@ -376,6 +376,9 @@ async function readSubmissions(input: {
         entityKind: 'submission',
         afterPage: (count) => {
           pagesRead = count;
+          if (budget.rawBytes + own.rawBytes > operation.maxRawBytes) {
+            throw new LearningSynchronizationError('pagination_limit', operation.scope.provider);
+          }
           const more = Math.max(1, pagesFor(group) - count);
           if (!forced && more - pages > freePages()) throw new PagesShortError();
           if (first) {
