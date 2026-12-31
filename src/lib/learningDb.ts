@@ -778,7 +778,11 @@ const KEPT_PAYLOAD: readonly PayloadColumn[] = [['scope', 'TEXT'], ['first_id', 
  */
 function keptSql(kept: string) {
   const some = (condition: string): string => `EXISTS (SELECT 1 FROM ${kept} k WHERE ${condition})`;
-  const shared = (id: string): string => `NOT ${some(`k.scope='withheld' AND k.first_id=${id}`)}`;
+  // These two sets are read once per statement. Asking them again for every stored row would make a
+  // large class, where hundreds of people wait for the next run, too slow to be written.
+  const shared = (id: string): string => `${id} NOT IN (SELECT k.first_id FROM ${kept} k WHERE k.scope='withheld')`;
+  const waiting = (enrollmentId: string): string => `${enrollmentId} IN (SELECT k.second_id FROM ${kept} k
+      WHERE k.scope='submission' AND k.first_id IS NULL AND k.second_id IS NOT NULL)`;
   const named = (id: string): string => some(`(k.scope='activity' AND k.first_id=${id})
       OR (k.scope='activities' AND substr(${id},1,length(k.first_id))=k.first_id)`);
   const person = (enrollmentId: string): string => some(
@@ -790,7 +794,8 @@ function keptSql(kept: string) {
     resource: (activityId: string, resourceId: string): string => `(${shared(activityId)} AND (${named(activityId)}
       OR ${some(`k.scope='resource' AND (k.first_id IS NULL OR k.first_id=${activityId})
         AND (k.second_id IS NULL OR k.second_id=${resourceId})`)}))`,
-    submission: (activityId: string, enrollmentId: string): string => `(${shared(activityId)} AND (${named(activityId)}
+    submission: (activityId: string, enrollmentId: string): string => `(${shared(activityId)} AND (${waiting(enrollmentId)}
+      OR ${named(activityId)}
       OR ${person(enrollmentId)}
       OR ${some(`k.scope='submission' AND (k.first_id IS NULL OR k.first_id=${activityId})
         AND (k.second_id IS NULL OR k.second_id=${enrollmentId})`)}))`,

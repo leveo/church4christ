@@ -1372,33 +1372,33 @@ export function learningLinkSuite(openDb: () => AppDb): void {
     const LINKED = 40;
     const WORK = 60;
     /** Synchronizes until nobody waits; every run must bring somebody new, and never lose anybody. */
-    async function untilComplete(courseId: number, synchronize: () => Promise<unknown>): Promise<readonly number[]> {
+    async function untilComplete(courseId: number, synchronize: () => Promise<unknown>, everyone = LINKED, work = WORK): Promise<readonly number[]> {
       const waiting: number[] = [];
-      for (let round = 1; round <= 45; round += 1) {
+      for (let round = 1; round <= 15; round += 1) {
         await expect(synchronize()).resolves.toMatchObject({ status: 'succeeded' });
         const postponed = (await leftOut(courseId))?.postponed ?? 0;
         const complete = await count(`SELECT COUNT(*) AS n FROM (SELECT enrollment_id FROM learning_submission_snapshots
-          WHERE course_id=?1 GROUP BY enrollment_id HAVING COUNT(*)=${WORK}) complete`, courseId);
+          WHERE course_id=?1 GROUP BY enrollment_id HAVING COUNT(*)=${work}) complete`, courseId);
         waiting.push(postponed);
         expect(await count('SELECT COUNT(DISTINCT enrollment_id) AS n FROM learning_submission_snapshots WHERE course_id=?1', courseId)).toBe(complete);
-        if (complete === LINKED) return waiting;
+        if (complete === everyone) return waiting;
       }
       throw new Error(`still incomplete after ${waiting.length} runs`);
     }
 
-    async function canvasYear(host: string) {
+    async function canvasYear(host: string, people = LINKED, assignments = WORK) {
       const canvas = new FakeCanvas(`https://${host}.example`);
       const target = canvas.addCourse(`pages-${nextId += 1}`, 'Pages');
-      target.assignments = WORK;
-      target.students = Array.from({ length: LINKED }, (_, index) => String(5_000 + index));
-      for (const student of target.students) for (let work = 1; work <= WORK; work += 1) target.returned.add(`${work}/${student}`);
+      target.assignments = assignments;
+      target.students = Array.from({ length: people }, (_, index) => String(5_000 + index));
+      for (const student of target.students) for (let work = 1; work <= assignments; work += 1) target.returned.add(`${work}/${student}`);
       const { connectionId, courseId } = await canvasCourse(canvas, target.id);
       const learners: number[] = [];
       for (const externalUserId of target.students) {
         learners.push(await person('Pages'));
         await linkLearningIdentity(db, { connectionId, provider: 'canvas', externalUserId, personId: learners.at(-1)!, actorPersonId: STAFF });
       }
-      return { canvas, target, courseId, learners, run: () => syncCanvas(canvas, connectionId, target.id) };
+      return { canvas, target, connectionId, courseId, learners, run: () => syncCanvas(canvas, connectionId, target.id) };
     }
 
     it('finishes on Canvas with 50 rows per page in the second run, and postponed people keep their status', async () => {
@@ -1458,6 +1458,133 @@ export function learningLinkSuite(openDb: () => AppDb): void {
         expect(await read()).toBe(LINKED - silent.size);
       } finally { classroom.pageLimit = 100; }
     });
+
+    /** Canvas where everyone wrote long answers. `characters` says how long, and `slow` people's pages arrive late. */
+    async function canvasEssays(host: string, characters: (index: number) => number, slow = 0, people = LINKED, assignments = WORK) {
+      const year = await canvasYear(host, people, assignments);
+      const indexOf = (student: unknown) => Number(student) - 5_000;
+      year.target.alter = (list, row) => (list === 'submissions' ? { ...row, body: 'x'.repeat(characters(indexOf(row.user_id))) } : row);
+      const { fetch: answer } = year.canvas;
+      Object.assign(year.canvas, {
+        fetch: async (input: RequestInfo | URL) => {
+          const asked = new URL(String(input)).searchParams.get('student_ids[]');
+          if (asked !== null && indexOf(asked) < slow) await new Promise((resolve) => { setTimeout(resolve, 40); });
+          return answer(input);
+        },
+      });
+      return year;
+    }
+
+    it('does not leave the people who come first waiting for ever when their long answers arrive last', async () => {
+      const year = await canvasEssays('canvas-slow-essays', (index) => (index < 10 ? 9_000 : 3_000), 10);
+      expect((await untilComplete(year.courseId, year.run)).length).toBeLessThanOrEqual(3);
+    });
+
+    it('reads fewer people at once when the answers of one group are too long for a run', async () => {
+      const year = await canvasEssays('canvas-long-essays', () => 9_500, 0, 57, 80);
+      expect((await untilComplete(year.courseId, year.run, 57, 80)).length).toBeLessThanOrEqual(6);
+    });
+
+    it('stops instead of reporting success while the people who come first never fit', async () => {
+      const year = await canvasYear('canvas-first-never-fits');
+      const { fetch: answer } = year.canvas;
+      // Whoever reads the first person gets a next page for ever; the others are answered as usual.
+      let extra = 2;
+      const canvas = Object.assign(Object.create(year.canvas), {
+        origin: year.canvas.origin,
+        fetch: async (input: RequestInfo | URL) => {
+          const url = new URL(String(input));
+          if (url.searchParams.get('student_ids[]') !== '5000') return answer(input);
+          const body = url.searchParams.has('page') ? '[]' : await (await answer(input)).text();
+          url.searchParams.set('page', String(extra += 1));
+          return new Response(body, { headers: { link: `<${url}>; rel="next"` } });
+        },
+      }) as FakeCanvas;
+      await expect(syncCanvas(canvas, year.connectionId, year.target.id)).rejects.toMatchObject({ code: 'pagination_limit' });
+    });
+
+    it('stays right when the class changes, fails, or is synchronized twice between two parts', async () => {
+      const year = await canvasYear('canvas-between-parts');
+      await year.run();
+      year.canvas.pageLimit = 50;
+      await year.run();
+      const [{ next }] = await rows('SELECT MAX(continue_from) AS next FROM learning_sync_runs WHERE course_id=?1', year.courseId);
+      const waiting = year.learners.indexOf(Number(next));
+      expect(waiting).toBeGreaterThan(0);
+      const leaving = year.learners[waiting];
+      const account = year.target.students[waiting];
+
+      // The account of the person who comes next now belongs to somebody else.
+      const course = (await getLearningStaffCourse(db, year.courseId))!;
+      const old = (await listLearningStaffLinks(db, course)).find((row) => row.personId === leaving)!;
+      expect(await unlinkLearningIdentity(db, {
+        connectionId: year.connectionId, identityLinkId: old.identityLinkId, externalUserId: account,
+        personId: leaving, version: old.version, actorPersonId: STAFF,
+      })).not.toBeNull();
+      const newcomer = await person('Between');
+      await linkLearningIdentity(db, { connectionId: year.connectionId, provider: 'canvas', externalUserId: account, personId: newcomer, actorPersonId: STAFF });
+      expect(await sees(leaving)).toEqual([]);
+      expect(await sees(newcomer)).toEqual([]);
+      // Meanwhile one assignment is limited to one student, and another is taken back for everyone.
+      year.target.individually.set(3, [account]);
+      for (const student of year.target.students) year.target.returned.delete(`2/${student}`);
+
+      const before = await everythingStored(year.courseId);
+      const { fetch: answer } = year.canvas;
+      const failing = Object.assign(Object.create(year.canvas), {
+        origin: year.canvas.origin,
+        fetch: async (input: RequestInfo | URL) => (new URL(String(input)).searchParams.get('page') === '3'
+          ? new Response('{}', { status: 503 }) : answer(input)),
+      }) as FakeCanvas;
+      await expect(syncCanvas(failing, year.connectionId, year.target.id)).rejects.toMatchObject({ code: 'provider_unavailable' });
+      expect(await everythingStored(year.courseId)).toEqual(before);
+
+      const both = await Promise.allSettled([year.run(), year.run()]);
+      expect(both.filter((run) => run.status === 'fulfilled').length).toBeGreaterThan(0);
+      for (let round = 1; round <= 2; round += 1) await year.run();
+      expect(await sees(leaving)).toEqual([]);
+      const expected = Array.from({ length: WORK }, (_, index) => index + 1).filter((work) => work !== 3)
+        .map((work) => `Assignment ${work}:${work === 2 ? 'not_submitted' : 'returned'}`).sort();
+      for (const learner of [...year.learners.filter((id) => id !== leaving), newcomer]) {
+        expect([...await sees(learner)].filter((line) => !line.startsWith('course:')).sort()).toEqual(expected);
+      }
+    });
+
+    it('counts an unreadable status once although its page was read again with fewer people', async () => {
+      const year = await canvasYear('canvas-read-again');
+      year.canvas.pageLimit = 10;
+      year.target.alter = (list, row) => (list === 'submissions' && row.id === '1-5000' ? { ...row, workflow_state: 7 } : row);
+      await year.run();
+      expect(year.canvas.submissionQueries.filter((query) => query.get('student_ids[]') === '5000' && !query.has('page')).length).toBe(2);
+      expect((await leftOut(year.courseId))?.skipped).toBe(1);
+    });
+
+    it('writes a class of 500 people in time while most of them wait', async () => {
+      const canvas = new FakeCanvas('https://canvas-five-hundred.example');
+      const target = canvas.addCourse(`many-${nextId += 1}`, 'Many');
+      target.assignments = WORK;
+      const { connectionId, courseId } = await canvasCourse(canvas, target.id);
+      const from = nextId;
+      nextId += 501;
+      target.students = Array.from({ length: 500 }, (_, index) => String(from + 1 + index));
+      const everybody = 'WITH RECURSIVE n(i) AS (SELECT CAST(?1 AS INTEGER)+1 UNION ALL SELECT i+1 FROM n WHERE i<CAST(?1 AS INTEGER)+500)';
+      await run(`${everybody} INSERT INTO people (id,display_name,email,role) SELECT i,'Many','many-' || i || '@example.test','member' FROM n`, from);
+      await run(`${everybody} INSERT INTO learning_identity_links (campus_id,connection_id,external_user_id,person_id,status)
+        SELECT 1,CAST(?2 AS INTEGER),CAST(i AS TEXT),i,'active' FROM n`, from, connectionId);
+      await syncCanvas(canvas, connectionId, target.id);
+      // Everybody has a status from earlier runs.
+      await run(`INSERT INTO learning_submission_snapshots
+          (campus_id,course_id,activity_id,activity_kind,enrollment_id,status,late,attempt_number,synced_at)
+        SELECT 1,a.course_id,a.id,a.kind,e.id,'not_submitted',0,0,'2026-08-17T12:00:00.000Z'
+        FROM learning_activities a CROSS JOIN learning_enrollments e
+        WHERE a.course_id=?1 AND e.course_id=?1 AND NOT EXISTS (SELECT 1 FROM learning_submission_snapshots s
+          WHERE s.activity_id=a.id AND s.enrollment_id=e.id)`, courseId);
+      const started = Date.now();
+      await expect(syncCanvas(canvas, connectionId, target.id)).resolves.toMatchObject({ status: 'succeeded', removedCount: 0 });
+      expect(Date.now() - started).toBeLessThan(8_000);
+      expect((await leftOut(courseId))?.postponed).toBeGreaterThan(400);
+      expect(await count('SELECT COUNT(*) AS n FROM learning_submission_snapshots WHERE course_id=?1', courseId)).toBe(500 * WORK);
+    }, 60_000);
 
     it('still says so when not even one person fits', async () => {
       const target = course(2, 1_000);

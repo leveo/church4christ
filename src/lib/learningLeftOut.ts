@@ -116,8 +116,10 @@ export class LearningLeftOut {
 
   skippedSubmission(externalActivityId: string | null, externalUserId: string | null): void {
     if (!this.needs(externalUserId)) return;
-    this.#skipped += 1;
-    this.#submissions.set(JSON.stringify([externalActivityId, externalUserId]), [externalActivityId, externalUserId]);
+    const key = JSON.stringify([externalActivityId, externalUserId]);
+    // A read that starts again with fewer people meets the same row a second time.
+    if (externalActivityId === null || externalUserId === null || !this.#submissions.has(key)) this.#skipped += 1;
+    this.#submissions.set(key, [externalActivityId, externalUserId]);
   }
 
   summary(externalCourseId: string): LearningLeftOutSummary {

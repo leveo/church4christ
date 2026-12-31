@@ -151,7 +151,8 @@ One synchronization reads all participants, assignments, and materials of a cour
 members never see half a course. Only the status of the assignments may take several synchronizations: when a
 class needs too many requests, the people who did not fit keep the status they had, and the next
 synchronization starts with them. The Learning page says how many people are waiting. Press **Sync now** to
-continue at once. This also happens when a provider sends fewer records per page than were asked for: a class
+continue at once. Each run starts where the last one stopped and goes around the class, so in a class that never
+fits in one run the page always shows some people waiting, but not always the same ones. This also happens when a provider sends fewer records per page than were asked for: a class
 of 40 linked people with 60 assignments takes two synchronizations on Canvas with 50 records per page.
 A weekly class that runs for a school year fits: assignments, materials, and attachments are read as
 lists, and course work is asked for linked participants only, where the provider allows it.

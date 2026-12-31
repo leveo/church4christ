@@ -278,7 +278,7 @@ export function submissionReads(input: {
   ));
 }
 
-/** A read that turned out to need more pages than are left. Its rows are dropped. */
+/** A read that turned out to need more pages or bytes than are left. Its rows are dropped. */
 class PagesShortError extends Error {}
 
 /**
@@ -289,8 +289,10 @@ class PagesShortError extends Error {}
  *   all stop half-way. The first page of the first read shows how many rows a page really has; the
  *   other reads wait for it.
  * - Only a finished read counts. People whose read did not finish or start are returned as `postponed`.
- * - The first read always tries, with one person if need be. When not even that fits, the
- *   synchronization fails, because the next one would not get any further.
+ * - The read of the person who comes first goes before the others: they leave it the bytes it is
+ *   expected to need, and when it does not fit it starts again with fewer people, down to one. When not
+ *   even that fits, the synchronization fails, whatever else was read: the next one would start with
+ *   the same person and get no further, so that person would wait for ever.
  */
 async function readSubmissions(input: {
   readonly groups: readonly (readonly string[] | null)[];
@@ -313,9 +315,12 @@ async function readSubmissions(input: {
   const finished = new Set<string>();
   const failures: unknown[] = [];
   let limitError: LearningSynchronizationError | null = null;
-  let running = 0;
   let reservedPages = 0;
   let reservedItems = 0;
+  /** What the read of the first person is expected to take in total, while it runs. */
+  let firstReadBytes = 0;
+  /** Known after that read was too long once. */
+  let bytesPerPage = 0;
   let stopped = false;
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => { release = resolve; });
@@ -327,10 +332,13 @@ async function readSubmissions(input: {
   ));
   const itemsFor = (group: readonly string[] | null): number => (group ?? linked).length * input.assignments;
   const fits = (group: readonly string[] | null): boolean => pagesFor(group) <= freePages()
-    && itemsFor(group) <= operation.maxItems - budget.itemCount - reservedItems;
+    && itemsFor(group) <= operation.maxItems - budget.itemCount - reservedItems
+    && pagesFor(group) * bytesPerPage <= operation.maxRawBytes - budget.rawBytes;
+  const isFirst = (group: readonly string[] | null): boolean => !finished.has(linked[0])
+    && (group === null || group[0] === linked[0]);
 
   const read = async (wanted: readonly string[] | null): Promise<void> => {
-    const first = finished.size === 0 && running === 0;
+    const first = isFirst(wanted);
     let group = wanted;
     if (!fits(group)) {
       if (group === null) {
@@ -347,7 +355,6 @@ async function readSubmissions(input: {
     const items = itemsFor(group);
     let pages = pagesFor(group);
     let pagesRead = 0;
-    running += 1;
     reservedPages += pages;
     reservedItems += items;
     // Counted apart from the rest until the read is complete; only the pages are really spent.
@@ -369,6 +376,9 @@ async function readSubmissions(input: {
           pagesRead = count;
           const more = Math.max(1, pagesFor(group) - count);
           if (!forced && more - pages > freePages()) throw new PagesShortError();
+          const bytes = first ? (own.rawBytes / count) * (count + more) : own.rawBytes + firstReadBytes;
+          if (!forced && budget.rawBytes + bytes > operation.maxRawBytes) throw new PagesShortError();
+          if (first) firstReadBytes = bytes;
           reservedPages += more - pages;
           pages = more;
           release();
@@ -376,7 +386,7 @@ async function readSubmissions(input: {
       });
       if (
         budget.itemCount + own.itemCount > operation.maxItems
-        || budget.rawBytes + own.rawBytes > operation.maxRawBytes
+        || budget.rawBytes + own.rawBytes + (first ? 0 : firstReadBytes) > operation.maxRawBytes
         || budget.normalizedBytes + own.normalizedBytes > operation.maxNormalizedBytes
         || budget.uniquenessBytes + own.uniquenessBytes > operation.maxUniqueKeyBytes
       ) throw new LearningSynchronizationError('pagination_limit', operation.scope.provider);
@@ -387,16 +397,18 @@ async function readSubmissions(input: {
       submissions.push(...rows);
       for (const learner of group ?? linked) finished.add(learner);
     } catch (error) {
-      if (error instanceof PagesShortError) {
-        // Now that the size of a page is known, the first read starts again with fewer people.
-        if (first && pagesRead === 1) queue.unshift(group);
-        else stopped = true;
-      } else if (error instanceof LearningSynchronizationError && error.code === 'pagination_limit') {
-        limitError = error;
-        stopped = true;
-      } else throw error;
+      const limit = error instanceof LearningSynchronizationError && error.code === 'pagination_limit';
+      if (!limit && !(error instanceof PagesShortError)) throw error;
+      if (limit) limitError = error;
+      if (first && (group === null || group.length > 1)) {
+        if (pagesRead > 0) bytesPerPage = own.rawBytes / pagesRead;
+        // After one page the size of a page is known, and that says how many people fit. Later, the
+        // estimate itself was wrong.
+        if (group === null) queue.unshift(...(pagesRead === 1 ? [null] : linked.map((learner) => [learner])));
+        else queue.unshift(pagesRead === 1 ? group : group.slice(0, Math.ceil(group.length / 2)));
+      } else stopped = true;
     } finally {
-      running -= 1;
+      if (first) firstReadBytes = 0;
       reservedPages -= pages;
       reservedItems -= items;
     }
@@ -405,14 +417,14 @@ async function readSubmissions(input: {
   // Starts no more after a failure, and settles before it reports one.
   await Promise.all(Array.from({ length: PARALLEL_SUBMISSION_READS }, async (_, worker) => {
     if (worker > 0) await released;
-    while (queue.length > 0 && !stopped && failures.length === 0) {
+    while (queue.length > 0 && (!stopped || isFirst(queue[0])) && failures.length === 0) {
       try { await read(queue.shift()!); } catch (error) { failures.push(error); }
       release();
     }
     release();
   }));
   if (failures.length > 0) throw failures[0];
-  if (input.groups.length > 0 && finished.size === 0) {
+  if (input.groups.length > 0 && !finished.has(linked[0])) {
     throw limitError ?? new LearningSynchronizationError('pagination_limit', operation.scope.provider);
   }
   return Object.freeze({
