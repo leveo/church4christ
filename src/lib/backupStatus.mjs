@@ -33,7 +33,9 @@ export async function readBackupStatus(db, now = new Date(), query = backupStatu
   const rows = Object.fromEntries(results.map(({ key, value }) => [key, parseRow(value)]));
   const stored = rows[BACKUP_SUCCESS_KEY];
   const success = stored && /^backups\/\d{4}-\d{2}-\d{2}\.sql$/.test(stored.key)
-    ? { at: stored.at, key: stored.key, size: Number.isSafeInteger(stored.size) ? stored.size : null }
+    ? { at: stored.at, key: stored.key, size: Number.isSafeInteger(stored.size) ? stored.size : null,
+        ...(stored.review && Number.isSafeInteger(stored.review.affected) && Array.isArray(stored.review.examples) ? { review: stored.review } : {}),
+        ...(stored.manifest === 'matched' || stored.manifest === 'unconfirmed' ? { manifest: stored.manifest } : {}) }
     : null;
   const failed = rows[BACKUP_FAILURE_KEY];
   const failure = failed && BACKUP_FAILURE_REASONS.includes(failed.reason)

@@ -209,7 +209,7 @@ async function backupReadiness(db, query) {
     return [result('database.backup-failed', 'warning', `The nightly backup of ${status.failure.at.toISOString()} failed (${detail}). ${last}`, remediation)];
   }
   if (status.state === 'stale') return [result('database.backup-stale', 'warning', `No backup has succeeded for more than two days. ${last}`, remediation)];
-  return status.state === 'ok' ? [result('database.backup-recent', 'info', last, 'No action is required.')] : [];
+  return status.state === 'ok' ? [result('database.backup-recent', 'info', last, 'This does not prove that it can be restored. Practice with npm run restore; see docs/restore.md.')] : [];
 }
 
 export async function checkDatabase(options) {

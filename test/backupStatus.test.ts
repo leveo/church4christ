@@ -80,6 +80,7 @@ describe('runBackup records its outcome', () => {
   });
 
   it('never stores error text, so no token or signed URL can reach the dashboard', async () => {
+    const logged = vi.spyOn(console,'error').mockImplementation(() => {});
     const secret = 'Bearer token789 https://storage.example.com/dump.sql?X-Amz-Signature=abc123';
     const leaks: (typeof fetch)[] = [
       scripted(() => { throw new Error(secret); }),
@@ -91,6 +92,7 @@ describe('runBackup records its outcome', () => {
       await runBackup(configured, NIGHT_1, fetcher);
       const [row] = await storedRows();
       expect(Object.keys(JSON.parse(row.value))).toEqual(['at', 'reason', 'status']);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(secret);
       expect(row.value).not.toMatch(/token789|Bearer|https?:|Signature|abc123/);
     }
   });
@@ -103,7 +105,7 @@ describe('runBackup records its outcome', () => {
     await expect(runBackup({ ...configured, DB }, NIGHT_3, succeeds())).resolves.toBeUndefined();
     expect(await env.MEDIA.head('backups/2026-07-03.sql')).not.toBeNull();
     await expect(runBackup({ ...configured, DB }, NIGHT_3, refused())).resolves.toBeUndefined();
-    expect(logged).toHaveBeenCalledWith('backup outcome not recorded: D1 is down');
+    expect(logged).toHaveBeenCalledWith('backup outcome not recorded');
   });
 
   it('records nothing when backups are not configured', async () => {
@@ -170,5 +172,44 @@ describe('formatAgo', () => {
     // Malay and Indonesian may agree; nothing but English may read as English.
     expect(words.filter((word) => word === '3 days ago')).toHaveLength(1);
     expect(words.every((word) => word.includes('3'))).toBe(true);
+  });
+});
+
+describe('nightly backup inventory', () => {
+  it.each(['same', 'moved', 'storage failure'])('records SQL storage separately from the manifest (%s)', async scenario => {
+    const day = new Date('2032-03-04T00:00:00Z');
+    const key = 'backups/2032-03-04.sql';
+    await env.MEDIA.delete(key + '.manifest.json');
+    const fetcher = (async (url: string, init: RequestInit) => {
+      if (url.endsWith('/export')) return json({ result: { at_bookmark: 'same', signed_url: 'https://storage.invalid/data' } });
+      if (url.endsWith('/data')) return new Response('test dump');
+      if (url.endsWith('/bookmark')) return json({ result: { bookmark: scenario === 'moved' ? 'later' : 'same' } });
+      const { sql } = JSON.parse(String(init.body));
+      return json({ result: [await env.DB.prepare(sql).all()] });
+    }) as unknown as typeof fetch;
+    const media = new Proxy(env.MEDIA, { get(bucket, property) {
+      if (property === 'put' && scenario === 'storage failure') return () => { throw new Error('unavailable'); };
+      const value = Reflect.get(bucket, property);
+      return typeof value === 'function' ? value.bind(bucket) : value;
+    } });
+    await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('danger',?)").bind('private\\nline\n').run();
+    await runBackup({ ...configured, MEDIA: media }, day, fetcher);
+    expect(await (await env.MEDIA.get(key))?.text()).toBe('test dump');
+    const status = await readBackupStatus(env.DB, day);
+    expect(status.state).toBe('ok');
+    const stored = await env.MEDIA.get(key + '.manifest.json');
+    if (scenario === 'storage failure') {
+      expect(stored).toBeNull();
+      expect(status.success?.manifest).toBeUndefined();
+    } else {
+      const snapshot = scenario === 'same' ? 'matched' : 'unconfirmed';
+      expect(status.success?.manifest).toBe(snapshot);
+      expect(status.success?.review).toMatchObject({ affected: 1, examples: [expect.stringMatching(/^settings:\d+:value$/)] });
+      expect(JSON.stringify(status)).not.toContain('private');
+      const history = await env.DB.prepare('SELECT name FROM d1_migrations ORDER BY id').all<{ name: string }>();
+      expect(await stored?.json()).toMatchObject({
+        snapshot, counts: { d1_migrations: history.results.length }, latestMigration: history.results.at(-1)!.name,
+      });
+    }
   });
 });
