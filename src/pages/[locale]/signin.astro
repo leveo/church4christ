@@ -6,7 +6,7 @@ import type { DbEnv } from '../../lib/dbProvider';
 import type { EmailEnv } from '../../lib/email';
 import { beginSignin } from '../../lib/identityAccount';
 import { IDENTITY_CHALLENGE_MINUTES, identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
-import { scheduleIdentityDelivery } from '../../lib/identityDelivery';
+import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identityDelivery';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentitySigninLink } from '../../lib/identityNotify';
 import { t } from '../../lib/i18n';
@@ -61,7 +61,7 @@ if (Astro.request.method === 'POST') {
     } catch (error) {
       // The response is intentionally identical for unknown, ineligible, limited,
       // and temporarily unavailable accounts.
-      console.error('verified-owner signin start failed', error);
+      console.error('verified-owner signin start failed', deliveryErrorLabel(error));
     }
   }
   sent = true;

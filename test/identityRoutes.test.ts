@@ -71,6 +71,13 @@ describe('identity route boundaries', () => {
     }
   });
 
+  it('logs a failed account request without the text of the error', () => {
+    const pages = import.meta.glob<string>('../src/pages/*/{recover,signin,signup}.astro', { query: '?raw', import: 'default', eager: true });
+    const lines = Object.values(pages).flatMap((source) => source.match(/console\.error\(.*/gu) ?? []);
+    expect(lines).toHaveLength(5);
+    for (const line of lines) expect(line).toMatch(/', deliveryErrorLabel\(error\)\);$/u);
+  });
+
   it('supports scanner-safe bound identity links and the legacy grace path', () => {
     expect(authPage).toContain('peekEmailLinkChallenge');
     expect(authPage).toContain('completeSigninLink');

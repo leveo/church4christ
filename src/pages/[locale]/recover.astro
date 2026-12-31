@@ -7,7 +7,7 @@ import type { DbEnv } from '../../lib/dbProvider';
 import type { EmailEnv } from '../../lib/email';
 import { beginRecovery, completeRecoveryRequest } from '../../lib/identityAccount';
 import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
-import { scheduleIdentityDelivery } from '../../lib/identityDelivery';
+import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identityDelivery';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentityRecoveryOtp } from '../../lib/identityNotify';
 import { deliverIdentityRecoveryNotifications } from '../../lib/identityRecoveryOutbox';
@@ -64,7 +64,7 @@ if (Astro.request.method === 'POST') {
         state = 'invalid';
       }
     } catch (error) {
-      console.error('identity recovery completion failed', error);
+      console.error('identity recovery completion failed', deliveryErrorLabel(error));
       state = 'invalid';
     }
   } else {
@@ -83,7 +83,7 @@ if (Astro.request.method === 'POST') {
       scheduleIdentityDelivery(Astro.locals.cfContext, vars, (mailDb) => sendIdentityRecoveryOtp(vars, mailDb, begun.delivery, locale));
       state = 'code';
     } catch (error) {
-      console.error('identity recovery start failed', error);
+      console.error('identity recovery start failed', deliveryErrorLabel(error));
       state = 'received';
     }
   }
