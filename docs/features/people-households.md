@@ -124,7 +124,8 @@ as follows:
 An imported person cannot sign in, whether `active` is `true` or `false`. The same is true for a person whom staff
 add under **People**. The profile holds an email address that nobody has confirmed, and families often share one.
 
-- **Sign-in** and **account recovery** send nothing to such an address.
+- **Sign-in** sends nothing to such an address. **Account recovery** can send a code, but the page then says only that
+  the request was received. It does not open the profile.
 - **Sign-up** with the same address sends a code. After the code, the page says that the church needs to review the request,
   because the address belongs to a profile. Staff have no page yet to finish that review.
 - **Sign-up with another address works.** It creates a separate account. The

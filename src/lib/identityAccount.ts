@@ -285,7 +285,12 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
     }
     return { status: 'authenticated', personId: op.challenge_person_id, created: false, sessionEpoch: verified.sessionEpoch! };
   }
-  const refused = await refusedSignup(db, op, verified.contact); if (refused) return refused;
+  const refused = await refusedSignup(db, op, verified.contact);
+  if (refused) {
+    // The owner may be this very sign-up, finished by another request with the same code.
+    const saved = refused.status === 'invalid' ? await operation(db, input.campusId, input.operationId, 'signup') : null;
+    return (saved && await savedSignupResult(db, env, saved, input)) ?? refused;
+  }
   const mutation = await db.prepare(`SELECT COALESCE(MAX(generation),0) generation FROM contact_owner_mutation_claims WHERE contact_point_id=?1`)
     .bind(verified.contact.id).first<number>('generation');
   const statements = [

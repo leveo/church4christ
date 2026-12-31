@@ -7,6 +7,7 @@ import type { AppDb } from '../../src/lib/appDb';
 import {
   beginContactChange, beginSignin, beginSignup, claimSignupSessionDelivery, completeContactChange, completeVerifiedSignup, recentStepUpContext,
 } from '../../src/lib/identityAccount';
+import { refreshIdentityPersonCanonicalKeys } from '../../src/lib/identityCanonical';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { beginTeamApplicationIntent, completeTeamApplicationIntent } from '../../src/lib/identityBusinessIntent';
 import { beginSourceClaim, completeSourceClaim } from '../../src/lib/identityClaim';
@@ -161,7 +162,7 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
         expect(await accountsFor(email)).toBe(0); expect(await casesFor(email)).toBe(1);
       });
 
-    it.each(['linked address', 'household address', 'profile'])(
+    it.each(['linked address', 'household address', 'profile', 'planning_center record', 'record of a person'])(
       'refuses in the database when a %s appears after the check', async (kind) => {
         const email = address('late'); const op = await begin(email); const rejections: string[] = []; let injected = false;
         const late: AppDb = {
@@ -171,7 +172,11 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
             if (!injected) {
               injected = true;
               const point = await upsertContactPoint(db, { kind: 'email', value: email });
-              if (kind === 'profile') await profile(email, 'Other Name');
+              // In another letter case only the index finds the profile, not the unique address of people.
+              if (kind === 'profile') { await profile(email.toUpperCase(), 'Other Name'); await refreshIdentityPersonCanonicalKeys(db); }
+              else if (kind === 'planning_center record') await source('planning_center', email);
+              else if (kind === 'record of a person') await db.prepare(`INSERT INTO identity_observations(campus_id,source,source_key,normalized_email,status,linked_person_id)
+                VALUES(1,'signup',?1,?2,'linked',?3)`).bind(crypto.randomUUID(), email, settled).run();
               else if (kind === 'linked address') await ensureActivePersonContactLink(db, { personId: settled, contactPointId: point.id, kind: 'email', source: 'test' });
               else await db.prepare("INSERT INTO household_contact_links(campus_id,household_id,contact_point_id,source) VALUES(1,?1,?2,'test')").bind(household, point.id).run();
             }
@@ -182,7 +187,7 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
         await db.prepare("INSERT INTO households(id,name) VALUES(?1,'Late Family')").bind(household).run();
         expect(await signUp(address('settle-index'))).toMatchObject({ status: 'authenticated' });
         expect(await completeVerifiedSignup(late, vars, op)).toMatchObject({ status: 'review' });
-        if (kind !== 'profile') expect(rejections[0]).toContain('identity_signup_review_required');
+        expect(rejections[0]).toContain('identity_signup_review_required');
         expect(await accountsFor(email)).toBe(0);
       });
 
@@ -227,6 +232,19 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
       // A new code then leads to the same account.
       const winner = results.find((result) => result.status === 'authenticated');
       expect(await signUp(email)).toMatchObject({ status: 'authenticated', created: false, personId: winner?.status === 'authenticated' ? winner.personId : 0 });
+    });
+
+    it('when the same code is sent twice and the second request reads the operation before the first one ends', async () => {
+      const op = await begin(address('double-submit')); let first: ReturnType<typeof completeVerifiedSignup> | undefined;
+      const second: AppDb = { batch: (statements) => db.batch(statements), prepare: (sql) => {
+        const inner = db.prepare(sql);
+        if (!sql.includes('UPDATE identity_challenges SET consumed_at') || first) return inner;
+        return { bind: (...values: unknown[]) => { const bound = inner.bind(...values); return { ...bound, run: async () => {
+          first = completeVerifiedSignup(db, vars, op); await first; return bound.run();
+        } }; } } as unknown as typeof inner;
+      } };
+      const result = await completeVerifiedSignup(second, vars, op);
+      expect(result).toMatchObject({ status: 'authenticated', created: true }); expect(await first).toEqual(result);
     });
 
     it('when two sign-ups in different campuses finish at the same moment', async () => {
@@ -299,6 +317,13 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
       expect(await casesFor(email)).toBe(0); expect(await accountsFor(email)).toBe(0);
       expect(await db.prepare('SELECT state FROM identity_business_intents WHERE intent_id=?1').bind(intentId).first('state')).toBe('pending_verification');
       expect(await completeTeamApplicationIntent(db, vars, input)).toMatchObject({ status: 'consumed', createdIdentity: true });
+    });
+
+    it('is finished although one person has a name that is too long for it', async () => {
+      const id = await profile(address('long-name'), '张'.repeat(200));
+      expect(await signUp(address('after-long-name'))).toMatchObject({ status: 'authenticated', created: true });
+      expect(await db.prepare('SELECT is_current,normalized_name_key FROM identity_person_canonical_keys WHERE person_id=?1').bind(id).first())
+        .toEqual({ is_current: 1, normalized_name_key: null });
     });
 
     it('is finished by the import itself, and an imported person still goes to review with the imported address', async () => {

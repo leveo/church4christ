@@ -1312,11 +1312,11 @@ in its campus, choose a fund, and save.
 (`npm run db:migrate:supabase`). It replaces one trigger on D1 and one function on Supabase. It changes no table and no row.
 
 **What changes.** A sign-up no longer waits for a check that nobody can finish. A new account is compared by its confirmed
-email address only. An address that belongs to a profile, a household or an account still goes to review, also when the
-profile is deleted or the address was used in the past.
+email address only. An address that belongs to a profile, a household or a Planning Center record still goes to review, also
+when the profile is deleted or the address was used in the past. For an address with an account, the code signs the person in.
 
 **People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
-household or account has the address. Their old request stays in the database and needs no action.
+household or Planning Center record has the address. Their old request stays in the database and needs no action.
 People whom staff added or imported still cannot sign in with that address; see
 [Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
 
