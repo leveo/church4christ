@@ -90,7 +90,7 @@ Planning Center, Breeze, Church Community Builder 같은 호스팅형 교회 관
 | 소그룹 | 공개 명부, 가입 요청, 행사, 출석을 갖춘 [그룹](docs/features/groups.md) |
 | 봉사자 일정 관리 | 월간 매트릭스와 이메일 확인을 지원하며 로그인이 필요 없는 [봉사 일정](docs/features/volunteer-serve.md) |
 | 예배 계획 | 예배와 행사를 위한 [예배 순서지, 리허설, 가능 시간, 캘린더](docs/features/service-planning.md) |
-| 어린이 체크인 | 픽업 코드와 출석 차트를 갖춘 [키오스크 체크인](docs/features/children-checkin.md) |
+| 어린이 체크인 | 출석 차트를 갖춘 [키오스크 체크인](docs/features/children-checkin.md), 픽업 코드는 선택 사항 |
 | 출석과 참여도 | [예배 출석](docs/features/service-attendance.md)과 [활동 점수](docs/features/activity-score.md) |
 | 새가족과 돌봄 후속 조치 | [새가족 대기열](docs/features/newcomers.md), [기도 게시판](docs/features/prayer-wall.md), [공동체 업무 흐름](docs/features/community-workflows.md) |
 | 교회 웹사이트와 CMS | [공개 사이트, 테마, 설교, 주보, 페이지 빌더](docs/features/public-site-and-themes.md) |
@@ -189,7 +189,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[사람과 가정](docs/features/people-households.md)** | 프로필과 가정에 더해, 이전을 위한 표준 생성 전용 CSV 내보내기와 재사용 가능한 원본 열 매핑을 제공합니다. |
 | [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[교인 신원 안전](docs/features/member-identity.md)** | 헌금, 행사 등록, 그룹, 팀, 새가족, 가져오기 전반에 걸친 증빙 기반 신원 확인. 모호한 중복은 이름만으로 합치지 않고 검토로 넘기며, 일회용 비밀번호(OTP)에 묶인 승인과 보호된 24시간 롤백을 갖췄습니다. |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[그룹](docs/features/groups.md)** | 공개 명부, 구성원 체크리스트, 가입 요청, 행사, 사람별 이메일 링크 출석을 갖춘 소그룹. |
-| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[어린이 체크인](docs/features/children-checkin.md)** | 부모가 픽업 코드로 아이를 맡기고 데려가는 터치 친화적 키오스크와 주간 출석 차트. |
+| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[어린이 체크인](docs/features/children-checkin.md)** | 부모가 아이를 체크인하는 터치 친화적 키오스크와 주간 출석 차트. 코드로 픽업을 기록할지, **체크인만** 할지 교회가 선택합니다. |
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[예배 출석](docs/features/service-attendance.md)** | 성인 합계를 기록하고, 체크인에서 어린이 수를 선택적으로 산출하며, 지난 기록을 바로잡고, 신원 정보가 없는 CSV 보고서를 내려받습니다. |
 | [![](docs/images/admin/newcomers-queue.png)](docs/features/newcomers.md) | **[새가족 후속 돌봄](docs/features/newcomers.md)** | 동의를 받은 이중 언어 공개 카드를 접수하고, 범위가 제한된 교역자 대기열에서 분류하며, 정확히 일치하는 사람을 메모나 답변이 새어 나가지 않게 사람 관리로 넘깁니다. |
 | [![](docs/images/admin/onboarding.png)](docs/features/onboarding-readiness.md) | **[서비스 시작 준비](docs/features/onboarding-readiness.md)** | 설치 프로그램, doctor, 실제 관리자 모두가 함께 쓰는 하나의 이중 언어 체크리스트이며, 수동 점검 항목은 최고 관리자가 확인 처리합니다. |
