@@ -71,18 +71,34 @@ one to do next. No demo data or database work is needed.
 Members see work that the provider confirms is for **the whole class**. The rest is left out, because a
 title, date, or attachment can already say something about one student:
 
-- **Work for some students only is not shown to anyone here**, not even to those students. If the
-  provider does not say who an item is for, it is treated the same way. An item that is changed from the
-  whole class to some students disappears at the next synchronization.
+- **Work for some students only is not shown to anyone here**, not even to those students. An item that is
+  changed from the whole class to some students disappears at the next synchronization.
+- **If the provider does not say who may see an item, it is left out too.** The Learning page counts these
+  items separately and names the provider. If it concerns every assignment in Canvas, the server is probably
+  too old: Church4Christ needs the field `visible_to_everyone` for assignments and quizzes. The
+  [public Canvas source](https://github.com/instructure/canvas-lms) has it in the release branch
+  `stable/2024-03-27` and in the later ones up to `stable/2024-05-22` that were checked, and does not have it in
+  `stable/2024-03-13` or the checked branches before that. This was read in the source, not tried on a server.
 - **Canvas pages, files, links, and tools are not shown.** Canvas lists them in modules, and that list does
   not say whether a module is open to some students only, so modules are not read. Assignments and graded
   quizzes are shown. Members open everything else in Canvas.
 - **Canvas practice quizzes and ungraded surveys** have no status to show and are left out.
 
-An item that cannot be read does not stop the class. It is skipped, and whatever was stored for it earlier
-stays as it was. For each class, the Learning page shows how many items the last synchronization could not
-read, and how many it left out on purpose. It does not show which ones. If the first number stays above
-zero, look for unusual items in the provider or report it to the project.
+An item that cannot be read does not stop the class. It is skipped, and what was stored for it earlier stays
+as long as the answer still shows that the item is for the whole class. If an entry does not even show which item
+it is and whom it is for, it could be any stored one, perhaps one that was just limited to some students.
+Then the unreadable items of that list are hidden until a synchronization can read them again. For each
+class, the Learning page shows how many items the last synchronization could not read, and how many it left out
+on purpose. It does not show which ones. If the first number stays above zero, look for unusual items in the
+provider or report it to the project.
+
+An entry of the class list that does not say who it is could be anyone. As long as there is one, nobody is taken
+out of the class, so **a student who left may keep access until that entry can be read**. To end access at once,
+unlink the student.
+
+An answer that is not understood as a whole changes nothing. A Google Classroom page without its list but with
+other fields is one, and so is a submission of a student who was not asked for. The class stops, the
+Learning page says so, and members keep the last result.
 
 **Participants** is read live and works the same way: an entry that cannot be read is left out, everyone else
 is listed, and the page says how many entries are missing. An account can be linked only when its own entry
@@ -98,7 +114,8 @@ A link decides who can read a person's course work, so the rules are strict:
 - **A person confirms every link.** With the optional email permission the page may point out a
   church person who has verified the same address. It never selects them for you, and it never
   suggests anyone because of a name. An address that was only copied from an old record does not
-  count as verified, and an address that several people or a household share suggests nobody.
+  count as verified, and an address that several people or a household share suggests nobody. That also holds
+  if the other person or household is in another campus; the page then looks as if no address had matched.
 - **One account, one person.** Within a connection an account belongs to one person at most, and a
   person has one account at most. Remove the old link before making a different one.
 - **The provider is asked again** when you confirm, so an account that is not in that class cannot
@@ -130,7 +147,12 @@ about participants who are not linked.
 
 ### Limits of one synchronization
 
-One synchronization reads a whole course or changes nothing, so members never see half a course.
+One synchronization reads all participants, assignments, and materials of a course or changes nothing, so
+members never see half a course. Only the status of the assignments may take several synchronizations: when a
+class needs too many requests, the people who did not fit keep the status they had, and the next
+synchronization starts with them. The Learning page says how many people are waiting. Press **Sync now** to
+continue at once. This also happens when a provider sends fewer records per page than were asked for: a class
+of 40 linked people with 60 assignments takes two synchronizations on Canvas with 50 records per page.
 A weekly class that runs for a school year fits: assignments, materials, and attachments are read as
 lists, and course work is asked for linked participants only, where the provider allows it.
 
@@ -151,15 +173,16 @@ that takes longer stops, changes nothing, and is tried again at the next synchro
 the Workers Free plan was not measured.
 
 - **Google Classroom** can be asked for one participant at a time or for the whole class. About 35
-  linked participants fit with up to 100 assignments. With more than that, the class is read as a whole,
+  linked participants fit in one run with up to 100 assignments. With more than that, the class is read as a whole,
   which fits while participants times assignments stay below about 3,600. Records of classmates who are
   not linked are then dropped as they arrive and never stored.
 - **Canvas** is asked for groups of linked participants. Linked participants times assignments may be up
-  to about 3,500. Long typed answers count too, because Canvas always sends them: one page may be 1 MB
+  to about 3,500 in one run. Long typed answers count too, because Canvas always sends them: one page may be 1 MB
   and one run 10 MB. The answers are not stored.
 
-When a course is larger, the Learning page names it and says that the last sync stopped, and members keep
-the previous result. Start a new class for the next term, or link fewer people. A member's own pages show
+The rest follows in the next runs. A course stops completely when its participants, assignments, and materials do
+not fit in one run, or not even one person's assignments do. The Learning page then names it and says that
+the last sync stopped, and members keep the previous result. Start a new class for the next term, or link fewer people. A member's own pages show
 up to 4,000 activities and 4,000 attachments across all of their courses.
 
 A link attached in Google Classroom opens directly when it leads to Google Forms, and otherwise opens its
@@ -317,4 +340,5 @@ pages under `src/pages/[locale]/learn/`, and the admin pages under
 participant list are in `src/lib/learningStaffDb.ts` and `src/lib/learningRoster.ts`. Portable
 migrations are `0017` through `0025`; the optional Activity Score bridge is forward migration
 `0026_activity_score_learning.sql`; unlinking adds `0058_learning_unlink.sql` on D1 and
-`0052_learning_unlink.sql` on Supabase.
+`0052_learning_unlink.sql` on Supabase, and continuing a large class adds `0059_learning_sync_continue.sql` on D1
+and `0053_learning_sync_continue.sql` on Supabase.

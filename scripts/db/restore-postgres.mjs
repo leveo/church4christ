@@ -84,7 +84,10 @@ export const ruleCounts = `SELECT
 export const minimumRules = { constraints: 1562, triggers: 274, policies: 0, row_security: 223 };
 // What later migrations add. It counts only for a backup whose history names the migration, so an
 // older backup still restores. A migration that adds rules belongs here.
-const addedRules = { '0052_learning_unlink.sql': { constraints: 2 } };
+const addedRules = {
+  '0052_learning_unlink.sql': { constraints: 2 },
+  '0053_learning_sync_continue.sql': { constraints: 3 },
+};
 export function leastRules(history) {
   const least = { ...minimumRules };
   for (const [migration, added] of Object.entries(addedRules)) {

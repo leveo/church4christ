@@ -75,6 +75,7 @@ const SUPABASE_MIGRATIONS = [
   '0049_sms.sql',
   '0050_rls_all_tables.sql',
   '0052_learning_unlink.sql',
+  '0053_learning_sync_continue.sql',
 ];
 
 const rowResult = (rows: Record<string, unknown>[]) => ({ results: rows, meta: { changes: 0 }, success: true });

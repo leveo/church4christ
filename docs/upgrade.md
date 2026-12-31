@@ -991,11 +991,12 @@ with the normal migrate command, even if they already ran a later number.
 
 ## Learning: programs, participant links and larger classes (after 1.9.1)
 
-- **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
-  (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
-  (`npm run db:migrate:supabase`). It replaces one trigger so that staff can remove a participant
-  link, and adds two counters to `learning_sync_runs` for the items a synchronization left out. They
-  start at 0. No stored record changes.
+- **Apply the two migrations** before deploying: D1 `migrations/0058_learning_unlink.sql` and
+  `migrations/0059_learning_sync_continue.sql` (`npm run db:migrate:remote`), or Supabase
+  `migrations-supabase/0052_learning_unlink.sql` and `migrations-supabase/0053_learning_sync_continue.sql`
+  (`npm run db:migrate:supabase`). They replace one trigger so that staff can remove a participant
+  link, and add five columns to `learning_sync_runs`: counters for what a synchronization left out or
+  postponed, and where the next one continues. No stored record changes.
 - **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
   whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
   is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
@@ -1016,5 +1017,13 @@ with the normal migrate command, even if they already ran a later number.
 - **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
   secrets that you already set.
 - **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
-- **Setup doctor** expects the new migration to be recorded.
-- No down migration. The previous version runs with the changed trigger and the two extra columns.
+- **Setup doctor** expects the new migrations to be recorded.
+- **Older Canvas servers.** Canvas must say who may see an assignment. In the public Canvas source, release
+  branch `stable/2024-03-27` does and `stable/2024-03-13` does not. With an older server the assignments are left
+  out, and the Learning page says why.
+- **Going back to the previous version.** There is no down migration. The previous version runs with the changed
+  trigger and the extra columns, with one exception: it does not accept work that was returned or graded
+  without an online hand-in. As soon as this version has stored such work for a member, the previous version
+  shows that member an error instead of **all** their Learning courses, and its own synchronization of a class
+  with such work stops. Nothing is lost, and the courses return when you deploy this version again. Back up the
+  database before you upgrade, and prefer a fix in this version to going back.
