@@ -10,7 +10,7 @@ import { refreshIdentityPersonCanonicalKeys } from '../../src/lib/identityCanoni
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { scheduleIdentityDelivery } from '../../src/lib/identityDelivery';
 import { sendIdentitySigninLink } from '../../src/lib/identityNotify';
-import { approveIdentityRecovery, getIdentityRecoveryCase, vetoIdentityRecovery } from '../../src/lib/identityRecovery';
+import { approveIdentityRecovery, getIdentityRecoveryCase, listOpenIdentityRecoveryCases, vetoIdentityRecovery } from '../../src/lib/identityRecovery';
 import {
   deliverIdentityRecoveryNotifications,
   deliverNewIdentityRecoveryNotifications,
@@ -330,6 +330,18 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       expect(await approve(caseId, `${y}-01-02 10:01:00`)).toEqual(blocked);
       expect(await approve(caseId, `${y}-01-03 09:59:59`)).toEqual(blocked);
       expect(await approve(caseId, `${y}-01-03 10:00:00`)).toMatchObject({ status: 'completed' });
+    });
+
+    it('gives the queue the same state as the case', async () => {
+      const y = ++year;
+      const { caseId } = await recovery(y);
+      const listed = async () => (await listOpenIdentityRecoveryCases(getDb(), 1)).find(({ id }) => id === caseId);
+      expect(await listed()).toMatchObject({ holding: false, secondApproval: null });
+      await hold(caseId, y);
+      expect(await listed()).toMatchObject({ holding: true, secondApproval: { status: 'waiting' } });
+      await deliver(caseId, `${y}-01-01 05:00:00`);
+      expect(await listed()).toMatchObject({ holding: true, secondApproval: { status: 'from', at: `${y}-01-02 05:00:00` } });
+      expect(await listed()).toEqual(await getIdentityRecoveryCase(getDb(), 1, caseId));
     });
 
     it('records the time after sending, not the start of the run', async () => {
