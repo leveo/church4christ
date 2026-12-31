@@ -58,12 +58,19 @@ export async function stripeFdwAvailable(db: AppDb): Promise<boolean> {
  * instant); charges expose a mapped `created` timestamp in UTC wall-clock, which
  * the ISO cutoff (with its trailing Z dropped by ::timestamp) also is. Assumes
  * stripeFdwAvailable(db) is true — the page guards that.
+ *
+ * Stripe's tables hold every campus, so `rawDb` is the database without campus scope and
+ * `campusId` limits the report to gifts of that campus (null: all). A missing payment
+ * belongs to the campus of the fund it names; one that names no known fund is listed
+ * under All campuses only.
  */
-export async function reconcile(db: AppDb, opts: { sinceDays: number }): Promise<ReconcileReport> {
+export async function reconcile(rawDb: AppDb, opts: { sinceDays: number; campusId: number | null }): Promise<ReconcileReport> {
+  const inCampus = (condition: string) => (opts.campusId === null ? '' : `AND ${condition}`);
+  const binds = opts.campusId === null ? [] : [opts.campusId];
   const cutoff = new Date(Date.now() - opts.sinceDays * 86_400_000).toISOString();
 
   const missingLocally = (
-    await db
+    await rawDb
       .prepare(
         `SELECT cs.id AS session_id,
                 (cs.attrs->>'amount_total')::bigint AS amount,
@@ -75,14 +82,15 @@ export async function reconcile(db: AppDb, opts: { sinceDays: number }): Promise
             AND cs.attrs->'metadata'->>'kind' = 'gift'
             AND to_timestamp((cs.attrs->>'created')::bigint) >= ?1::timestamptz
             AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.stripe_checkout_session_id = cs.id)
+            ${inCampus("EXISTS (SELECT 1 FROM funds f WHERE f.campus_id = ?2 AND CAST(f.id AS TEXT) = cs.attrs->'metadata'->>'fund_id')")}
           ORDER BY created DESC`,
       )
-      .bind(cutoff)
+      .bind(cutoff, ...binds)
       .all<{ session_id: string; amount: number; created: string; email: string | null }>()
   ).results;
 
   const amountMismatch = (
-    await db
+    await rawDb
       .prepare(
         `SELECT g.id AS gift_id, cs.id AS session_id,
                 g.amount_cents AS local_cents,
@@ -91,9 +99,10 @@ export async function reconcile(db: AppDb, opts: { sinceDays: number }): Promise
            JOIN stripe.checkout_sessions cs ON cs.id = g.stripe_checkout_session_id
           WHERE g.amount_cents <> (cs.attrs->>'amount_total')::bigint
             AND to_timestamp((cs.attrs->>'created')::bigint) >= ?1::timestamptz
+            ${inCampus('g.campus_id = ?2')}
           ORDER BY g.id`,
       )
-      .bind(cutoff)
+      .bind(cutoff, ...binds)
       .all<{ gift_id: number; session_id: string; local_cents: number; stripe_cents: number }>()
   ).results;
 
@@ -101,7 +110,7 @@ export async function reconcile(db: AppDb, opts: { sinceDays: number }): Promise
   // an older-than-window charge is not caught — a deliberate literal reading of
   // sinceDays (widen the period to audit further back).
   const refundDrift = (
-    await db
+    await rawDb
       .prepare(
         `SELECT g.id AS gift_id, ch.payment_intent AS payment_intent_id
            FROM gifts g
@@ -109,9 +118,10 @@ export async function reconcile(db: AppDb, opts: { sinceDays: number }): Promise
           WHERE (ch.attrs->>'refunded')::boolean IS TRUE
             AND g.status <> 'refunded'
             AND ch.created >= ?1::timestamp
+            ${inCampus('g.campus_id = ?2')}
           ORDER BY g.id`,
       )
-      .bind(cutoff)
+      .bind(cutoff, ...binds)
       .all<{ gift_id: number; payment_intent_id: string }>()
   ).results;
 

@@ -134,6 +134,43 @@ describe('public pledge form', () => {
     expect(count?.n).toBe(1);
   });
 
+  it('asks for a campus before a new mission trip under All campuses and refuses the POST without one', async () => {
+    const as = async (campus: string) => ({ cookie: `${await ADMIN()}; c4c_campus=${campus}` });
+    const trip = 'title_en=Hill+trip&slug=hill-trip&status=draft&year=2026';
+    const trips = () => env.DB.prepare('SELECT id, slug, campus_id FROM mission_trips ORDER BY id').all().then((r) => r.results);
+    const one = await (await get('/admin/missions/new', await as('all'))).text();
+    expect([one.includes('data-choose-campus'), one.includes('name="year"')]).toEqual([false, true]);
+    await env.DB.prepare("INSERT INTO campuses (id, slug, name) VALUES (93, 'hill', 'Hill')").run();
+    try {
+      const page = await (await get('/admin/missions/new', await as('all'))).text();
+      expect([page.includes('data-choose-campus'), page.includes('name="year"')]).toEqual([true, false]);
+      const before = await trips();
+      const refused = await post('/admin/missions/new', trip, await as('all'));
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toContain('Nothing was saved. Choose one campus first.');
+      expect(await trips()).toEqual(before);
+
+      const saved = await post('/admin/missions/new', trip, await as('hill'));
+      const path = /^\/admin\/missions\/\d+/.exec(saved.headers.get('location') ?? '')![0];
+      expect((await post(path, `${trip}&title_zh=Hill+zh`, await as('all'))).headers.get('location')).toBe(`${path}?saved=1`);
+      const { results } = await env.DB.prepare("SELECT DISTINCT campus_id FROM mission_trip_i18n WHERE trip_id = ?1").bind(path.split('/').at(-1)).all();
+      expect(results).toEqual([{ campus_id: 93 }]);
+
+      // A text from before, stored under the main campus, is still shown under All campuses.
+      await env.DB.prepare("UPDATE mission_trip_i18n SET campus_id = 1 WHERE locale = 'zh' AND trip_id = ?1").bind(path.split('/').at(-1)).run();
+      expect(await (await get(path, await as('all'))).text()).toContain('value="Hill zh"');
+      const campaign = 'title_en=Hill+hall&title_zh=Hall+zh&slug=hill-hall&status=draft&giving_start=2027-01-01&giving_end=2027-12-31&max_months=12';
+      const made = await post('/admin/pledges/new/edit', campaign, await as('hill'));
+      const edit = `${/^\/admin\/pledges\/\d+/.exec(made.headers.get('location') ?? '')![0]}/edit`;
+      await env.DB.prepare("UPDATE pledge_campaign_i18n SET campus_id = 1 WHERE title = 'Hall zh'").run();
+      expect(await (await get(edit, await as('all'))).text()).toContain('value="Hall zh"');
+    } finally {
+      await env.DB.prepare('DELETE FROM mission_trips WHERE campus_id = 93').run();
+      await env.DB.prepare('DELETE FROM pledge_campaigns WHERE campus_id = 93').run();
+      await env.DB.prepare('DELETE FROM campuses WHERE id = 93').run();
+    }
+  });
+
   it('rejects a signature that does not match the name without saving anything', async () => {
     const fields = new URLSearchParams({
       idempotency_key: '0b2f3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', website: '', pledge_type: 'initial', name: 'Ruth Park',

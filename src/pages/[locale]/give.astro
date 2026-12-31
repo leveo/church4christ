@@ -38,11 +38,13 @@ const user = Astro.locals.user;
 // current mode, rather than letting a donor reach a dead checkout.
 const stripeMode = givingOn ? stripeConfiguredMode(env as unknown as StripeEnv) : null;
 const stripeReady = stripeMode !== null;
-const funds = givingOn ? await listFunds(Astro.locals.db, locale, { activeOnly: true }) : [];
+const funds = givingOn ? await listFunds(Astro.locals.db, locale, { activeOnly: true, openCampusesOnly: true }) : [];
 const errParam = givingOn ? Astro.url.searchParams.get('error') : null;
 // `?fund=<id>` (from a pledge campaign or mission trip page) preselects that fund when it is active.
 const fundParam = Number(Astro.url.searchParams.get('fund'));
 const preselect = funds.some((f) => f.id === fundParam) ? fundParam : null;
+// Every campus has its own default fund. Under All campuses several are listed; one is chosen.
+const chosenFund = preselect ?? funds.find((f) => f.is_default)?.id ?? null;
 const sessionSecret = String((env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET ?? '');
 const checkoutIdentity = givingOn
   ? await selectGivingCheckoutIdentityForRender(
@@ -103,7 +105,7 @@ try {
             <span class={lab}>{t(locale, 'give.fund')}</span>
             <select name="fund_id" required class={tin}>
               {funds.map((f) => (
-                <option value={f.id} selected={preselect !== null ? f.id === preselect : f.is_default}>{f.name}</option>
+                <option value={f.id} selected={f.id === chosenFund}>{f.name}</option>
               ))}
             </select>
             {funds.some((f) => f.description) && (

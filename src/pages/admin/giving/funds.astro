@@ -7,6 +7,7 @@ import LocaleFields from '../../../components/admin/LocaleFields.astro';
 // duplicate fund_number surfaces admin.giving.fundNumberTaken, never a 500.
 import Admin from '../../../layouts/Admin.astro';
 import FinanceSurface from '../../../components/finance/FinanceSurface.astro';
+import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import FinanceHeader from '../../../components/finance/FinanceHeader.astro';
 import { financeCopy } from '../../../i18n/designFinance';
 import { t } from '../../../lib/i18n';
@@ -16,18 +17,25 @@ import { tin, lab, errorText, btn, rowBtn, badge, badgeActive, badgeInactive, th
 import { PAIR_LOCALES, type Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../lib/http';
+import { staffCampus } from '../../../lib/staffCampus';
 
 const user = Astro.locals.user;
 if (!user || !(hasAreaAccess(user, 'giving') || user.finance === 1)) return new Response(null, { status: 403 });
 const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.db;
+// Every campus has its own funds and its own default fund.
+const target = await staffCampus(db);
 
 let errors: Record<string, string> = {};
 let fundNumberTaken = false;
+let fundGone = false; // another campus's fund, or one that no longer exists
+const refused = target.db === null && Astro.request.method === 'POST';
+if (refused) Astro.response.status = 409;
+const gone = (e: unknown) => e instanceof Error && e.message === 'fund_not_found';
 let fd: FormData | null = null;
 let failedId: string | null = null; // id whose form failed ('' = the create form)
 
-if (Astro.request.method === 'POST') {
+if (target.db !== null && Astro.request.method === 'POST') {
   fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = String(fd.get('action') ?? '');
@@ -35,8 +43,13 @@ if (Astro.request.method === 'POST') {
   const id = /^\d+$/.test(idRaw) ? Number(idRaw) : null;
 
   if (action === 'toggle' && id !== null) {
-    await toggleFundActive(db, id, user.id);
-    return Astro.redirect('/admin/giving/funds?saved=1', 303);
+    try {
+      await toggleFundActive(db, id, user.id);
+      return Astro.redirect('/admin/giving/funds?saved=1', 303);
+    } catch (e) {
+      if (!gone(e)) throw e;
+      fundGone = true;
+    }
   }
   if (action === 'save') {
     const parsed = parseFundForm(fd);
@@ -63,7 +76,8 @@ if (Astro.request.method === 'POST') {
         if (e instanceof Error && e.message === 'fund_number_taken') {
           fundNumberTaken = true;
           failedId = id === null ? '' : String(id);
-        } else throw e;
+        } else if (gone(e)) fundGone = true;
+        else throw e;
       }
     }
   }
@@ -72,7 +86,8 @@ if (Astro.request.method === 'POST') {
 const rows = await listFundsAdmin(db);
 const saved = Astro.url.searchParams.get('saved') === '1';
 
-const editParam = Astro.url.searchParams.get('edit');
+if (fundGone) Astro.response.status = 404;
+const editParam = target.db === null || fundGone ? null : Astro.url.searchParams.get('edit');
 const editId = failedId !== null ? failedId : editParam && /^\d+$/.test(editParam) ? editParam : '';
 const editingRow = editId ? (rows.find((r) => String(r.id) === editId) ?? null) : null;
 
@@ -94,8 +109,10 @@ const copy = financeCopy(lang);
 <FinanceSurface>
   <FinanceHeader locale={lang} title={heading} description={copy.fundsIntro}>
     <a href="/admin/giving" class="text-primary hover:underline">&larr; {t(lang, 'admin.giving.ledger')}</a>
-    <a href={editId ? '/admin/giving/funds#finance-fund-editor' : '#finance-fund-editor'} class={btn}>{t(lang, 'admin.giving.newFund')}</a>
+    {target.db !== null && <a href={editId ? '/admin/giving/funds#finance-fund-editor' : '#finance-fund-editor'} class={btn}>{t(lang, 'admin.giving.newFund')}</a>}
   </FinanceHeader>
+  {refused && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.chooseCampus.refused')}</p>}
+  {fundGone && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.giving.fundNotHere')}</p>}
   {saved && <p class={`mt-4 ${noticeOk}`} role="status">{t(lang, 'admin.form.saved')}</p>}
   {fundNumberTaken && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.giving.fundNumberTaken')}</p>}
   <div class="finance-workspace">
@@ -110,7 +127,7 @@ const copy = financeCopy(lang);
           <th class={th}>{t(lang, 'admin.giving.fundName')}</th>
           <th class={th}>{t(lang, 'admin.giving.sort')}</th>
           <th class={th}>{t(lang, 'admin.giving.status')}</th>
-          <th class={th}>{t(lang, 'admin.giving.colActions')}</th>
+          {target.db !== null && <th class={th}>{t(lang, 'admin.giving.colActions')}</th>}
         </tr>
       </thead>
       <tbody>
@@ -136,7 +153,7 @@ const copy = financeCopy(lang);
                     {r.active ? t(lang, 'admin.giving.active') : t(lang, 'admin.giving.inactive')}
                   </span>
                 </td>
-                <td class={td}>
+                {target.db !== null && <td class={td}>
                   <div class="flex flex-wrap gap-2">
                     <a href={`/admin/giving/funds?edit=${r.id}#finance-fund-editor`} class={rowBtn}>{t(lang, 'admin.form.edit')}</a>
                     <form method="post">
@@ -147,7 +164,7 @@ const copy = financeCopy(lang);
                       </button>
                     </form>
                   </div>
-                </td>
+                </td>}
               </tr>
             ))
           )
@@ -156,6 +173,11 @@ const copy = financeCopy(lang);
     </table>
   </div>
     </div>
+  {target.choices ? (
+  <div class="finance-side-form">
+    <ChooseCampus lang={lang} choices={target.choices} next="/admin/giving/funds" hint={t(lang, 'admin.giving.chooseCampusFunds')} />
+  </div>
+  ) : (
   <form method="post" class="finance-side-form" id="finance-fund-editor">
     <section class="space-y-4" aria-labelledby="finance-fund-heading">
       <h2 id="finance-fund-heading">{formHeading}</h2>
@@ -191,6 +213,7 @@ const copy = financeCopy(lang);
       </div>
     </section>
   </form>
+  )}
 
   </div>
 </FinanceSurface>
