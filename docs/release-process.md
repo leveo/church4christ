@@ -55,8 +55,9 @@ Version 1.9.0 adds Supabase forward file `0050_rls_all_tables.sql` and no D1 fil
 remains the latest D1 forward file.
 Version 1.9.1 adds no migrations; `0057_sms.sql` (D1) and `0050_rls_all_tables.sql` (Supabase) are
 still the latest forward files.
-Version 1.9.2 adds D1 forward file `0058_learning_unlink.sql` and Supabase forward file
-`0052_learning_unlink.sql`. Supabase `0051` is absent on purpose; see below.
+Version 1.9.2 adds D1 forward files `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql` and Supabase
+forward files `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql`. Supabase `0051` is absent on purpose;
+see below.
 
 ### The one exception: Supabase 0051
 
@@ -65,7 +66,7 @@ Version 1.9.2 adds D1 forward file `0058_learning_unlink.sql` and Supabase forwa
 a tagged release, and it is safe because the file returns unchanged, under the same name and number, with
 the finance update. Databases that already ran it then skip it. It is not a precedent.
 
-- `0051` stays reserved. `0052_learning_unlink.sql` follows it, so the next new Supabase migration is `0053`. `test/node/heldMigration.test.ts` fails if another
+- `0051` stays reserved. `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql` follow it, so the next new Supabase migration is `0054`. `test/node/heldMigration.test.ts` fails if another
   file takes the number or if this one returns with different content.
 - Until 0051 returns, other migrations run before it on existing databases and after it on new ones. They must not
   depend on it, touch its tables, or change what it relies on: the constraint `giving_audit_events_action_check`, and
@@ -108,8 +109,8 @@ Finish by hand in step 1:
 ## Prepare the release pull request
 
 1. Confirm that the release target is exactly `v1.9.2` and that the 1.9.1 → 1.9.2 upgrade
-   adds exactly D1 `0058_learning_unlink.sql` after `0057_sms.sql` and Supabase `0052_learning_unlink.sql`
-   after `0050_rls_all_tables.sql`.
+   adds exactly D1 `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql` after `0057_sms.sql`, and Supabase
+   `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql` after `0050_rls_all_tables.sql`.
    Keep the historical 1.0.0 baseline rehearsal as an additional forward-upgrade check.
 2. Move the reviewed `Unreleased` entries into a dated version section and create a new empty
    `Unreleased` section. Link the upgrade notes for any change requiring operator action.

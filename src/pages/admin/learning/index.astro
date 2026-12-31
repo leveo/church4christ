@@ -10,7 +10,9 @@ import { hasAreaAccess } from '../../../lib/adminAreas';
 import { listCampusesForUser } from '../../../lib/campusDb';
 import { badge, btn, btnSecondary, card, lab, tin } from '../../../lib/adminUi';
 import { t } from '../../../lib/i18n';
+import { formatLearningDateTime } from '../../../lib/learningLearnerUi';
 import { listLearningConnections } from '../../../lib/learningConnectionDb';
+import { learningCoursesPage, learningCoursesPageHref } from '../../../lib/learningAdminForm';
 import { learningServerReady } from '../../../lib/learningServerReadiness';
 import { getLearningSetupState } from '../../../lib/learningStaffDb';
 import { listLearningAdminSyncCourses } from '../../../lib/learningSyncOrchestration';
@@ -38,7 +40,19 @@ const lang: Locale = userLocale(user!.lang, Astro.locals.locales);
 const campusChoices = Astro.locals.campusMode === 'all'
   ? (await listCampusesForUser(Astro.locals.rawDb, user!.id, user!.isSuperAdmin)).filter((campus) => campus.active) : null;
 const connections = await listLearningConnections(Astro.locals.db, { includeDeleted: true, limit: 100 });
-const syncCourses = await listLearningAdminSyncCourses(Astro.locals.db);
+const COURSES_PER_PAGE = 50;
+let coursesPage = learningCoursesPage(Astro.url.searchParams.get('courses_page'));
+// One more than is shown tells whether there is another page.
+const coursesOf = (page: number) => listLearningAdminSyncCourses(
+  Astro.locals.db, COURSES_PER_PAGE + 1, (page - 1) * COURSES_PER_PAGE,
+);
+let listedCourses = await coursesOf(coursesPage);
+if (listedCourses.length === 0 && coursesPage > 1) {
+  coursesPage = 1;
+  listedCourses = await coursesOf(coursesPage);
+}
+const syncCourses = listedCourses.slice(0, COURSES_PER_PAGE);
+const moreCourses = listedCourses.length > COURSES_PER_PAGE;
 const setupState = await getLearningSetupState(Astro.locals.db);
 const serverReady = learningServerReady(
   env as unknown as Record<string, unknown>,
@@ -70,7 +84,7 @@ const savedCodes = new Set([
   'connection_disconnected', 'health_checked', 'google_connected', 'canvas_connected',
   'sync_started',
 ]);
-const queryEntries = [...Astro.url.searchParams.entries()];
+const queryEntries = [...Astro.url.searchParams.entries()].filter(([name]) => name !== 'courses_page');
 let banner: { readonly tone: 'success' | 'danger'; readonly text: string } | null = null;
 if (queryEntries.length === 1) {
   const [name, value] = queryEntries[0];
@@ -208,22 +222,36 @@ if (queryEntries.length === 1) {
               <h3 class="font-display font-bold">{course.displayName}</h3>
               <p class="mt-1 text-sm text-ink-muted">
                 {course.provider === 'canvas' ? 'Canvas' : 'Google Classroom'} · {
-                  course.lastSyncedAt ? `${t(lang, 'admin.learning.page.lastSynced')}: ${course.lastSyncedAt}` : t(lang, 'admin.learning.page.neverSynced')
+                  course.lastSyncedAt
+                    ? <>{t(lang, 'admin.learning.page.lastSynced')}: <time datetime={course.lastSyncedAt}>{formatLearningDateTime(course.lastSyncedAt, lang)}</time></>
+                    : t(lang, 'admin.learning.page.neverSynced')
                 }
               </p>
               {course.skippedCount > 0 && <p class="mt-1 max-w-prose text-sm text-danger" data-skipped={course.skippedCount}>{t(lang, 'admin.learning.page.skipped', { count: course.skippedCount })}</p>}
               {course.withheldCount > 0 && <p class="mt-1 max-w-prose text-sm text-ink-muted" data-withheld={course.withheldCount}>{t(lang, 'admin.learning.page.withheld', { count: course.withheldCount })}</p>}
+              {course.unknownAudienceCount > 0 && <p class="mt-1 max-w-prose text-sm text-danger" data-unknown-audience={course.unknownAudienceCount}>
+                {t(lang, 'admin.learning.page.unknownAudience', { count: course.unknownAudienceCount, provider: course.provider === 'canvas' ? 'Canvas' : 'Google Classroom' })}
+                {course.provider === 'canvas' && <>{' '}{t(lang, 'admin.learning.page.unknownAudienceCanvas')}</>}
+              </p>}
+              {course.postponedCount > 0 && <p class="mt-1 max-w-prose text-sm text-ink-muted" data-postponed={course.postponedCount}>{t(lang, 'admin.learning.page.postponed', { count: course.postponedCount })}</p>}
             </div>
             <div class="flex flex-wrap gap-3">
               <a class={btnSecondary} href={`/admin/learning/participants?course_id=${course.courseId}`}>{t(lang, 'admin.learning.participants.title')}</a>
               <form method="post" action="/admin/learning/sync">
                 <input type="hidden" name="course_id" value={course.courseId} />
+                {coursesPage > 1 && <input type="hidden" name="courses_page" value={coursesPage} />}
                 <button class={btnSecondary} type="submit">{t(lang, 'admin.learning.setup.sync')}: {course.displayName}</button>
               </form>
             </div>
           </article>
         ))}
       </div>
+      {(coursesPage > 1 || moreCourses) && (
+        <nav class="mt-4 flex flex-wrap gap-3" aria-label={t(lang, 'admin.learning.page.syncHeading')}>
+          {coursesPage > 1 && <a class={btnSecondary} rel="prev" href={learningCoursesPageHref(coursesPage - 1)}>{t(lang, 'admin.learning.page.previousClasses')}</a>}
+          {moreCourses && <a class={btnSecondary} rel="next" href={learningCoursesPageHref(coursesPage + 1)}>{t(lang, 'admin.learning.page.moreClasses')}</a>}
+        </nav>
+      )}
     </section>
   )}
 </div><aside><p class="section-eyebrow mb-4">{operationsCopy(lang).addProvider}</p>  <section class="learning-add" id="learning-add">

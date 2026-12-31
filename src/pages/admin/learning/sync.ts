@@ -10,6 +10,7 @@ import {
   reconcileLearningSyncTarget,
   type LearningSynchronizationEnv,
 } from '../../../lib/learningSyncOrchestration';
+import { learningCoursesPage } from '../../../lib/learningAdminForm';
 import { LEARNING_LIMITS } from '../../../lib/learningModel';
 import { SAFE_HEADERS } from '../../../lib/http';
 
@@ -50,14 +51,17 @@ const DEFAULT_DEPS: ManualSyncDeps = Object.freeze({
   },
 });
 
-function redirect(kind: 'saved' | 'error', code: string): Response {
+function redirect(kind: 'saved' | 'error', code: string, coursesPage = 1): Response {
   return new Response(null, {
     status: 303,
-    headers: { ...SAFE_HEADERS, Location: `/admin/learning?${kind}=${encodeURIComponent(code)}` },
+    headers: { ...SAFE_HEADERS, Location: `/admin/learning?${kind}=${encodeURIComponent(code)}${
+      coursesPage > 1 ? `&courses_page=${coursesPage}` : ''}` },
   });
 }
 
-async function readCourseId(request: Request): Promise<number | 'too_large' | null> {
+interface SyncForm { readonly courseId: number; readonly coursesPage: number }
+
+async function readSyncForm(request: Request): Promise<SyncForm | 'too_large' | null> {
   const contentType = request.headers.get('content-type') ?? '';
   if (!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8\s*)?$/iu.test(contentType)) return null;
   const declared = request.headers.get('content-length');
@@ -91,11 +95,14 @@ async function readCourseId(request: Request): Promise<number | 'too_large' | nu
   try { encoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
   if (/%(?![0-9a-f]{2})/iu.test(encoded)) return null;
   const entries = [...new URLSearchParams(encoded)];
-  if (entries.length !== 1 || entries[0]?.[0] !== 'course_id') return null;
+  // The page of the class list is only sent from a later page, so that staff return to it.
+  if (entries[0]?.[0] !== 'course_id' || entries.length > 2
+    || (entries.length === 2 && entries[1][0] !== 'courses_page')) return null;
   const value = entries[0][1];
   if (!/^[1-9]\d*$/u.test(value)) return null;
   const courseId = Number(value);
-  return Number.isInteger(courseId) && courseId <= LEARNING_LIMITS.databaseInteger ? courseId : null;
+  return Number.isInteger(courseId) && courseId <= LEARNING_LIMITS.databaseInteger
+    ? { courseId, coursesPage: learningCoursesPage(entries[1]?.[1]) } : null;
 }
 
 export function createLearningManualSyncHandler(
@@ -108,22 +115,23 @@ export function createLearningManualSyncHandler(
       status: 405, headers: { ...SAFE_HEADERS, Allow: 'POST' },
     });
     if (!hasSameOriginProvenance(request)) return new Response(null, { status: 403, headers: SAFE_HEADERS });
-    const courseId = await readCourseId(request);
-    if (courseId === 'too_large') return new Response(null, { status: 413, headers: SAFE_HEADERS });
-    if (courseId === null) return redirect('error', 'sync_invalid');
+    const form = await readSyncForm(request);
+    if (form === 'too_large') return new Response(null, { status: 413, headers: SAFE_HEADERS });
+    if (form === null) return redirect('error', 'sync_invalid');
+    const { courseId, coursesPage } = form;
     if (dependencies.courseAvailable && !await dependencies.courseAvailable(locals.db, courseId)) {
-      return redirect('error', 'sync_invalid');
+      return redirect('error', 'sync_invalid', coursesPage);
     }
     const waitUntil = locals.cfContext?.waitUntil?.bind(locals.cfContext);
-    if (!waitUntil) return redirect('error', 'sync_unavailable');
+    if (!waitUntil) return redirect('error', 'sync_unavailable', coursesPage);
     const background = dependencies.startBackgroundSync({ courseId, trigger: 'manual' }).catch(() => {
       console.warn(JSON.stringify({ event: 'learning_sync_background_failed', trigger: 'manual' }));
     });
     try { waitUntil(background); } catch {
       void background;
-      return redirect('error', 'sync_unavailable');
+      return redirect('error', 'sync_unavailable', coursesPage);
     }
-    return redirect('saved', 'sync_started');
+    return redirect('saved', 'sync_started', coursesPage);
   };
 }
 

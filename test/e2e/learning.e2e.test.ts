@@ -158,6 +158,7 @@ describe('Learning built-worker shell boundaries', () => {
     ]) expect(englishHtml).toContain(marker);
     expect(englishHtml).toContain('data-embed="https://www.youtube-nocookie.com/embed/DemoGen1Vid"');
     expect(englishHtml).not.toContain('<iframe');
+    expect(html + englishHtml).not.toContain('data-older-status');
     expect(englishHtml).not.toContain('autoplay=1');
     expect(englishHtml).toContain('href="https://canvas-learning.example.test/files/genesis-1-learner-handout/download"');
     expect(englishHtml).toContain('href="https://canvas-learning.example.test/files/genesis-1-teacher-guide/download"');
@@ -237,6 +238,17 @@ describe('Learning built-worker shell boundaries', () => {
     const denied = await get('/en/learn/890', { cookie: other });
     expect(denied.status).toBe(404);
     expect(await denied.text()).not.toContain('890');
+  });
+
+  it('tells a member when a status is older than the last synchronization', async () => {
+    await seedLearnerExperience();
+    const member = await sessionCookie(3, 'sarah.johnson@example.com');
+    const pages = async () => Promise.all(['/en/learn', '/en/learn/890'].map(async (path) => (
+      (await get(path, { cookie: member })).text())));
+    for (const html of await pages()) expect(html).not.toContain('data-older-status');
+    await env.DB.prepare(`UPDATE learning_courses SET last_synced_at=?1 WHERE id=890`)
+      .bind(new Date().toISOString()).run();
+    for (const html of await pages()) expect(html).toContain('older than the last synchronization');
   });
 
   it('renders bilingual learner copy and hides a course immediately after provider disconnect', async () => {

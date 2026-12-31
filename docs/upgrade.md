@@ -851,24 +851,28 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 **Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome. No setting
 fixes that, and none is needed after the update. Whoever could not sign in asks for a new link afterwards.
 
-Version 1.9.2 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
+Version 1.9.2 adds two migrations on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
 the minimum. On a day without a children's program:
 
 1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
 2. **Only if you connected Canvas:** add the new API permission to the developer key first; see
    [Learning](#learning-programs-participant-links-and-larger-classes-new-in-192).
 3. **Get the 1.9.2 source** and run `npm ci`.
-4. **Apply the migration before you deploy**, even if you do not use Learning. The command applies every
+4. **Apply the migrations before you deploy**, even if you do not use Learning. The command applies every
    file your database does not have yet, in the right order:
-   - Cloudflare D1: `npm run db:migrate:remote` applies `0058_learning_unlink.sql`.
-   - Supabase: `npm run db:migrate:supabase` applies `0052_learning_unlink.sql`. Number `0051` is
-     [missing on purpose](#expenses-are-held-back-main-from-27-to-30-december-2026).
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0058_learning_unlink.sql`, then
+     `0059_learning_sync_continue.sql`.
+   - Supabase: `npm run db:migrate:supabase` applies `0052_learning_unlink.sql`, then
+     `0053_learning_sync_continue.sql`. Number `0051` is [missing on purpose](#expenses-are-held-back-main-from-27-to-30-december-2026).
 5. **Deploy** with `npm run deploy`, which also builds the site, then run `npm run doctor -- --strict`.
 6. **Reload** every open staff page, and reopen the kiosk on every tablet.
 7. **If your church never checks children out,** choose **Children → Kiosk → Pickup → Check-in only** now.
 8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Ministries → Email**.
 9. **Only if you use Learning:** press **Sync now** once for each class. With Canvas, authorize each connection
    again first.
+
+**Going back to 1.9.1** is limited if you use Learning; read
+[Going back to v1.9.1](#learning-programs-participant-links-and-larger-classes-new-in-192) before you update.
 
 From a version older than 1.9.1, also read the section for each version after yours.
 
@@ -1031,11 +1035,12 @@ with the normal migrate command, even if they already ran a later number.
 
 ## Learning: programs, participant links and larger classes (new in 1.9.2)
 
-- **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
-  (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`
-  (`npm run db:migrate:supabase`). It replaces one trigger so that staff can remove a participant
-  link, and adds two counters to `learning_sync_runs` for the items a synchronization left out. They
-  start at 0. No stored record changes.
+- **Apply the two migrations** before deploying: D1 `migrations/0058_learning_unlink.sql` and
+  `migrations/0059_learning_sync_continue.sql` (`npm run db:migrate:remote`), or Supabase
+  `migrations-supabase/0052_learning_unlink.sql` and `migrations-supabase/0053_learning_sync_continue.sql`
+  (`npm run db:migrate:supabase`). They replace one trigger so that staff can remove a participant
+  link, and add five columns to `learning_sync_runs`: counters for what a synchronization left out or
+  postponed, and where the next one continues. No stored record changes.
 - **Some items disappear at the next synchronization.** Only work that the provider confirms is for the
   whole class stays. Work for some students only, and Canvas pages, files, links, and tools from modules,
   is no longer shown. Items stored earlier stay until their class is synchronized, and the schedule does one
@@ -1056,5 +1061,23 @@ with the normal migrate command, even if they already ran a later number.
 - **If Canvas course selection showed an error page**, no rebuild is needed: it now reads the Worker
   secrets that you already set.
 - **With several campuses**, Learning asks for a campus first while **All campuses** is selected.
-- **Setup doctor** expects the new migration to be recorded.
-- No down migration. The previous version runs with the changed trigger and the two extra columns.
+- **Setup doctor** expects the new migrations to be recorded.
+- **Older Canvas servers.** Canvas must say who may see an assignment. In the public Canvas source, release
+  branch `stable/2024-03-27` does and `stable/2024-03-13` does not. With an older server the assignments are left
+  out, and the Learning page says why.
+- **Going back to v1.9.1.** There is no down migration. v1.9.1 starts with the changed trigger and the extra columns,
+  but Learning works only in part. This was read in the code of v1.9.1:
+  - It does not accept work that was returned or graded without an online hand-in. As soon as this version has
+    stored such work for a member, v1.9.1 shows that member an error instead of **all** their Learning courses,
+    and its own synchronization of a class with such work stops.
+  - It accepts only its own list of permissions. Canvas connections that were authorized for this version, and Google
+    Classroom connections with the optional email permission, do not synchronize until you authorize them again after
+    going back. The Canvas developer key must still have the permissions of v1.9.1, so remove none until
+    you are sure that you will not go back.
+  - A connection with more than 50 linked participants does not synchronize.
+  - Its limits for one class are much smaller: 50 participants (also those who are not linked), activities, resources, and
+    submissions together, and fewer requests. Classes that synchronize now may stop.
+
+  Nothing is lost by this, and the courses return when you deploy this version again; Canvas connections that you
+  authorized again for v1.9.1 must then be authorized once more, and Google Classroom connections only if you want
+  the email suggestions. Back up the database before you upgrade, and prefer a fix in this version to going back.

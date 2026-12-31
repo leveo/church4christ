@@ -43,7 +43,7 @@ Open the practice copy's `wrangler.jsonc` with a text editor. In `d1_databases`
 keep `binding` set to `DB`, change `database_id` to `practice` and remove any
 `preview_database_id`. Set `DB_BACKEND` to `d1`. Check the migration count and
 last filename against the backup's release (57 and `0057_sms.sql` for v1.9.0 and v1.9.1,
-58 and `0058_learning_unlink.sql` for v1.9.2).
+59 and `0059_learning_sync_continue.sql` for v1.9.2).
 
 ```sh
 npm exec -- wrangler d1 execute DB --local --persist-to .church/restore-drill --command "SELECT COUNT(*),MAX(name) FROM d1_migrations" --json
@@ -131,8 +131,8 @@ npm run backup -- postgres ../church.dump --host localhost --user postgres --sou
 
 **Practice locally.** Check the printed destination, then repeat the command
 with `--confirm drill` appended. Check that the last migration matches the
-source release (50 and `0050_rls_all_tables.sql` for v1.9.0 and v1.9.1, 51 and
-`0052_learning_unlink.sql` for v1.9.2; one more if your database ran
+source release (50 and `0050_rls_all_tables.sql` for v1.9.0 and v1.9.1, 52 and
+`0053_learning_sync_continue.sql` for v1.9.2; one more if your database ran
 [0051](upgrade.md#expenses-are-held-back-main-from-27-to-30-december-2026)).
 
 ```sh

@@ -13,10 +13,11 @@ than published to npm.
 ## [1.9.2] - 2026-12-31
 
 Upgrading from 1.9.1: see [Upgrading 1.9.1 to 1.9.2](docs/upgrade.md#upgrading-191-to-192).
-**Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome. There is one new
-database migration, D1 `0058_learning_unlink.sql` or Supabase `0052_learning_unlink.sql`; apply it before
-you deploy. Reload open staff pages and kiosk pages afterwards. If your church never checks children out,
-choose **Check-in only** right after the update.
+**Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome. There are two new
+database migrations, D1 `0058_learning_unlink.sql` and `0059_learning_sync_continue.sql`, or Supabase
+`0052_learning_unlink.sql` and `0053_learning_sync_continue.sql`; apply them before you deploy. If you use Learning, read
+[what going back to 1.9.1 means](docs/upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) first.
+Reload open staff pages and kiosk pages afterwards. If your church never checks children out, choose **Check-in only** right after the update.
 
 ### Added
 
@@ -33,9 +34,10 @@ choose **Check-in only** right after the update.
   every link; a verified email may be suggested, a name never is. Unlinking asks for confirmation first.
   Works for Google Classroom and Canvas, on D1 and Supabase.
   See [docs/features/learning.md](docs/features/learning.md#set-it-up-step-by-step).
-  Operator impact: apply D1 `migrations/0058_learning_unlink.sql` or Supabase
-  `migrations-supabase/0052_learning_unlink.sql` before deploying (one trigger and two counters, no
-  stored record changes). One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
+  Operator impact: apply D1 `migrations/0058_learning_unlink.sql` and `migrations/0059_learning_sync_continue.sql`,
+  or Supabase `migrations-supabase/0052_learning_unlink.sql` and `migrations-supabase/0053_learning_sync_continue.sql`,
+  before deploying (one trigger and five columns, no stored record changes). Read
+  [the upgrade notes](docs/upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) before going back to 1.9.1 afterwards. One new Google permission, `classroom.profile.emails`, is optional and off by default. Not yet exercised
   against a real Google Classroom or Canvas account.
 - **Backup and restore commands.** `npm run backup` saves a D1 or PostgreSQL database with a manifest of its row
   counts. `npm run restore` loads a D1 SQL export or a PostgreSQL custom dump into a new, empty database and checks
@@ -69,9 +71,19 @@ choose **Check-in only** right after the update.
   synchronization. Canvas modules are no longer read because their list does not say who can open them, so
   Canvas pages, files, links and tools are not shown; assignments and graded quizzes are. See
   [what is left out](docs/features/learning.md#what-members-see-and-what-is-left-out).
-- **An item that cannot be read no longer stops a class.** It is skipped, what was stored for it stays, and
-  the Learning page shows how many items were skipped or left out in each class. The list of participants
-  works the same way: an entry that cannot be read is left out, and the page says how many are missing.
+- **An item that cannot be read no longer stops a class.** It is skipped, and what was stored for it stays while
+  the answer still shows that the item is for the whole class; otherwise it is hidden until it can be read.
+  The Learning page shows how many items were skipped or left out in each class, and counts apart those whose
+  audience the provider did not state, which concerns Canvas servers older than release branch `stable/2024-03-27`.
+  The list of participants works the same way: an entry that cannot be read is left out, and the page says how
+  many are missing and that a student who left may keep access until then.
+- **Large classes continue in the next synchronization.** When the assignment status of everyone does not fit in
+  one run, for example because a provider sends 50 records per page, the others keep their last status and
+  the next run starts with them. Their course pages say that some statuses are older. Before, such a class failed the same way every time.
+- **Every class can be synchronized by hand.** The Learning page lists 50 classes at a time with links to the others; it
+  used to stop after the first 50. The last synchronization is shown in Chicago time, as on the
+  other pages. A Google Classroom course can be unmapped without an active program, and **My follow-up tasks**
+  is translated.
 - **With several campuses, Learning asks for a campus first** while All campuses is selected. Course pages
   offer only programs of the connection's campus.
 - **The Learning setup pages are available in all twelve languages.**
@@ -116,6 +128,10 @@ choose **Check-in only** right after the update.
 - **New extra fields from Google and Canvas are ignored.** An additional field in a sign-in answer or a
   Google notification used to stop it. Such fields are neither used nor stored; required fields, the
   signature, and the issuer and audience are checked as before.
+- **An unexpected Google Classroom answer no longer empties a class.** A page without its list but with other
+  fields, or a submission of a student who was not asked for, stops the class, and the last result stays.
+- **An old unlink page can no longer remove a newer link** when the same person and account were linked again.
+- **No address suggestion when it is shared with another campus.** Neither the campus nor the name is shown.
 - **Ordinary classes synchronize.** Work returned without an online hand-in, the Canvas Test Student,
   practice quizzes, surveys and long titles no longer stop a class.
 - **An archived program stays as it is.** A provider notification no longer changes its courses, and Google

@@ -11,7 +11,7 @@ export function memberNavigation(modules: ReadonlySet<string>, locale: Locale): 
     { key: 'household', path: '/my/household', label: 'portal.nav.household', icon: 'people' },
     { key: 'calendar', path: '/my/calendar', label: 'portal.nav.calendar', icon: 'calendar' },
     { key: 'serving', path: '/my/serving', label: 'portal.nav.serving', icon: 'serve', requires: ['serve'] },
-    { key: 'workflows', path: '/my/workflows', label: 'My follow-up tasks', icon: 'calendar', requires: ['groups'] },
+    { key: 'workflows', path: '/my/workflows', label: 'portal.nav.followUps', icon: 'calendar', requires: ['groups'] },
     { key: 'groups', path: '/groups', label: 'portal.nav.groups', icon: 'people' },
     { key: 'learning', path: '/learn', label: 'learning.title', icon: 'book' },
     { key: 'events', path: '/my/events', label: 'portal.nav.events', icon: 'calendar', requires: ['registration'] },
@@ -25,5 +25,5 @@ export function memberNavigation(modules: ReadonlySet<string>, locale: Locale): 
   return candidates.filter(({ path, requires = [] }) => {
     const owner = moduleForPath(path);
     return (owner === null || modules.has(owner)) && requires.every(key => modules.has(key));
-  }).map(({ key, path, label, icon }) => ({ key, href: localePath(locale, path), label: key === 'workflows' ? label : t(locale, label), icon }));
+  }).map(({ key, path, label, icon }) => ({ key, href: localePath(locale, path), label: t(locale, label), icon }));
 }

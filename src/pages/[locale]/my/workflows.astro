@@ -1,6 +1,7 @@
 ---
 import Member from '../../../layouts/Member.astro';
 import WorkflowTasks from '../../../components/community/WorkflowTasks.astro';
+import { t } from '../../../lib/i18n';
 import { parseLocale } from '../../../lib/locales';
 import { listWorkflowTasks,updateWorkflowTask,type WorkflowTask } from '../../../lib/workflowDb';
 import { noticeErr,noticeOk } from '../../../lib/adminUi';
@@ -21,9 +22,9 @@ if(Astro.request.method==='POST') {
 }
 const tasks=await listWorkflowTasks(db,{assigneeId:user.id});
 ---
-<Member active="workflows" title="My follow-up tasks" locale={locale} noindex>
+<Member active="workflows" title={t(locale, 'portal.nav.followUps')} locale={locale} noindex>
   <div class="member-content space-y-6">
-    <header><h1 class="font-display text-heading-md font-bold">My follow-up tasks</h1><p class="mt-2 text-ink-muted">Your assigned community follow-up, with due dates and a place to record progress.</p></header>
+    <header><h1 class="font-display text-heading-md font-bold">{t(locale, 'portal.nav.followUps')}</h1><p class="mt-2 text-ink-muted">Your assigned community follow-up, with due dates and a place to record progress.</p></header>
     {error&&<p role="alert" class={noticeErr}>{error}</p>}{Astro.url.searchParams.has('saved')&&<p role="status" class={noticeOk}>Task updated.</p>}
     <WorkflowTasks tasks={tasks}/>
   </div>
