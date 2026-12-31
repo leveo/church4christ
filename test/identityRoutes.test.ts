@@ -125,7 +125,7 @@ describe('identity route boundaries', () => {
 
   it('sends the completed recovery warning instead of the pending-request notice after execution', () => {
     expect(recoveryAdminPage).toContain('notificationLocale: lang');
-    expect(recoveryAdminPage).toContain('deliverIdentityRecoveryNotifications');
+    expect(recoveryAdminPage).toContain('deliverNewIdentityRecoveryNotifications');
     expect(recoveryAdminPage).not.toContain('enqueueIdentityRecoveryNotification');
     expect(recoveryAdminPage).not.toContain('sendIdentityRecoveryNotice');
   });

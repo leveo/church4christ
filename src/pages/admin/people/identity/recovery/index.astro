@@ -22,7 +22,7 @@ const summaries = new Map((await Promise.all(cases.map(async (item) => [item.id,
   <section class={`mt-6 ${card}`}>
     {cases.length === 0 ? <p class="text-ink-muted">{t(lang, 'admin.identityRecovery.empty')}</p> : (
       <div class="overflow-x-auto"><table class="w-full border-collapse"><thead><tr><th class={th}>ID</th><th class={th}>Campus</th><th class={th}>{t(lang, 'admin.identityRecovery.target')}</th><th class={th}>State</th></tr></thead>
-        <tbody>{cases.map((item) => <tr><td class={td}><a class="font-semibold text-primary hover:underline" href={`/admin/people/identity/recovery/${item.id}`}>{item.id}</a></td><td class={td}>{item.campusId}</td><td class={td}>{summaries.get(item.id)?.displayName ?? t(lang, 'admin.identityRecovery.unresolvedShort')}</td><td class={td}>{item.holding ? `hold · ${item.notBeforeAt}` : 'review'}</td></tr>)}</tbody>
+        <tbody>{cases.map((item) => <tr><td class={td}><a class="font-semibold text-primary hover:underline" href={`/admin/people/identity/recovery/${item.id}`}>{item.id}</a></td><td class={td}>{item.campusId}</td><td class={td}>{summaries.get(item.id)?.displayName ?? t(lang, 'admin.identityRecovery.unresolvedShort')}</td><td class={td}>{item.secondApproval ? (item.secondApproval.status === 'from' ? `hold · ${item.secondApproval.at}` : 'hold') : 'review'}</td></tr>)}</tbody>
       </table></div>
     )}
   </section>

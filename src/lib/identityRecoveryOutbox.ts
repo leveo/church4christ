@@ -54,10 +54,11 @@ export async function prepareIdentityRecoveryNotification(db: AppDb, env: Identi
   const payload = input.category === 'hold_old_contact'
     ? await encryptIdentityRecoveryPayload(material, input.vetoToken ?? '')
     : null;
+  // A block link belongs to one approval, so its notice is never left out silently.
   return db.prepare(`INSERT INTO identity_recovery_notification_outbox
       (case_id,category,contact_point_id,recipient_hash,locale,payload_key_id,payload_ciphertext)
     VALUES(?1,?2,?3,?4,?5,?6,?7)
-    ON CONFLICT(case_id,category,contact_point_id) DO NOTHING`)
+    ${input.category === 'hold_old_contact' ? '' : 'ON CONFLICT(case_id,category,contact_point_id) DO NOTHING'}`)
     .bind(input.caseId, input.category, contactPointId, recipientHash, input.locale,
       input.category === 'hold_old_contact' ? material.keyId : null, payload);
 }
@@ -73,6 +74,7 @@ export async function enqueueIdentityRecoveryNotification(db: AppDb, env: Identi
 type OutboxRow = {
   id: number;
   category: IdentityRecoveryNotificationCategory;
+  attempt_count: number;
   normalized_value: string;
   locale: Locale;
   payload_key_id: string | null;
@@ -88,16 +90,18 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
   caseId?: number;
   now?: string;
   limit?: number;
+  /** Only notices that nobody has tried to send yet. */
+  firstAttempt?: boolean;
 }> = {}): Promise<{ attempted: number; sent: number; failed: number }> {
   const material = await identityRecoveryKeyMaterial(db, env);
   const now = input.now ?? format(new Date());
   const nowDate = parseInstant(now);
   const completedSince = format(new Date(nowDate.getTime() - COMPLETED_NOTICE_DAYS * 24 * 60 * 60_000));
   const limit = Number.isSafeInteger(input.limit) && (input.limit ?? 0) > 0 ? Math.min(input.limit!, 50) : 25;
-  const { results } = await db.prepare(`SELECT o.id,o.category,cp.normalized_value,o.locale,o.payload_key_id,o.payload_ciphertext
+  const { results } = await db.prepare(`SELECT o.id,o.category,o.attempt_count,cp.normalized_value,o.locale,o.payload_key_id,o.payload_ciphertext
     FROM identity_recovery_notification_outbox o JOIN contact_points cp ON cp.id=o.contact_point_id AND cp.kind='email'
       JOIN identity_recovery_cases c ON c.id=o.case_id
-    WHERE (CAST(?1 AS INTEGER) IS NULL OR o.case_id=?1) AND o.attempt_count<${MAX_ATTEMPTS} AND (
+    WHERE (CAST(?1 AS INTEGER) IS NULL OR o.case_id=?1) AND o.attempt_count<${input.firstAttempt ? 1 : MAX_ATTEMPTS} AND (
       o.state IN ('pending','failed') OR (o.state='claimed' AND o.lease_expires_at<=?2)
     ) AND (
       (o.category IN ('request_old_contact','hold_old_contact') AND c.state='open' AND c.expires_at>?2)
@@ -112,8 +116,8 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
     const leaseExpiresAt = format(new Date(nowDate.getTime() + 5 * 60_000));
     const claimed = await db.prepare(`UPDATE identity_recovery_notification_outbox
       SET state='claimed',attempt_count=attempt_count+1,lease_token_hash=?1,lease_expires_at=?2,last_error_code=NULL,sent_at=NULL
-      WHERE id=?3 AND (state IN ('pending','failed') OR (state='claimed' AND lease_expires_at<=?4))`)
-      .bind(leaseHash, leaseExpiresAt, row.id, now).run();
+      WHERE id=?3 AND attempt_count=?5 AND (state IN ('pending','failed') OR (state='claimed' AND lease_expires_at<=?4))`)
+      .bind(leaseHash, leaseExpiresAt, row.id, now, row.attempt_count).run();
     // D1 includes the append-only transition receipt in `changes`; the guarded
     // row update is still a single-winner CAS, while a lost claim reports zero.
     if (claimed.meta.changes === 0) continue;
@@ -134,9 +138,11 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
       errorCode = 'payload_invalid';
     }
     if (ok) {
+      // The waiting period counts from here, so this is the time after sending, not of the run.
+      const sentAt = input.now ?? format(new Date());
       const acknowledged = await db.prepare(`UPDATE identity_recovery_notification_outbox
         SET state='sent',lease_token_hash=NULL,lease_expires_at=NULL,last_error_code=NULL,sent_at=?1
-        WHERE id=?2 AND state='claimed' AND lease_token_hash=?3`).bind(now, row.id, leaseHash).run();
+        WHERE id=?2 AND state='claimed' AND lease_token_hash=?3`).bind(sentAt, row.id, leaseHash).run();
       if (acknowledged.meta.changes > 0) sent += 1;
     } else {
       // The outbox id leads operators to the case; the address stays out of the log.
@@ -150,6 +156,11 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
     }
   }
   return { attempted, sent, failed };
+}
+
+/** For pages: send the new notices of a case once. The hourly job alone repeats a failed one. */
+export function deliverNewIdentityRecoveryNotifications(db: AppDb, env: DeliveryEnv, caseId: number) {
+  return deliverIdentityRecoveryNotifications(db, env, { caseId, firstAttempt: true });
 }
 
 /** Hourly bounded fallback; request waitUntil delivery is only a latency hint. */

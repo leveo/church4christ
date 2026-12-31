@@ -67,6 +67,13 @@ async function openCase(target: { id: number; email: string }, reachableEmail = 
   return { id: completed.recoveryCaseId, reachableEmail, operationId: begun.public.operationId };
 }
 
+/** The waiting period counts from here. */
+async function sendHoldNotices(caseId: number, now = '2035-01-01 00:02:00') {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  await deliverIdentityRecoveryNotifications(env.DB, { ...authEnv, EMAIL_DEV_LOG: '1', APP_ORIGIN: 'https://church.example' }, { caseId, now });
+  log.mockRestore();
+}
+
 describe('high-risk identity recovery', () => {
   let target: { id: number; email: string };
   let firstAdmin: { id: number; email: string };
@@ -188,6 +195,7 @@ describe('high-risk identity recovery', () => {
     const first = await approveIdentityRecovery(env.DB, authEnv, { campusId: 1, caseId: recovery.id,
       actorPersonId: firstAdmin.id, assurance: assurance(firstEpoch), now: '2035-01-01 00:02:00' });
     if (first.status !== 'holding') throw new Error('hold not created');
+    await sendHoldNotices(recovery.id);
     const secondEpoch = Math.floor(Date.parse('2035-01-02T00:02:00Z') / 1000);
     await Promise.all([
       vetoIdentityRecovery(env.DB, authEnv, first.vetoToken, '2035-01-02 00:02:00'),
@@ -205,6 +213,7 @@ describe('high-risk identity recovery', () => {
     await approveIdentityRecovery(env.DB, authEnv, {
       campusId: 1, caseId: recovery.id, actorPersonId: firstAdmin.id, assurance: assurance(firstEpoch), now: '2035-01-01 00:02:00',
     });
+    await sendHoldNotices(recovery.id);
     const earlyEpoch = Math.floor(Date.parse('2035-01-02T00:01:59Z') / 1000);
     expect(await approveIdentityRecovery(env.DB, authEnv, {
       campusId: 1, caseId: recovery.id, actorPersonId: secondAdmin.id, assurance: assurance(earlyEpoch), now: '2035-01-02 00:01:59',
@@ -323,6 +332,7 @@ describe('high-risk identity recovery', () => {
       actorPersonId: firstAdmin.id, assurance: assurance(firstEpoch), now: '2035-01-01 00:02:00' });
     if (first.status !== 'holding') throw new Error('hold not created');
     expect(first.notifyOldContacts).toEqual([target.email]);
+    await sendHoldNotices(recovery.id);
     const secondEpoch = Math.floor(Date.parse('2035-01-02T00:02:00Z') / 1000);
     const completed = await approveIdentityRecovery(env.DB, authEnv, { campusId: 1, caseId: recovery.id,
       actorPersonId: secondAdmin.id, assurance: assurance(secondEpoch), now: '2035-01-02 00:02:00' });
@@ -433,6 +443,7 @@ describe('high-risk identity recovery', () => {
     const secondEpoch = Math.floor(Date.parse('2035-01-02T00:02:00Z') / 1000);
     await approveIdentityRecovery(env.DB, authEnv, { campusId: 1, caseId: recovery.id, actorPersonId: firstAdmin.id,
       assurance: assurance(firstEpoch), now: '2035-01-01 00:02:00' });
+    await sendHoldNotices(recovery.id);
     const results = await Promise.all(Array.from({ length: 4 }, () => approveIdentityRecovery(env.DB, authEnv, {
       campusId: 1, caseId: recovery.id, actorPersonId: secondAdmin.id, assurance: assurance(secondEpoch), now: '2035-01-02 00:02:00',
     })));
@@ -468,6 +479,7 @@ describe('high-risk identity recovery', () => {
       campusId: 1, caseId: recovery.id, actorPersonId: firstAdmin.id,
       assurance: assurance(firstEpoch), now: '2035-01-01 00:02:00',
     })).resolves.toMatchObject({ status: 'holding' });
+    await sendHoldNotices(recovery.id);
     await expect(approveIdentityRecovery(env.DB, authEnv, {
       campusId: 1, caseId: recovery.id, actorPersonId: secondAdmin.id,
       assurance: assurance(secondEpoch), now: '2035-01-02 00:02:00',
@@ -489,6 +501,7 @@ describe('high-risk identity recovery', () => {
     const firstEpoch = Math.floor(Date.parse('2035-01-01T00:02:00Z') / 1000);
     await approveIdentityRecovery(env.DB, authEnv, { campusId: 1, caseId: recovery.id, actorPersonId: firstAdmin.id,
       assurance: assurance(firstEpoch), now: '2035-01-01 00:02:00' });
+    await sendHoldNotices(recovery.id);
     if (drift === 'case_version') await env.DB.prepare('UPDATE identity_recovery_cases SET version=version+1 WHERE id=?1').bind(recovery.id).run();
     if (drift === 'person_version') await env.DB.prepare('UPDATE people SET identity_version=identity_version+1 WHERE id=?1').bind(target.id).run();
     if (drift === 'owner_generation') {

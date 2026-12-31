@@ -8,8 +8,9 @@ import { beginRecovery, completeRecoveryRequest } from '../../src/lib/identityAc
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
+import { deliverIdentityRecoveryNotifications } from '../../src/lib/identityRecoveryOutbox';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
-import { post } from '../e2e/helpers';
+import { get, post } from '../e2e/helpers';
 
 const vars = env as unknown as DbEnv & {
   SESSION_SECRET: string; IDENTITY_VERIFICATION_SECRET: string; IDENTITY_RECOVERY_KEY_SECRET: string; IDENTITY_RECOVERY_KEY_ID: string;
@@ -69,22 +70,27 @@ describe('account emails from the built Worker on PostgreSQL', () => {
       if (completed.status !== 'review') throw new Error('test recovery case was not created');
       return completed.recoveryCaseId;
     };
-    const approve = async (caseId: number, adminId: number) => {
-      const session = await mintSession(vars.SESSION_SECRET, { id: adminId, sessionEpoch: 0 }, { authMethod: 'email_otp' });
-      return (await post(`/admin/people/identity/recovery/${caseId}`, 'confirm_review=confirmed', { cookie: `${SESSION_COOKIE}=${session}` })).text();
-    };
+    const cookie = async (adminId: number) => ({ cookie: `${SESSION_COOKIE}=${await mintSession(vars.SESSION_SECRET,
+      { id: adminId, sessionEpoch: 0 }, { authMethod: 'email_otp' })}` });
+    const page = (caseId: number) => `/admin/people/identity/recovery/${caseId}`;
+    const approve = async (caseId: number, adminId: number) =>
+      (await post(page(caseId), 'confirm_review=confirmed', await cookie(adminId))).text();
     const sent = (caseId: number, category: string) => vi.waitFor(async () => expect(await db.prepare(`SELECT state
       FROM identity_recovery_notification_outbox WHERE case_id=?1 AND category=?2`).bind(caseId, category).first<string>('state')).toBe('sent'), { timeout: 5_000 });
 
     const first = await request(5);
     await approve(first, admins[0]);
     await sent(first, 'hold_old_contact');
+    const waiting = await (await get(page(first), await cookie(admins[1]))).text();
+    expect(waiting).toContain('data-second-approval="from"');
+    expect(waiting).not.toContain(email);
 
     const second = await request(24 * 60 + 5);
     const approvedAt = at(24 * 60 + 2);
     const epoch = Math.floor(Date.parse(`${approvedAt.replace(' ', 'T')}Z`) / 1000);
     expect((await approveIdentityRecovery(db, vars, { campusId: 1, caseId: second, actorPersonId: admins[0], now: approvedAt,
       assurance: { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: epoch, stepUpTime: epoch } })).status).toBe('holding');
+    await deliverIdentityRecoveryNotifications(db, { ...vars, EMAIL_DEV_LOG: '1' }, { caseId: second, now: approvedAt });
     expect(await approve(second, admins[1])).toContain('Recovery completed');
     await sent(second, 'completed_old_contact');
   });

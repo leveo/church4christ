@@ -5,6 +5,9 @@ import { exactIdentityPersonCanonicalKeyStatement, refreshIdentityPersonCanonica
 import { normalizeEmail } from './identityNormalize';
 import { hmacIdentityRecoveryValue, identityRecoveryKeyMaterial, type IdentityRecoveryKeyEnv } from './identityRecoveryKey';
 import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
+import {
+  getSecondApproval, isWaitPeriodOver, waitPeriodBindings, waitPeriodOver, type IdentityRecoverySecondApproval,
+} from './identityRecoveryWait';
 import type { Locale } from './locales';
 import type { SessionAssurance } from './sessionAssurance';
 
@@ -46,6 +49,7 @@ type HoldRow = {
   veto_key_id: string;
   not_before_at: string;
   expires_at: string;
+  created_at: string;
 };
 
 type OwnerSnapshot = {
@@ -75,7 +79,8 @@ export type IdentityRecoveryView = Readonly<{
   sourceVersion: number;
   expiresAt: string;
   holding: boolean;
-  notBeforeAt: string | null;
+  /** Null before the first approval. */
+  secondApproval: IdentityRecoverySecondApproval | null;
 }>;
 
 export type RecoveryApprovalResult =
@@ -172,7 +177,8 @@ function sameOwnerSnapshots(expected: OwnerSnapshot[], current: OwnerSnapshot[])
   });
 }
 
-export async function getIdentityRecoveryCase(db: AppDb, campusId: number, caseId: number): Promise<IdentityRecoveryView | null> {
+export async function getIdentityRecoveryCase(db: AppDb, campusId: number, caseId: number,
+  now = format(new Date())): Promise<IdentityRecoveryView | null> {
   if (!validId(campusId) || !validId(caseId)) return null;
   const [row, hold] = await Promise.all([caseRow(db, campusId, caseId), holdRow(db, caseId)]);
   if (!row) return null;
@@ -188,7 +194,7 @@ export async function getIdentityRecoveryCase(db: AppDb, campusId: number, caseI
     sourceVersion: row.source_version,
     expiresAt: row.expires_at,
     holding: Boolean(hold),
-    notBeforeAt: hold?.not_before_at ?? null,
+    secondApproval: hold && await getSecondApproval(db, hold, now),
   });
 }
 
@@ -196,16 +202,21 @@ export async function listOpenIdentityRecoveryCases(db: AppDb, campusId: number)
   if (!validId(campusId)) return [];
   const { results } = await db.prepare(`SELECT c.id,c.campus_id,c.person_id,c.contact_point_id,c.state,c.version,
       c.claimed_target_hash,c.source_operation_id,c.source_version,c.expires_at,cp.normalized_value,
-      CASE WHEN h.case_id IS NULL THEN 0 ELSE 1 END holding,h.not_before_at
+      h.case_id hold_case_id,h.created_at hold_created_at,h.not_before_at,h.expires_at hold_expires_at
     FROM identity_recovery_cases c JOIN contact_points cp ON cp.id=c.contact_point_id
     LEFT JOIN identity_recovery_holds h ON h.case_id=c.id
-    WHERE c.campus_id=?1 AND c.state='open' ORDER BY c.created_at,c.id`).bind(campusId).all<RecoveryCaseRow & { holding: number; not_before_at: string | null }>();
-  return results.map((row) => Object.freeze({
+    WHERE c.campus_id=?1 AND c.state='open' ORDER BY c.created_at,c.id`).bind(campusId).all<RecoveryCaseRow & {
+    hold_case_id: number | null; hold_created_at: string; not_before_at: string; hold_expires_at: string }>();
+  const now = format(new Date());
+  return Promise.all(results.map(async (row) => Object.freeze({
     id: row.id, campusId: row.campus_id, personId: row.person_id, contactPointId: row.contact_point_id,
     state: row.state, version: row.version, claimedTargetHash: row.claimed_target_hash,
     sourceOperationId: row.source_operation_id, sourceVersion: row.source_version, expiresAt: row.expires_at,
-    holding: row.holding === 1, notBeforeAt: row.not_before_at,
-  }));
+    holding: row.hold_case_id !== null,
+    secondApproval: row.hold_case_id === null ? null : await getSecondApproval(db, {
+      case_id: row.id, created_at: row.hold_created_at, not_before_at: row.not_before_at, expires_at: row.hold_expires_at,
+    }, now),
+  })));
 }
 
 export async function listAllOpenIdentityRecoveryCases(db: AppDb): Promise<IdentityRecoveryView[]> {
@@ -343,6 +354,7 @@ export async function approveIdentityRecovery(db: AppDb, env: IdentityRecoveryEn
   if (veto === 1) return { status: 'blocked', reason: 'vetoed' };
   if (input.now < existingHold.not_before_at) return { status: 'blocked', reason: 'cooling_period' };
   if (input.now >= existingHold.expires_at) return { status: 'blocked', reason: 'expired' };
+  if (!await isWaitPeriodOver(db, existingHold, input.now)) return { status: 'blocked', reason: 'cooling_period' };
 
   if (recovery.person_id !== existingHold.expected_person_id
     || recovery.contact_point_id !== existingHold.reachable_contact_point_id) {
@@ -384,13 +396,21 @@ export async function approveIdentityRecovery(db: AppDb, env: IdentityRecoveryEn
       recipient: owner.normalized_value!, locale: input.notificationLocale ?? 'en',
     })))).filter((statement): statement is AppStatement => statement !== null);
   const decisionId = crypto.randomUUID();
+  // The write checks the waiting period itself: without a time the decision is refused, and the
+  // whole batch with it. PostgreSQL first locks the notices, so that none changes meanwhile.
   const statements: AppStatement[] = [
+    ...(db.supportsRowLocks ? [
+      db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+      db.prepare(`SELECT id FROM identity_recovery_notification_outbox
+        WHERE case_id=?1 AND category='hold_old_contact' ORDER BY id FOR UPDATE`).bind(recovery.id),
+    ] : []),
     db.prepare(`INSERT INTO identity_recovery_decisions(decision_id,case_id,decision,actor_person_id,expected_case_version,
         expected_person_id,expected_person_identity_version,expected_person_session_epoch,expected_reachable_owner_person_id,
         expected_reachable_owner_generation,created_at)
-      VALUES(?1,?2,'second_approval',?3,?4,?5,?6,?7,?8,?9,?10)`)
+      VALUES(?1,?2,'second_approval',?3,?4,?5,?6,?7,?8,?9,
+        CASE WHEN ${waitPeriodOver('?2', '?11', '?12')} THEN CAST(?10 AS TEXT) END)`)
       .bind(decisionId, recovery.id, input.actorPersonId, recovery.version, target.id, target.identity_version,
-        target.session_epoch, reachable.owner, reachable.generation, input.now),
+        target.session_epoch, reachable.owner, reachable.generation, input.now, ...waitPeriodBindings(existingHold, input.now)),
   ];
   for (const owner of snapshots) {
     statements.push(db.prepare(`INSERT INTO contact_owner_mutation_claims(contact_point_id,generation,expected_person_id,resulting_person_id,operation)

@@ -116,6 +116,11 @@ than published to npm.
   the approval. A recovery notice or background delivery that fails has its own line in the Worker log, without an
   address. Operator impact: no database migration and no new setting. See
   [the feature page](docs/features/member-identity.md#recovery-notices).
+- **The waiting period of an account recovery counts from the sending of the notice.** The second approval is possible once
+  the waiting period is over for every earlier verified email address, counted from the moment its notice with the block
+  link was sent. An address that keeps refusing email stops counting after some days. The case page shows the time, or
+  says that a notice is still waiting. Operator impact: recoveries need a working mail service; open requests follow the
+  same rule. See [the rule](docs/features/member-identity.md#waiting-period-between-the-two-approvals).
 - **An open serving slot takes as many volunteers as it needs,** also when several take it at the same moment, on D1 and
   Supabase. Operator impact: none.
 - **Email problems in the Worker log name the kind or the reason, not the address.** The email log records

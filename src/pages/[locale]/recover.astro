@@ -10,7 +10,7 @@ import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/i
 import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identityDelivery';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentityRecoveryOtp } from '../../lib/identityNotify';
-import { deliverIdentityRecoveryNotifications } from '../../lib/identityRecoveryOutbox';
+import { deliverNewIdentityRecoveryNotifications } from '../../lib/identityRecoveryOutbox';
 import { t } from '../../lib/i18n';
 import { parseLocale } from '../../lib/locales';
 import { badForm, readFormData } from '../../lib/http';
@@ -56,7 +56,7 @@ if (Astro.request.method === 'POST') {
       });
       if (result.status === 'review') {
         scheduleIdentityDelivery(Astro.locals.cfContext, vars, async (mailDb) => {
-          await deliverIdentityRecoveryNotifications(mailDb, vars, { caseId: result.recoveryCaseId });
+          await deliverNewIdentityRecoveryNotifications(mailDb, vars, result.recoveryCaseId);
           return true;
         });
         state = 'received';

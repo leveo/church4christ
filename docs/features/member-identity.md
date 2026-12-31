@@ -64,6 +64,28 @@ that causes a notice sends it in the background; an hourly job sends what is sti
 Other rows stay in the table unsent, as a record. The hourly job sends
 up to 25 notices, those with the fewest attempts first. A failed notice is tried again, up to 100 times in all.
 
+The page makes one attempt for a new notice. All further attempts belong to the hourly job.
+
+### Waiting period between the two approvals
+
+The waiting period (`IDENTITY_RECOVERY_COOLING_HOURS`, 24 hours by default) lets the account owner stop a recovery.
+It counts from the moment the notice with the block link was sent. With several earlier verified email
+addresses, it must be over for each of them. The case page shows the time, or says that a notice is still waiting.
+
+- An address counts as undeliverable from 48 hours after the first approval, if the mail service has refused the notice
+  at least 24 times, at least 3 of these refusals fall within one hour of an email that went out to somebody else, and
+  the address has received no other email since. Its waiting period then counts from those 48 hours.
+- Without an earlier verified email address, the waiting period counts from the first approval.
+- A recovery request ends after seven days. If the waiting period does not fit into the time that is left, the case page
+  says so and the person needs a new request. With a waiting period of five days or more there is no time
+  left for an undeliverable address.
+- "Sent" means that the mail service accepted the message. Without a working mail service, a recovery for a person with an
+  earlier verified email address cannot be completed.
+
+The rule is checked again in the write that completes the recovery.
+
+### Where problems appear
+
 An attempt appears in the email log as sent or failed. The Worker log also has one line for each problem; none of
 these lines contains an address: `identity_recovery_notice_failed` (with the outbox id and category), `identity_recovery_notices_failed`
 (the hourly job could not run) and `identity_delivery_failed` (a background delivery could not run). The person who asks

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
+import { deliverIdentityRecoveryNotifications } from '../../src/lib/identityRecoveryOutbox';
 import type { IdentityRecoveryKeyEnv } from '../../src/lib/identityRecoveryKey';
 import { mintSession, verifySession, SESSION_COOKIE } from '../../src/lib/session';
 import { cookiePair, get, post, submitFrom } from './helpers';
@@ -304,6 +305,7 @@ describe('high-risk recovery route', () => {
     expect((await approveIdentityRecovery(env.DB, IDENTITY_ENV, { campusId: 1, caseId: completed.recoveryCaseId,
       actorPersonId: firstAdminId, assurance: { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: firstEpoch, stepUpTime: firstEpoch },
       now: approvedAt })).status).toBe('holding');
+    await deliverIdentityRecoveryNotifications(env.DB, { ...IDENTITY_ENV, EMAIL_DEV_LOG: '1' }, { caseId: completed.recoveryCaseId, now: approvedAt });
     const session = await mintSession(SESSION_SECRET, { id: secondAdminId, sessionEpoch: 0 }, { authMethod: 'email_otp' });
     const missingConfirmation = await post(`/admin/people/identity/recovery/${completed.recoveryCaseId}`, '', { cookie: `${SESSION_COOKIE}=${session}` });
     expect(missingConfirmation.status).toBe(200);
@@ -323,6 +325,35 @@ describe('high-risk recovery route', () => {
     expect(await env.DB.prepare("SELECT count(*) n FROM email_log WHERE kind='identityRecoveryCompleted'").first<number>('n')).toBe(sentBeforeReplay);
   });
 
+  it('counts the waiting period on the staff page from the sending of the notice', async () => {
+    const targetId = 98701; const adminIds = [98702, 98703]; const targetEmail = 'waiting-route-target@example.test';
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO people(id,display_name,email,role,active) VALUES(?1,'Waiting Target',?2,'member',1)").bind(targetId, targetEmail),
+      ...adminIds.map((id) => env.DB.prepare("INSERT INTO people(id,display_name,email,role,super_admin,active) VALUES(?1,'Waiting Admin',?2,'admin',1,1)")
+        .bind(id, `waiting-admin-${id}@example.test`)),
+    ]);
+    await seedVerifiedOwner(targetId, targetEmail, 98750);
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString().slice(0, 19).replace('T', ' ');
+    const day = 24 * 60;
+    const begun = await beginRecovery(env.DB, IDENTITY_ENV, { campusId: 1, accountEmail: targetEmail, reachableEmail: 'waiting-reachable@example.test',
+      requestContext: identityTrustedRequestContext(new Headers(), 'waiting-route'), now: at(day + 4) });
+    const request = await completeRecoveryRequest(env.DB, IDENTITY_ENV, { campusId: 1, operationId: begun.public.operationId,
+      publicId: begun.delivery.publicId, code: begun.delivery.code, now: at(day + 3) });
+    if (request.status !== 'review') throw new Error('recovery case not created');
+    const approvedAt = at(day + 2); const epoch = Math.floor(Date.parse(`${approvedAt.replace(' ', 'T')}Z`) / 1000);
+    expect((await approveIdentityRecovery(env.DB, IDENTITY_ENV, { campusId: 1, caseId: request.recoveryCaseId, actorPersonId: adminIds[0], now: approvedAt,
+      assurance: { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: epoch, stepUpTime: epoch } })).status).toBe('holding');
+    const path = `/admin/people/identity/recovery/${request.recoveryCaseId}`;
+    const headers = { cookie: `${SESSION_COOKIE}=${await mintSession(SESSION_SECRET, { id: adminIds[1], sessionEpoch: 0 }, { authMethod: 'email_otp' })}` };
+    const first = await (await post(path, 'confirm_review=confirmed', headers)).text();
+    expect(first).toContain('data-second-approval="waiting"');
+    expect(first).not.toContain(targetEmail);
+    await vi.waitFor(async () => expect(await env.DB.prepare(`SELECT state FROM identity_recovery_notification_outbox
+      WHERE case_id=?1 AND category='hold_old_contact'`).bind(request.recoveryCaseId).first<string>('state')).toBe('sent'), { timeout: 5_000 });
+    expect(await (await post(path, 'confirm_review=confirmed', headers)).text()).toContain('data-second-approval="from"');
+    expect(await env.DB.prepare('SELECT state FROM identity_recovery_cases WHERE id=?1').bind(request.recoveryCaseId).first<string>('state')).toBe('open');
+  });
+
   it('keeps veto GET mutation-free and requires an explicit replay-safe POST', async () => {
     const targetId = 98601; const firstAdminId = 98602;
     const targetEmail = 'veto-route-recovery-target@example.test';
@@ -330,7 +361,7 @@ describe('high-risk recovery route', () => {
       env.DB.prepare("INSERT INTO people(id,display_name,email,role,active) VALUES(?1,'Veto Route Target',?2,'member',1)").bind(targetId, targetEmail),
       env.DB.prepare("INSERT INTO people(id,display_name,email,role,super_admin,active) VALUES(?1,'Veto Route Admin','veto-route-admin@example.test','admin',1,1)").bind(firstAdminId),
     ]);
-    await seedVerifiedOwner(targetId, targetEmail, 98610);
+    await seedVerifiedOwner(targetId, targetEmail, 98710);
     const now = new Date();
     const format = (value: Date) => value.toISOString().slice(0, 19).replace('T', ' ');
     const begun = await beginRecovery(env.DB, IDENTITY_ENV, { campusId: 1, accountEmail: targetEmail,
