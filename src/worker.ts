@@ -1,6 +1,8 @@
 import { handle } from '@astrojs/cloudflare/handler';
+import { blockedSubmission, isFrameworkRefusal } from './lib/blockedSubmission';
 import { getBackend, openDb } from './lib/dbProvider';
 import type { EmailEnv } from './lib/email';
+import { getLocaleSettings, LEGACY_LOCALE_SETTINGS } from './lib/localeSettings';
 import { clearModuleCache } from './lib/modules';
 import { runSteps, SCHEDULED_WORK, scheduleForCron, SCHEDULES } from './lib/scheduledJobs';
 
@@ -9,7 +11,15 @@ import { runSteps, SCHEDULED_WORK, scheduleForCron, SCHEDULES } from './lib/sche
 // The scheduled handler runs the jobs registered in src/lib/scheduledJobs.ts for
 // the cron expressions in config/schedules.json.
 export default {
-  fetch: (request, env, ctx) => handle(request, env, ctx),
+  async fetch(request, env, ctx) {
+    const response = await handle(request, env, ctx);
+    if (!isFrameworkRefusal(request, response)) return response;
+    // Still refused: only the words change, in the languages this site offers.
+    const { db, end } = openDb(env as never);
+    const locales = await getLocaleSettings(db).catch(() => LEGACY_LOCALE_SETTINGS);
+    ctx.waitUntil(end());
+    return blockedSubmission(request, locales);
+  },
   scheduled(controller, env, ctx) {
     // Crons can run in a warm isolate whose module cache predates an admin
     // toggle; clear it so each job's module check reads fresh state.

@@ -9,13 +9,11 @@ import {
   localePath,
   negotiateLocale,
   parseLocale,
-  pickLocaleFromHeader,
   pathWithoutLocale,
-  type SupportedLocale,
 } from './lib/locales';
 import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, userLocale, type LocaleSettings } from './lib/localeSettings';
 import { kioskFailure } from './lib/kioskToken';
-import { loadDict, t } from './lib/i18n';
+import { loadDict } from './lib/i18n';
 import { sameOriginTarget } from './lib/safeRedirect';
 import { getActiveTheme, THEME_DEFAULT } from './lib/theme';
 import {
@@ -34,6 +32,7 @@ import { loadSessionPerson, loadSessionUserByEmail, type SessionPerson } from '.
 import { canAccess, classifyRoute, regEventStaffGate } from './lib/routePolicy';
 import { adminAreaForPath, hasAreaAccess } from './lib/adminAreas';
 import { requireRegRole } from './lib/regAccess';
+import { blockedSubmission } from './lib/blockedSubmission';
 import { hasValidMutationProvenance } from './lib/csrf';
 import { assertRowLockSupport } from './lib/appDb';
 import { openDb, type DbEnv } from './lib/dbProvider';
@@ -76,27 +75,6 @@ function forbidden(locale: string): Response {
 <meta name="robots" content="noindex"><title>403 Forbidden</title></head>
 <body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 4rem auto; padding: 0 1rem; text-align: center;"> <!-- /* tokens-ok */ intentional system-font fallback: this minimal 403 renders without the token CSS bundle -->
 <h1>403</h1><p>You do not have access to this page.</p><p><a href="/${locale}/">Home</a></p>
-</body></html>`;
-  const res = new Response(html, {
-    status: 403,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
-  });
-  applySecurityHeaders(res.headers);
-  return res;
-}
-
-/** A form the same-origin check refused, in a browser: nothing was saved, and the page says what to do. */
-function blockedSubmission(locale: SupportedLocale, signin: boolean): Response {
-  const [href, label] = signin
-    ? [localePath(locale, '/signin'), t(locale, 'auth.error.retry')]
-    : [`/${locale}/`, t(locale, 'site.name')];
-  const title = t(locale, 'requestBlocked.title');
-  const html = `<!doctype html>
-<html lang="${localeMeta(locale).bcp47}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>${title}</title></head>
-<body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 4rem auto; padding: 0 1rem; text-align: center;"> <!-- /* tokens-ok */ same minimal page as forbidden() -->
-<h1>${title}</h1><p>${t(locale, 'requestBlocked.body')}</p><p><a href="${href}">${label}</a></p>
 </body></html>`;
   const res = new Response(html, {
     status: 403,
@@ -330,19 +308,7 @@ const handleRequest = (async (context, next) => {
     // the endpoint's raw-body HMAC boundary; no other current or future webhook
     // inherits that exemption. SameSite=Lax remains a browser-session backstop.
     if (!hasValidMutationProvenance(context.request)) {
-      if (!context.request.headers.get('accept')?.includes('text/html')) {
-        const res = new Response('Forbidden', {
-          status: 403,
-          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-        });
-        applySecurityHeaders(res.headers);
-        return finish(res);
-      }
-      const lang = locale && localeSettings.enabled.includes(locale)
-        ? locale
-        : pickLocaleFromHeader(context.request.headers.get('accept-language'), localeSettings.enabled, localeSettings.default);
-      await loadDict(lang);
-      return finish(blockedSubmission(lang, pathname.startsWith('/auth/')));
+      return finish(await blockedSubmission(context.request, localeSettings));
     }
 
     // Session: reload the person row every request so deactivation / soft-delete /

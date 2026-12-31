@@ -1,0 +1,42 @@
+import { loadDict, t } from './i18n';
+import { localeMeta, localePath, pathWithoutLocale, pickLocaleFromHeader } from './locales';
+import type { LocaleSettings } from './localeSettings';
+import { applySecurityHeaders } from './securityHeaders';
+
+/**
+ * The answer to a change that a same-origin check refused: nothing was saved. A browser that
+ * opens a page gets one that says so and what to do; a script or a server gets one word.
+ */
+export async function blockedSubmission(request: Request, { enabled, default: siteDefault }: LocaleSettings): Promise<Response> {
+  const respond = (body: string, type: string) => {
+    const res = new Response(body, { status: 403, headers: { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' } });
+    applySecurityHeaders(res.headers);
+    return res;
+  };
+  if (!request.headers.get('accept')?.includes('text/html')) return respond('Forbidden', 'text/plain');
+
+  const { pathname } = new URL(request.url);
+  const { locale: asked } = pathWithoutLocale(pathname);
+  const locale = asked && enabled.includes(asked) ? asked
+    : pickLocaleFromHeader(request.headers.get('accept-language'), enabled, siteDefault);
+  await loadDict(locale);
+  const [href, label] = pathname.startsWith('/auth/')
+    ? [localePath(locale, '/signin'), t(locale, 'auth.error.retry')]
+    : [`/${locale}/`, t(locale, 'site.name')];
+  const title = t(locale, 'requestBlocked.title');
+  return respond(`<!doctype html>
+<html lang="${localeMeta(locale).bcp47}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>${title}</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 4rem auto; padding: 0 1rem; text-align: center;"> <!-- /* tokens-ok */ same minimal page as forbidden() in the middleware -->
+<h1>${title}</h1><p>${t(locale, 'requestBlocked.body')}</p><p><a href="${href}">${label}</a></p>
+</body></html>`, 'text/html');
+}
+
+/**
+ * Astro refuses a form of another site before our middleware runs, with a bare line of text.
+ * Every answer of our own carries the security headers, so one without them is Astro's.
+ */
+export function isFrameworkRefusal(request: Request, response: Response): boolean {
+  return response.status === 403 && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !response.headers.has('x-frame-options');
+}

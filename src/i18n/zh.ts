@@ -1857,7 +1857,7 @@ export default {
   'signin.emailPlaceholder': 'you@example.com',
   'signin.submit': '给我发送登录链接',
   'signin.sentTitle': '请查收邮件',
-  'signin.sentBody': '如果该邮箱已注册，登录链接正在发送途中。链接将在 15 分钟后失效。',
+  'signin.sentBody': '如果该邮箱已注册，登录链接正在发送途中。链接将在 {minutes} 分钟后失效。',
   'signin.changed': '你的电子邮箱已更新，请使用新邮箱重新登录。',
 
   // 家庭户主管理 — 与会员门户自助页面共用。
@@ -2038,13 +2038,13 @@ export default {
   'auth.confirm.body': '你即将登录 {site}，请点击下方按钮继续。',
   'auth.confirm.button': '登录',
   'auth.error.title': '此链接已失效',
-  'auth.error.body': '登录链接在 15 分钟后失效，且仅可使用一次。',
+  'auth.error.body': '登录链接在 {minutes} 分钟后失效，且仅可使用一次。',
   'auth.error.retry': '重新获取链接',
   'requestBlocked.title': '这个请求被拦下了',
   'requestBlocked.body': '你的浏览器没有确认这个请求来自本网站，所以没有做任何更改。请返回上一页，刷新后再试一次。如果还是这样，请换一个浏览器打开。',
 
   'auth.email.subject': '你在 {site} 的登录链接',
-  'auth.email.body': '请点击下方链接登录。链接将在 15 分钟后失效，且仅可使用一次。如果这不是你本人的操作，可忽略此邮件。',
+  'auth.email.body': '请点击下方链接登录。链接将在 {minutes} 分钟后失效，且仅可使用一次。如果这不是你本人的操作，可忽略此邮件。',
   'identity.email.signupOtp.subject': '你在 {site} 的验证码',
   'identity.email.signupOtp.body': '你的验证码是 {code}。验证码很快会失效且只能使用一次。如果这不是你本人的操作，请忽略此邮件。',
   'identity.email.signin.subject': '你在 {site} 的安全登录链接',

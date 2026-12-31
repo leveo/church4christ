@@ -45,17 +45,28 @@ describe('/auth/[token] magic-link consume', () => {
     expect(replay.headers.get('set-cookie') ?? '').not.toContain(`${SESSION_COOKIE}=`);
   });
 
-  it('keeps the link usable and explains itself when the browser hides where the form came from', async () => {
+  it('keeps the link usable and explains itself when a form is refused', async () => {
     const raw = rawOf(await createLoginToken(env.DB, 3));
-    for (const origin of ['null', 'https://elsewhere.example']) {
-      const refused = await post(`/auth/${raw}`, '', { origin, accept: 'text/html', 'accept-language': 'zh', 'sec-fetch-site': 'same-origin' });
-      expect(refused.status).toBe(403);
-      expect(refused.headers.get('set-cookie')).toBeNull();
-      expect(refused.headers.get('content-type')).toContain('text/html');
+    for (const [from, origin, fetchSite] of [
+      ['a page that hides its origin', 'null', 'same-origin'],
+      ['a wrong origin', 'https://elsewhere.example', 'same-origin'],
+      // These two never reach our own check: Astro refuses them first, by Sec-Fetch-Site.
+      ['another site', 'https://elsewhere.example', 'cross-site'],
+      ['a sandboxed window of web mail', 'null', 'cross-site'],
+    ]) {
+      const headers = { origin, 'accept-language': 'zh', 'sec-fetch-site': fetchSite };
+      const refused = await post(`/auth/${raw}`, '', { ...headers, accept: 'text/html' });
+      expect(refused.status, from).toBe(403);
+      expect(refused.headers.get('set-cookie'), from).toBeNull();
+      expect(refused.headers.get('cache-control'), from).toBe('no-store');
+      expect(refused.headers.get('x-frame-options'), from).toBe('DENY');
+      expect(refused.headers.get('content-type'), from).toContain('text/html');
       const html = await refused.text();
-      expect(html).toContain('请换一个浏览器打开');
-      expect(html).toContain('href="/zh/signin"');
-      expect(html).not.toContain(raw);
+      expect(html, from).toContain('请换一个浏览器打开');
+      expect(html, from).toContain('href="/zh/signin"');
+      expect(html, from).not.toContain(raw);
+      const script = await post(`/auth/${raw}`, '', headers);
+      expect([script.status, await script.text()], from).toEqual([403, 'Forbidden']);
     }
     expect(await peekToken(env.DB, raw, 'login')).not.toBeNull();
   });

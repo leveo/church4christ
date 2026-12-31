@@ -111,7 +111,7 @@ export async function sendIdentityRecoveryCompletedNotice(
   return sendEmail(env, db, { to: input.to, kind: 'identityRecoveryCompleted', subject, text: `${body}\n`, html: `<p>${body}</p>` });
 }
 
-/** The veto URL contains only a random bearer token and uses a no-referrer page. */
+/** The veto URL contains only a random bearer token and its page sends no other site more than this site's own address. */
 export async function sendIdentityRecoveryHoldNotice(
   env: EmailEnv,
   db: AppDb,

@@ -1859,7 +1859,7 @@ export default {
   'signin.emailPlaceholder': 'you@example.com',
   'signin.submit': 'Send me a sign-in link',
   'signin.sentTitle': 'Check your email',
-  'signin.sentBody': 'If that address is registered, a sign-in link is on its way. The link expires in 15 minutes.',
+  'signin.sentBody': 'If that address is registered, a sign-in link is on its way. The link expires in {minutes} minutes.',
   'signin.changed': 'Your email address has been updated. Please sign in again with your new address.',
 
   // Household ownership — shared with the member-portal self-service pages.
@@ -2042,13 +2042,13 @@ export default {
   'auth.confirm.body': 'You’re about to sign in to {site}. Click the button below to continue.',
   'auth.confirm.button': 'Sign in',
   'auth.error.title': 'This link is no longer valid',
-  'auth.error.body': 'Sign-in links expire after 15 minutes and can be used only once.',
+  'auth.error.body': 'Sign-in links expire after {minutes} minutes and can be used only once.',
   'auth.error.retry': 'Request a new link',
   'requestBlocked.title': 'This request was stopped',
   'requestBlocked.body': 'Your browser did not confirm that this request came from this website, so nothing was changed. Go back, reload the page and try again. If it happens again, open the page in another browser.',
 
   'auth.email.subject': 'Your sign-in link for {site}',
-  'auth.email.body': 'Click the link below to sign in. It expires in 15 minutes and can be used once. If you didn’t request this, you can ignore this email.',
+  'auth.email.body': 'Click the link below to sign in. It expires in {minutes} minutes and can be used once. If you didn’t request this, you can ignore this email.',
   'identity.email.signupOtp.subject': 'Your verification code for {site}',
   'identity.email.signupOtp.body': 'Your verification code is {code}. It expires soon and can be used once. If you didn’t request this, ignore this email.',
   'identity.email.signin.subject': 'Your secure sign-in link for {site}',
