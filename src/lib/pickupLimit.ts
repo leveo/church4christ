@@ -33,6 +33,36 @@ function connection(address: string | null): string {
 }
 
 /**
+ * Count one try in the current ten-minute window of the shared limiter table. Returns null
+ * when `limit` is used up, otherwise a function that gives the try back.
+ */
+export async function takeTry(
+  db: AppDb,
+  input: { secret: string; scope: Array<string | number>; limit: number; now?: string },
+): Promise<(() => Promise<void>) | null> {
+  const clock = clockParts(input.now);
+  if (!clock) throw new Error('invalid_time');
+  const bucket = await keyedHash(input.secret, input.scope.join('\0'));
+  // The table does not store zero, so a row holds one more than the tries in use. A
+  // first try can then be given back too, in one statement that needs no lock.
+  // The guarded update keeps a full bucket at the limit however many requests follow.
+  const taken = await db.prepare(`INSERT INTO newcomer_rate_limits (bucket_hash,window_start,attempts,expires_at)
+    VALUES (?,?,2,?)
+    ON CONFLICT(bucket_hash,window_start) DO UPDATE SET attempts=newcomer_rate_limits.attempts+1
+      WHERE newcomer_rate_limits.attempts < ?
+    RETURNING attempts`).bind(bucket, clock.window, clock.expires, input.limit + 1).first<{ attempts: number }>();
+  // Housekeeping must not get in the way of the try.
+  if (taken?.attempts === 2) {
+    await db.prepare('DELETE FROM newcomer_rate_limits WHERE expires_at<=?').bind(clock.now).run().catch(() => undefined);
+  }
+  if (!taken) return null;
+  return async () => {
+    await db.prepare(`UPDATE newcomer_rate_limits SET attempts=attempts-1
+      WHERE bucket_hash=? AND window_start=? AND attempts>1`).bind(bucket, clock.window).run().catch(() => undefined);
+  };
+}
+
+/**
  * Take one try before the code is compared, so requests sent together cannot pass
  * the limits. Returns null when none is left, otherwise a function that gives the
  * try back after a correct code. `secret` is the kiosk token: every kiosk has one,
@@ -42,28 +72,8 @@ export async function takePickupTry(
   db: AppDb,
   input: { secret: string; householdId: number; address: string | null; now?: string },
 ): Promise<(() => Promise<void>) | null> {
-  const clock = clockParts(input.now);
-  if (!clock) throw new Error('invalid_time');
-  const take = async (scope: Array<string | number>, limit: number): Promise<(() => Promise<void>) | null> => {
-    const bucket = await keyedHash(input.secret, scope.join('\0'));
-    // The table does not store zero, so a row holds one more than the tries in use. A
-    // first try can then be given back too, in one statement that needs no lock.
-    // The guarded update keeps a full bucket at the limit however many requests follow.
-    const taken = await db.prepare(`INSERT INTO newcomer_rate_limits (bucket_hash,window_start,attempts,expires_at)
-      VALUES (?,?,2,?)
-      ON CONFLICT(bucket_hash,window_start) DO UPDATE SET attempts=newcomer_rate_limits.attempts+1
-        WHERE newcomer_rate_limits.attempts < ?
-      RETURNING attempts`).bind(bucket, clock.window, clock.expires, limit + 1).first<{ attempts: number }>();
-    // Housekeeping must not get in the way of a pickup.
-    if (taken?.attempts === 2) {
-      await db.prepare('DELETE FROM newcomer_rate_limits WHERE expires_at<=?').bind(clock.now).run().catch(() => undefined);
-    }
-    if (!taken) return null;
-    return async () => {
-      await db.prepare(`UPDATE newcomer_rate_limits SET attempts=attempts-1
-        WHERE bucket_hash=? AND window_start=? AND attempts>1`).bind(bucket, clock.window).run().catch(() => undefined);
-    };
-  };
+  const take = (scope: Array<string | number>, limit: number) =>
+    takeTry(db, { secret: input.secret, scope, limit, now: input.now });
   // The connection comes first: one that is paused must not use up the family's total.
   const household = [campusIdForDatabase(db) ?? '', input.householdId];
   const connectionTry = await take(['pickup', ...household, connection(input.address)], PICKUP_TRIES);

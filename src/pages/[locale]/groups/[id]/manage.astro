@@ -26,8 +26,9 @@ import {
   addMemberInline,
   removeMember,
   setMemberAdmin,
-  searchPeopleForGroup,
+  canAddToGroup,
 } from '../../../../lib/groupDb';
+import { limitedGroupSearch } from '../../../../lib/groupSearchLimit';
 import {
   listEventsForGroup,
   listUpcomingOccurrencesForGroup,
@@ -167,12 +168,14 @@ if (Astro.request.method === 'POST') {
     return savedRedirect();
   } else if (action === 'add-person') {
     const personId = idOf(fd.get('person_id'));
-    if (personId !== null) {
-      try {
-        await addMemberByPerson(db, group.id, personId);
-      } catch {
-        // person_not_found (deleted between search and add) — ignore, no dead-end.
-      }
+    // Only somebody the search can list. Every refusal gets the same answer.
+    const refused = () => Astro.redirect(localePath(locale, `/groups/${group.id}/manage?added=0`), 303);
+    if (personId === null || !(await canAddToGroup(Astro.locals.rawDb, group.id, personId))) return refused();
+    try {
+      await addMemberByPerson(db, group.id, personId);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'person_not_found') return refused(); // deleted meanwhile
+      throw error;
     }
     return savedRedirect();
   } else if (action === 'add-inline') {
@@ -297,7 +300,10 @@ const saved = Astro.url.searchParams.has('saved');
 
 // People search (add-member picker): GET ?q=.
 const q = (Astro.url.searchParams.get('q') ?? '').trim();
-const searchHits = q ? await searchPeopleForGroup(db, q, Astro.locals.rawDb) : [];
+const searchHits = q
+  ? await limitedGroupSearch(Astro.locals.rawDb, { groupId: group.id, searcherId: user.id, q })
+  : [];
+const addRefused = Astro.request.method === 'GET' && Astro.url.searchParams.get('added') === '0';
 
 // Event editor prefill: ?edit=<id>, or the echoed values when a save failed.
 const editParam = Astro.url.searchParams.get('edit');
@@ -350,6 +356,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
       {t(locale, 'groups.manage.back')}
     </a>
     <MemberPageHeader title={pageTitle} description={group.name} />
+    {addRefused && <p role="alert" class={`mt-4 ${noticeErr}`}>{t(locale, 'admin.groups.addAdminError')}</p>}
     <nav class="group-section-links" aria-label={pageTitle}>{['requests','members','events','attendance','visibility', ...(hasPortal ? ['files'] : []), ...(hasRegistration ? ['special'] : [])].map(key => <a href={`#group-${key}`}>{t(locale, `groups.manage.${key}.title`)}</a>)}</nav>
     {saved && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
 
@@ -449,7 +456,9 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
           <button type="submit" class={btnSecondary}>{t(locale, 'groups.manage.members.search')}</button>
         </form>
         {q && (
-          searchHits.length === 0 ? (
+          searchHits === null ? (
+            <p role="alert" class={`mt-2 ${noticeErr}`}>{t(locale, 'groups.manage.members.searchLimit')}</p>
+          ) : searchHits.length === 0 ? (
             <p class="mt-2 text-sm text-ink-muted">{t(locale, 'groups.manage.members.noResults')}</p>
           ) : (
             <ul class="mt-3 flex flex-col gap-2">

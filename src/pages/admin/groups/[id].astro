@@ -4,7 +4,7 @@
 // admin badge) doubles as the "current group admins" list — admins are just the
 // rows with the admin badge — with promote/demote/remove actions per row via
 // groupDb.setMemberAdmin/removeMember. A GET people-search (?q=) over
-// groupDb.searchPeopleForGroup lets the site admin add someone new straight in
+// groupSearchLimit.limitedGroupSearch lets the site admin add someone new straight in
 // as a group admin (addMemberByPerson(..., isAdmin=true), then setMemberAdmin
 // to force the flag even if they were already an active non-admin member).
 // Pending join requests are shown as a COUNT only — group admins triage them on
@@ -17,9 +17,10 @@ import {
   setMemberAdmin,
   removeMember,
   addMemberByPerson,
-  searchPeopleForGroup,
+  canAddToGroup,
   listJoinRequests,
 } from '../../../lib/groupDb';
+import { limitedGroupSearch } from '../../../lib/groupSearchLimit';
 import { tin, lab, card, btn, btnSecondary, rowBtn, badge, badgeRole, badgeActive, badgeInactive, th, td, noticeOk, noticeErr } from '../../../lib/adminUi';
 import { localePath, type Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
@@ -64,7 +65,10 @@ if (Astro.request.method === 'POST') {
   }
   if (action === 'addAdmin') {
     const personId = idOf(fd.get('person_id'));
-    if (personId !== null) {
+    // Only somebody the search can list. Every refusal gets the same answer.
+    if (personId === null || !(await canAddToGroup(Astro.locals.rawDb, id, personId))) {
+      addAdminError = true;
+    } else {
       try {
         const memberId = await addMemberByPerson(db, id, personId, true);
         // addMemberByPerson leaves an already-active membership's admin flag
@@ -73,8 +77,9 @@ if (Astro.request.method === 'POST') {
         // whether they were already a plain member or brand new.
         await setMemberAdmin(db, memberId, true);
         return back();
-      } catch {
-        addAdminError = true; // person_not_found — raced with a deleted person
+      } catch (error) {
+        if (!(error instanceof Error && error.message === 'person_not_found')) throw error;
+        addAdminError = true; // raced with a deleted person
       }
     }
   }
@@ -84,7 +89,9 @@ const members = await listMembers(db, id);
 const joinRequestCount = (await listJoinRequests(db, id)).length;
 
 const q = Astro.url.searchParams.get('q')?.trim() ?? '';
-const searchResults = q ? await searchPeopleForGroup(db, q, Astro.locals.rawDb) : [];
+const searchResults = q
+  ? await limitedGroupSearch(Astro.locals.rawDb, { groupId: id, searcherId: user.id, q })
+  : [];
 
 const saved = Astro.url.searchParams.get('saved') === '1';
 const manageHref = localePath(lang, `/groups/${id}/manage`);
@@ -98,7 +105,7 @@ const h2 = 'font-display text-heading-sm font-bold';
   </div>
 
   {saved && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.form.saved')}</p>}
-  {addAdminError && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.groups.addAdminError')}</p>}
+  {addAdminError && <p role="alert" class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.groups.addAdminError')}</p>}
 
   <section class={`mt-6 ${card} space-y-2`}>
     <div class="flex items-center gap-2">
@@ -183,7 +190,9 @@ const h2 = 'font-display text-heading-sm font-bold';
     </form>
     {
       q && (
-        searchResults.length === 0 ? (
+        searchResults === null ? (
+          <p role="alert" class={noticeErr}>{t(lang, 'groups.manage.members.searchLimit')}</p>
+        ) : searchResults.length === 0 ? (
           <p class="text-sm text-ink-muted">{t(lang, 'admin.groups.searchEmpty')}</p>
         ) : (
           <ul class="divide-y divide-border">

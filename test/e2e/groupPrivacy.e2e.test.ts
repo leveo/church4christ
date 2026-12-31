@@ -25,13 +25,102 @@ it.each([
   };
   const byName = await page('esther');
   expect(byName).toContain('Esther Lin');
-  expect(byName).toContain('es***in@example.com');
+  expect(byName).toContain('e***@example.com');
   expect(byName).not.toContain('esther.lin@example.com');
-  expect(await page('esther.lin@example.com')).toContain('es***in@example.com');
-  for (const q of ['esther.lin', 'example.com', 'e']) {
+  expect(await page('esther.lin@example.com')).toContain('e***@example.com');
+  for (const q of ['esther.lin', 'example.com', 'e', 'Esther '.repeat(30), '溪'.repeat(30)]) {
     const body = await page(q);
     expect(body, q).toContain(nobody);
     expect(body, q).not.toContain('***');
+  }
+});
+
+// Esther's profile is changed for each case; the answer must stay the same.
+it.each([
+  ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com', 'add-person', 0],
+  ['admin page', '/admin/groups/1', 1, 'admin@example.com', 'addAdmin', 1],
+])('adds only people the search can list on the %s', async (_name, path, id, email, action, isAdmin) => {
+  const who = await session(id, email);
+  const { db, end } = openDb(env);
+  const add = async (person: string) => {
+    const res = await post(path, `action=${action}&person_id=${person}`, who);
+    const refusedOnManage = res.status === 303 && res.headers.get('location') === '/en/groups/1/manage?added=0';
+    return { status: res.status, body: refusedOnManage ? await (await get(`${path}?added=0`, who)).text() : await res.text(), location: res.headers.get('location') };
+  };
+  const rows = async () => (await db.prepare('SELECT is_admin FROM group_members WHERE group_id=1 AND person_id=9 AND removed_at IS NULL').all()).results;
+  const clean = () => db.prepare('DELETE FROM group_members WHERE group_id=1 AND person_id=9').run();
+  try {
+    await clean();
+    const nobody = await add('99999');
+    expect(nobody.body).toContain('That person could not be added.');
+    for (const [change, undo] of [
+      ["birthday='2020-01-01'", 'birthday=NULL'], ['active=0', 'active=1'], ["deleted_at=datetime('now')", 'deleted_at=NULL'],
+    ]) {
+      await db.prepare(`UPDATE people SET ${change} WHERE id=9`).run();
+      try {
+        expect(await add('9'), change).toEqual(nobody);
+        expect(await rows(), change).toEqual([]);
+      } finally {
+        await db.prepare(`UPDATE people SET ${undo} WHERE id=9`).run();
+      }
+    }
+    await db.prepare('UPDATE campus_memberships SET active=0 WHERE person_id=9').run();
+    try {
+      expect(await add('9'), 'campus').toEqual(nobody);
+    } finally {
+      await db.prepare('UPDATE campus_memberships SET active=1 WHERE person_id=9').run();
+    }
+    for (const bad of ['', 'x', '3000000000']) expect(await add(bad), bad).toEqual(nobody);
+    expect(await rows()).toEqual([]);
+    const added = await add('9');
+    expect(added.status).toBe(303);
+    expect(added.location).toContain('saved=1');
+    expect(await rows()).toEqual([{ is_admin: isAdmin }]);
+  } finally {
+    await clean();
+    await end();
+  }
+}, 30_000);
+
+it.each([
+  ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com'],
+  ['admin page', '/admin/groups/1', 1, 'admin@example.com'],
+])('asks to wait after many searches on the %s', async (_name, path, id, email) => {
+  const who = await session(id, email);
+  const { db, end } = openDb(env);
+  const wait = 'You have searched many times.';
+  const search = async () => (await get(`${path}?q=esther`, who)).text();
+  try {
+    await db.prepare('DELETE FROM newcomer_rate_limits').run();
+    expect(await search()).not.toContain(wait);
+    // The one row is this person's counter; fill it instead of sending all the requests.
+    expect((await db.prepare('UPDATE newcomer_rate_limits SET attempts=61 RETURNING attempts').all()).results).toHaveLength(1);
+    const body = await search();
+    expect(body).toContain(wait);
+    expect(body).not.toContain('Esther Lin');
+  } finally {
+    await db.prepare('DELETE FROM newcomer_rate_limits').run();
+    await end();
+  }
+});
+
+it('closes the signed-in attendance sheet of a deleted group', async () => {
+  const who = await session(8, 'ben.wu@example.com');
+  const { db, end } = openDb(env);
+  const path = '/attendance/o/1';
+  const count = async () => (await db.prepare('SELECT member_id,present,recorded_at FROM group_attendance WHERE occurrence_id=1 ORDER BY member_id').all()).results;
+  try {
+    expect(await (await get(path, who)).text()).toContain('Mark Liu');
+    await db.prepare("UPDATE groups SET deleted_at=datetime('now') WHERE id=1").run();
+    const before = await count();
+    const closed = await get(path, who);
+    expect(closed.status).toBe(404);
+    expect(await closed.text()).not.toContain('Mark Liu');
+    expect((await post(path, 'member=2', who)).status).toBe(404);
+    expect(await count()).toEqual(before);
+  } finally {
+    await db.prepare('UPDATE groups SET deleted_at=NULL WHERE id=1').run();
+    await end();
   }
 });
 

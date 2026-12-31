@@ -6,7 +6,6 @@
 // (route policy / in-page checks); this module assumes the caller is allowed and
 // only maps the pre-check ↔ INSERT race to a clean result via isUniqueViolation.
 import type { AppDb, AppStatement } from './appDb';
-import { campusIdForDatabase } from './campusScope';
 import { todayInTz } from './dates';
 import { isUniqueViolation } from './dbErrors';
 
@@ -402,13 +401,11 @@ export interface GroupPersonHit {
   email: string;
 }
 
-/** A shortened address: enough to tell two people with one name apart. Masks with *** as sms.ts does. */
+/** The first letter and the domain. A short name before the @ (up to four characters) is hidden completely. */
 export function shortEmail(email: string): string {
   const at = email.lastIndexOf('@');
-  const name = at < 0 ? '' : email.slice(0, at);
-  const shown = name.length >= 8 ? 2 : name.length >= 2 ? 1 : 0;
-  const tail = name.length >= 4 ? name.slice(-shown) : '';
-  return `${name.slice(0, shown)}***${tail}${at < 0 ? '' : email.slice(at)}`;
+  const name = Array.from(at < 0 ? '' : email.slice(0, at));
+  return `${name.length > 4 ? name[0] : ''}***${at < 0 ? '' : email.slice(at)}`;
 }
 
 /** Two letters or digits, or one Chinese, Japanese or Korean character. */
@@ -418,35 +415,50 @@ function isNameQuery(query: string): boolean {
 }
 
 /**
- * Search active (non-deleted) people for the group add-member picker, by part of the
- * name (LIKE wildcards in the query are escaped) or by one complete email address,
- * both case-insensitive. Capped at 20; a query that is too short finds nobody.
- *
- * Profiles of children are left out: people with the household role 'child', or with a
- * birthday less than 18 years ago (the age limit of the Planning Center converter). A person
- * can belong to several campuses but to one household only, so the household is read from
- * `rawDb`, the unscoped database; `db` decides the campus whose people are searched.
+ * Who can be found for a group and added to it: active adults of the group's campus
+ * (?1 = group id, ?2 = latest birthday of an adult). A child has the household role 'child', or a
+ * birthday less than 18 years ago (the age limit of the Planning Center converter). A person can
+ * belong to several campuses but to one household only, which may be in another campus, so this
+ * runs on the unscoped database.
  */
-export async function searchPeopleForGroup(db: AppDb, q: string, rawDb: AppDb): Promise<GroupPersonHit[]> {
-  const query = q.trim();
+const ADDABLE_PERSON = `p.deleted_at IS NULL AND p.active = 1
+  AND (p.birthday IS NULL OR p.birthday <= ?2)
+  AND NOT EXISTS (SELECT 1 FROM household_members hm WHERE hm.person_id = p.id AND hm.role = 'child')
+  AND EXISTS (SELECT 1 FROM campus_memberships cm JOIN groups g ON g.campus_id = cm.campus_id
+    WHERE g.id = ?1 AND cm.person_id = p.id AND cm.active = 1)`;
+
+function adultBirthday(): string {
+  const [year, ...monthDay] = todayInTz().split('-');
+  return [Number(year) - 18, ...monthDay].join('-');
+}
+
+/**
+ * Search the people who can be added to a group, by part of the name or by one complete email
+ * address, both case-insensitive. Capped at 20; a query that is too short finds nobody.
+ * The name is compared with REPLACE because D1 refuses long LIKE patterns.
+ */
+export async function searchPeopleForGroup(rawDb: AppDb, groupId: number, q: string): Promise<GroupPersonHit[]> {
+  const query = q.replaceAll('\0', '').trim(); // PostgreSQL refuses this character in text
   const byEmail = query.includes('@');
   if (!byEmail && !isNameQuery(query)) return [];
-  const [year, ...monthDay] = todayInTz().split('-');
-  const adultBirthday = [Number(year) - 18, ...monthDay].join('-');
   const { results } = await rawDb
     .prepare(
       `SELECT p.id AS id, p.display_name AS display_name, p.email AS email FROM people p
-       WHERE p.deleted_at IS NULL AND p.active = 1
-         AND ${byEmail ? 'LOWER(p.email) = LOWER(?1)' : "LOWER(p.display_name) LIKE LOWER(?1) ESCAPE '\\'"}
-         AND (p.birthday IS NULL OR p.birthday <= ?2)
-         AND NOT EXISTS (SELECT 1 FROM household_members hm WHERE hm.person_id = p.id AND hm.role = 'child')
-         AND (?3 = 0 OR EXISTS (SELECT 1 FROM campus_memberships cm
-           WHERE cm.person_id = p.id AND cm.campus_id = ?3 AND cm.active = 1))
+       WHERE ${ADDABLE_PERSON}
+         AND ${byEmail ? 'LOWER(p.email) = LOWER(?3)' : "REPLACE(LOWER(p.display_name), LOWER(?3), '') <> LOWER(p.display_name)"}
        ORDER BY p.display_name, p.id LIMIT 20`,
     )
-    .bind(byEmail ? query : `%${query.replace(/[%_\\]/g, '\\$&')}%`, adultBirthday, campusIdForDatabase(db) ?? 0)
+    .bind(groupId, adultBirthday(), query)
     .all<GroupPersonHit>();
   return results.map((p) => ({ ...p, email: shortEmail(p.email) }));
+}
+
+/** Whether the search could list this person, for adding somebody by number. */
+export async function canAddToGroup(rawDb: AppDb, groupId: number, personId: number | null): Promise<boolean> {
+  // PostgreSQL refuses to compare a number above its integer range.
+  if (personId === null || personId > 2_147_483_647) return false;
+  return (await rawDb.prepare(`SELECT p.id AS id FROM people p WHERE ${ADDABLE_PERSON} AND p.id = ?3`)
+    .bind(groupId, adultBirthday(), personId).first()) !== null;
 }
 
 // ── Profile / person activity ──────────────────────────────────────────────

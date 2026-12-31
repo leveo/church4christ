@@ -393,7 +393,7 @@ export interface OccurrenceWithEvent {
 }
 
 /** One occurrence joined to its event + group (the attendance sheet's header),
- *  or null if missing/soft-deleted. */
+ *  or null if it or its group is missing/soft-deleted. */
 export async function getOccurrenceWithEvent(db: AppDb, occurrenceId: number): Promise<OccurrenceWithEvent | null> {
   return db
     .prepare(
@@ -402,7 +402,7 @@ export async function getOccurrenceWithEvent(db: AppDb, occurrenceId: number): P
               geo.starts_at AS starts_at, geo.ends_at AS ends_at, ge.track_attendance AS track_attendance
        FROM group_event_occurrences geo
        JOIN group_events ge ON ge.id = geo.event_id
-       JOIN groups g ON g.id = ge.group_id
+       JOIN groups g ON g.id = ge.group_id AND g.deleted_at IS NULL
        WHERE geo.id = ?1 AND geo.deleted_at IS NULL`,
     )
     .bind(occurrenceId)
