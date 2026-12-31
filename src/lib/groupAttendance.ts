@@ -5,6 +5,7 @@
 // best-effort (email_log records the attempt) and module-gated on 'groups'.
 import { emailLanguagesFor } from './emailLocales';
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { hasAreaAccess } from './adminAreas';
 import { sha256Hex } from './auth';
 import { addDays, todayInTz, CHURCH_TZ } from './dates';
@@ -281,14 +282,14 @@ export async function sendAttendanceEmails(env: EmailEnv, db: AppDb, now: Date =
         });
         if (delivered) sent++;
       } catch (e) {
-        console.error(`attendance email failed for occurrence ${occ.id} admin ${admin.person_id}`, e);
+        console.error(`attendance email failed for occurrence ${occ.id} admin ${admin.person_id}`, errorText(e));
       }
       if (delivered) continue;
       try {
         if (raw) await deleteAttendanceToken(db, raw);
         retry = true;
       } catch (e) {
-        console.error(`attendance email for occurrence ${occ.id} admin ${admin.person_id} will not be retried`, e);
+        console.error(`attendance email for occurrence ${occ.id} admin ${admin.person_id} will not be retried`, errorText(e));
       }
     }
     if (retry) await releaseOccurrenceClaim(db, occ.id);

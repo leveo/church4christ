@@ -5,6 +5,7 @@
 // variables), sendEmail takes (env, db, msg), and dates run in America/Chicago.
 import { emailLanguagesFor } from './emailLocales';
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { addDays, todayInTz, CHURCH_TZ } from './dates';
 import { i18nJoin } from './db';
 import { getBackend, type DbEnv } from './dbProvider';
@@ -117,7 +118,7 @@ export async function sendWeeklyDigest(env: EmailEnv, db: AppDb, now: Date = new
       );
       sent.push(email);
     } catch (e) {
-      console.error(`digest send failed for ${email}`, e);
+      console.error(`digest send failed for person ${rows[0].person_id}`, errorText(e));
     }
   }
   return sent;

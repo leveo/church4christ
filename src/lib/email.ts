@@ -7,6 +7,7 @@
 // records it as 'devlog' instead of sending it; production builds ignore it.
 import type { AppDb } from './appDb';
 import { EmailMessage } from 'cloudflare:email';
+import { errorText } from './errorText';
 import { brandEmail, isWholeDocument, loadBrandContext, type BrandContext, type MessageBrand } from './messageBrand';
 import { getSiteIdentity } from './settings';
 import { PRODUCT_NAME } from './product';
@@ -58,7 +59,7 @@ async function withBrand(env: EmailEnv, db: AppDb, msg: SendEmailInput): Promise
     const loaded = msg.brand ?? (await loadBrandContext(db, (await getSiteIdentity(db, 'en')).name, env.APP_ORIGIN ?? ''));
     return { ...msg, ...brandEmail(loaded.brand, loaded.context, msg) };
   } catch (e) {
-    console.error('email branding unavailable', e);
+    console.error('email branding unavailable', errorText(e));
     return msg;
   }
 }
@@ -178,14 +179,6 @@ export function buildMime(from: string, msg: SendEmailInput): string {
   }
   lines.push('');
   return lines.join('\r\n');
-}
-
-/** An error for the Worker log: its code or class and its message, with every address left out. */
-function errorText(error: unknown): string {
-  if (!(error instanceof Error)) return 'unknown';
-  const { code } = error as { code?: unknown };
-  const label = typeof code === 'string' && /^[A-Z0-9_]{1,64}$/u.test(code) ? code : error.name;
-  return `${label} ${error.message.replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/gu, '[address]')}`;
 }
 
 type EmailStatus = 'sent' | 'failed' | 'devlog';
