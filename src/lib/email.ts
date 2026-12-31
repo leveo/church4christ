@@ -7,6 +7,7 @@
 // records it as 'devlog' instead of sending it; production builds ignore it.
 import type { AppDb } from './appDb';
 import { EmailMessage } from 'cloudflare:email';
+import { detailWithDelivery, mailServiceCode } from './emailLogDetail';
 import { errorText } from './errorText';
 import { brandEmail, isWholeDocument, loadBrandContext, type BrandContext, type MessageBrand } from './messageBrand';
 import { getSiteIdentity } from './settings';
@@ -185,13 +186,13 @@ type EmailStatus = 'sent' | 'failed' | 'devlog';
 
 /** Record a send attempt in email_log. Swallows its own errors so logging can
  *  never be the thing that breaks (or masks) a send. */
-async function logEmail(db: AppDb, msg: SendEmailInput, status: EmailStatus): Promise<void> {
+async function logEmail(db: AppDb, msg: SendEmailInput, status: EmailStatus, detail = msg.detail ?? null): Promise<void> {
   try {
     await db
       .prepare(
         `INSERT INTO email_log (to_email, to_name, kind, detail, status) VALUES (?1, ?2, ?3, ?4, ?5)`,
       )
-      .bind(msg.to, msg.toName ?? '', msg.kind, msg.detail ?? null, status)
+      .bind(msg.to, msg.toName ?? '', msg.kind, detail, status)
       .run();
   } catch (e) {
     console.error('email log write failed', errorText(e));
@@ -232,11 +233,11 @@ export async function sendEmail(
     }
     const branded = await withBrand(env, db, msg);
     await env.EMAIL.send(new EmailMessage(env.EMAIL_FROM, msg.to, buildMime(env.EMAIL_FROM, branded)));
-    await logEmail(db, msg, 'sent');
+    await logEmail(db, msg, 'sent', detailWithDelivery(msg.detail ?? null, env.EMAIL_FROM));
     return true;
   } catch (e) {
     console.error('email send failed', errorText(e));
-    await logEmail(db, msg, 'failed');
+    await logEmail(db, msg, 'failed', detailWithDelivery(msg.detail ?? null, env.EMAIL_FROM ?? '', mailServiceCode(e)));
     return false;
   }
 }
