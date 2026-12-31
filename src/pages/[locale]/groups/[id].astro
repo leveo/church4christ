@@ -276,7 +276,7 @@ function fileSize(bytes: number): string {
                       {f.file_name}
                     </a>
                     <p class="text-xs text-ink-subtle">
-                      {fileSize(f.size_bytes)} · {t(locale, 'groups.files.uploadedBy', { name: f.uploader_name })}
+                      {fileSize(f.size_bytes)}{f.uploader_name && ` · ${t(locale, 'groups.files.uploadedBy', { name: f.uploader_name })}`}
                     </p>
                   </div>
                   <a

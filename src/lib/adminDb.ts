@@ -398,13 +398,19 @@ export async function setPersonFlags(
   const update = db.prepare(`UPDATE people SET ${sets.join(', ')} WHERE ${where}`).bind(...binds);
   // The pre-campus permission fields remain the source of truth for the
   // upgraded default campus. Keep its membership synchronized so existing
-  // permission screens and API callers cannot create two conflicting roles.
+  // permission screens and API callers cannot create two conflicting roles. Somebody who
+  // does not belong to the default campus joins it only with a role or grant for it, and
+  // without one that campus decides whether somebody of another campus is active there.
   const syncDefaultCampus = db.prepare(
     `INSERT INTO campus_memberships
        (campus_id, person_id, role, finance, admin_areas, active)
-     SELECT c.id, p.id, p.role, p.finance, p.admin_areas, p.active
+     SELECT c.id, p.id, p.role, p.finance, p.admin_areas,
+       CASE WHEN p.home_campus_id = c.id OR p.role <> 'member' OR p.finance = 1 OR p.admin_areas <> ''
+         THEN p.active ELSE cm.active END
      FROM campuses c JOIN people p ON p.id = ?1
+     LEFT JOIN campus_memberships cm ON cm.campus_id = c.id AND cm.person_id = p.id
      WHERE c.is_default = 1
+       AND (cm.person_id IS NOT NULL OR p.role <> 'member' OR p.finance = 1 OR p.admin_areas <> '')
      ON CONFLICT(campus_id, person_id) DO UPDATE SET
        role = excluded.role,
        finance = excluded.finance,
@@ -412,7 +418,15 @@ export async function setPersonFlags(
        active = excluded.active,
        updated_at = datetime('now')`,
   ).bind(id);
-  await db.batch([update, syncDefaultCampus]);
+  // A profile that was created inactive, for example by a group or the newcomer form, has an
+  // inactive membership in that campus, and nobody would find it there. A membership that was
+  // changed since then, or belongs to another campus, stays as it is: that campus decides.
+  const activateCampus = db.prepare(
+    `UPDATE campus_memberships SET active = 1, updated_at = datetime('now')
+     WHERE person_id = ?1 AND active = 0 AND updated_at = created_at
+       AND campus_id = (SELECT home_campus_id FROM people WHERE id = ?1)`,
+  ).bind(id);
+  await db.batch(flags.active === true ? [update, activateCampus, syncDefaultCampus] : [update, syncDefaultCampus]);
 }
 
 /** Soft-delete: hides the person from listPeople and revokes their session
