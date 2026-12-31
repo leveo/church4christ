@@ -51,6 +51,24 @@ name are the same person.
    Credentials, session revocations, security downgrades, conflict deletions, and privileges
    are never restored by rollback.
 
+## Recovery notices
+
+The outbox `identity_recovery_notification_outbox` holds the emails to the earlier verified addresses. The page
+that causes a notice sends it in the background; an hourly job sends what is still waiting. D1 and Supabase behave alike.
+
+| Notice | Sent while |
+| --- | --- |
+| Recovery requested; first approval with the block link | The case is open and has not expired |
+| Recovery completed | The approval is at most seven days old |
+
+Other rows stay in the table unsent, as a record. The hourly job sends
+up to 25 notices, those with the fewest attempts first. A failed notice is tried again, up to 100 times in all.
+
+An attempt appears in the email log as sent or failed. The Worker log also has one line for each problem; none of
+these lines contains an address: `identity_recovery_notice_failed` (with the outbox id and category), `identity_recovery_notices_failed`
+(the hourly job could not run) and `identity_delivery_failed` (a background delivery could not run). The person who asks
+for a recovery sees the same page in every case.
+
 ## Administrator experience
 
 | Confirmed duplicate queue | Sealed risk and approval detail |

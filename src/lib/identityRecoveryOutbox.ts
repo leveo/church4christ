@@ -1,5 +1,6 @@
 import type { AppDb, AppStatement } from './appDb';
 import type { EmailEnv } from './email';
+import { deliveryErrorLabel } from './identityDelivery';
 import {
   sendIdentityRecoveryCompletedNotice,
   sendIdentityRecoveryHoldNotice,
@@ -26,6 +27,11 @@ function parseInstant(value: string): Date {
   if (!Number.isFinite(date.getTime()) || format(date) !== value) throw new Error('identity_recovery_outbox_clock_invalid');
   return date;
 }
+
+/** A completion notice stays news for as long as a recovery request may stay open. */
+const COMPLETED_NOTICE_DAYS = 7;
+/** The table accepts at most this many attempts for one message. */
+const MAX_ATTEMPTS = 100;
 
 type NotificationInput = Readonly<{
   caseId: number;
@@ -73,6 +79,11 @@ type OutboxRow = {
   payload_ciphertext: string | null;
 };
 
+/**
+ * Send the waiting notices that still describe their case. A request or hold notice needs an
+ * open, unexpired case; a completion notice needs a recent approval. Every other row stays in
+ * the outbox unsent, as a record. Notices with the fewest attempts go first.
+ */
 export async function deliverIdentityRecoveryNotifications(db: AppDb, env: DeliveryEnv, input: Readonly<{
   caseId?: number;
   now?: string;
@@ -81,15 +92,17 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
   const material = await identityRecoveryKeyMaterial(db, env);
   const now = input.now ?? format(new Date());
   const nowDate = parseInstant(now);
+  const completedSince = format(new Date(nowDate.getTime() - COMPLETED_NOTICE_DAYS * 24 * 60 * 60_000));
   const limit = Number.isSafeInteger(input.limit) && (input.limit ?? 0) > 0 ? Math.min(input.limit!, 50) : 25;
   const { results } = await db.prepare(`SELECT o.id,o.category,cp.normalized_value,o.locale,o.payload_key_id,o.payload_ciphertext
     FROM identity_recovery_notification_outbox o JOIN contact_points cp ON cp.id=o.contact_point_id AND cp.kind='email'
-    WHERE (?1 IS NULL OR o.case_id=?1) AND (
+      JOIN identity_recovery_cases c ON c.id=o.case_id
+    WHERE (CAST(?1 AS INTEGER) IS NULL OR o.case_id=?1) AND o.attempt_count<${MAX_ATTEMPTS} AND (
       o.state IN ('pending','failed') OR (o.state='claimed' AND o.lease_expires_at<=?2)
-    ) ORDER BY o.id LIMIT ?3`).bind(input.caseId ?? null, now, limit).all<OutboxRow>();
-  if (results.some((row) => row.category === 'hold_old_contact' && row.payload_key_id !== material.keyId)) {
-    throw new Error('identity_recovery_key_configuration_mismatch');
-  }
+    ) AND (
+      (o.category IN ('request_old_contact','hold_old_contact') AND c.state='open' AND c.expires_at>?2)
+      OR (o.category='completed_old_contact' AND c.state='approved' AND c.resolved_at>?4)
+    ) ORDER BY o.attempt_count,o.id LIMIT ?3`).bind(input.caseId ?? null, now, limit, completedSince).all<OutboxRow>();
   let attempted = 0;
   let sent = 0;
   let failed = 0;
@@ -126,6 +139,10 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
         WHERE id=?2 AND state='claimed' AND lease_token_hash=?3`).bind(now, row.id, leaseHash).run();
       if (acknowledged.meta.changes > 0) sent += 1;
     } else {
+      // The outbox id leads operators to the case; the address stays out of the log.
+      console.error(JSON.stringify({
+        event: 'identity_recovery_notice_failed', outboxId: row.id, category: row.category, error: errorCode,
+      }));
       const acknowledged = await db.prepare(`UPDATE identity_recovery_notification_outbox
         SET state='failed',lease_token_hash=NULL,lease_expires_at=NULL,last_error_code=?1,sent_at=NULL
         WHERE id=?2 AND state='claimed' AND lease_token_hash=?3`).bind(errorCode, row.id, leaseHash).run();
@@ -136,6 +153,12 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
 }
 
 /** Hourly bounded fallback; request waitUntil delivery is only a latency hint. */
-export function runIdentityRecoveryNotificationSweep(env: DeliveryEnv, db: AppDb) {
-  return deliverIdentityRecoveryNotifications(db, env, { limit: 25 });
+export async function runIdentityRecoveryNotificationSweep(env: DeliveryEnv, db: AppDb) {
+  try {
+    return await deliverIdentityRecoveryNotifications(db, env, { limit: 25 });
+  } catch (error) {
+    // Named here because a scheduled run reports only its last failure.
+    console.error(JSON.stringify({ event: 'identity_recovery_notices_failed', error: deliveryErrorLabel(error) }));
+    throw error;
+  }
 }

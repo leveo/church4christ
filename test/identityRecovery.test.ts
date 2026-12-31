@@ -369,17 +369,10 @@ describe('high-risk identity recovery', () => {
 
   it('recovers an expired notification lease and prevents concurrent duplicate sends', async () => {
     const recovery = await openCase(target);
-    const initialSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await deliverIdentityRecoveryNotifications(env.DB, { ...authEnv, EMAIL_DEV_LOG: '1', APP_ORIGIN: 'https://church.example' },
-      { caseId: recovery.id, now: '2035-01-01 00:01:30' });
-    initialSpy.mockRestore();
-    await enqueueIdentityRecoveryNotification(env.DB, authEnv, {
-      caseId: recovery.id, category: 'completed_old_contact', recipient: target.email, locale: 'zh',
-    });
     const leaseExpires = new Date(Date.now() - 1000);
     const formatLease = (value: Date) => value.toISOString().slice(0, 19).replace('T', ' ');
     await env.DB.prepare(`UPDATE identity_recovery_notification_outbox SET state='claimed',attempt_count=1,
-      lease_token_hash=?1,lease_expires_at=?2 WHERE case_id=?3 AND category='completed_old_contact'`)
+      lease_token_hash=?1,lease_expires_at=?2 WHERE case_id=?3 AND category='request_old_contact'`)
       .bind('a'.repeat(64), formatLease(leaseExpires), recovery.id).run();
     const deliveryEnv = { ...authEnv, EMAIL_DEV_LOG: '1', APP_ORIGIN: 'https://church.example' };
     expect(await deliverIdentityRecoveryNotifications(env.DB, deliveryEnv, { caseId: recovery.id, now: formatLease(new Date(leaseExpires.getTime() - 1000)) }))
@@ -391,7 +384,8 @@ describe('high-risk identity recovery', () => {
     ]);
     spy.mockRestore();
     expect(results.reduce((sum, result) => sum + result.sent, 0)).toBe(1);
-    expect(await env.DB.prepare("SELECT count(*) n FROM email_log WHERE kind='identityRecoveryCompleted'").first<number>('n')).toBe(1);
+    expect(await env.DB.prepare("SELECT count(*) n FROM email_log WHERE kind='identityRecoveryRequested' AND to_email=?1")
+      .bind(target.email).first<number>('n')).toBe(1);
   });
 
   it('persists the critical veto payload encrypted so a failed hold email remains retryable', async () => {

@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
+import type { DbEnv } from '../../lib/dbProvider';
 import type { EmailEnv } from '../../lib/email';
 import { beginSignin } from '../../lib/identityAccount';
 import { IDENTITY_CHALLENGE_MINUTES, identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
@@ -18,7 +19,7 @@ if (!locale) {
   return Astro.rewrite('/404');
 }
 
-type SigninEnv = EmailEnv & IdentityAuthEnv;
+type SigninEnv = DbEnv & EmailEnv & IdentityAuthEnv;
 const vars = env as unknown as SigninEnv;
 const db = Astro.locals.rawDb;
 const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
@@ -52,8 +53,9 @@ if (Astro.request.method === 'POST') {
       const delivery = begun.delivery;
       scheduleIdentityDelivery(
         Astro.locals.cfContext,
+        vars,
         delivery
-          ? () => sendIdentitySigninLink(vars, db, delivery, locale, campus.slug)
+          ? (mailDb) => sendIdentitySigninLink(vars, mailDb, delivery, locale, campus.slug)
           : async () => false,
       );
     } catch (error) {

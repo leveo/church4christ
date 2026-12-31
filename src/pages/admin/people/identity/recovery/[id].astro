@@ -56,8 +56,8 @@ if (Astro.request.method === 'POST') {
   if (!recovery) return new Response(null, { status: 404 });
   targetSummary = await getIdentityRecoveryTargetSummary(db, campusId, caseId);
 }
-scheduleIdentityDelivery(Astro.locals.cfContext, async () => {
-  await deliverIdentityRecoveryNotifications(db, env, { caseId });
+scheduleIdentityDelivery(Astro.locals.cfContext, env, async (mailDb) => {
+  await deliverIdentityRecoveryNotifications(mailDb, env, { caseId });
   return true;
 });
 ---

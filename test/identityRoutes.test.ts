@@ -57,6 +57,20 @@ describe('identity route boundaries', () => {
     expect(continuationPage).toContain("Astro.response.headers.set('referrer-policy', 'no-referrer')");
   });
 
+  it('gives every background delivery its own database client', () => {
+    const sources = import.meta.glob<string>('../src/pages/**/*.{astro,ts}', { query: '?raw', import: 'default', eager: true });
+    const calls = Object.values(sources).flatMap((source) => source.split('scheduleIdentityDelivery(').slice(1).map((rest) => {
+      let depth = 1; let end = 0;
+      while (depth > 0) { if (rest[end] === '(') depth += 1; else if (rest[end] === ')') depth -= 1; end += 1; }
+      return rest.slice(0, end);
+    }));
+    expect(calls).toHaveLength(9);
+    for (const call of calls) {
+      expect(call).toMatch(/\(mailDb\) =>/u);
+      expect(call).not.toMatch(/\b(?:db|rawDb|identityDb)\b/u);
+    }
+  });
+
   it('supports scanner-safe bound identity links and the legacy grace path', () => {
     expect(authPage).toContain('peekEmailLinkChallenge');
     expect(authPage).toContain('completeSigninLink');

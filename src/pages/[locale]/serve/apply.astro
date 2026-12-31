@@ -13,6 +13,7 @@ import {
   listTeamSummaries,
 } from '../../../lib/teamDb';
 import { sendApplicationReceived } from '../../../lib/notify';
+import type { DbEnv } from '../../../lib/dbProvider';
 import type { EmailEnv } from '../../../lib/email';
 import type { IdentityAuthEnv } from '../../../lib/identityAuth';
 import { identityTrustedRequestContext } from '../../../lib/identityAuth';
@@ -40,7 +41,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('Pragma', 'no-cache');
 Astro.response.headers.set('Referrer-Policy', 'strict-origin');
 const user = Astro.locals.user;
-type ApplyEnv = EmailEnv & IdentityAuthEnv & IdentitySourceKeyEnv & { SESSION_SECRET?: string };
+type ApplyEnv = DbEnv & EmailEnv & IdentityAuthEnv & IdentitySourceKeyEnv & { SESSION_SECRET?: string };
 const vars = env as unknown as ApplyEnv;
 const db = Astro.locals.db;
 const identityDb = Astro.locals.rawDb;
@@ -138,8 +139,8 @@ if (Astro.request.method === 'POST') {
           requestContext: identityTrustedRequestContext(Astro.request.headers, await identityDeviceId()),
         });
         if (begun.status === 'verification_required') {
-          scheduleIdentityDelivery(Astro.locals.cfContext,
-            () => sendIdentitySignupOtp(vars, identityDb, begun.delivery, locale));
+          scheduleIdentityDelivery(Astro.locals.cfContext, vars,
+            (mailDb) => sendIdentitySignupOtp(vars, mailDb, begun.delivery, locale));
           publicId = begun.delivery.publicId;
           verificationState = 'code';
         } else verificationState = 'neutral';

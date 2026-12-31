@@ -110,6 +110,12 @@ than published to npm.
   page. A person's profile can still be deleted. If only children are left, the household and its children
   stay, and **People** lists it under **Households without an adult**. Operator impact: look at that list
   once after the update. See the [upgrade notes](docs/upgrade.md#childrens-check-in-follow-up).
+- **Account emails and their log entries follow one path on D1 and Supabase.** Sign-in, verification and recovery
+  emails appear in the email log. Recovery notices go out while they are
+  current: request and waiting-period notices while the request is open, the completion notice for seven days after
+  the approval. A recovery notice or background delivery that fails has its own line in the Worker log, without an
+  address. Operator impact: no database migration and no new setting. See
+  [the feature page](docs/features/member-identity.md#recovery-notices).
 - **An open serving slot takes as many volunteers as it needs,** also when several take it at the same moment, on D1 and
   Supabase. Operator impact: none.
 - **Email problems in the Worker log name the kind or the reason, not the address.** The email log records
