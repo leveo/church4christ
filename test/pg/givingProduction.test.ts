@@ -112,8 +112,10 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
     run('seed-supabase.mjs');
     db = new PgAdapter(sql);
     await sql.unsafe("INSERT INTO campuses(id,slug,name) VALUES(2,'east','East Campus')");
-    fund = await saveFund(db, { fund_number: 'P100', name_en: 'General', name_zh: '总奉献', active: 1, sort: 1 });
-    nonDeductibleFund = await saveFund(db, { fund_number: 'P200', name_en: 'Benevolence', name_zh: '互助', active: 1, sort: 2, tax_deductible: false });
+    // Funds belong to a campus; with two active ones the write needs one of them.
+    const main = scopeDatabase(db, 1);
+    fund = await saveFund(main, { fund_number: 'P100', name_en: 'General', name_zh: '总奉献', active: 1, sort: 1 });
+    nonDeductibleFund = await saveFund(main, { fund_number: 'P200', name_en: 'Benevolence', name_zh: '互助', active: 1, sort: 2, tax_deductible: false });
     eastFund = await saveFund(scopeDatabase(db, 2), { fund_number: 'E100', name_en: 'East General', name_zh: '东堂', active: 1, sort: 1 });
   });
   afterAll(async () => {
@@ -218,7 +220,7 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
     });
 
     it('a manual gift buckets on received_on, not on insert time', async () => {
-      const id = await recordManualGift(db, { personId: 5, fundId: fund, amountCents: 4200, method: 'check', checkNumber: '7', receivedOn: '2024-12-31', recordedBy: 1, currency: 'usd' });
+      const id = await recordManualGift(scopeDatabase(db, 1), { personId: 5, fundId: fund, amountCents: 4200, method: 'check', checkNumber: '7', receivedOn: '2024-12-31', recordedBy: 1, currency: 'usd' });
       const [row] = await sql.unsafe('SELECT livemode FROM gifts WHERE id = $1', [id]);
       expect(row.livemode).toBe(true); // manual gifts are real money
       expect((await statementTotals(db, 'en', { personId: 5, household: false }, 2024)).map((l) => l.total_cents)).toEqual([4200]);
@@ -464,15 +466,15 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
     const outbox = (batch: string) => sql.unsafe('SELECT * FROM giving_statement_outbox WHERE batch_id = $1 ORDER BY person_id', [batch]);
 
     it('enqueues one row per donor, is unique per batch, and records an audit row', async () => {
-      const { batchId, queued } = await enqueueStatementBatch(db, YEAR, 1);
+      const { batchId, queued } = await enqueueStatementBatch(scopeDatabase(db, 1), YEAR, 1);
       expect(queued).toBeGreaterThanOrEqual(2);
       const rows = await outbox(batchId);
       expect(rows.map((r) => r.status)).toEqual(rows.map(() => 'pending'));
       // The same batch id again is a no-op (UNIQUE person/year/batch)…
-      await enqueueStatementBatch(db, YEAR, 1, { batchId });
+      await enqueueStatementBatch(scopeDatabase(db, 1), YEAR, 1, { batchId });
       expect(await outbox(batchId)).toHaveLength(rows.length);
       // …while a new batch is an explicit second send.
-      const second = await enqueueStatementBatch(db, YEAR, 1);
+      const second = await enqueueStatementBatch(scopeDatabase(db, 1), YEAR, 1);
       expect(second.batchId).not.toBe(batchId);
       expect(await sql.unsafe("SELECT 1 FROM giving_audit_events WHERE action = 'statements_queued'")).not.toHaveLength(0);
       const summary = (await listStatementBatches(db)).find((b) => b.batch_id === batchId)!;
@@ -481,7 +483,7 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
 
     it('drains a bounded batch per tick, emailing the statement link in the donor language', async () => {
       await sql.unsafe('DELETE FROM giving_statement_outbox');
-      const { batchId } = await enqueueStatementBatch(db, YEAR, 1);
+      const { batchId } = await enqueueStatementBatch(scopeDatabase(db, 1), YEAR, 1);
       const total = (await outbox(batchId)).length;
       const result = await drainStatementOutbox(env, db, { now: new Date('2032-01-10T00:00:00Z'), limit: 1 });
       expect(result).toEqual({ attempted: 1, sent: 1, retrying: 0, failed: 0 });
@@ -499,7 +501,7 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
 
     it('a failed send retries with backoff and ends failed after the attempt cap', async () => {
       await sql.unsafe('DELETE FROM giving_statement_outbox');
-      const { batchId } = await enqueueStatementBatch(db, YEAR, 1);
+      const { batchId } = await enqueueStatementBatch(scopeDatabase(db, 1), YEAR, 1);
       sendEmailMock.mockImplementation(async () => false);
       let now = new Date('2032-02-01T00:00:00Z');
       let result = await drainStatementOutbox(env, db, { now, limit: 25 });
@@ -524,7 +526,7 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
 
     it('leases a row while sending, so an overlapping tick skips it; an expired lease is reclaimed', async () => {
       await sql.unsafe('DELETE FROM giving_statement_outbox');
-      const { batchId } = await enqueueStatementBatch(db, YEAR, 1);
+      const { batchId } = await enqueueStatementBatch(scopeDatabase(db, 1), YEAR, 1);
       const first = (await outbox(batchId))[0];
       // A tick that is mid-send holds a live lease.
       await sql.unsafe(`UPDATE giving_statement_outbox SET status='sending', lease_token='other', lease_expires_at='2032-03-01 00:10:00', attempts=1 WHERE id=$1`, [first.id]);
@@ -552,7 +554,7 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
   // ── CSV export ────────────────────────────────────────────────────────────────
   describe('gift CSV export', () => {
     it('neutralizes formula injection in donor names and notes and labels test/live rows', async () => {
-      await recordManualGift(db, { donorName: '=HYPERLINK("http://evil")', fundId: fund, amountCents: 1234, method: 'cash', receivedOn: '2033-05-05', note: '+cmd|calc', recordedBy: 1, currency: 'usd' });
+      await recordManualGift(scopeDatabase(db, 1), { donorName: '=HYPERLINK("http://evil")', fundId: fund, amountCents: 1234, method: 'cash', receivedOn: '2033-05-05', note: '+cmd|calc', recordedBy: 1, currency: 'usd' });
       await insertCardGift(db, { personId: null, donorName: 'Test, Donor', donorEmail: null, fundId: fund, amountCents: 500, currency: 'usd', sessionId: null, paymentIntentId: 'pi_csv_test', livemode: false, paidAt: '2033-05-06 12:00:00' });
       const rows = await listGiftsForExport(db, { from: '2033-05-01', to: '2033-05-31' });
       expect(rows).toHaveLength(2);

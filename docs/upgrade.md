@@ -893,6 +893,148 @@ choice, for the children's check-in. Learning has a migration: see
 - **Your own scripts** that send changes to staff pages must add `page_campus` to the address: the number of the
   selected campus, or `all` for **All campuses**. Every staff page names it in `<meta name="page_campus">`.
 
+### Giving, pledges and mission trips under All campuses
+
+**Who should check.** Churches with several campuses that use Giving, Pledges or Missions, if a super administrator ever
+worked while **All campuses** was selected. That is their normal view until they choose a campus. Churches that always
+had one campus have nothing to check. There is no database migration, and the upgrade changes no existing record.
+
+**What changes.** Recording a check or cash gift, adding or changing a fund, queueing statements, saving the statement
+details, and creating a pledge campaign or a mission trip ask for one campus first. Reading under **All campuses** works
+as before. An existing pledge, campaign or trip stays in its own campus, also when it is edited under **All campuses**.
+While one campus is selected, **Giving → Reconcile** compares only that campus's payments with Stripe.
+
+**What may be wrong from before the upgrade:**
+
+| Record | What happened | How to find it |
+| --- | --- | --- |
+| Check and cash gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconcile** lists every such gift |
+| Annual statements | Queued for the main campus only. Donors of other campuses got none, or a wrong amount | Not marked in the database: ask who queued them, and whether a campus was selected |
+| Default fund | Only one campus kept its default | Look at **Giving → Funds** in each campus |
+| New funds, new pledge campaigns, statement details | Saved for the main campus | Look at them in the main campus. No list shows them; see below for campaigns |
+| Names of funds | A name added in another language was stored under the main campus | The name is missing in **Giving → Funds** of the fund's campus: enter it there again and save |
+| Online gifts to another campus's fund | Paid in Stripe, not recorded | Select **All campuses** and open `/admin/stripe-events`: the status is ignored, the outcome `campus_mismatch`. Compare with the Stripe dashboard |
+| Pledges | Stored under the main campus although the campaign belongs to another | **Giving → Reconcile**, or the query below on D1 |
+| Recurring gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconcile** lists them by subscription number |
+| Mission trips | New trips, texts and photos stored under the main campus | **Giving → Reconcile** lists some of them; see below |
+
+**Online gifts that were not recorded.** This happened only when a super administrator gave while **All campuses** was
+selected. The money arrived in Stripe, the donor got Stripe's receipt if you send them, and the gift is missing here.
+
+1. *Find them.* Select **All campuses**, open `/admin/stripe-events` and choose the status **Ignored**. Look for the
+   outcome `campus_mismatch` with the types `checkout.session.completed`, `checkout.session.async_payment_succeeded`
+   and `invoice.paid`. Find each one in the Stripe dashboard by the event's number, or by the day and time if Stripe no
+   longer shows the event. The metadata of the checkout or the subscription names the fund (`fund_id`): the number
+   after `edit=` in the address when you edit the fund.
+   **Giving → Reconcile** lists single gifts only if the optional Stripe tables are connected, for at most the last 90
+   days, and never recurring ones.
+2. *A recurring gift can be added as an online gift.* In Stripe, set `campus_id` in the subscription's metadata to the
+   number of the fund's campus: select that campus, and the source of any staff page names the number in
+   `<meta name="page_campus">`. Later payments are then recorded. In `/admin/stripe-events`, first choose **Replay** for the
+   donor's `checkout.session.completed` event, so that the donor can manage the recurring gift under **My giving**. Then
+   choose **Replay** for each earlier `invoice.paid` event. The gift gets its real payment date and is recorded only once.
+   If Stripe shows a refund or dispute for one of these payments, replay that event afterwards too. Replay works for 90
+   days after the event was ignored. Enter older payments by hand, as in step 3, and never do both for one payment.
+3. *A single gift can only be entered by hand,* because Stripe's event keeps the old campus; a replay is ignored again.
+   - Check in Stripe that it is a real, completed payment, not a test, and in the currency Giving uses here.
+   - Select the campus of the fund. Look through its gifts first, so that nobody enters it a second time.
+   - Under **Giving**, record it for the donor and the fund, with the day of the payment and the amount left after any refund.
+     There is no choice for online gifts: take **Cash** or **Check**, and write `Online gift` and Stripe's payment number
+     (`pi_…`) in the note. Leave it out when you compare cash and checks with a bank deposit.
+   - It then counts once, in the totals and in the donor's annual statement. Saving it sends no email.
+   - A later refund or dispute in Stripe does not reach this gift. It has to be corrected in the database.
+   - **Reconcile** keeps listing the payment as missing while it is in the chosen period. Do not enter it again.
+
+**Before every correction in the database:** [make a backup](#2-back-up-before-staging-and-production). Write down who
+corrected which records, when, and why, and keep that note with your financial records, because such a correction leaves
+no entry in the audit log. Afterwards, select **All campuses** and check the result in **Giving → Reconcile**. That page only
+reads. While a single campus is selected, it shows only records that belong to that campus.
+
+**Correct a gift.** No page can move, edit or delete a gift. Someone with access to the PostgreSQL database has to do it:
+
+1. Select **All campuses**, open **Giving → Reconcile**, and write down the gift numbers. A listed gift is missing from
+   the totals by fund, the export and the statements of both campuses.
+2. Compare each gift with your paper records. Usually the fund is right and the campus is wrong. If the wrong fund was
+   chosen, the correction below does not apply: the fund has to be changed instead.
+3. [Back up the database](#2-back-up-before-staging-and-production), and write down who corrects which gifts and why.
+4. Put the checked gift numbers in place of `0` and run:
+
+   ```sql
+   -- correct-gift-campus
+   UPDATE gifts SET campus_id = (SELECT f.campus_id FROM funds f WHERE f.id = gifts.fund_id)
+   WHERE id IN (0);
+   ```
+
+5. Open **Giving → Reconcile** again under **All campuses**. The corrected gifts are gone from the list.
+6. A statement lists only people who belong to the campus. Select the campus of the fund and look the donor up under
+   **People**. If they are missing, add the campus to them under **Admin → Campuses**.
+
+**Make statements again.** Statements already sent for a year with such a gift, or queued under **All campuses**, may be
+wrong. After the correction, select each affected campus and queue the year again under **Giving → Statements**. **This
+sends a new email to all donors of that campus** who have an email address and tax-deductible gifts in that year, also to
+those whose statement was right. One donor cannot be picked. The email contains no amounts, and the statement page
+always shows the current records, so an earlier link shows the corrected amount too. Links sent before the upgrade do
+not name a campus: a donor of several campuses selects the right one first. Tell donors who already printed or used a
+statement. Let queued statements finish before the upgrade: a batch queued under **All campuses** still goes out for the main campus.
+
+**Recurring gifts** (PostgreSQL). New payments already follow the fund. After a backup, this corrects the stored entry:
+
+```sql
+-- correct-recurring-campus
+UPDATE recurring_gifts SET campus_id = (SELECT f.campus_id FROM funds f WHERE f.id = recurring_gifts.fund_id);
+```
+
+**Pledges** (D1 and PostgreSQL). This finds pledges of which the entry, a planned gift or a line of the history is under
+another campus than the campaign:
+
+```sql
+-- find-pledge-campus
+SELECT p.id, p.code, p.campus_id AS pledge_campus, c.campus_id AS campaign_campus
+FROM pledges p JOIN pledge_campaigns c ON c.id = p.campaign_id
+WHERE p.campus_id <> c.campus_id
+  OR EXISTS (SELECT 1 FROM pledge_installments i WHERE i.pledge_id = p.id AND i.campus_id <> c.campus_id)
+  OR EXISTS (SELECT 1 FROM pledge_events e WHERE e.pledge_id = p.id AND e.campus_id <> c.campus_id);
+```
+
+Until they are corrected, read and edit such pledges under **All campuses**. While one campus is selected, saving a changed
+plan can fail without changing anything. If the pledge itself is under the wrong campus, its confirmation email is not sent.
+
+A new campaign that was meant for another campus: if it has no pledges, set it to **Archived** and create it again in the
+right campus. If it has pledges, move it before the correction below. Put the number of the campaign (from its address,
+`/admin/pledges/…`) and of the right campus in place of the zeros, and choose a fund of that campus afterwards:
+
+```sql
+-- move-campaign
+UPDATE pledge_campaigns SET campus_id = 0, fund_id = NULL WHERE id = 0;
+```
+
+A campaign listed in **Reconcile** may instead be linked to a fund of another campus: open it in its campus and choose
+a fund. A campaign belongs to one campus, so its pledges, planned gifts and history follow it. After a backup, run:
+
+```sql
+-- correct-pledge-campus
+UPDATE pledge_campaign_i18n SET campus_id = (SELECT c.campus_id FROM pledge_campaigns c WHERE c.id = pledge_campaign_i18n.campaign_id);
+UPDATE pledges SET campus_id = (SELECT c.campus_id FROM pledge_campaigns c WHERE c.id = pledges.campaign_id);
+UPDATE pledge_installments SET campus_id = (SELECT p.campus_id FROM pledges p WHERE p.id = pledge_installments.pledge_id);
+UPDATE pledge_events SET campus_id = (SELECT p.campus_id FROM pledges p WHERE p.id = pledge_events.pledge_id);
+```
+
+**Mission trips** (D1 and PostgreSQL). A trip created under **All campuses** was stored under the main campus, complete
+with its texts and photos. **Reconcile** lists it only if it is linked to a fund of another campus, so look at
+**Mission trips** in the main campus. The simplest correction is to select the right campus, create the trip there again, and delete the other one.
+
+A trip of another campus that was edited under **All campuses** can miss new texts or photos in its own campus. Do not type
+them in again there: the new input would replace the stored text. After a backup, this brings them back:
+
+```sql
+-- correct-trip-campus
+UPDATE mission_trip_i18n SET campus_id = (SELECT t.campus_id FROM mission_trips t WHERE t.id = mission_trip_i18n.trip_id);
+UPDATE mission_trip_photos SET campus_id = (SELECT t.campus_id FROM mission_trips t WHERE t.id = mission_trip_photos.trip_id);
+```
+
+A trip can also be linked to a fund of another campus. Its page then has no **Support this mission** button. Open the trip
+in its campus, choose a fund, and save.
+
 ### Backup and restore commands
 
 `npm run backup` saves a database together with a `.manifest.json` file: a checksum, the last migration and the

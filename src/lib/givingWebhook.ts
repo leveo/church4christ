@@ -367,7 +367,6 @@ async function recordPaymentSession(
     status: outcome,
     paidAt,
     livemode: isLive(deps),
-    campusId,
   });
   if (outcome !== 'pending') {
     await checked(deps);
@@ -422,7 +421,6 @@ async function onCheckoutCompleted(
       status: rec.status ?? 'active',
       subscriptionId: subId,
       livemode: isLive(deps),
-      campusId,
     });
     // The money rows come from invoice.paid; here we only persist the customer.
     const customerId = strOrNull(session.customer) ?? strOrNull(sub.customer);
@@ -491,7 +489,6 @@ async function onInvoicePaid(
       status: built.status ?? 'active',
       subscriptionId: subId,
       livemode: isLive(deps),
-      campusId,
     });
     rec = { person_id: built.personId, fund_id: built.fundId, campus_id: campusId };
   }
@@ -512,7 +509,6 @@ async function onInvoicePaid(
     chargeId,
     paidAt: unixToUtcSql(transitions?.paid_at) ?? eventTime,
     livemode: isLive(deps),
-    campusId: rec.campus_id,
   });
   if (invoiceId && !paymentIntentId) {
     await checked(deps);
@@ -694,7 +690,6 @@ async function onSubscriptionChange(
         status: built.status ?? 'active',
         subscriptionId: subId,
         livemode: isLive(deps),
-        campusId,
       });
     }
     return processed('subscription_synced');

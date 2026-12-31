@@ -6,6 +6,7 @@
 // Online submissions carry an idempotency key: a retry with the same fields
 // returns the same pledge; the same key with different fields is refused.
 import type { AppDb, AppStatement } from './appDb';
+import { recordCampusDb, staffCampusDb } from './staffCampus';
 import { i18nJoin } from './db';
 import { SUPPORTED_LOCALES, isSupportedLocale, type Locale, type SupportedLocale } from './locales';
 import {
@@ -86,13 +87,19 @@ function campaignI18nStatements(db: AppDb, id: number, text: CampaignInput['text
     db
       .prepare(
         `INSERT INTO pledge_campaign_i18n (campaign_id, locale, title, intro_md) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (campaign_id, locale) DO UPDATE SET title = excluded.title, intro_md = excluded.intro_md`,
+         ON CONFLICT (campaign_id, locale) DO UPDATE SET title = excluded.title, intro_md = excluded.intro_md, campus_id = excluded.campus_id`,
       )
       .bind(id, code, text[code]!.title, text[code]!.intro),
   );
 }
 
-export async function createCampaign(db: AppDb, input: CampaignInput): Promise<number> {
+/** A campaign and a pledge name their own campus; every change goes through it. */
+export const campaignCampusDb = (db: AppDb, campaignId: number) => recordCampusDb(db, 'pledge_campaigns', campaignId);
+export const pledgeCampusDb = (db: AppDb, pledgeId: number) => recordCampusDb(db, 'pledges', pledgeId);
+
+/** A new campaign names no campus yet: under All campuses this throws CampusRequiredError. */
+export async function createCampaign(requestDb: AppDb, input: CampaignInput): Promise<number> {
+  const db = await staffCampusDb(requestDb);
   const row = await db
     .prepare(
       `INSERT INTO pledge_campaigns (slug, status, pledge_opens, pledge_closes, giving_start, giving_end, max_months, goal_cents, household_goal, gift_guide, fund_id, currency)
@@ -119,7 +126,8 @@ export async function createCampaign(db: AppDb, input: CampaignInput): Promise<n
   return id;
 }
 
-export async function updateCampaign(db: AppDb, id: number, input: CampaignInput): Promise<boolean> {
+export async function updateCampaign(requestDb: AppDb, id: number, input: CampaignInput): Promise<boolean> {
+  const db = await campaignCampusDb(requestDb, id);
   const update = db
     .prepare(
       `UPDATE pledge_campaigns SET slug = ?2, status = ?3, pledge_opens = ?4, pledge_closes = ?5, giving_start = ?6,
@@ -415,7 +423,8 @@ async function findOriginal(db: AppDb, campaignId: number, code: string, email: 
 }
 
 /** Store a public online pledge. Never sends mail; the caller does that after success. */
-export async function submitOnlinePledge(db: AppDb, campaignId: number, s: OnlineSubmission): Promise<SubmitResult> {
+export async function submitOnlinePledge(requestDb: AppDb, campaignId: number, s: OnlineSubmission): Promise<SubmitResult> {
+  const db = await campaignCampusDb(requestDb, campaignId);
   const existing = await findByIdempotencyKey(db, s.idempotencyKey);
   if (existing) {
     return existing.fingerprint === s.fingerprint
@@ -464,12 +473,13 @@ export async function submitOnlinePledge(db: AppDb, campaignId: number, s: Onlin
 
 /** Staff entry of a paper card (or a pledge taken by phone). No email is sent until staff choose to. */
 export async function createPaperPledge(
-  db: AppDb,
+  requestDb: AppDb,
   campaignId: number,
   w: PledgeWrite,
   actor: string,
   originalCode: string | null,
 ): Promise<{ ok: true; id: number; code: string } | { ok: false; error: 'original_not_found' }> {
+  const db = await campaignCampusDb(requestDb, campaignId);
   let parentId: number | null = null;
   if (originalCode) {
     const row = await db
@@ -573,7 +583,8 @@ function changedFields(before: PledgeRow, w: PledgeWrite): string[] {
 }
 
 /** Staff edit of an active pledge: replaces its plan and schedule; history records which fields changed. */
-export async function updatePledge(db: AppDb, id: number, w: PledgeWrite, actor: string): Promise<'ok' | 'not_found' | 'archived' | 'unchanged'> {
+export async function updatePledge(requestDb: AppDb, id: number, w: PledgeWrite, actor: string): Promise<'ok' | 'not_found' | 'archived' | 'unchanged'> {
+  const db = await pledgeCampusDb(requestDb, id);
   const before = await getPledge(db, id);
   if (!before) return 'not_found';
   if (before.archived_at) return 'archived';
@@ -611,7 +622,9 @@ export async function updatePledge(db: AppDb, id: number, w: PledgeWrite, actor:
         w.signerName,
         w.staffNote ?? '',
       ),
-    db.prepare(`DELETE FROM pledge_installments WHERE pledge_id = ?1`).bind(id),
+    // Through the request database: under All campuses the old plan goes as a whole, also
+    // when an earlier edit stored it under another campus.
+    requestDb.prepare(`DELETE FROM pledge_installments WHERE pledge_id = ?1`).bind(id),
     ...scheduleStatements(db, before.code, p),
     eventStatement(db, before.code, 'edited', actor, changes),
   ]);
@@ -619,7 +632,8 @@ export async function updatePledge(db: AppDb, id: number, w: PledgeWrite, actor:
 }
 
 /** Archive (true) or restore (false). Archived pledges leave every total and cannot be edited. */
-export async function setPledgeArchived(db: AppDb, id: number, archived: boolean, actor: string): Promise<boolean> {
+export async function setPledgeArchived(requestDb: AppDb, id: number, archived: boolean, actor: string): Promise<boolean> {
+  const db = await pledgeCampusDb(requestDb, id);
   const row = await getPledge(db, id);
   if (!row || (row.archived_at !== null) === archived) return false;
   await db.batch([
@@ -635,7 +649,8 @@ export async function setPledgeArchived(db: AppDb, id: number, archived: boolean
   return true;
 }
 
-export async function recordEmailOutcome(db: AppDb, id: number, sent: boolean, actor: string): Promise<void> {
+export async function recordEmailOutcome(requestDb: AppDb, id: number, sent: boolean, actor: string): Promise<void> {
+  const db = await pledgeCampusDb(requestDb, id);
   const row = await getPledge(db, id);
   if (!row) return;
   await db.batch([

@@ -9,7 +9,7 @@ import { formatDate } from './dates';
 import { t } from './i18n';
 import { formatCents } from './money';
 import { isSupportedLocale, localePath, type Locale } from './locales';
-import { getCampaign, getPledge, recordEmailOutcome } from './pledgeDb';
+import { getCampaign, getPledge, pledgeCampusDb, recordEmailOutcome } from './pledgeDb';
 import { getSiteIdentity } from './settings';
 
 export type ConfirmationOutcome = 'sent' | 'failed' | 'no_email' | 'archived' | 'not_found';
@@ -34,11 +34,13 @@ export function planLine(
 
 export async function sendPledgeConfirmation(
   env: EmailEnv,
-  db: AppDb,
+  requestDb: AppDb,
   pledgeId: number,
   actor: string,
   opts: { giveUrl?: string | null } = {},
 ): Promise<ConfirmationOutcome> {
+  // The church name and the email log belong to the pledge's campus, also under All campuses.
+  const db = await pledgeCampusDb(requestDb, pledgeId);
   const pledge = await getPledge(db, pledgeId);
   if (!pledge) return 'not_found';
   if (pledge.archived_at) return 'archived';

@@ -5,6 +5,7 @@
 // pledges. The module's own public date window lives in Settings -> Modules.
 import Admin from '../../../../layouts/Admin.astro';
 import LocaleFields from '../../../../components/admin/LocaleFields.astro';
+import ChooseCampus from '../../../../components/admin/ChooseCampus.astro';
 import GivingFundSelect from '../../../../components/admin/GivingFundSelect.astro';
 import { listFunds, type Fund } from '../../../../lib/fundDb';
 import { getSetting } from '../../../../lib/settings';
@@ -13,6 +14,7 @@ import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { btn, btnSecondary, card, errorText, lab, tin, noticeErr } from '../../../../lib/adminUi';
 import { formatCents, CHURCH_CURRENCY } from '../../../../lib/money';
 import {
+  campaignCampusDb,
   campaignSlugTaken,
   createCampaign,
   getCampaign,
@@ -25,17 +27,23 @@ import { parseCampaignForm, type FieldErrors } from '../../../../lib/pledgeForms
 import { giftGuideText } from '../../../../lib/pledgePlan';
 import { SUPPORTED_LOCALES, type Locale, type SupportedLocale } from '../../../../lib/locales';
 import { badForm, readFormData } from '../../../../lib/http';
+import { staffCampus } from '../../../../lib/staffCampus';
 
 export const prerender = false;
 
 const user = Astro.locals.user;
 if (!user || !hasAreaAccess(user, 'pledges')) return new Response(null, { status: 403 });
 const lang: Locale = user.lang ?? 'en';
-const db = Astro.locals.db;
 const isNew = Astro.params.id === 'new';
 const id = isNew ? null : /^\d+$/.test(Astro.params.id ?? '') ? Number(Astro.params.id) : NaN;
 if (Number.isNaN(id)) return new Response(null, { status: 404 });
-const existing = id ? await getCampaign(db, id, lang) : null;
+// Under All campuses a campaign is edited in its own campus (with that campus's funds); a
+// new one needs a campus first.
+const target = id ? { db: await campaignCampusDb(Astro.locals.db, id), choices: null } : await staffCampus(Astro.locals.db);
+const db = target.db ?? Astro.locals.db;
+// Read through the request database: under All campuses, a text that an earlier edit stored
+// under another campus is still shown, and saving brings it back.
+const existing = id ? await getCampaign(Astro.locals.db, id, lang) : null;
 if (id && !existing) return new Response(null, { status: 404 });
 // The Giving link is offered only while Giving is on (never on D1, where it cannot be).
 const givingOn = Astro.locals.modules.has('giving');
@@ -50,10 +58,12 @@ if (givingOn) {
 
 let errors: FieldErrors = {};
 let values: Record<string, string> = {};
-let texts: Partial<Record<SupportedLocale, CampaignText>> = id ? await getCampaignTexts(db, id) : {};
+let texts: Partial<Record<SupportedLocale, CampaignText>> = id ? await getCampaignTexts(Astro.locals.db, id) : {};
 let failed = false;
 
-if (Astro.request.method === 'POST') {
+if (target.choices && Astro.request.method === 'POST') {
+  Astro.response.status = 409;
+} else if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
@@ -96,8 +106,14 @@ const heading = existing ? t(lang, 'pledges.admin.editCampaign') : t(lang, 'pled
 <Admin title={heading}>
   <p class="text-sm"><a class="text-primary hover:underline" href={existing ? `/admin/pledges/${existing.id}` : '/admin/pledges'}>← {existing ? existing.title : t(lang, 'pledges.admin.title')}</a></p>
   <h1 class="mt-2 font-display text-display-lg font-bold">{heading}</h1>
+  {target.choices && Astro.request.method === 'POST' && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.chooseCampus.refused')}</p>}
   {failed && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'pledges.admin.saveFailed')}</p>}
   {Object.keys(errors).length > 0 && <p class={`mt-4 ${errorText}`}>{t(lang, 'admin.form.fixErrors')}</p>}
+  {target.choices ? (
+    <div class={`${card} mt-6 max-w-3xl`}>
+      <ChooseCampus lang={lang} choices={target.choices} next="/admin/pledges/new/edit" hint={t(lang, 'pledges.admin.chooseCampus')} />
+    </div>
+  ) : (
   <form method="post" class={`${card} mt-6 max-w-3xl space-y-5`}>
     <LocaleFields name="title" label={t(lang, 'pledges.admin.field.title')} values={titleValues} maxlength={200} lang={lang} error={errors.title} />
     <LocaleFields name="intro" label={t(lang, 'pledges.admin.field.intro')} values={introValues} multiline rows={6} maxlength={8000} lang={lang} />
@@ -145,4 +161,5 @@ const heading = existing ? t(lang, 'pledges.admin.editCampaign') : t(lang, 'pled
       <a href={existing ? `/admin/pledges/${existing.id}` : '/admin/pledges'} class={btnSecondary}>{t(lang, 'pledges.admin.cancel')}</a>
     </div>
   </form>
+  )}
 </Admin>

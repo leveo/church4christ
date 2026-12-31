@@ -145,6 +145,29 @@ than published to npm.
 - **The Email tab no longer says "Test sent" when the test email was refused.** It shows that the test failed,
   and saving a template says "Saved". The overview's number of emails sent in the last 7 days leaves out
   refused ones.
+- **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
+  and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
+  the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
+  own campus, with only that campus's funds. Check **Mission trips** in your main campus if a super administrator
+  created trips while All campuses was selected. Operator impact: no database migration; see the
+  [upgrade notes](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+- **The Stripe comparison in Reconcile now follows the selected campus.** Select **All campuses** to compare every payment,
+  also one that names no known fund. Operator impact: no database migration.
+- **Giving records stay with their campus when All campuses is selected.** A check or cash gift for a fund of
+  another campus was stored under the main campus and was then missing from the totals by fund, the export and the
+  annual statements of both campuses. Statements queued under All campuses went out for the main campus only, so
+  a donor of another campus could get none, or one with a wrong amount. Making a fund the default removed the
+  default of every other campus. Recording a gift, changing funds, and statements now ask for one campus first, and
+  the server refuses the change without one. A gift always takes the campus of its fund. A page left open for another
+  campus can no longer rename that campus's fund. Two related faults are fixed: an online gift made under All
+  campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
+  under the main campus. With several campuses, the link in a statement email now names the campus the statement is for.
+  **Check your records if your church has, or had, several campuses** and a super administrator worked under All
+  campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
+  recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
+  The upgrade notes also explain what to do about an online gift that was paid but not recorded.
+  Operator impact: no database migration; see
+  [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
 
 ## [1.9.1] - 2026-12-30
 

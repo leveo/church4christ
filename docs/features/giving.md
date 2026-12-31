@@ -78,6 +78,13 @@ toggling a fund writes an audit row, as does each manual gift.
 
 ![Managing the funds a church gives to](../images/admin/giving-funds.png)
 
+**With several campuses,** every gift belongs to the campus of its fund, and each campus has its own
+funds, default fund and statement details. While **All campuses** is selected you can read everything,
+but recording a gift, changing a fund, and statements ask you to choose one campus first. **Reconcile**
+also lists gifts whose campus differs from their fund's campus, and recurring gifts, pledges and trips stored
+under another campus than they belong to; see
+[how to correct them](../upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+
 **Annual giving statements.** Under `/admin/giving/statements`:
 
 1. Fill in the statement details once: your **legal name**, **tax ID**, an optional note,

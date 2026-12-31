@@ -58,6 +58,9 @@ When the module is on, **Missions** appears in the main menu under **Connect**.
 5. Optional: paste a YouTube link and choose a cover photo.
 6. Save as **Draft**, check it, then change the status to **Published**.
 
+**With several campuses,** every trip belongs to one campus. While **All campuses** is selected, a new trip asks for the
+campus first, and an existing trip is edited in its own campus with that campus's giving funds.
+
 After the first save, the trip page also lets you upload gallery photos (up to 24), remove a
 photo, remove the cover, or delete the trip. Deleting a trip removes it and its gallery list;
 the uploaded files stay in the media library.

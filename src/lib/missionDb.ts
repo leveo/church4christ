@@ -4,6 +4,7 @@
 // trips, so a draft's text and photos never reach a public page.
 import type { AppDb, AppStatement } from './appDb';
 import { i18nJoin } from './db';
+import { recordCampusDb, staffCampusDb } from './staffCampus';
 import { SUPPORTED_LOCALES, isSupportedLocale, type Locale, type SupportedLocale } from './locales';
 
 export const TRIP_STATUSES = ['draft', 'published'] as const;
@@ -76,13 +77,18 @@ function textStatements(db: AppDb, id: number, text: TripInput['text']): AppStat
       .prepare(
         `INSERT INTO mission_trip_i18n (trip_id, locale, title, location, summary, story_md, team_note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT (trip_id, locale) DO UPDATE SET title = excluded.title, location = excluded.location, summary = excluded.summary,
-           story_md = excluded.story_md, team_note = excluded.team_note`,
+           story_md = excluded.story_md, team_note = excluded.team_note, campus_id = excluded.campus_id`,
       )
       .bind(id, code, x.title, x.location, x.summary, x.story_md, x.team_note);
   });
 }
 
-export async function createTrip(db: AppDb, input: TripInput): Promise<number> {
+/** A trip names its own campus: under All campuses it is edited there, with that campus's funds. */
+export const tripCampusDb = (db: AppDb, tripId: number) => recordCampusDb(db, 'mission_trips', tripId);
+
+/** A new trip names no campus yet: under All campuses this throws CampusRequiredError. */
+export async function createTrip(requestDb: AppDb, input: TripInput): Promise<number> {
+  const db = await staffCampusDb(requestDb);
   const row = await db
     .prepare(
       `INSERT INTO mission_trips (slug, status, year, start_date, end_date, country_code, latitude, longitude, team_size, video_url, fund_id)
@@ -96,7 +102,8 @@ export async function createTrip(db: AppDb, input: TripInput): Promise<number> {
   return id;
 }
 
-export async function updateTrip(db: AppDb, id: number, input: TripInput): Promise<void> {
+export async function updateTrip(requestDb: AppDb, id: number, input: TripInput): Promise<void> {
+  const db = await tripCampusDb(requestDb, id);
   await db.batch([
     db
       .prepare(
@@ -195,7 +202,8 @@ export async function listPublishedTripPhotos(db: AppDb, tripId: number): Promis
 
 export const MAX_TRIP_PHOTOS = 24;
 
-export async function addTripPhoto(db: AppDb, tripId: number, mediaKey: string): Promise<boolean> {
+export async function addTripPhoto(requestDb: AppDb, tripId: number, mediaKey: string): Promise<boolean> {
+  const db = await tripCampusDb(requestDb, tripId);
   const count = await db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(sort), 0) AS top FROM mission_trip_photos WHERE trip_id = ?1').bind(tripId).first<{ n: number; top: number }>();
   if (Number(count?.n ?? 0) >= MAX_TRIP_PHOTOS) return false;
   await db.prepare('INSERT INTO mission_trip_photos (trip_id, media_key, sort) VALUES (?1, ?2, ?3)').bind(tripId, mediaKey, Number(count?.top ?? 0) + 1).run();
