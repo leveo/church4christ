@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.identityRecovery.secondFrom": "2回目の承認は{time}（UTC）から可能です。",
   "admin.identityRecovery.secondWaiting": "以前に確認済みのメールアドレスへの通知がまだ送信されていません。セキュリティ保留は送信された時点から数えます。サイトは1時間ごとに送信を試みます。メールを拒否し続けるアドレスがある場合、数日後にそのアドレスを除いて保留が続きます。",
   "admin.identityRecovery.secondTooLate": "このリクエストは2回目の承認が可能になる前の{time}（UTC）に終了します。復旧には新しいリクエストが必要です。",
+  "admin.identityRecovery.secondEnded": "このリクエストは{time}（UTC）に終了しました。復旧には新しいリクエストが必要です。",
   "admin.identityRecovery.completed": "復旧が完了しました。既存のセッションと以前のログイン用連絡先は無効化されました。",
   "admin.identityRecovery.blocked": "審査した本人情報の状態が変わった、または安全ルールに違反したため、リクエストはブロックされました。",
   "admin.identityRecovery.stepUp": "この操作の前に、直近のセキュリティ確認が必要です。",

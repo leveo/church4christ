@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.identityRecovery.secondFrom': 'Kelulusan kedua boleh dibuat mulai {time} (UTC).',
   'admin.identityRecovery.secondWaiting': 'Notis kepada alamat e-mel lama yang disahkan masih menunggu untuk dihantar. Penahanan keselamatan dikira dari saat notis dihantar. Laman ini mencuba setiap jam; jika sesuatu alamat terus menolak e-mel, penahanan diteruskan tanpa alamat itu selepas beberapa hari.',
   'admin.identityRecovery.secondTooLate': 'Permohonan ini tamat pada {time} (UTC), sebelum kelulusan kedua boleh dibuat. Pemulihan memerlukan permohonan baharu.',
+  'admin.identityRecovery.secondEnded': 'Permohonan ini telah tamat pada {time} (UTC). Pemulihan memerlukan permohonan baharu.',
   'admin.identityRecovery.completed': 'Pemulihan selesai. Sesi sedia ada dan hubungan log masuk lama telah dibatalkan.',
   'admin.identityRecovery.blocked': 'Permohonan telah disekat kerana keadaan identiti yang disemak telah berubah atau satu peraturan keselamatan gagal.',
   'admin.identityRecovery.stepUp': 'Pengesahan keselamatan baru-baru ini diperlukan sebelum tindakan ini.',

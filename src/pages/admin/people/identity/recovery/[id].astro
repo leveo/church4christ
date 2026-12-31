@@ -74,7 +74,7 @@ scheduleIdentityDelivery(Astro.locals.cfContext, env, async (mailDb) => {
     {recovery.state === 'open' && secondApproval && <p class="mt-4 text-sm" data-second-approval={secondApproval.status}>{
       secondApproval.status === 'from' ? t(lang, 'admin.identityRecovery.secondFrom', { time: secondApproval.at })
         : secondApproval.status === 'waiting' ? t(lang, 'admin.identityRecovery.secondWaiting')
-          : t(lang, 'admin.identityRecovery.secondTooLate', { time: secondApproval.at })}</p>}
+          : t(lang, secondApproval.status === 'ended' ? 'admin.identityRecovery.secondEnded' : 'admin.identityRecovery.secondTooLate', { time: secondApproval.at })}</p>}
     {targetSummary && <div class="mt-4 rounded-md border border-border p-4"><p class="font-semibold">{t(lang, 'admin.identityRecovery.verifiedCategories')}</p><ul class="mt-2 list-disc pl-5">{targetSummary.verifiedContactCategories.map((contact) => <li>{contactCategoryLabel(contact.kind)}: {contact.count}</li>)}</ul><p class="mt-3">{t(lang, 'admin.identityRecovery.activeCampuses', { count: targetSummary.activeCampusCount })}</p><p class="mt-2">{t(lang, 'admin.identityRecovery.riskCategories')}: {targetSummary.riskCategories.length ? targetSummary.riskCategories.map(riskCategoryLabel).join(', ') : t(lang, 'admin.identityRecovery.none')}</p></div>}
     {recovery.state === 'open' && (
       <form method="post" class="mt-6 space-y-4">

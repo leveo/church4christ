@@ -77,8 +77,8 @@ addresses, it must be over for each of them. The case page shows the time, or sa
   the address has received no other email since. Its waiting period then counts from those 48 hours.
 - Without an earlier verified email address, the waiting period counts from the first approval.
 - A recovery request ends after seven days. If the waiting period does not fit into the time that is left, the case page
-  says so and the person needs a new request. With a waiting period of five days or more there is no time
-  left for an undeliverable address.
+  says so and the person needs a new request. After the end, the page shows when the request ended. With a waiting
+  period of five days or more there is no time left for an undeliverable address.
 - "Sent" means that the mail service accepted the message. Without a working mail service, a recovery for a person with an
   earlier verified email address cannot be completed.
 

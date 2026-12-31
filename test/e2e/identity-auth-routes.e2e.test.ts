@@ -352,6 +352,21 @@ describe('high-risk recovery route', () => {
       WHERE case_id=?1 AND category='hold_old_contact'`).bind(request.recoveryCaseId).first<string>('state')).toBe('sent'), { timeout: 5_000 });
     expect(await (await post(path, 'confirm_review=confirmed', headers)).text()).toContain('data-second-approval="from"');
     expect(await env.DB.prepare('SELECT state FROM identity_recovery_cases WHERE id=?1').bind(request.recoveryCaseId).first<string>('state')).toBe('open');
+    const queue = await (await get('/admin/people/identity/recovery', headers)).text();
+    expect(queue).toMatch(/hold · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC</u);
+    expect(queue).not.toContain(targetEmail);
+
+    const ended = await beginRecovery(env.DB, IDENTITY_ENV, { campusId: 1, accountEmail: targetEmail, reachableEmail: 'ended-reachable@example.test',
+      requestContext: identityTrustedRequestContext(new Headers(), 'ended-route'), now: at(8 * day + 2) });
+    const old = await completeRecoveryRequest(env.DB, IDENTITY_ENV, { campusId: 1, operationId: ended.public.operationId,
+      publicId: ended.delivery.publicId, code: ended.delivery.code, now: at(8 * day + 1) });
+    if (old.status !== 'review') throw new Error('recovery case not created');
+    const heldAt = at(8 * day); const heldEpoch = Math.floor(Date.parse(`${heldAt.replace(' ', 'T')}Z`) / 1000);
+    expect((await approveIdentityRecovery(env.DB, IDENTITY_ENV, { campusId: 1, caseId: old.recoveryCaseId, actorPersonId: adminIds[0], now: heldAt,
+      assurance: { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: heldEpoch, stepUpTime: heldEpoch } })).status).toBe('holding');
+    const page = await (await get(`/admin/people/identity/recovery/${old.recoveryCaseId}`, headers)).text();
+    expect(page).toContain('data-second-approval="ended"');
+    expect(page).toContain('This request ended on');
   });
 
   it('keeps veto GET mutation-free and requires an explicit replay-safe POST', async () => {

@@ -182,6 +182,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.identityRecovery.secondFrom": "Có thể phê duyệt lần thứ hai từ {time} (UTC).",
   "admin.identityRecovery.secondWaiting": "Một thông báo đến địa chỉ email cũ đã xác minh vẫn đang chờ gửi. Thời gian tạm giữ bảo mật được tính từ lúc gửi. Trang web thử lại mỗi giờ; nếu một địa chỉ liên tục từ chối email, sau vài ngày thời gian tạm giữ sẽ tiếp tục mà không tính địa chỉ đó.",
   "admin.identityRecovery.secondTooLate": "Yêu cầu này kết thúc vào {time} (UTC), trước khi có thể phê duyệt lần thứ hai. Việc khôi phục cần một yêu cầu mới.",
+  "admin.identityRecovery.secondEnded": "Yêu cầu này đã kết thúc vào {time} (UTC). Việc khôi phục cần một yêu cầu mới.",
   "admin.identityRecovery.completed": "Đã hoàn tất khôi phục. Các phiên hiện có và liên hệ đăng nhập cũ đã bị thu hồi.",
   "admin.identityRecovery.blocked": "Yêu cầu đã bị chặn vì trạng thái danh tính đã xem xét thay đổi hoặc một quy tắc an toàn không đạt.",
   "admin.identityRecovery.stepUp": "Cần xác minh bảo mật gần đây trước khi thực hiện hành động này.",

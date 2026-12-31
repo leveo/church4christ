@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.identityRecovery.secondFrom': 'Die zweite Genehmigung ist ab {time} (UTC) möglich.',
   'admin.identityRecovery.secondWaiting': 'Eine Nachricht an eine frühere bestätigte E-Mail-Adresse wartet noch auf den Versand. Die Sicherheitssperre zählt ab dem Versand. Die Website versucht es jede Stunde; lehnt eine Adresse E-Mails dauerhaft ab, läuft die Sperre nach einigen Tagen ohne sie weiter.',
   'admin.identityRecovery.secondTooLate': 'Diese Anfrage endet am {time} (UTC), bevor die zweite Genehmigung möglich ist. Für die Wiederherstellung ist eine neue Anfrage nötig.',
+  'admin.identityRecovery.secondEnded': 'Diese Anfrage ist am {time} (UTC) abgelaufen. Für die Wiederherstellung ist eine neue Anfrage nötig.',
   'admin.identityRecovery.completed': 'Wiederherstellung abgeschlossen. Bestehende Sitzungen und alte Anmeldekontakte wurden widerrufen.',
   'admin.identityRecovery.blocked': 'Die Anfrage wurde blockiert, weil sich der geprüfte Identitätsstatus geändert hat oder eine Sicherheitsregel verletzt wurde.',
   'admin.identityRecovery.stepUp': 'Vor dieser Aktion ist eine aktuelle Sicherheitsbestätigung erforderlich.',

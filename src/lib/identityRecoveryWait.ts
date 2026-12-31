@@ -18,7 +18,9 @@ export type IdentityRecoverySecondApproval =
   /** At least one notice has not been sent yet. */
   | Readonly<{ status: 'waiting' }>
   /** The request ends at `at`, before the waiting period can be over. */
-  | Readonly<{ status: 'too_late'; at: string }>;
+  | Readonly<{ status: 'too_late'; at: string }>
+  /** The request ended at `at`. */
+  | Readonly<{ status: 'ended'; at: string }>;
 
 const time = (value: string) => Date.parse(`${value.replace(' ', 'T')}Z`);
 const format = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
@@ -67,6 +69,7 @@ export async function isWaitPeriodOver(db: AppDb, hold: RecoveryHoldPeriod, now:
 }
 
 export async function getSecondApproval(db: AppDb, hold: RecoveryHoldPeriod, now: string): Promise<IdentityRecoverySecondApproval> {
+  if (now >= hold.expires_at) return { status: 'ended', at: hold.expires_at };
   const undeliverable = undeliverableFrom(hold);
   const { results } = await db.prepare(noticeStarts('?1', '?2')).bind(hold.case_id, undeliverable).all<{ start_at: string | null }>();
   // The earliest a waiting notice can count from is now, or when it may count as undeliverable.

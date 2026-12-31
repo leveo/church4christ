@@ -192,6 +192,7 @@ export default {
   'admin.identityRecovery.secondFrom': 'The second approval is possible from {time} (UTC).',
   'admin.identityRecovery.secondWaiting': 'A notice to an earlier verified email address is still waiting to be sent. The security hold counts from the moment it is sent. The site tries every hour; if an address keeps refusing email, the hold continues without it after a few days.',
   'admin.identityRecovery.secondTooLate': 'This request ends on {time} (UTC), before the second approval is possible. The recovery needs a new request.',
+  'admin.identityRecovery.secondEnded': 'This request ended on {time} (UTC). The recovery needs a new request.',
   'admin.identityRecovery.completed': 'Recovery completed. Existing sessions and old sign-in contacts were revoked.',
   'admin.identityRecovery.blocked': 'The request was blocked because the reviewed identity state changed or a safety rule failed.',
   'admin.identityRecovery.stepUp': 'A recent security verification is required before this action.',

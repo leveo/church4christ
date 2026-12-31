@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.identityRecovery.secondFrom": "La segunda aprobación es posible a partir del {time} (UTC).",
   "admin.identityRecovery.secondWaiting": "Un aviso a una dirección de correo verificada anterior aún está pendiente de envío. La retención de seguridad cuenta desde el momento del envío. El sitio lo intenta cada hora; si una dirección sigue rechazando el correo, la retención continúa sin ella al cabo de unos días.",
   "admin.identityRecovery.secondTooLate": "Esta solicitud termina el {time} (UTC), antes de que sea posible la segunda aprobación. La recuperación necesita una nueva solicitud.",
+  "admin.identityRecovery.secondEnded": "Esta solicitud terminó el {time} (UTC). La recuperación necesita una nueva solicitud.",
   "admin.identityRecovery.completed": "Recuperación completada. Se revocaron las sesiones existentes y los contactos de acceso anteriores.",
   "admin.identityRecovery.blocked": "La solicitud fue bloqueada porque cambió el estado de la identidad revisada o falló una regla de seguridad.",
   "admin.identityRecovery.stepUp": "Se requiere una verificación de seguridad reciente antes de esta acción.",

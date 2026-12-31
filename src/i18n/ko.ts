@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.identityRecovery.secondFrom': '두 번째 승인은 {time}(UTC)부터 할 수 있어요.',
   'admin.identityRecovery.secondWaiting': '이전에 인증된 이메일 주소로 보낼 알림이 아직 발송되지 않았어요. 보안 보류는 알림을 보낸 시점부터 계산해요. 사이트가 매시간 발송을 시도하며, 어떤 주소가 이메일을 계속 거부하면 며칠 뒤 그 주소를 빼고 보류가 계속돼요.',
   'admin.identityRecovery.secondTooLate': '이 요청은 두 번째 승인이 가능해지기 전인 {time}(UTC)에 끝나요. 복구하려면 새 요청이 필요해요.',
+  'admin.identityRecovery.secondEnded': '이 요청은 {time}(UTC)에 끝났어요. 복구하려면 새 요청이 필요해요.',
   'admin.identityRecovery.completed': '복구가 완료되었어요. 기존 세션과 이전 로그인 연락처가 해제되었어요.',
   'admin.identityRecovery.blocked': '검토한 신원 상태가 바뀌었거나 안전 규칙에 어긋나 요청이 차단되었어요.',
   'admin.identityRecovery.stepUp': '이 작업을 하려면 최근 보안 인증이 필요해요.',
