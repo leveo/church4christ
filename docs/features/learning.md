@@ -40,9 +40,8 @@ comments, assignment bodies, uploaded files, and file bytes are not stored or re
 
 ## Set it up, step by step
 
-> **Not in a release yet.** Version 1.9.1 does not have these screens. They are on `main` and will be in a later
-> version; read [the upgrade notes](../upgrade.md#learning-programs-participant-links-and-larger-classes-after-191)
-> before you install them.
+> **New in 1.9.2.** Older versions do not have these screens. Read
+> [the upgrade notes](../upgrade.md#learning-programs-participant-links-and-larger-classes-new-in-192) before you update.
 
 A staff member with the **Learning** permission does everything below at **Admin → Learning**
 (`/admin/learning`). The page shows the same seven steps, marks what is finished, and names the

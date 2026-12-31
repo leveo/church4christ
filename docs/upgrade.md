@@ -9,12 +9,13 @@ An upgrade is an operator-reviewed deployment, not an unattended command. Keep a
 owner responsible for backups, staging, schema changes, secret handling, verification, and
 recovery.
 
-**Children’s check-in, when you upgrade to 1.9.1 or go back from it.** Choose a day
+**Children’s check-in, when you upgrade to 1.9.1 or later, or go back.** Choose a day
 without a children’s program, and do not change versions while children are checked
 in. After going back, leave the kiosk closed for the rest of that day. Reopen the
 kiosk page on every tablet before the next program. Churches with several campuses
 first copy each campus’s kiosk link again from **Children → Kiosk**. Existing pickup
-confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191).
+confirmations stay valid. See [Upgrading 1.9.0 to 1.9.1](#upgrading-190-to-191) and
+[Upgrading 1.9.1 to 1.9.2](#upgrading-191-to-192).
 
 ## 1. Identify what will change
 
@@ -69,7 +70,7 @@ record the backup timestamp and the source revision.
 Back up:
 
 1. **Database**
-   - D1: from a checkout newer than 1.9.1, `npm run backup` saves the export together with a
+   - D1: from a checkout of 1.9.2 or later, `npm run backup` saves the export together with a
      `.manifest.json` file that holds the row counts. `DB` is the binding in that checkout's
      `wrangler.jsonc`, so check that it names the right database:
 
@@ -813,7 +814,7 @@ exports of a made-up 1.9.0 site into empty local databases:
 - **Not tested:** Supabase's managed backups and D1 Time Travel. Time Travel overwrites the database in place,
   so do not practice with it on the live site.
 
-These are problems of restoring by hand, on any version. Versions after 1.9.1 have commands that avoid
+These are problems of restoring by hand, on any version. Versions from 1.9.2 on have commands that avoid
 them: see [Backup and restore commands](#backup-and-restore-commands). If you restore by hand anyway, for
 the staging copy in [section 3](#3-rehearse-the-target-revision-in-staging) or a recovery in
 [section 5](#5-recovery-boundaries), use a new, empty database, never the live
@@ -845,20 +846,44 @@ codex plugin add planning-center-import@church4christ
 
 See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
-## Unreleased changes after 1.9.1
+## Upgrading 1.9.1 to 1.9.2
 
-The changes in this section need no database migration, binding, or secret on either backend. There is one new
-choice, for the children's check-in. Learning has a migration: see
-[its own section](#learning-programs-participant-links-and-larger-classes-after-191).
+**Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome. No setting
+fixes that, and none is needed after the update. Whoever could not sign in asks for a new link afterwards.
+
+Version 1.9.2 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
+the minimum. On a day without a children's program:
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+2. **Only if you connected Canvas:** add the new API permission to the developer key first; see
+   [Learning](#learning-programs-participant-links-and-larger-classes-new-in-192).
+3. **Get the 1.9.2 source** and run `npm ci`.
+4. **Apply the migration before you deploy**, even if you do not use Learning. The command applies every
+   file your database does not have yet, in the right order:
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0058_learning_unlink.sql`.
+   - Supabase: `npm run db:migrate:supabase` applies `0052_learning_unlink.sql`. Number `0051` is
+     [missing on purpose](#expenses-are-held-back-main-from-27-to-30-december-2026).
+5. **Deploy** with `npm run deploy`, which also builds the site, then run `npm run doctor -- --strict`.
+6. **Reload** every open staff page, and reopen the kiosk on every tablet.
+7. **If your church never checks children out,** choose **Children → Kiosk → Pickup → Check-in only** now.
+8. **Try it:** sign in with an emailed link, and send yourself a test from **Admin → Ministries → Email**.
+9. **Only if you use Learning:** press **Sync now** once for each class. With Canvas, authorize each connection
+   again first.
+
+From a version older than 1.9.1, also read the section for each version after yours.
 
 ### Children's check-in follow-up
 
 - **If your church never checks children out, choose Children → Kiosk → Pickup → Check-in only right after
   upgrading.** Pickup stays recorded until you do. A visit that nobody closes then keeps the child from
-  checking in to another event, as before, and now also after midnight, for twelve hours after check-in. That
-  event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
-- **If you record pickup,** the kiosk accepts the code for twelve hours after check-in, also after midnight,
-  and **Today** lists a visit left open until the end of the next day.
+  checking in to another event for the rest of that day, as before, and now also after midnight, until twelve hours
+  after its check-in. That event and its attendance would be counted too low. With several campuses, a super administrator makes this choice.
+- **If you record pickup,** a code normally keeps working for the whole day of the check-in, as before. New is
+  that the kiosk also accepts it after midnight, until twelve hours after the check-in. **Today** lists a visit
+  left open until the end of the next day. The day still ends at
+  [midnight US Central time](#childrens-check-in), wherever your church is.
+- **Staff can check a child out from Today** only while pickup is recorded, only for a visit that was given a code,
+  and only on the day of the check-in and the day after.
 - **Upgrade on a day without a children's program.** Then reopen the kiosk on every tablet, and reload open
   **Children → Today** and household pages. A page opened before the upgrade cannot check a child in, check a child
   out from **Today**, or change a family member; it asks for another look.
@@ -866,7 +891,7 @@ choice, for the children's check-in. Learning has a migration: see
   fifty from all connections together pause it everywhere. The kiosk then asks the family to see a staff member,
   who can check the child out under **Children → Today**.
 - **When the last adult leaves a household on their own profile page,** it closes, also if a child has earlier
-  check-ins. A child who is still checked in is then finished under **Children → Today**, because the kiosk no
+  check-ins. A child who is still checked in with a code is then finished under **Children → Today**, because the kiosk no
   longer shows the family.
 - **Staff can no longer remove the last adult or make them a child** while the household has other members. They
   add or link another adult first, or remove the children one by one. Deleting a person's profile stays possible
@@ -874,7 +899,7 @@ choice, for the children's check-in. Learning has a migration: see
 - **Look at People once after upgrading.** Households without an adult, also from before the upgrade, are listed
   there. Link an adult who belongs to each one.
 - **A campus that was switched off** still appears under **All campuses** on **Today** and the **Dashboard**. Finish
-  its pickups there. Its kiosk link stays closed.
+  its pickups there, on the day of the check-in or the day after. Its kiosk link stays closed.
 - **If you go back to 1.9.1,** reopen the same pages again.
 
 ### Staff pages keep to their campus
@@ -920,8 +945,8 @@ deploy. The dashboard shows when the row counts could not be confirmed.
 
 #### Backups you already have
 
-Keep them all. You do not have to upgrade the live site to test one: use a separate checkout of a version after
-1.9.1 on a private computer.
+Keep them all. You do not have to upgrade the live site to test one: use a separate checkout of 1.9.2 or
+later on a private computer.
 
 - **D1 SQL exports and nightly files** from 1.8.0 or later, and **PostgreSQL custom dumps** (`pg_dump
   --format=custom`) from 1.9.0 or later, unless they come from a live Supabase database: try them with `npm run restore`. They have no manifest, so the command
@@ -1004,7 +1029,7 @@ If it returns a row, you installed or updated from `main` in those days:
 When the finance update arrives, databases that have 0051 skip it and find their data again. All others get it
 with the normal migrate command, even if they already ran a later number.
 
-## Learning: programs, participant links and larger classes (after 1.9.1)
+## Learning: programs, participant links and larger classes (new in 1.9.2)
 
 - **Apply the migration** before deploying: D1 `migrations/0058_learning_unlink.sql`
   (`npm run db:migrate:remote`) or Supabase `migrations-supabase/0052_learning_unlink.sql`

@@ -1,12 +1,13 @@
-# v1.9.1 source release process
+# v1.9.2 source release process
 
-Church4Christ `v1.9.1` is a maintainer-created source checkpoint for operators who need a
-reviewed revision of 1.9 in which the children's check-in kiosk gives each check-in its own pickup code,
-with a fix for two staff pages on Supabase and a stricter Planning Center plugin. Version `v1.0.0`
+Church4Christ `v1.9.2` is a maintainer-created source checkpoint for operators who need a
+reviewed revision of 1.9 in which signing in with an emailed link works in Chrome, with complete email headers,
+an optional **Check-in only** choice for children, staff pages that keep to their campus, Learning setup screens, and
+backup and restore commands. Version `v1.0.0`
 remains the historical initial open-source checkpoint. Neither version makes the private package publishable, promises
 managed upgrades, or removes the need to test custom implementations.
 
-No release is created merely because `package.json` currently says `1.9.1`. The immutable
+No release is created merely because `package.json` currently says `1.9.2`. The immutable
 upgrade-rehearsal baseline for 1.0.0 is commit
 `b85ad362b9f879408797270929c52dab7ad39d1d`; a version becomes a release only when a maintainer
 completes the process below and deliberately creates an immutable tag and corresponding GitHub
@@ -53,9 +54,9 @@ Version 1.8.0 adds D1 forward files `0055` through `0057` (`0055_pledges.sql`,
 Version 1.9.0 adds Supabase forward file `0050_rls_all_tables.sql` and no D1 file; `0057_sms.sql`
 remains the latest D1 forward file.
 Version 1.9.1 adds no migrations; `0057_sms.sql` (D1) and `0050_rls_all_tables.sql` (Supabase) are
-the latest forward files in a release.
-Not released yet: `main` after 1.9.1 adds one pair for Learning, `0058_learning_unlink.sql` (D1) and
-`0052_learning_unlink.sql` (Supabase).
+still the latest forward files.
+Version 1.9.2 adds D1 forward file `0058_learning_unlink.sql` and Supabase forward file
+`0052_learning_unlink.sql`. Supabase `0051` is absent on purpose; see below.
 
 ### The one exception: Supabase 0051
 
@@ -106,15 +107,16 @@ Finish by hand in step 1:
 
 ## Prepare the release pull request
 
-1. Confirm that the release target is exactly `v1.9.1` and that the 1.9.0 → 1.9.1 upgrade
-   adds no file after Supabase `0050_rls_all_tables.sql` and D1 `0057_sms.sql`.
+1. Confirm that the release target is exactly `v1.9.2` and that the 1.9.1 → 1.9.2 upgrade
+   adds exactly D1 `0058_learning_unlink.sql` after `0057_sms.sql` and Supabase `0052_learning_unlink.sql`
+   after `0050_rls_all_tables.sql`.
    Keep the historical 1.0.0 baseline rehearsal as an additional forward-upgrade check.
 2. Move the reviewed `Unreleased` entries into a dated version section and create a new empty
    `Unreleased` section. Link the upgrade notes for any change requiring operator action.
 3. Update the private package metadata without creating a tag:
 
    ```bash
-   npm version 1.9.1 --no-git-tag-version
+   npm version 1.9.2 --no-git-tag-version
    ```
 
    Review both `package.json` and `package-lock.json`. Keep `"private": true`; this repository
@@ -147,7 +149,7 @@ After the release-preparation pull request is merged and the exact `main` commit
 a maintainer must explicitly:
 
 1. verify that the commit contains the intended version and changelog section;
-2. create an annotated `v1.9.1` tag on that exact commit;
+2. create an annotated `v1.9.2` tag on that exact commit;
 3. push the tag without force;
 4. create the GitHub Release from the matching notes in `docs/releases/`, or from the changelog text
    when there are none, and link the upgrade runbook;

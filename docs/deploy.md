@@ -366,7 +366,7 @@ url:GET|/api/v1/courses/:course_id/students/submissions
 
 The requests use no `include` parameter, so the key setting **Allow Include Parameters** is not needed.
 
-Unreleased versions replace six permissions of version 1.9 with `students/submissions`, which reads
+Version 1.9.2 replaces six permissions of earlier versions with `students/submissions`, which reads
 the submissions of several learners at once. When upgrading a connected Canvas:
 
 1. Add `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key first.

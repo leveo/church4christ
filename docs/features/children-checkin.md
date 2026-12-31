@@ -58,7 +58,9 @@ If the kiosk asks you to reopen the page, check the list again before submitting
 **Picking a child up.** Later, the same household screen on the kiosk shows who is
 still checked in. Entering the code checks a child out. If a parent has lost the code,
 a staff member can check that child out from the **Today** tab in the admin console
-instead — no code needed there, since staff can see who is standing in front of them.
+instead, without typing the code, since staff can see who is standing in front of them. **Today** offers
+this only while your church records pickup, only for a visit that was given a code, and only on the
+day of the check-in and the day after.
 
 After ten wrong codes for one family on one internet connection, the kiosk asks that
 family to see a staff member until the next ten-minute mark. Fifty wrong codes from all
@@ -66,8 +68,8 @@ connections together do the same for that family everywhere, so many connections
 up to unlimited tries. Fifty wrong codes give a chance of only about 1 in 18,000 to hit a code in
 those ten minutes. Because fifty is well above ten, one ordinary connection cannot pause a family everywhere.
 It is no firm protection against that: with IPv6 one home line can count as many connections. Other
-families keep using the same tablet, and staff can check the child out from
-**Today** at any time.
+families keep using the same tablet, and wrong codes never stop staff from checking the child out on
+**Today**.
 
 If a check-in on **Today** changed after the page was opened, for example because the
 child was picked up and came back, **Check out** leaves the new visit alone and asks
@@ -75,14 +77,15 @@ staff to check the refreshed list. A second click on the same visit changes noth
 
 **When the last adult leaves the household.** The household closes in the same step, so
 the kiosk no longer offers its children. Earlier check-ins stay in the history. If a child is still
-checked in, staff finish that visit on **Today**. To keep the household, link another adult first.
+checked in with a code, staff finish that visit on **Today**. To keep the household, link another adult first.
 Staff cannot close a household this way: see
 [Keeping an adult in the household](people-households.md#keeping-an-adult-in-the-household).
 
-**A pickup after midnight.** A child who was checked in before midnight stays present for
-twelve hours after check-in. The kiosk still accepts the code, also when no event is open,
-and does not check the child in a second time. **Today** lists the visit under **Checked in
-yesterday, not checked out**, where staff can finish it on that day, also after the twelve hours. The child may
+**A pickup after midnight.** On the day of the check-in the code normally keeps working until midnight, however
+early the child came. A visit from the day before counts for twelve hours after its check-in: until then the
+kiosk still accepts the code, also when no event is open, and does not check the child in a second time.
+**Today** lists the visit under **Checked in yesterday, not checked out**, where staff can finish it on
+that day, also after the twelve hours. The child may
 have left already without a checkout. The visit counts once, on the day it started.
 
 ### If your church does not record pickup
@@ -211,7 +214,8 @@ remain readable and continue deriving totals from the existing links and check-i
 - **Kiosk and staff differ on purpose:** `pickupWindow` decides which codes the kiosk accepts. `yesterdayRoster`
   ignores it and lists every open visit with a code from the day before, so staff keep seeing it.
 - **Twelve hours:** `pickupWindow` gives the service day, the day before, and the earliest
-  check-in time that still counts. `checkin_date` stays the day the visit started.
+  check-in time that still counts for a visit from the day before. Visits of the service day count all day, except
+  those from before pickup recording was turned back on, which count for twelve hours too (`floor`). `checkin_date` stays the day the visit started.
 - **Pickup limit:** `src/lib/pickupLimit.ts` counts wrong codes per household and
   connection in the existing `newcomer_rate_limits` table, keyed with the kiosk token.
   A correct code gives its try back, and a repeated pickup is answered before the limit.

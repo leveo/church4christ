@@ -10,6 +10,14 @@ than published to npm.
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-31
+
+Upgrading from 1.9.1: see [Upgrading 1.9.1 to 1.9.2](docs/upgrade.md#upgrading-191-to-192).
+**Every church should update:** the **Sign in** button behind an emailed link was refused in Chrome. There is one new
+database migration, D1 `0058_learning_unlink.sql` or Supabase `0052_learning_unlink.sql`; apply it before
+you deploy. Reload open staff pages and kiosk pages afterwards. If your church never checks children out,
+choose **Check-in only** right after the update.
+
 ### Added
 
 - **Children's check-in works for churches that never check children out.** Under **Children → Kiosk →
@@ -51,9 +59,10 @@ than published to npm.
 
 ### Changed
 
-- **Children who are still present after midnight.** With pickup recorded, the kiosk accepts the pickup
-  code for twelve hours after check-in, even when the date changed or no event is open, and does not check
-  the child in twice. **Today** lists open visits of the previous day under **Checked in yesterday, not checked
+- **Children who are still present after midnight.** With pickup recorded, the kiosk also accepts the pickup
+  code of a visit from the previous day, until twelve hours after its check-in, even when no event is open, and
+  does not check the child in twice. A code from the same day normally keeps working all day, as before.
+  **Today** lists open visits of the previous day that have a code under **Checked in yesterday, not checked
   out**, all day and whichever way the pickup choice was changed.
 - **Learning shows only work that is for the whole class.** Work that a teacher gives to some students, or
   whose audience the provider does not state, is not stored, and earlier copies are removed at the next
@@ -139,12 +148,14 @@ than published to npm.
   answered with an error.
 - **Every email now carries a Message-ID and a date.** Emails were built without a Message-ID. Cloudflare
   documents that its email service refuses such a message, and the local simulator refused every one, so
-  sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them.
-  This was not tried on the real email service: after updating, send yourself a test from **Admin → Ministries →
-  Email**. No migration and no new setting.
+  sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them,
+  and one real sign-in email was accepted and arrived on a test site. After updating, send yourself a test from
+  **Admin → Ministries → Email**. No migration and no new setting.
 - **The Email tab no longer says "Test sent" when the test email was refused.** It shows that the test failed,
   and saving a template says "Saved". The overview's number of emails sent in the last 7 days leaves out
   refused ones.
+- **Small corrections on the kiosk.** The Chinese pages use one word for the pickup code, and a red message no longer
+  touches the family name below it.
 
 ## [1.9.1] - 2026-12-30
 
