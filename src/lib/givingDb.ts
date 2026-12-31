@@ -29,6 +29,7 @@ import { CHURCH_TZ } from './dates';
 import { CHURCH_CURRENCY } from './money';
 import { recordGivingAudit } from './givingAudit';
 import { isUniqueViolation } from './dbErrors';
+import { staffCampusDb } from './staffCampus';
 
 export type GiftStatus = 'pending' | 'succeeded' | 'failed' | 'refunded' | 'disputed';
 export type GiftMethod = 'card' | 'us_bank_account' | 'check' | 'cash';
@@ -82,6 +83,10 @@ const LIVE_ONLY = `g.livemode = true`;
  * Record a manual check/cash gift (status 'succeeded' — the money is in hand).
  * personId links a known giver; donorName captures an unlinked one. Returns the
  * new gift id.
+ *
+ * Under All campuses this refuses with CampusRequiredError. The gift takes its campus
+ * from its fund in the same statement, so the two can never differ; a fund the
+ * selected campus does not have throws 'fund_not_found'. Neither writes anything.
  */
 export async function recordManualGift(
   db: AppDb,
@@ -98,11 +103,14 @@ export async function recordManualGift(
     currency: string;
   },
 ): Promise<number> {
-  const created = await db
+  const campusDb = await staffCampusDb(db);
+  const created = await campusDb
     .prepare(
       `INSERT INTO gifts (person_id, donor_name, fund_id, amount_cents, currency, method, status,
-              received_on, check_number, recorded_by, note, livemode)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'succeeded', ?7, ?8, ?9, ?10, true) RETURNING id`,
+              received_on, check_number, recorded_by, note, livemode, campus_id)
+       SELECT ?1, ?2, f.id, ?4, ?5, ?6, 'succeeded', ?7, ?8, ?9, ?10, true, f.campus_id
+       FROM funds f WHERE f.id = ?3
+       RETURNING id`,
     )
     .bind(
       input.personId ?? null,
@@ -117,14 +125,97 @@ export async function recordManualGift(
       input.note ?? null,
     )
     .first<{ id: number }>();
-  await recordGivingAudit(db, {
+  if (!created) throw new Error('fund_not_found');
+  await recordGivingAudit(campusDb, {
     actorPersonId: input.recordedBy,
     action: 'manual_gift_recorded',
-    refId: created!.id,
+    refId: created.id,
     amountCents: input.amountCents,
     currency: input.currency,
   });
-  return created!.id;
+  return created.id;
+}
+
+export interface GiftCampusMismatch {
+  id: number;
+  gift_date: string;
+  donor_name: string;
+  amount_cents: number;
+  currency: string;
+  method: string;
+  status: string;
+  check_number: string | null;
+  gift_campus: string;
+  fund_number: string;
+  fund_campus: string;
+}
+
+/**
+ * Gifts stored under another campus than their fund, oldest first (read-only). Such a
+ * gift is in neither campus's totals, export, or statements. `rawDb` must be the
+ * database without a campus: through a campus-scoped one a gift and a fund of another
+ * campus are never both visible. `campusId` limits the list to gifts for that
+ * campus's own funds; null lists all.
+ */
+export async function listGiftCampusMismatches(rawDb: AppDb, campusId: number | null): Promise<GiftCampusMismatch[]> {
+  const { results } = await rawDb
+    .prepare(
+      `SELECT g.id AS id, ${EFFECTIVE_DATE} AS gift_date, COALESCE(p.display_name, g.donor_name, '') AS donor_name,
+              g.amount_cents AS amount_cents, g.currency AS currency, g.method AS method, g.status AS status,
+              g.check_number AS check_number, COALESCE(gc.name, '') AS gift_campus,
+              f.fund_number AS fund_number, COALESCE(fc.name, '') AS fund_campus
+       FROM gifts g
+       JOIN funds f ON f.id = g.fund_id
+       LEFT JOIN campuses gc ON gc.id = g.campus_id
+       LEFT JOIN campuses fc ON fc.id = f.campus_id
+       LEFT JOIN people p ON p.id = g.person_id
+       WHERE g.campus_id <> f.campus_id${campusId === null ? '' : ' AND f.campus_id = ?1'}
+       ORDER BY ${EFFECTIVE_DATE}, g.id`,
+    )
+    .bind(...(campusId === null ? [] : [campusId]))
+    .all<GiftCampusMismatch>();
+  return results;
+}
+
+export interface RecordCampusMismatch {
+  kind: 'recurring' | 'pledge' | 'campaign' | 'trip';
+  /** Subscription id, pledge code, or web address: no donor details. */
+  reference: string;
+  stored_campus: string;
+  right_campus: string;
+}
+
+/**
+ * The same check for recurring gifts, pledges, campaigns and mission trips, including their
+ * dependent rows (read-only). `campusId` limits it to records that belong to that campus.
+ */
+export async function listRecordCampusMismatches(rawDb: AppDb, campusId: number | null): Promise<RecordCampusMismatch[]> {
+  const part = (kind: string, reference: string, stored: string, right: string, from: string) =>
+    `SELECT '${kind}' AS kind, ${reference} AS reference, ${stored}.campus_id AS stored_id, ${right}.campus_id AS right_id
+     FROM ${from} WHERE ${stored}.campus_id <> ${right}.campus_id`;
+  const parts = [
+    part('recurring', 'r.stripe_subscription_id', 'r', 'f', 'recurring_gifts r JOIN funds f ON f.id = r.fund_id'),
+    part('campaign', 'c.slug', 'c', 'f', 'pledge_campaigns c JOIN funds f ON f.id = c.fund_id'),
+    part('campaign', 'c.slug', 'x', 'c', 'pledge_campaign_i18n x JOIN pledge_campaigns c ON c.id = x.campaign_id'),
+    part('pledge', 'p.code', 'p', 'c', 'pledges p JOIN pledge_campaigns c ON c.id = p.campaign_id'),
+    ...['pledge_installments', 'pledge_events'].map((table) =>
+      part('pledge', 'p.code', 'x', 'c', `${table} x JOIN pledges p ON p.id = x.pledge_id JOIN pledge_campaigns c ON c.id = p.campaign_id`)),
+    part('trip', 't.slug', 't', 'f', 'mission_trips t JOIN funds f ON f.id = t.fund_id'),
+    ...['mission_trip_i18n', 'mission_trip_photos'].map((table) =>
+      part('trip', 't.slug', 'x', 't', `${table} x JOIN mission_trips t ON t.id = x.trip_id`)),
+  ];
+  const { results } = await rawDb
+    .prepare(
+      `SELECT m.kind AS kind, m.reference AS reference, COALESCE(s.name, '') AS stored_campus, COALESCE(b.name, '') AS right_campus
+       FROM (${parts.join(' UNION ')}) m
+       LEFT JOIN campuses s ON s.id = m.stored_id
+       LEFT JOIN campuses b ON b.id = m.right_id
+       ${campusId === null ? '' : 'WHERE m.right_id = ?1'}
+       ORDER BY m.kind, m.reference, s.name`,
+    )
+    .bind(...(campusId === null ? [] : [campusId]))
+    .all<RecordCampusMismatch>();
+  return results;
 }
 
 /**
@@ -554,7 +645,6 @@ export interface StripeGiftInput {
   /** UTC SQL time from the Stripe object; null for a still-pending payment. */
   paidAt?: string | null;
   livemode?: boolean;
-  campusId?: number | null;
 }
 
 /**
@@ -562,8 +652,9 @@ export interface StripeGiftInput {
  * bare `ON CONFLICT DO NOTHING` dedups against whichever of gifts_pi / gifts_invoice
  * the row's non-null id satisfies, so a re-sent event is silently a no-op and the
  * FIRST write wins (a later event never downgrades a settled gift; settlement is a
- * separate guarded UPDATE). campus_id is written explicitly because the webhook
- * processor uses an unscoped database.
+ * separate guarded UPDATE). The webhook processor uses an unscoped database, so the
+ * campus comes from the fund in the same statement: a gift and its fund never differ,
+ * and an unknown fund fails loudly (NOT NULL) instead of losing the gift.
  */
 export async function insertCardGift(db: AppDb, g: StripeGiftInput): Promise<void> {
   await db
@@ -571,7 +662,8 @@ export async function insertCardGift(db: AppDb, g: StripeGiftInput): Promise<voi
       `INSERT INTO gifts (person_id, donor_name, donor_email, fund_id, amount_cents, currency, method, status,
               stripe_checkout_session_id, stripe_payment_intent_id, stripe_invoice_id, stripe_subscription_id,
               stripe_charge_id, paid_at, livemode, campus_id)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, COALESCE(?16, 1))
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+              (SELECT campus_id FROM funds WHERE id = ?4))
        ON CONFLICT DO NOTHING`,
     )
     .bind(
@@ -590,7 +682,6 @@ export async function insertCardGift(db: AppDb, g: StripeGiftInput): Promise<voi
       g.chargeId ?? null,
       g.paidAt ?? null,
       g.livemode ?? false,
-      g.campusId ?? null,
     )
     .run();
 }
@@ -732,7 +823,7 @@ export async function markAchGiftFailed(db: AppDb, giftId: number): Promise<bool
 /**
  * Upsert a recurring subscription keyed on its Stripe subscription id (UNIQUE),
  * so subscription.created and every later subscription.updated converge on one
- * row.
+ * row. The campus always follows the fund, as in insertCardGift.
  */
 export async function upsertRecurringGift(
   db: AppDb,
@@ -745,28 +836,27 @@ export async function upsertRecurringGift(
     subscriptionId: string;
     status: string;
     livemode?: boolean;
-    campusId?: number | null;
   },
 ): Promise<void> {
   await db
     .prepare(
       `INSERT INTO recurring_gifts (person_id, fund_id, amount_cents, currency, "interval", stripe_subscription_id, status,
               livemode, campus_id)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, 1))
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, (SELECT campus_id FROM funds WHERE id = ?2))
        ON CONFLICT (stripe_subscription_id) DO UPDATE SET
          person_id = excluded.person_id, fund_id = excluded.fund_id, amount_cents = excluded.amount_cents,
          currency = excluded.currency, "interval" = excluded."interval", status = excluded.status,
-         updated_at = datetime('now')`,
+         campus_id = excluded.campus_id, updated_at = datetime('now')`,
     )
     .bind(r.personId, r.fundId, r.amountCents, r.currency, r.interval, r.subscriptionId, r.status,
-      r.livemode ?? false, r.campusId ?? null)
+      r.livemode ?? false)
     .run();
 }
 
 /**
  * Sync an existing recurring row from a subscription.updated payload: amount,
  * currency, interval, and fund always follow Stripe (the Billing Portal can change
- * them); status only when the Stripe status maps to one we track. Returns true when
+ * them), and the campus follows the fund; status only when the Stripe status maps to one we track. Returns true when
  * a row exists (so the caller can upsert a missing one).
  */
 export async function syncRecurringGift(
@@ -777,7 +867,7 @@ export async function syncRecurringGift(
   const r = await db
     .prepare(
       `UPDATE recurring_gifts SET amount_cents = ?1, currency = ?2, "interval" = ?3, fund_id = ?4,
-              status = COALESCE(?5, status), updated_at = datetime('now')
+              campus_id = (SELECT campus_id FROM funds WHERE id = ?4), status = COALESCE(?5, status), updated_at = datetime('now')
        WHERE stripe_subscription_id = ?6`,
     )
     .bind(v.amountCents, v.currency, v.interval, v.fundId, v.status, subscriptionId)
@@ -821,9 +911,29 @@ export async function getRecurringBySubscription(
     .first<{ person_id: number; fund_id: number; campus_id: number }>();
 }
 
-/** The campus a fund belongs to, or null for an unknown fund (webhook campus validation). */
-export async function getFundCampus(db: AppDb, fundId: number): Promise<number | null> {
-  return db.prepare(`SELECT campus_id FROM funds WHERE id = ?1`).bind(fundId).first<number>('campus_id');
+/**
+ * The campus a fund belongs to, or null for an unknown fund (webhook campus validation).
+ * With `openOnly` also null when that campus is closed: a new gift cannot go there.
+ */
+export async function getFundCampus(db: AppDb, fundId: number, opts: { openOnly?: boolean } = {}): Promise<number | null> {
+  const open = opts.openOnly ? ' AND campus_id IN (SELECT id FROM campuses WHERE active = 1)' : '';
+  return db.prepare(`SELECT campus_id FROM funds WHERE id = ?1${open}`).bind(fundId).first<number>('campus_id');
+}
+
+/** Whether this installation has a campus with this number, active or closed. */
+export async function campusExists(db: AppDb, campusId: number): Promise<boolean> {
+  return (await db.prepare('SELECT id FROM campuses WHERE id = ?1').bind(campusId).first<number>('id')) !== null;
+}
+
+/** A campus the donor belongs to: `preferred` when they do, else their first one. Null: none. */
+export async function getDonorCampus(db: AppDb, personId: number, preferred: number): Promise<number | null> {
+  return db
+    .prepare(
+      `SELECT campus_id FROM campus_memberships WHERE person_id = ?1 AND active = 1
+       ORDER BY CASE WHEN campus_id = ?2 THEN 0 ELSE 1 END, campus_id LIMIT 1`,
+    )
+    .bind(personId, preferred)
+    .first<number>('campus_id');
 }
 
 /**

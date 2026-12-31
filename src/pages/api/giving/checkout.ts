@@ -11,7 +11,8 @@ import {
 } from '../../../lib/stripe';
 import { newCheckoutRequestId, parseCheckoutRequestId } from '../../../lib/stripeCheckoutRequests';
 import { getFund } from '../../../lib/fundDb';
-import { getStripeCustomer } from '../../../lib/givingDb';
+import { getDonorCampus, getFundCampus, getStripeCustomer } from '../../../lib/givingDb';
+import { scopeDatabase } from '../../../lib/campusScope';
 import { getSetting } from '../../../lib/settings';
 import { CHURCH_CURRENCY } from '../../../lib/money';
 import {
@@ -32,6 +33,7 @@ interface GivingCheckoutDeps {
   sessionSecret: string;
   stripeEnv: StripeEnv;
   getFund: typeof getFund;
+  getFundCampus: typeof getFundCampus;
   getStripeCustomer: typeof getStripeCustomer;
   getSetting: typeof getSetting;
   createOneTimeCheckout: typeof createOneTimeCheckout;
@@ -39,12 +41,14 @@ interface GivingCheckoutDeps {
   identityEnv?: IdentityBusinessContinuationEnv;
   attachIdentitySource: typeof signedInIdentitySourceContext;
   getSessionEpoch(db: App.Locals['db'], personId: number): Promise<number | null>;
+  getDonorCampus: typeof getDonorCampus;
 }
 
 const defaultDeps: GivingCheckoutDeps = {
   sessionSecret: String((env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET ?? ''),
   stripeEnv: env as unknown as StripeEnv,
   getFund,
+  getFundCampus,
   getStripeCustomer,
   getSetting,
   createOneTimeCheckout,
@@ -53,6 +57,7 @@ const defaultDeps: GivingCheckoutDeps = {
   attachIdentitySource: signedInIdentitySourceContext,
   getSessionEpoch: (db, personId) => db.prepare('SELECT session_epoch FROM people WHERE id=?1 AND active=1 AND deleted_at IS NULL')
     .bind(personId).first<number>('session_epoch'),
+  getDonorCampus,
 };
 
 export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDeps): APIRoute {
@@ -88,9 +93,14 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
     if (amountCents === null) return back(locale, 'amount', fundId);
     if (frequency === null) return back(locale, 'frequency', fundId);
 
-    const fund = await deps.getFund(locals.db, locale, fundId);
+    // A gift belongs to the campus of its fund. Under All campuses the chosen fund names it,
+    // and a closed campus takes no new gifts, also from a page opened before it was closed.
+    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : await deps.getFundCampus(locals.rawDb, fundId, { openOnly: true });
+    if (!campusId) return back(locale, 'fund');
+    const db = locals.campusMode === 'campus' ? locals.db : scopeDatabase(locals.rawDb, campusId);
+    const fund = await deps.getFund(db, locale, fundId);
     if (!fund || fund.active !== 1) return back(locale, 'fund');
-    const currency = await deps.getSetting(locals.db, 'giving.currency', CHURCH_CURRENCY);
+    const currency = await deps.getSetting(db, 'giving.currency', CHURCH_CURRENCY);
 
     let personId: number | null;
     let donorName: string;
@@ -99,7 +109,7 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
     personId = user.id;
     donorName = user.displayName;
     donorEmail = user.email;
-    customerId = await deps.getStripeCustomer(locals.db, user.id, stripeMode === 'live');
+    customerId = await deps.getStripeCustomer(db, user.id, stripeMode === 'live');
 
     let normalized: ReturnType<typeof normalizeGivingCheckoutInput>;
     try {
@@ -129,10 +139,14 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
     // Every signed-in checkout passes through the identity-source adapter. The
     // session epoch is read from the current person row, never from POST data.
     const epoch = await deps.getSessionEpoch(locals.db, user.id);
-    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
-    if (!campusId || epoch === null || !Number.isSafeInteger(epoch) || epoch < 0) return back(locale, 'form', fundId);
+    if (epoch === null || !Number.isSafeInteger(epoch) || epoch < 0) return back(locale, 'form', fundId);
+    // The identity record needs a campus the donor belongs to. Under All campuses a super
+    // administrator may give to a campus they are no member of; only this record then stays
+    // in their own campus, the gift does not.
+    const identityCampusId = locals.campusMode === 'campus' ? campusId
+      : await deps.getDonorCampus(locals.rawDb, user.id, campusId) ?? campusId;
     await deps.attachIdentitySource(locals.rawDb, deps.identityEnv ?? (env as unknown as IdentityBusinessContinuationEnv), {
-      campusId, source: 'giving', intentId: requestId, personId: user.id, sessionEpoch: epoch,
+      campusId: identityCampusId, source: 'giving', intentId: requestId, personId: user.id, sessionEpoch: epoch,
       sourceDigest: await continuationPayloadDigest(normalized), name: normalized.donorName, email: normalized.donorEmail,
     });
 

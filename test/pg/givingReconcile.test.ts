@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { hasPg, pgClient } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { saveFund } from '../../src/lib/fundDb';
 import { reconcile, stripeFdwAvailable, type ReconcileReport } from '../../src/lib/givingReconcile';
 
@@ -91,7 +92,7 @@ describe.skipIf(!hasPg)('reconcile (Postgres, stub stripe schema)', () => {
          ('ch_old',   'pi_old',   now() at time zone 'utc' - interval '100 days', jsonb_build_object('refunded', true))`,
     );
 
-    report = await reconcile(db, { sinceDays: 30 });
+    report = await reconcile(db, { sinceDays: 30, campusId: null });
   });
   afterAll(async () => {
     await sql?.end();
@@ -133,6 +134,21 @@ describe.skipIf(!hasPg)('reconcile (Postgres, stub stripe schema)', () => {
   it('refundDrift catches exactly the refunded charge whose local gift is still succeeded', () => {
     expect(report.refundDrift).toHaveLength(1);
     expect(report.refundDrift[0]).toEqual({ gift_id: driftGiftId, payment_intent_id: 'pi_drift' });
+  });
+
+  it('follows the selected campus', async () => {
+    const other = await saveFund(scopeDatabase(db, 2), { fund_number: 'H100', name_en: 'Hill', name_zh: '', active: 1, sort: 1 });
+    await sql.unsafe(`UPDATE stripe.checkout_sessions SET attrs = jsonb_set(attrs, '{metadata,fund_id}', to_jsonb($1::text))`, [String(fund)]);
+    await sql.unsafe(`INSERT INTO stripe.checkout_sessions (id, attrs)
+      SELECT 'cs_hill', jsonb_set(jsonb_set(attrs, '{metadata,fund_id}', to_jsonb($1::text)), '{customer_email}', '"hill@example.com"')
+      FROM stripe.checkout_sessions WHERE id = 'cs_missing'`, [String(other)]);
+    const counts = async (campusId: number | null) => {
+      const r = await reconcile(db, { sinceDays: 30, campusId });
+      return [r.missingLocally.map((m) => m.email), r.amountMismatch.length, r.refundDrift.length];
+    };
+    expect(await counts(1)).toEqual([['giver@example.com'], 1, 1]);
+    expect(await counts(2)).toEqual([['hill@example.com'], 0, 0]);
+    expect((await reconcile(db, { sinceDays: 30, campusId: null })).missingLocally).toHaveLength(2);
   });
 
   it('stripeFdwAvailable is false after the stripe schema is dropped', async () => {

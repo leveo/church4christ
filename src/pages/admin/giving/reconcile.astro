@@ -11,6 +11,8 @@ import FinanceSurface from '../../../components/finance/FinanceSurface.astro';
 import FinanceHeader from '../../../components/finance/FinanceHeader.astro';
 import { financeCopy } from '../../../i18n/designFinance';
 import { t } from '../../../lib/i18n';
+import { listGiftCampusMismatches, listRecordCampusMismatches } from '../../../lib/givingDb';
+import { formatCents } from '../../../lib/money';
 import { stripeFdwAvailable, reconcile } from '../../../lib/givingReconcile';
 import { th, td, noticeOk, btn } from '../../../lib/adminUi';
 import type { Locale } from '../../../lib/locales';
@@ -28,12 +30,22 @@ const sinceParam = Number(Astro.url.searchParams.get('since') ?? '');
 const sinceDays = (PERIODS as readonly number[]).includes(sinceParam) ? sinceParam : 30;
 
 const available = await stripeFdwAvailable(db);
-const report = available ? await reconcile(db, { sinceDays }) : null;
+const campusId = Astro.locals.campusMode === 'campus' ? Astro.locals.campus!.id : null;
+const campusCount = Number((await Astro.locals.rawDb.prepare('SELECT COUNT(*) AS n FROM campuses').first<{ n: number }>())?.n ?? 0);
+const report = available ? await reconcile(Astro.locals.rawDb, { sinceDays, campusId: campusCount > 1 ? campusId : null }) : null;
 const allClear =
   report !== null &&
   report.missingLocally.length === 0 &&
   report.amountMismatch.length === 0 &&
   report.refundDrift.length === 0;
+
+// Gifts and other records stored under another campus than they belong to. Shown when there
+// are any, and always when the church has several campuses; a church with one never sees it.
+const [misplaced, otherMisplaced] = await Promise.all([
+  listGiftCampusMismatches(Astro.locals.rawDb, campusId),
+  listRecordCampusMismatches(Astro.locals.rawDb, campusId),
+]);
+const RECORD_KIND = { recurring: 'my.giving.recurring', pledge: 'pledges.admin.title', campaign: 'pledges.admin.title', trip: 'missions.admin.title' };
 
 const heading = t(lang, 'admin.giving.reconcile');
 const copy = financeCopy(lang);
@@ -49,6 +61,70 @@ const table = 'w-full border-collapse';
   <section class="finance-callout mt-6">
     <h2>{copy.readOnly}</h2><p>{copy.readOnlyHint}</p>
   </section>
+  {(campusCount > 1 || misplaced.length > 0 || otherMisplaced.length > 0) && (
+    <section id="gift-campus" class="finance-comparison-section" aria-labelledby="gift-campus-heading">
+      <h2 id="gift-campus-heading">{t(lang, 'admin.giving.misplacedTitle')}</h2>
+      <p class="finance-scope">{t(lang, 'admin.giving.misplacedHint')}</p>
+      {misplaced.length === 0 ? <p class="text-sm text-ink-muted">{copy.clear}</p> : (
+        <div class={tableWrap} role="region" aria-label={t(lang, 'admin.giving.misplacedTitle')} tabindex="0">
+          <table class={table}>
+            <thead class="bg-surface-sunken">
+              <tr>
+                <th class={th}>{t(lang, 'admin.giving.colGift')}</th>
+                <th class={th}>{t(lang, 'admin.giving.colDate')}</th>
+                <th class={th}>{t(lang, 'admin.giving.colDonor')}</th>
+                <th class={th}>{t(lang, 'admin.giving.colAmount')}</th>
+                <th class={th}>{t(lang, 'admin.giving.colMethod')}</th>
+                <th class={th}>{t(lang, 'admin.giving.colStatus')}</th>
+                <th class={th}>{t(lang, 'admin.giving.misplacedGiftCampus')}</th>
+                <th class={th}>{t(lang, 'admin.giving.misplacedFundCampus')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {misplaced.map((r) => (
+                <tr class="border-t border-border" data-gift-campus-row={r.id}>
+                  <td class={`${td} tabular-nums`}>{r.id}</td>
+                  <td class={`${td} tabular-nums`}>{r.gift_date}</td>
+                  <td class={td}>{r.donor_name || '—'}</td>
+                  <td class={`${td} tabular-nums`}>{formatCents(r.amount_cents, r.currency)}</td>
+                  <td class={td}>{t(lang, `giving.method.${r.method}`)}{r.check_number ? ` · ${r.check_number}` : ''}</td>
+                  <td class={td}>{r.status === 'succeeded' ? '—' : t(lang, `admin.giving.status${r.status.charAt(0).toUpperCase()}${r.status.slice(1)}`)}</td>
+                  <td class={td}>{r.gift_campus}</td>
+                  <td class={td}>{r.fund_campus} ({r.fund_number})</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {otherMisplaced.length > 0 && (
+        <>
+          <h3 class="mt-6 font-semibold">{t(lang, 'admin.giving.otherMisplacedTitle')}</h3>
+          <p class="finance-scope">{t(lang, 'admin.giving.otherMisplacedHint')}</p>
+          <div class={tableWrap} role="region" aria-label={t(lang, 'admin.giving.otherMisplacedTitle')} tabindex="0">
+            <table class={table}>
+              <thead class="bg-surface-sunken">
+                <tr>
+                  <th class={th}>{t(lang, 'admin.giving.otherMisplacedRecord')}</th>
+                  <th class={th}>{t(lang, 'admin.giving.misplacedGiftCampus')}</th>
+                  <th class={th}>{t(lang, 'admin.giving.otherMisplacedBelongs')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {otherMisplaced.map((r) => (
+                  <tr class="border-t border-border" data-record-campus-row={r.kind}>
+                    <td class={td}>{t(lang, RECORD_KIND[r.kind])}: <span class="font-mono text-xs">{r.reference}</span></td>
+                    <td class={td}>{r.stored_campus}</td>
+                    <td class={td}>{r.right_campus}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  )}
   {
     !available ? (
       <section class="finance-empty mt-6">
