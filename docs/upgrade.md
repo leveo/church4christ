@@ -927,8 +927,9 @@ payments of such a recurring gift are recorded without any change in Stripe. The
 1. *Find them.* Select **All campuses**, open `/admin/stripe-events` and choose the status **Ignored**. Look for the
    outcome `campus_mismatch` with the types `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed` and `invoice.paid`. Find each one in the Stripe dashboard by the event's
-   number, or by the day and time if Stripe no longer shows the event. The metadata of the checkout or the subscription names the fund (`fund_id`): the number
-   after `edit=` in the address when you edit the fund.
+   number, or by the day and time if Stripe no longer shows the event. The metadata of the checkout or the subscription
+   names the fund (`fund_id`): the number after `edit=` in the address when you edit the fund. If another website uses the
+   same Stripe account, make sure that the payment was made on this one.
    **Giving → Reconcile** lists single gifts only if the optional Stripe tables are connected, for at most the last 90
    days, and never recurring ones.
 2. *Check that nobody entered the payment by hand.* Select the campus of the fund and look through its gifts. Never do both for
@@ -938,9 +939,16 @@ payments of such a recurring gift are recorded without any change in Stripe. The
    `checkout.session.completed` event. For a recurring gift, do that first too, so that the donor can manage it under
    **My giving**, and then replay each earlier `invoice.paid` event. For a bank payment, replay its later
    `checkout.session.async_payment_…` event as well. The gift is stored in the campus of its fund with its real payment date,
-   and only once, also when you replay it again. Replaying sends no email.
-4. *Then replay its refunds and disputes.* If Stripe shows one for the payment, look for the event with the outcome
-   `not_our_charge` and replay it after the gift.
+   and only once. Replaying sends no email. Check the result under the status **Processed**: the outcome is `gift_recorded` for
+   a payment and `recurring_started` for the start of a recurring gift. An event that is still **Ignored** recorded nothing.
+4. *Then replay its refunds and disputes.* Look in Stripe whether the payment was refunded or disputed. Without this step the
+   gift counts in full.
+   - The refund of a single gift (`charge.refunded`) has the status **Failed** and the outcome `gift_not_visible`: replay it
+     after the gift. If it is still **Pending**, it is retried automatically.
+   - The refund of a recurring gift, and every dispute, has the status **Ignored** and the outcome `not_our_charge`.
+   - Replay the events of a dispute in the order in which they happened: `charge.dispute.created` first, then
+     `charge.dispute.closed`. The page lists the newest first.
+   - Afterwards compare the refunded amount and the status of the gift under **Giving** with Stripe.
 5. *A payment that was ignored more than 90 days ago can only be entered by hand.*
    - Check in Stripe that it is a real, completed payment, not a test, and in the currency Giving uses here.
    - Under **Giving**, in the campus of the fund, record it for the donor and the fund, with the day of the payment and the
@@ -959,8 +967,9 @@ agree in Stripe. Every payment that Stripe reports afterwards goes to the new fu
 Add it to them under **Admin → Campuses**. The gift itself is recorded correctly either way.
 
 **Closed campuses.** A closed campus cannot be selected. Its funds are no longer offered on the give page. While two or more
-other campuses are active, its funds cannot be changed or switched off, and a late check for it can never be entered. So do
-both before a campus is closed. Afterwards the campus has to be made active again in the database for that time.
+other campuses are active, its funds cannot be changed or switched off, and a late check for a closed campus can never be
+entered. Before you close a campus, enter its last checks and switch off its funds. If something is still missing later, the
+campus has to be made active again in the database for that time.
 
 **Before every correction in the database:** [make a backup](#2-back-up-before-staging-and-production). Write down who
 corrected which records, when, and why, and keep that note with your financial records, because such a correction leaves

@@ -221,7 +221,32 @@ describe.skipIf(!hasPg)('Giving with several campuses (Postgres)', () => {
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
-    it('is recorded by a replay up to 90 days later, as the upgrade guide says', async () => {
+    it('gets its refund and its lost dispute from replays after it, in the order they happened', async () => {
+      const single = await receive('checkout.session.completed', {
+        id: 'cs_back', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_back', amount_total: 2500, currency: 'usd',
+        metadata: { kind: 'gift', fund_id: String(hillFund), person_id: String(DONOR), campus_id: '1' },
+      });
+      const created = await receive('charge.dispute.created', { id: 'dp_1', charge: 'ch_back', payment_intent: 'pi_back', status: 'needs_response' }, 'not_our_charge');
+      const closed = await receive('charge.dispute.closed', { id: 'dp_1', charge: 'ch_back', payment_intent: 'pi_back', status: 'lost' }, 'not_our_charge');
+      // The charge of a single gift carries our metadata, so its refund waits for the gift and fails in the end.
+      const refund = stripeEvent('charge.refunded', { id: 'ch_back', payment_intent: 'pi_back', amount: 2500, amount_refunded: 1000, metadata: { kind: 'gift' } }, { id: 'evt_all_refund', created: 1_700_000_000 });
+      await receiveStripeEvent(all, {
+        eventId: refund.id, payloadJson: JSON.stringify(refund), payloadSha256: 'a'.repeat(64), eventType: 'charge.refunded', apiVersion: null, eventCreated: refund.created, livemode: false,
+      }, new Date(Date.now() - 10 * 86_400_000));
+      for (let day = 9; day > 3; day -= 1) {
+        await processStripeWebhookEvent(refund.id, { ...deps, now: () => new Date(Date.now() - day * 86_400_000) });
+      }
+      expect(await rows("SELECT status, outcome FROM church_private.stripe_webhook_events WHERE event_id = 'evt_all_refund'")).toEqual([{ status: 'failed', outcome: 'gift_not_visible' }]);
+
+      expect((await replayStripeWebhookEvent(single, 1, deps)).state).toBe('processed');
+      expect(await replayStripeWebhookEvent(refund.id, 1, deps)).toEqual({ state: 'processed', outcome: 'partial_refund' });
+      expect(await rows('SELECT status, refunded_cents FROM gifts')).toEqual([{ status: 'succeeded', refunded_cents: 1000 }]);
+      expect(await replayStripeWebhookEvent(created, 1, deps)).toEqual({ state: 'processed', outcome: 'disputed' });
+      expect(await replayStripeWebhookEvent(closed, 1, deps)).toEqual({ state: 'processed', outcome: 'dispute_lost' });
+      expect(await rows('SELECT status FROM gifts')).toEqual([{ status: 'disputed' }]);
+    });
+
+    it('can be replayed for 90 days, as the upgrade guide says, and not later', async () => {
       const id = await receive('checkout.session.completed', {
         id: 'cs_old', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_old', amount_total: 2500, currency: 'usd',
         metadata: { kind: 'gift', fund_id: String(hillFund), person_id: String(DONOR), campus_id: '1' },

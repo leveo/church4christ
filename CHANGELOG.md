@@ -190,7 +190,8 @@ than published to npm.
   campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
   under the main campus. A payment from Stripe now always takes the campus of its fund, also when Stripe names another
   one. With several campuses, the link in a statement email now names the campus the statement is for. The give page
-  preselects one fund and no longer offers funds of a closed campus.
+  preselects one fund and no longer offers funds of a closed campus. Under All campuses, a pledge that was stored under
+  the wrong campus is found again when the online form is sent twice, for an additional pledge, and for its confirmation email.
   **Check your records if your church has, or had, several campuses** and a super administrator worked under All
   campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
   recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
