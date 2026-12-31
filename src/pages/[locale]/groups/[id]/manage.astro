@@ -181,9 +181,11 @@ if (Astro.request.method === 'POST') {
     if (!parsed.ok) inlineErrors = parsed.errors;
     else {
       if (parsed.data.email || parsed.data.phone) {
-        if (Astro.locals.campusMode !== 'campus' || !Astro.locals.campus) throw new Error('group_identity_campus_required');
+        // The group's own campus: under All campuses there is no selected one.
+        const campusId = await db.prepare('SELECT campus_id FROM groups WHERE id = ?1').bind(group.id).first<number>('campus_id');
+        if (campusId === null) throw new Error('group_identity_campus_required');
         const result = await createGroupMemberObservation(Astro.locals.rawDb, env as unknown as IdentitySourceKeyEnv, {
-          campusId: Astro.locals.campus.id, operationId: crypto.randomUUID(), groupId: group.id, member: parsed.data,
+          campusId, operationId: crypto.randomUUID(), groupId: group.id, member: parsed.data,
         });
         // Anything but 'created' added nobody. Say so, and keep the form filled in.
         inlineNotAdded = result.status !== 'created';
@@ -296,7 +298,8 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const saved = Astro.url.searchParams.has('saved');
+// A POST that renders was refused, so ?saved=1 left over from the change before must not show.
+const saved = Astro.request.method !== 'POST' && Astro.url.searchParams.has('saved');
 
 // People search (add-member picker): GET ?q=.
 const q = (Astro.url.searchParams.get('q') ?? '').trim();
@@ -354,7 +357,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
     </a>
     <MemberPageHeader title={pageTitle} description={group.name} />
     <nav class="group-section-links" aria-label={pageTitle}>{['requests','members','events','attendance','visibility', ...(hasPortal ? ['files'] : []), ...(hasRegistration ? ['special'] : [])].map(key => <a href={`#group-${key}`}>{t(locale, `groups.manage.${key}.title`)}</a>)}</nav>
-    {saved && !inlineNotAdded && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
+    {saved && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
     {/* Speaks of "these contact details" only: never whose they are, or which one is in use. */}
     {inlineNotAdded && (
       <div class={`mt-4 ${noticeErr}`} role="alert" data-not-added>

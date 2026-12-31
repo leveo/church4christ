@@ -192,6 +192,8 @@ export async function isGroupAdmin(db: AppDb, groupId: number, personId: number)
  * Idempotent: an already-active membership returns its existing id. Maps the
  * partial UNIQUE(group_id, person_id) race to the same idempotent result.
  * Returns the member id; throws 'person_not_found' for a missing/deleted person.
+ * The row takes the group's campus: callers may hold an unscoped database (All campuses,
+ * the identity gateway), where the column default would file it under the main campus.
  */
 export async function addMemberByPerson(
   db: AppDb,
@@ -209,7 +211,8 @@ export async function addMemberByPerson(
   try {
     const created = await db
       .prepare(
-        `INSERT INTO group_members (group_id, person_id, display_name, is_admin) VALUES (?1, ?2, ?3, ?4) RETURNING id`,
+        `INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin)
+         VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2, ?3, ?4) RETURNING id`,
       )
       .bind(groupId, personId, person.display_name, isAdmin ? 1 : 0)
       .first<{ id: number }>();
@@ -250,7 +253,8 @@ export async function addMemberInline(db: AppDb, groupId: number, input: InlineM
   const email = input.email?.trim().toLowerCase() || null;
   if (email || input.phone) throw new Error('group_identity_gateway_required');
   const created = await db
-    .prepare(`INSERT INTO group_members (group_id, person_id, display_name, phone) VALUES (?1, NULL, ?2, ?3) RETURNING id`)
+    .prepare(`INSERT INTO group_members (group_id, campus_id, person_id, display_name, phone)
+      VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), NULL, ?2, ?3) RETURNING id`)
     .bind(groupId, displayName, input.phone)
     .first<{ id: number }>();
   return created!.id;
@@ -375,7 +379,8 @@ export async function decideJoinRequest(
   if (!already && person) {
     stmts.push(
       db
-        .prepare(`INSERT INTO group_members (group_id, person_id, display_name) VALUES (?1, ?2, ?3)`)
+        .prepare(`INSERT INTO group_members (group_id, campus_id, person_id, display_name)
+          VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2, ?3)`)
         .bind(req.group_id, req.person_id, person.display_name),
     );
   }

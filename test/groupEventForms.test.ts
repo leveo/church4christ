@@ -107,11 +107,24 @@ describe('parseInlineMemberForm', () => {
   });
 
   it('lowercases a valid email and keeps phone', () => {
-    const r = parseInlineMemberForm(fdOf({ first_name: 'Ada', last_name: 'L', email: 'ADA@Example.COM', phone: '555-1234' }));
+    const r = parseInlineMemberForm(fdOf({ first_name: 'Ada', last_name: 'L', email: 'ADA@Example.COM', phone: '+1 202-555-0147' }));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.data.email).toBe('ada@example.com');
-    expect(r.data.phone).toBe('555-1234');
+    expect(r.data.phone).toBe('+1 202-555-0147');
+  });
+
+  it('asks for the country code when the phone number has none', () => {
+    for (const phone of ['202-555-0147', '555-1234', 'call me']) {
+      const r = parseInlineMemberForm(fdOf({ first_name: 'Ada', last_name: 'L', phone }));
+      expect(r).toEqual({ ok: false, errors: { phone: 'groups.manage.members.errPhone' } });
+    }
+  });
+
+  it('needs a letter or digit in the name once there are contact details', () => {
+    const r = parseInlineMemberForm(fdOf({ first_name: '-', last_name: '.', email: 'ada@example.com' }));
+    expect(r).toEqual({ ok: false, errors: { first_name: 'errors.required' } });
+    expect(parseInlineMemberForm(fdOf({ first_name: '-', last_name: '.' })).ok).toBe(true);
   });
 
   it('requires first and last name', () => {

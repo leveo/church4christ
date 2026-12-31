@@ -22,12 +22,12 @@ async function withDb<T>(run: (db: AppDb) => Promise<T>): Promise<T> {
   }
 }
 
-async function session(id: number, email: string, recent = false): Promise<Record<string, string>> {
+async function session(id: number, email: string, justSignedIn = false): Promise<Record<string, string>> {
   const now = Math.floor(Date.now() / 1000);
   const jwt = await mintSession(
     (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET,
     { id, email, sessionEpoch: 0 },
-    recent ? { authMethod: 'email_otp', authTime: now, stepUpTime: now } : undefined,
+    justSignedIn ? { authMethod: 'email_otp', authTime: now } : undefined,
   );
   return { cookie: `${SESSION_COOKIE}=${jwt}` };
 }
@@ -128,7 +128,7 @@ export function groupNotAddedCases() {
       await expectNotAdded(await add(2, leader, entry), entry);
       expect(await search(2, leader, 'morgan')).toContain(NOBODY_FOUND);
 
-      // People lists the inactive profile by name. Only a super administrator who signed in again may activate it.
+      // People lists the inactive profile by name. Only a super administrator who has just signed in may activate it.
       const office = await session(1, 'admin@example.com', true);
       expect(await (await get('/admin/people?q=morgan', office)).text()).toContain(`/admin/people/${personId}`);
       const activated = await post(`/admin/people/${personId}`, 'action=flags&role=member&active=on', office);
@@ -151,11 +151,49 @@ export function groupNotAddedCases() {
       expect(await roster(1)).toContainEqual({ person_id: null, display_name: 'Jordan Household' });
     });
 
+    it('asks for the country code of a local phone number and keeps the form', async () => {
+      const entry = { first: 'Lee', last: 'Local', phone: '202-555-0149' };
+      const before = await roster(1);
+      const response = await add(1, await ben(), entry, '?saved=1');
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body).toContain('Start the phone number with + and the country code');
+      expect(body).toContain(`name="phone" value="${entry.phone}"`);
+      expect(body).toContain('name="first_name" value="Lee"');
+      expect(body).not.toContain(NOT_ADDED);
+      expect(body).not.toContain('Saved.');
+      expect(await roster(1)).toEqual(before);
+      await expectSaved(await add(1, await ben(), { ...entry, phone: '+1 202-555-0149' }));
+    });
+
+    it('adds the person in the campus of the group, also under All campuses', async () => {
+      const leaderId = await newPerson('North Leader', 'north.leader@example.test');
+      await withDb(async (db) => {
+        await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (7, 'north', 'North')").run();
+        await db.prepare("INSERT INTO groups (id, campus_id, name, description, is_public) VALUES (700, 7, 'North group', '', 1)").run();
+        await db.prepare('UPDATE people SET home_campus_id = 7 WHERE id = ?1').bind(leaderId).run();
+        await db.prepare('INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (7, ?1, 1) ON CONFLICT DO NOTHING').bind(leaderId).run();
+        await db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin) VALUES (700, 7, ?1, 'North Leader', 1)").bind(leaderId).run();
+      });
+      const at = (who: Record<string, string>, campus: string) => ({ cookie: `${who.cookie}; c4c_campus=${campus}` });
+      const leader = at(await session(leaderId, 'north.leader@example.test'), 'north');
+      const office = at(await session(1, 'admin@example.com'), 'all');
+
+      await expectSaved(await add(700, leader, { first: 'Nia', last: 'North', email: 'nia.north@example.test' }));
+      await expectSaved(await add(700, office, { first: 'Omar', last: 'North', email: 'omar.north@example.test' }));
+      await expectSaved(await add(700, office, { first: 'Pat', last: 'Nameonly' }));
+      const refused = { first: 'Someone', last: 'Else', email: 'nia.north@example.test' };
+      await expectNotAdded(await add(700, office, refused), refused);
+
+      const page = await (await get(manage(700), leader)).text();
+      for (const name of ['nia north', 'omar north', 'Pat Nameonly']) expect(page).toContain(name);
+    });
+
     it('shows the notice in Chinese on the Chinese page', async () => {
       const response = await post('/zh/groups/1/manage',
         'action=add-inline&first_name=Casey&last_name=Sample&email=sarah.johnson%40example.com', await ben());
       expect(response.status).toBe(200);
-      expect(await response.text()).toContain('此人尚未加入小组。');
+      expect(await response.text()).toContain('未能将此人添加到小组。');
     });
   });
 }

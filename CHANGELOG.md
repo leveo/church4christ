@@ -14,11 +14,17 @@ than published to npm.
 
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
   phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
-  is not in the group, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
   The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
+  A phone number without a country code, and adding by email or phone under **All campuses**, no longer end in an error page.
   Staff are not notified of such an entry, before or after this change. If leaders added people by email or phone,
   ask them to check their member lists. Operator impact: no database migration; see
   [what the leader and the office can do](docs/features/groups.md#how-your-team-uses-it).
+- **People added to a group are kept in the campus of that group.** On a site with several campuses, a person added by
+  email or phone to a group of another campus was stored under the main campus, so the page answered **Saved** but the
+  member list did not show them. New members now take the campus of the group, also when staff work under
+  **All campuses**. Operator impact: no database migration. Members stored under the main campus before this change
+  are not moved; compare the member lists of groups in other campuses and tell your administrator about missing names.
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
