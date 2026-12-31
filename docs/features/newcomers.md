@@ -24,12 +24,13 @@ link to a person, and staff decide; see [Staff workflow](#staff-workflow).
 - **Something is missing or wrong:** the form stays filled in, with a message next to the field.
 - **The card could not be stored,** because of the limits below or a fault: the visitor reads that
   it was not received and can send it again. The form never thanks for a card that is not stored.
-- **Double click:** the same page sent twice with the same content stores one card.
+- **Double click:** the same page sent twice with the same content stores one card. This also applies to the staff form.
 
 **Phone numbers** can be typed as at home. The site adds the default country calling code of the
 installation from the [text message settings](../sms.md), which also applies when text messages are
 off. It is 1 (US and Canada) until you change it, so **churches elsewhere should set it**. When the
-number does not clearly fit that country, the form asks for `+` and the country code.
+number does not clearly fit that country, or the site does not know how numbers are written there, the
+form asks for `+` and the country code.
 
 ## Several campuses
 
@@ -40,7 +41,8 @@ A card is stored in the campus whose page was opened:
 2. otherwise the campus this browser chose before;
 3. otherwise the default campus, or for somebody signed in the first campus they belong to.
 
-The form keeps its campus until it is sent. Staff see and follow up only the cards of their own
+The form keeps its campus until it is sent. Somebody who is signed in can open the link of a campus only
+if they belong to it; signed out, everybody can. Staff see and follow up only the cards of their own
 campus. Under **All campuses**, adding a card asks for a campus first, and the public form is not
 offered, unless only one campus is open.
 
@@ -62,16 +64,24 @@ Staff can filter the queue, open a card, assign it, change its core status, sche
 follow-up, and add a note with conflict-safe updates. Duplicate suggestions are derived on
 the server; linking is allowed only for an exact live contact match. Creating a visitor
 requires both Newcomers and full People access, the People module, and an email address.
+A card can be assigned to super admins and to people with the Newcomers grant in the campus of the card.
 Phone-only records remain in the handoff workflow.
 
 A card marked **Not linked** belongs to nobody in People yet. Assigning, notes, status and
 follow-up work as for any card. To link it, open the card and look under **Possible matches**:
 
 - **A person is listed:** open the profile, check that it is the same person, then choose **Link
-  exact match**. An inactive profile has to be activated in People first.
+  exact match**. An inactive profile has to be activated in People first, by a super admin.
 - **Another newcomer card is listed:** open it. It is often an earlier visit of the same person.
-- **Nobody is listed:** look for the name in People. If you find the person, add the email address or
-  phone number of the card to the profile; the match then appears on the card. Otherwise choose
-  **Create visitor in People**.
+- **Nobody is listed:** look for the name in People. If you find the person and the card has a phone
+  number, add it to the profile with `+` and the country code; the match then appears on the card. The
+  email address of a profile is its sign-in address and is not changed for this. Such a card stays
+  unlinked, and you follow up from the card.
+- **Nobody is found in People:** choose **Create visitor in People**. The button needs an email address on
+  the card, and it is not shown when the address belongs to a listed profile, also a deleted one. If no
+  profile is created, the address may already be in use; a super admin can check that.
+
+Opening profiles and creating visitors needs People access. Staff with the Newcomers grant alone ask an
+administrator to do these steps; they can still link a listed person, assign the card and follow up.
 
 No email is sent and no task is created automatically when a card arrives. Staff find it in the queue.

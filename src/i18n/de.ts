@@ -3042,6 +3042,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.newcomers.openSubmission': 'Karte der Neuen öffnen',
   'admin.newcomers.notLinked': 'Nicht verknüpft',
   'admin.newcomers.notLinkedHint': 'Mit dieser Karte ist noch niemand verknüpft. Steht hier eine passende Person, öffne das Profil, prüfe es und verknüpfe es. Steht hier niemand, suche den Namen unter Personen. Du kannst die Karte in jedem Fall zuweisen, Notizen hinzufügen und das Nachfassen planen.',
+  'admin.newcomers.notLinkedHintStaff': 'Mit dieser Karte ist noch niemand verknüpft. Steht hier eine Person, bitte eine Administratorin oder einen Administrator, das Profil zu prüfen, bevor du es verknüpfst. Steht hier niemand, lass den Namen unter Personen suchen. Du kannst die Karte in jedem Fall zuweisen, Notizen hinzufügen und das Nachfassen planen.',
+  'admin.newcomers.visitorFailed': 'Es wurde kein Profil angelegt. Die E-Mail-Adresse wird möglicherweise schon verwendet. Lade die Seite neu und versuche es noch einmal. Klappt es wieder nicht, lass es von einem Super-Administrator prüfen und fasse solange über diese Karte nach.',
   'admin.newcomers.chooseCampus': 'Eine Karte gehört zu einem Standort. Wähle den Standort, den der Gast besucht hat.',
   'admin.newcomers.settingsShared': 'Stufen und Felder gelten gemeinsam: Eine Änderung wirkt an jedem Standort.',
   'admin.newcomers.link': 'Genaue Übereinstimmung verknüpfen',

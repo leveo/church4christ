@@ -556,7 +556,7 @@ describe.skipIf(!hasPg)('newcomer mutation parity and races (PostgreSQL)', () =>
     const releasePromise = new Promise<void>((resolve) => { release = resolve; });
     const lockedPromise = new Promise<void>((resolve) => { locked = resolve; });
     const blocker = sql.begin(async (tx) => {
-      await tx.unsafe(`UPDATE people SET admin_areas='' WHERE id=9902`);
+      await tx.unsafe(`UPDATE campus_memberships SET admin_areas='' WHERE person_id=9902`);
       locked();
       await releasePromise;
     });

@@ -3042,6 +3042,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.newcomers.openSubmission": "Abrir cartão de visitante",
   "admin.newcomers.notLinked": "Sem vínculo",
   "admin.newcomers.notLinkedHint": "Ninguém está vinculado a este cartão ainda. Se uma pessoa correspondente aparecer aqui, abra o perfil, confira e vincule. Se ninguém aparecer, procure o nome em Pessoas. Em qualquer caso, você pode atribuir o cartão, adicionar notas e agendar o acompanhamento.",
+  "admin.newcomers.notLinkedHintStaff": "Ninguém está vinculado a este cartão ainda. Se uma pessoa aparecer aqui, peça a um administrador que confira o perfil antes de vincular. Se ninguém aparecer, peça a um administrador que procure o nome em Pessoas. Em qualquer caso, você pode atribuir o cartão, adicionar notas e agendar o acompanhamento.",
+  "admin.newcomers.visitorFailed": "Nenhum perfil foi criado. O endereço de e-mail talvez já esteja em uso. Recarregue a página e tente novamente. Se falhar outra vez, peça a um superadministrador que verifique e, enquanto isso, acompanhe a pessoa por este cartão.",
   "admin.newcomers.chooseCampus": "Cada cartão de visitante pertence a um campus. Escolha o campus que a pessoa visitou.",
   "admin.newcomers.settingsShared": "As etapas e os campos são compartilhados: uma alteração vale para todos os campi.",
   "admin.newcomers.link": "Vincular correspondência exata",

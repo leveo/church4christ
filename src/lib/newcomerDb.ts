@@ -1921,12 +1921,19 @@ function finalizeClaim(
   `).bind(claimId, captured.operationId, captured.submissionId, captured.expectedVersion + 1);
 }
 
-const AUTHORIZED_NEWCOMER_PERSON_SQL = `
+/** Whether `person` may work on the card: the grant counts in the campus of the card. */
+function mayFollowUp(submissionParameter: string): string {
+  return `
   person.active=1 AND person.deleted_at IS NULL AND (
-    (person.role='admin' AND person.super_admin=1) OR
-    (',' || person.admin_areas || ',') LIKE '%,newcomers,%'
+    (person.role='admin' AND person.super_admin=1) OR EXISTS (
+      SELECT 1 FROM newcomer_submissions card
+      JOIN campus_memberships membership ON membership.campus_id=card.campus_id
+      WHERE card.id=${submissionParameter} AND membership.person_id=person.id AND membership.active=1
+        AND (',' || membership.admin_areas || ',') LIKE '%,newcomers,%'
+    )
   )
 `;
+}
 
 function actorPredicate(parameter: string): string {
   const typed = `CAST(${parameter} AS INTEGER)`;
@@ -1972,7 +1979,7 @@ export async function assignNewcomer(
       db.prepare(`
         UPDATE people AS person SET updated_at=person.updated_at
         WHERE person.id=CAST(?1 AS INTEGER) AND CAST(?1 AS INTEGER) IS NOT NULL
-          AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+          AND ${mayFollowUp('?2')}
           AND EXISTS (
             SELECT 1 FROM newcomer_submissions submission
             WHERE submission.id=?2 AND submission.last_mutation_id=?3
@@ -1995,7 +2002,7 @@ export async function assignNewcomer(
         WHERE submission.id=?7 AND submission.last_mutation_id=?8 AND ${changed('?3')}
           AND (CAST(?3 AS INTEGER) IS NULL OR EXISTS (
             SELECT 1 FROM people person WHERE person.id=CAST(?3 AS INTEGER)
-              AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+              AND ${mayFollowUp('?7')}
           ))
       `).bind(
         activityId, user.id, target, captured.operationId, captured.expectedVersion + 1,
@@ -2006,7 +2013,7 @@ export async function assignNewcomer(
         WHERE submission.id=?2 AND submission.last_mutation_id=?3 AND ${changed('?1')}
           AND (CAST(?1 AS INTEGER) IS NULL OR EXISTS (
             SELECT 1 FROM people person WHERE person.id=CAST(?1 AS INTEGER)
-              AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+              AND ${mayFollowUp('?2')}
           ))
           AND EXISTS (
             SELECT 1 FROM newcomer_activity activity
@@ -2031,6 +2038,13 @@ export async function assignNewcomer(
         target, captured.submissionId, mutationId, activityId, user.id, generated.now,
         captured.operationId, captured.expectedVersion + 1,
       ),
+      // Waits for a grant that is being taken away; the check below reads it again.
+      db.prepare(`
+        UPDATE campus_memberships AS membership SET updated_at=membership.updated_at
+        WHERE membership.person_id=CAST(?1 AS INTEGER) AND membership.campus_id=(
+          SELECT card.campus_id FROM newcomer_submissions card WHERE card.id=?2
+        )
+      `).bind(target, captured.submissionId),
       finalizeClaim(db, captured, mutationId),
       mutationGuard(db, `
         NOT EXISTS (
@@ -2042,7 +2056,7 @@ export async function assignNewcomer(
                 AND submission.assignee_person_id=CAST(?4 AS INTEGER)))
             AND (CAST(?4 AS INTEGER) IS NULL OR EXISTS (
               SELECT 1 FROM people person
-              WHERE person.id=CAST(?4 AS INTEGER) AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+              WHERE person.id=CAST(?4 AS INTEGER) AND ${mayFollowUp('?1')}
             ))
         ) OR
         NOT EXISTS (

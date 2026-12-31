@@ -3043,6 +3043,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.newcomers.openSubmission": "Buka kartu pendatang baru",
   "admin.newcomers.notLinked": "Belum ditautkan",
   "admin.newcomers.notLinkedHint": "Belum ada orang yang ditautkan ke kartu ini. Jika ada orang yang cocok di sini, buka profilnya, periksa, lalu tautkan. Jika tidak ada, cari namanya di Jemaat. Dalam kedua keadaan, Anda tetap dapat menugaskan kartu, menambah catatan, dan menjadwalkan tindak lanjut.",
+  "admin.newcomers.notLinkedHintStaff": "Belum ada orang yang ditautkan ke kartu ini. Jika ada orang di sini, minta administrator memeriksa profilnya sebelum Anda menautkannya. Jika tidak ada, minta administrator mencari namanya di Jemaat. Dalam kedua keadaan, Anda tetap dapat menugaskan kartu, menambah catatan, dan menjadwalkan tindak lanjut.",
+  "admin.newcomers.visitorFailed": "Tidak ada profil yang dibuat. Alamat email mungkin sudah digunakan. Muat ulang halaman lalu coba lagi. Jika masih gagal, minta super administrator memeriksanya, dan sementara itu lakukan tindak lanjut dari kartu ini.",
   "admin.newcomers.chooseCampus": "Setiap kartu pendatang baru milik satu kampus. Pilih kampus yang dikunjungi tamu.",
   "admin.newcomers.settingsShared": "Tahap dan kolom digunakan bersama: perubahan berlaku di semua kampus.",
   "admin.newcomers.link": "Tautkan kecocokan persis",

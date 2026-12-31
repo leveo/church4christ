@@ -7,10 +7,9 @@ import { listNewcomerFormDefinition } from '../../lib/newcomerDb';
 import { newcomerCardStored, storeNewcomerCard } from '../../lib/identityBusinessIntent';
 import type { IdentityAuthEnv } from '../../lib/identityAuth';
 import type { IdentitySourceKeyEnv } from '../../lib/identityGateway';
-import { internationalPhone, newcomerCardId, newcomerFieldMessages } from '../../lib/newcomerForm';
+import { defaultCountryCode, internationalPhone, newcomerCardId, newcomerFieldMessages } from '../../lib/newcomerForm';
 import { consumeNewcomerPublicRateLimit, readNewcomerUrlencodedForm } from '../../lib/newcomerHttp';
 import { validateNewcomerIntake } from '../../lib/newcomerValidation';
-import { getSmsSettings } from '../../lib/smsSettings';
 import { todayInTz } from '../../lib/dates';
 import { t } from '../../lib/i18n';
 import { parseLocale } from '../../lib/locales';
@@ -43,6 +42,13 @@ const refuse = (status: number, key: string) => {
   Astro.response.status = status;
   notice = key;
 };
+/** A double click can meet the limit while its first card is still being stored. */
+const sentBefore = async (campusId: number, intentId: string) => {
+  const stored = () => newcomerCardStored(Astro.locals.rawDb, campusId, intentId);
+  if (await stored()) return true;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return stored();
+};
 if (!available) Astro.response.status = 503;
 if (Astro.request.method === 'POST' && available) {
   const secret = identityVars.NEWCOMER_RATE_LIMIT_SECRET!;
@@ -50,7 +56,7 @@ if (Astro.request.method === 'POST' && available) {
   const read = await readNewcomerUrlencodedForm(Astro.request, allowed);
   if (read.ok) form = read.fields;
   if (!read.ok) refuse(400, 'newcomers.public.notReceived');
-  else if (form.website) sent = true; // only programs fill in the hidden field
+  else if (form.website) refuse(400, 'newcomers.public.notReceived'); // hidden field: a program, or a browser that filled it in
   else {
     const answers: Array<{ fieldId: number; value: string | boolean }> = [];
     for (const field of definition.fields) {
@@ -61,7 +67,7 @@ if (Astro.request.method === 'POST' && available) {
     const phone = form.phone?.trim() ?? '';
     const parsed = validateNewcomerIntake('public', {
       name: form.name ?? '', email: form.email?.trim() ?? '',
-      phone: phone && internationalPhone(phone, (await getSmsSettings(Astro.locals.rawDb)).countryCode), locale,
+      phone: phone && internationalPhone(phone, await defaultCountryCode(Astro.locals.rawDb)), locale,
       visitDate: form.visit_date ?? '',
       serviceTypeId: /^\d+$/.test(form.service_type_id ?? '') ? Number(form.service_type_id) : null,
       contactConsent: form.contact_consent === 'true', answers,
@@ -88,7 +94,7 @@ if (Astro.request.method === 'POST' && available) {
             campusId, intentId, backend: Astro.locals.dbBackend, intake: parsed.value,
           });
           sent = true;
-        } else if (await newcomerCardStored(Astro.locals.rawDb, campusId, intentId)) sent = true; // sent twice
+        } else if (await sentBefore(campusId, intentId)) sent = true;
         else refuse(rate.reason === 'limited' ? 429 : 503, 'newcomers.public.notReceived');
       } catch {
         // Every stored card gets the same answer; this one says only that nothing was stored.

@@ -3041,6 +3041,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.newcomers.openSubmission": "Mở thẻ người mới",
   "admin.newcomers.notLinked": "Chưa liên kết",
   "admin.newcomers.notLinkedHint": "Chưa có ai được liên kết với thẻ này. Nếu có người trùng khớp ở đây, hãy mở hồ sơ, kiểm tra rồi liên kết. Nếu không có ai, hãy tìm tên trong mục Con người. Trong cả hai trường hợp, bạn vẫn có thể phân công thẻ, thêm ghi chú và lên lịch theo dõi.",
+  "admin.newcomers.notLinkedHintStaff": "Chưa có ai được liên kết với thẻ này. Nếu có người được liệt kê ở đây, hãy nhờ quản trị viên kiểm tra hồ sơ trước khi bạn liên kết. Nếu không có ai, hãy nhờ quản trị viên tìm tên trong mục Con người. Trong cả hai trường hợp, bạn vẫn có thể phân công thẻ, thêm ghi chú và lên lịch theo dõi.",
+  "admin.newcomers.visitorFailed": "Chưa tạo hồ sơ nào. Địa chỉ email có thể đã được sử dụng. Hãy tải lại trang rồi thử lại. Nếu vẫn không được, hãy nhờ quản trị viên cấp cao kiểm tra và trong lúc chờ, hãy theo dõi từ thẻ này.",
   "admin.newcomers.chooseCampus": "Mỗi thẻ người mới thuộc về một cơ sở. Hãy chọn cơ sở mà khách đã đến.",
   "admin.newcomers.settingsShared": "Các giai đoạn và trường được dùng chung: thay đổi áp dụng cho mọi cơ sở.",
   "admin.newcomers.link": "Liên kết khớp chính xác",

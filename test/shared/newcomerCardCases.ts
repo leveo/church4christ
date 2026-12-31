@@ -68,8 +68,8 @@ export function newcomerCardCases(open: () => AppDb, backend: DbBackend, guide: 
           await db.prepare("INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (?1, ?2, 1) ON CONFLICT DO NOTHING").bind(campus, id).run();
         }
       }
-      await db.prepare("UPDATE people SET admin_areas = 'newcomers' WHERE id = ?1").bind(STAFF).run();
-      await db.prepare("UPDATE campus_memberships SET admin_areas = 'newcomers' WHERE person_id = ?1").bind(STAFF).run();
+      // The grant is given in the campus, as the campus access page does; the person row has none.
+      await db.prepare("UPDATE campus_memberships SET admin_areas = 'newcomers', active = 1 WHERE person_id = ?1").bind(STAFF).run();
       const contact = await upsertContactPoint(db, { kind: 'email', value: `person${MEMBER}@example.test` });
       await ensureActivePersonContactLink(db, { personId: MEMBER, contactPointId: contact.id, kind: 'email', source: 'test' });
       return clean; // leaves the shared statuses and fields as they were
@@ -165,6 +165,53 @@ export function newcomerCardCases(open: () => AppDb, backend: DbBackend, guide: 
         const { results } = await open().prepare(`SELECT DISTINCT campus_id FROM ${table}`).all<{ campus_id: number }>();
         expect([table, results.map((row) => Number(row.campus_id))]).toEqual([table, [NORTH]]);
       }
+    });
+
+    it('are assigned only to somebody who may work on them in the campus of the card', async () => {
+      const db = north();
+      const { id: submissionId } = await createNewcomerSubmission(db, staff, 'staff', intake({ name: 'By Hand' }), { backend, operationId: crypto.randomUUID() });
+      const assign = (assigneePersonId: number) =>
+        assignNewcomer(db, staff, { submissionId, expectedVersion: 0, assigneePersonId, operationId: crypto.randomUUID() });
+      const refused = { name: 'NewcomerConflictError' };
+      await expect(assign(MEMBER)).rejects.toMatchObject(refused);
+      for (const lost of ["admin_areas = ''", "admin_areas = 'newcomers', active = 0"]) {
+        await open().prepare(`UPDATE campus_memberships SET ${lost} WHERE person_id = ?1 AND campus_id = 2`).bind(STAFF).run();
+        await expect(assign(STAFF)).rejects.toMatchObject(refused); // the grant in the main campus does not count
+      }
+      await open().prepare('UPDATE campus_memberships SET active = 1 WHERE person_id = ?1').bind(STAFF).run();
+      expect((await assign(STAFF)).version).toBe(1);
+    });
+
+    it('create a visitor in the campus of the card, and nothing when the address is in use', async () => {
+      const db = north();
+      const add = async (email: string) => (await createNewcomerSubmission(db, staff, 'staff', intake({ email }), { backend, operationId: crypto.randomUUID() })).id;
+      const create = async (email: string) =>
+        createNewcomerVisitor(db, campusAdmin, { submissionId: await add(email), expectedVersion: 0, operationId: crypto.randomUUID() });
+      const { personId } = await create('north.visitor@example.test');
+      const { results } = await open().prepare('SELECT campus_id FROM campus_memberships WHERE person_id = ?1').bind(personId).all<{ campus_id: number }>();
+      expect(results.map((row) => Number(row.campus_id))).toEqual([NORTH]);
+      const people = () => open().prepare('SELECT COUNT(*) AS n FROM people').first<number>('n');
+      const before = await people();
+      await expect(create(`person${MEMBER}@example.test`)).rejects.toThrow();
+      expect(await people()).toBe(before);
+      await open().prepare('DELETE FROM newcomer_submissions').run();
+      await open().prepare('DELETE FROM people WHERE id = ?1').bind(personId).run();
+    });
+
+    it('need few enough queries for one request', async () => {
+      let queries = 0;
+      const counted = (target: AppDb): AppDb => ({
+        prepare: (sql) => { queries += 1; return target.prepare(sql); }, batch: (statements) => target.batch(statements),
+      });
+      const cost = async (card: ValidatedNewcomerIntake) => {
+        queries = 0;
+        await storeNewcomerCard(counted(open()), VARS, { campusId: 1, intentId: crypto.randomUUID(), backend, intake: card });
+        return queries;
+      };
+      const card = intake({ email: 'query.count@example.test', phone: '+12025550177' });
+      const costs = [await cost(card), await cost(card)];
+      console.info('newcomer card queries', costs);
+      for (const n of costs) expect(n).toBeLessThan(45);
     });
 
     it('share statuses and fields, also rows that carry another campus number', async () => {

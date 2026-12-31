@@ -3042,6 +3042,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.newcomers.openSubmission': '새가족 카드 열기',
   'admin.newcomers.notLinked': '연결 안 됨',
   'admin.newcomers.notLinkedHint': '아직 이 카드에 연결된 사람이 없어요. 일치하는 사람이 여기에 있으면 프로필을 열어 확인한 뒤 연결하세요. 아무도 없으면 사람 목록에서 이름을 찾아보세요. 어느 경우든 담당자를 지정하고, 메모를 남기고, 후속 연락 일정을 잡을 수 있어요.',
+  'admin.newcomers.notLinkedHintStaff': '아직 이 카드에 연결된 사람이 없어요. 여기에 사람이 있으면 연결하기 전에 관리자에게 프로필 확인을 요청하세요. 아무도 없으면 관리자에게 사람 목록에서 이름을 찾아 달라고 요청하세요. 어느 경우든 담당자를 지정하고, 메모를 남기고, 후속 연락 일정을 잡을 수 있어요.',
+  'admin.newcomers.visitorFailed': '프로필을 만들지 못했어요. 이미 사용 중인 이메일 주소일 수 있어요. 페이지를 새로 고친 뒤 다시 시도해 주세요. 또 실패하면 최고 관리자에게 확인을 요청하고, 그동안 이 카드에서 후속 연락을 진행하세요.',
   'admin.newcomers.chooseCampus': '새가족 카드는 한 캠퍼스에 속해요. 방문한 캠퍼스를 선택하세요.',
   'admin.newcomers.settingsShared': '단계와 항목은 함께 사용해요. 변경하면 모든 캠퍼스에 적용돼요.',
   'admin.newcomers.link': '정확히 일치하는 사람과 연결',

@@ -3043,6 +3043,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.newcomers.openSubmission": "Ouvrir la fiche du nouveau venu",
   "admin.newcomers.notLinked": "Non liée",
   "admin.newcomers.notLinkedHint": "Personne n’est encore lié à cette fiche. Si une personne correspondante figure ici, ouvrez son profil, vérifiez-le, puis liez-le. Si personne ne figure ici, cherchez le nom dans Personnes. Dans tous les cas, vous pouvez attribuer la fiche, ajouter des notes et planifier un suivi.",
+  "admin.newcomers.notLinkedHintStaff": "Personne n’est encore lié à cette fiche. Si une personne figure ici, demandez à un administrateur de vérifier le profil avant de le lier. Si personne ne figure ici, demandez à un administrateur de chercher le nom dans Personnes. Dans tous les cas, vous pouvez attribuer la fiche, ajouter des notes et planifier un suivi.",
+  "admin.newcomers.visitorFailed": "Aucun profil n’a été créé. L’adresse e-mail est peut-être déjà utilisée. Rechargez la page et réessayez. Si l’échec se répète, demandez à un super administrateur de vérifier et assurez le suivi depuis cette fiche en attendant.",
   "admin.newcomers.chooseCampus": "Une fiche de nouveau venu appartient à un seul site. Choisissez le site visité.",
   "admin.newcomers.settingsShared": "Les étapes et les champs sont communs : une modification s’applique à tous les sites.",
   "admin.newcomers.link": "Lier la correspondance exacte",

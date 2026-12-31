@@ -3192,6 +3192,8 @@ export default {
   'admin.newcomers.openSubmission': 'Open newcomer card',
   'admin.newcomers.notLinked': 'Not linked',
   'admin.newcomers.notLinkedHint': 'Nobody is linked to this card yet. If a matching person is listed here, open the profile, check it and link it. If nobody is listed, look for the name in People. You can assign the card, add notes and schedule a follow-up either way.',
+  'admin.newcomers.notLinkedHintStaff': 'Nobody is linked to this card yet. If a person is listed here, ask an administrator to check the profile before you link it. If nobody is listed, ask an administrator to look for the name in People. You can assign the card, add notes and schedule a follow-up either way.',
+  'admin.newcomers.visitorFailed': 'No profile was created. The email address may already be in use. Reload the page and try again. If it fails again, ask a super administrator to check, and follow up from this card meanwhile.',
   'admin.newcomers.chooseCampus': 'A newcomer card belongs to one campus. Choose the campus the guest visited.',
   'admin.newcomers.settingsShared': 'Stages and fields are shared: a change applies to every campus.',
   'admin.newcomers.link': 'Link exact match',

@@ -8,10 +8,11 @@ import { listServiceTypes } from '../../../lib/teamDb';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { btn, btnSecondary, errorText, lab, noticeErr, tin } from '../../../lib/adminUi';
 import { createNewcomerSubmission, listNewcomerFormDefinition } from '../../../lib/newcomerDb';
-import { internationalPhone, newcomerFieldMessages } from '../../../lib/newcomerForm';
+import { defaultCountryCode, internationalPhone, newcomerCardId, newcomerFieldMessages } from '../../../lib/newcomerForm';
 import { readNewcomerUrlencodedForm } from '../../../lib/newcomerHttp';
 import { validateNewcomerIntake } from '../../../lib/newcomerValidation';
-import { getSmsSettings } from '../../../lib/smsSettings';
+import { newcomerCardStored } from '../../../lib/identityBusinessIntent';
+import { campusIdForDatabase } from '../../../lib/campusScope';
 import { staffCampus } from '../../../lib/staffCampus';
 import { todayInTz } from '../../../lib/dates';
 import { t } from '../../../lib/i18n';
@@ -27,7 +28,7 @@ const target = await staffCampus(Astro.locals.db);
 const db = target.db ?? Astro.locals.db;
 const definition = await listNewcomerFormDefinition(db, Astro.locals.dbBackend, lang);
 const fieldName = (id: number) => `answer_${id}`;
-const allowed = ['name', 'email', 'phone', 'locale', 'visit_date', 'service_type_id', 'contact_consent', ...definition.fields.map((field) => fieldName(field.id))];
+const allowed = ['card', 'name', 'email', 'phone', 'locale', 'visit_date', 'service_type_id', 'contact_consent', ...definition.fields.map((field) => fieldName(field.id))];
 let error = false;
 let messages: Record<string, string> = {};
 let form: Record<string, string> = {};
@@ -45,7 +46,7 @@ else if (Astro.request.method === 'POST') {
     const phone = form.phone?.trim() ?? '';
     const parsed = validateNewcomerIntake('staff', {
       name: form.name ?? '', email: form.email?.trim() ?? '',
-      phone: phone && internationalPhone(phone, (await getSmsSettings(Astro.locals.rawDb)).countryCode),
+      phone: phone && internationalPhone(phone, await defaultCountryCode(Astro.locals.rawDb)),
       locale: form.locale ?? lang, visitDate: form.visit_date ?? '',
       serviceTypeId: /^\d+$/.test(form.service_type_id ?? '') ? Number(form.service_type_id) : null,
       contactConsent: form.contact_consent === 'true', answers,
@@ -54,17 +55,21 @@ else if (Astro.request.method === 'POST') {
       options: field.options.map((option) => option.value),
     })) });
     if (parsed.ok) {
+      // The page sent twice with the same content is one card.
+      const campusId = campusIdForDatabase(db)!;
+      const operationId = await newcomerCardId('newcomer-staff-card', campusId, form.card, parsed.value);
+      const stored = () => newcomerCardStored(Astro.locals.rawDb, campusId, operationId);
       try {
-        const operationId = crypto.randomUUID();
-        const created = await createNewcomerSubmission(db, user, 'staff', parsed.value, { backend: Astro.locals.dbBackend, operationId });
-        return Astro.redirect(`/admin/newcomers/${created.id}`, 303);
-      } catch { error = true; }
+        if (!await stored()) await createNewcomerSubmission(db, user, 'staff', parsed.value, { backend: Astro.locals.dbBackend, operationId });
+      } catch { error = !await stored().catch(() => false); }
+      if (!error) return Astro.redirect(`/admin/newcomers/${operationId}`, 303);
     } else {
       messages = newcomerFieldMessages(parsed.issues);
       error = true;
     }
   } else error = true;
 }
+const cardToken = form.card || crypto.randomUUID();
 const today = todayInTz();
 const copy = careToolsCopy(lang);
 const services = new Map((await listServiceTypes(db, lang)).map((service) => [service.id, service.name]));
@@ -78,6 +83,7 @@ const invalid = (name: string) => (messages[name] ? { 'aria-invalid': 'true' as 
     {target.choices ? <ChooseCampus lang={lang} choices={target.choices} next="/admin/newcomers/new" hint={t(lang, 'admin.newcomers.chooseCampus')} /> :
     <div class="care-tools-layout">
       <form method="post" class="care-intake-form">
+        <input type="hidden" name="card" value={cardToken} />
         <fieldset class="care-panel"><legend>{copy.contact}</legend><div class="care-form-grid">
           <label class="care-field-wide"><span class={lab}>{t(lang, 'newcomers.name')}</span><input class={tin} name="name" value={value('name')} autocomplete="name" required {...invalid('name')} />{messages.name && <span id="name-err" class={`block ${errorText}`}>{t(lang, messages.name)}</span>}</label>
           <label><span class={lab}>{t(lang, 'newcomers.email')}</span><input class={tin} type="email" name="email" value={value('email')} autocomplete="email" {...invalid('email')} />{messages.email && <span id="email-err" class={`block ${errorText}`}>{t(lang, messages.email)}</span>}</label>
@@ -85,8 +91,8 @@ const invalid = (name: string) => (messages[name] ? { 'aria-invalid': 'true' as 
           <label class="care-field-wide"><span class={lab}>{t(lang, 'newcomers.language')}</span><select class={tin} name="locale">{Astro.locals.locales.enabled.map((code) => <option value={code} selected={(value('locale') || lang) === code}>{t(lang, `locale.${code}`)}</option>)}</select></label>
         </div></fieldset>
         <fieldset class="care-panel"><legend>{copy.visit}</legend><div class="care-form-grid">
-          <label><span class={lab}>{t(lang, 'newcomers.visitDate')}</span><input class={tin} type="date" name="visit_date" value={value('visit_date') || today} required /></label>
-          <label><span class={lab}>{t(lang, 'newcomers.service')}</span><select class={tin} name="service_type_id"><option value="">{t(lang, 'newcomers.none')}</option>{definition.activeServiceTypeIds.map((id) => <option value={id} selected={value('service_type_id') === String(id)}>{services.get(id) || `${copy.service} ${id}`}</option>)}</select></label>
+          <label><span class={lab}>{t(lang, 'newcomers.visitDate')}</span><input class={tin} type="date" name="visit_date" value={value('visit_date') || today} required {...invalid('visit_date')} />{messages.visit_date && <span id="visit_date-err" class={`block ${errorText}`}>{t(lang, messages.visit_date)}</span>}</label>
+          <label><span class={lab}>{t(lang, 'newcomers.service')}</span><select class={tin} name="service_type_id" {...invalid('service_type_id')}><option value="">{t(lang, 'newcomers.none')}</option>{definition.activeServiceTypeIds.map((id) => <option value={id} selected={value('service_type_id') === String(id)}>{services.get(id) || `${copy.service} ${id}`}</option>)}</select>{messages.service_type_id && <span id="service_type_id-err" class={`block ${errorText}`}>{t(lang, messages.service_type_id)}</span>}</label>
         </div></fieldset>
         {definition.fields.length > 0 && <fieldset class="care-panel"><legend>{copy.answers}</legend><div class="space-y-4">
           {definition.fields.map((field) => <div>

@@ -3187,6 +3187,8 @@ export default {
   'admin.newcomers.openSubmission': '未关闭的新朋友资料',
   'admin.newcomers.notLinked': '未关联',
   'admin.newcomers.notLinkedHint': '这份资料还没有关联任何人。如果下方列出了相符的人，请打开其档案核对后再关联。如果没有列出，请在会众中按姓名查找。无论是否关联，都可以指派、添加备注并安排跟进。',
+  'admin.newcomers.notLinkedHintStaff': '这份资料还没有关联任何人。如果下方列出了某个人，请先请管理员核对其档案，再进行关联。如果没有列出，请管理员在会众中按姓名查找。无论是否关联，都可以指派、添加备注并安排跟进。',
+  'admin.newcomers.visitorFailed': '未建立档案。该邮箱地址可能已被使用。请刷新页面后重试。如果仍然失败，请让超级管理员检查，在此期间可继续通过这份资料跟进。',
   'admin.newcomers.chooseCampus': '每份新朋友资料属于一个堂点。请选择来宾到访的堂点。',
   'admin.newcomers.settingsShared': '阶段和栏位由所有堂点共用：更改会对每个堂点生效。',
   'admin.newcomers.link': '关联完全匹配项',

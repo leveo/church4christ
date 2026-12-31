@@ -17,7 +17,8 @@ than published to npm.
   queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
   longer reads that a card was received when it was not. A double click stores one card. The form, the queue
   and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
-  changing the status of a card and creating a visitor from it work again. Operator impact: no database migration.
+  changing the status of a card and creating a visitor from it work again, and cards can be assigned to people who have the
+  Newcomers grant in that campus. Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
 

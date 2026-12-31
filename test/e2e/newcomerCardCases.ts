@@ -57,7 +57,6 @@ export function newcomerCardCases() {
         for (const [id, name, email] of [[MEMBER, 'Known Member', 'known.member@example.test'], [STAFF, 'Card Staff', 'card.staff@example.test']] as const) {
           await db.prepare('INSERT INTO people (id, display_name, email) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING').bind(id, name, email).run();
         }
-        await db.prepare("UPDATE people SET admin_areas = 'newcomers' WHERE id = ?1").bind(STAFF).run();
         await db.prepare("UPDATE campus_memberships SET admin_areas = 'newcomers' WHERE person_id = ?1").bind(STAFF).run();
         const contact = await upsertContactPoint(db, { kind: 'email', value: 'known.member@example.test' });
         await ensureActivePersonContactLink(db, { personId: MEMBER, contactPointId: contact.id, kind: 'email', source: 'test' });
@@ -87,8 +86,14 @@ export function newcomerCardCases() {
       const card = await known();
       expect(card).toMatchObject({ email: 'known.member@example.test', linked_person_id: null });
 
+      // Somebody with the Newcomers grant alone cannot open People, so no link leads there.
       const detail = await expectForStaff(card);
-      expect(detail).toContain(`href="/admin/people/${MEMBER}"`);
+      expect(detail).toContain(`#${MEMBER}`);
+      expect(detail).toContain('ask an administrator');
+      expect(detail).not.toContain('href="/admin/people/');
+      const forAdmin = await (await get(`/admin/newcomers/${card.id}`, await superAdmin())).text();
+      expect(forAdmin).toContain(`href="/admin/people/${MEMBER}"`);
+      expect(forAdmin).not.toContain('ask an administrator');
       const linked = await post(`/admin/newcomers/${card.id}`, `action=link&version=0&operation_id=${crypto.randomUUID()}&person_id=${MEMBER}`, await staff());
       expect(linked.headers.get('location')).toContain('saved=1');
       expect(Number((await known()).linked_person_id)).toBe(MEMBER);
@@ -145,9 +150,17 @@ export function newcomerCardCases() {
     });
 
     it('never says that a card was received when the limit, an unreadable form or a fault kept it out', async () => {
-      for (let sent = 0; sent < 5; sent++) await thanks(await send({ email: 'many.cards@example.test' }));
-      const limited = await send({ email: 'many.cards@example.test' });
+      // The limit counts in windows of ten minutes, and a new one can start during the test.
+      let limited = await send({ email: 'many.cards@example.test' });
+      let thanked = 0;
+      while (limited.status === 200 && thanked < 11) {
+        await thanks(limited);
+        thanked += 1;
+        limited = await send({ email: 'many.cards@example.test' });
+      }
       expect(limited.status).toBe(429);
+      const hidden = await send({ email: 'hidden.field@example.test', website: 'https://example.test' });
+      expect(hidden.status).toBe(400);
       const unreadable = await post('/en/new-here', 'name=Robin&unknown=1');
       expect(unreadable.status).toBe(400);
       const [fault, repair] = (env as unknown as { DB_BACKEND?: string }).DB_BACKEND === 'supabase'
@@ -157,12 +170,30 @@ export function newcomerCardCases() {
       let failed: Response;
       try { failed = await send({ name: 'Fault', email: 'fault@example.test' }); } finally { await run(repair); }
       expect(failed.status).toBe(503);
-      for (const response of [limited, unreadable, failed]) {
+      for (const response of [limited, hidden, unreadable, failed]) {
         const body = await response.text();
         expect(body).toContain(NOT_RECEIVED);
         expect(body).not.toContain(RECEIVED);
       }
-      expect(await cards()).toHaveLength(5);
+      expect(await cards()).toHaveLength(thanked);
+    });
+
+    it('is stored once when staff send their form twice, and says why no visitor was created', async () => {
+      const who = await superAdmin();
+      const card = /name="card" value="([^"]+)"/.exec(await (await get('/admin/newcomers/new', who)).text())![1];
+      const add = (visit_date = '2032-01-04') => post('/admin/newcomers/new', new URLSearchParams({
+        card, name: 'By Hand', email: 'member.twice@example.test', phone: '', locale: 'en', visit_date, service_type_id: '',
+      }).toString(), who);
+      const wrong = await (await add('')).text();
+      expect(wrong).toContain('id="visit_date-err"');
+      const both = await Promise.all([add(), add()]);
+      const stored = await cards();
+      expect(stored).toHaveLength(1);
+      for (const response of both) expect(response.headers.get('location')).toBe(`/admin/newcomers/${stored[0].id}`);
+      // Stands for a profile of another campus: the page offers the button, the address is taken.
+      await run('UPDATE newcomer_submissions SET email = ?1 WHERE id = ?2', 'known.member@example.test', stored[0].id);
+      const failed = await post(`/admin/newcomers/${stored[0].id}`, `action=visitor&version=0&operation_id=${crypto.randomUUID()}`, who);
+      expect(await failed.text()).toContain('No profile was created.');
     });
 
     describe('in a second campus', () => {

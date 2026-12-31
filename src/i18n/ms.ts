@@ -3042,6 +3042,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.newcomers.openSubmission': 'Buka kad pengunjung baharu',
   'admin.newcomers.notLinked': 'Belum dipautkan',
   'admin.newcomers.notLinkedHint': 'Belum ada sesiapa yang dipautkan ke kad ini. Jika orang yang sepadan disenaraikan di sini, buka profilnya, semak dan pautkan. Jika tiada, cari nama itu dalam Orang. Dalam kedua-dua keadaan, anda boleh menugaskan kad, menambah nota dan menjadualkan susulan.',
+  'admin.newcomers.notLinkedHintStaff': 'Belum ada sesiapa yang dipautkan ke kad ini. Jika seseorang disenaraikan di sini, minta pentadbir menyemak profilnya sebelum anda memautkannya. Jika tiada, minta pentadbir mencari nama itu dalam Orang. Dalam kedua-dua keadaan, anda boleh menugaskan kad, menambah nota dan menjadualkan susulan.',
+  'admin.newcomers.visitorFailed': 'Tiada profil dicipta. Alamat e-mel mungkin sudah digunakan. Muat semula halaman dan cuba lagi. Jika masih gagal, minta pentadbir super menyemaknya, dan buat susulan daripada kad ini buat sementara waktu.',
   'admin.newcomers.chooseCampus': 'Setiap kad pengunjung baharu milik satu kampus. Pilih kampus yang dilawati tetamu.',
   'admin.newcomers.settingsShared': 'Peringkat dan medan dikongsi: perubahan terpakai untuk setiap kampus.',
   'admin.newcomers.link': 'Pautkan padanan tepat',
