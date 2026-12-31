@@ -186,6 +186,20 @@ function optionalArray(value: unknown, maximum: number = LEARNING_LIMITS.maxPage
   return value === undefined ? Object.freeze([]) : learningValidation.dataArray(value, maximum);
 }
 
+/**
+ * Google leaves an empty list out of the answer, so `{}` and an answer with only a page token are
+ * valid empty pages. Without the list but with another field, the answer has a shape this
+ * application does not know. Reading that as "nothing is there" would hide the stored class.
+ */
+export function googleListMissing(row: Record<string, unknown>, key: string): boolean {
+  return row[key] === undefined && Object.keys(row).some((name) => name !== 'nextPageToken');
+}
+
+function pageList(row: Record<string, unknown>, key: string): readonly unknown[] {
+  if (googleListMissing(row, key)) learningValidation.invalid();
+  return optionalArray(row[key]);
+}
+
 /** The fields this application reads. Google may add others, and they are ignored. */
 function fieldsOf(value: unknown, required: readonly string[] = []): Record<string, unknown> {
   const row = learningValidation.dataRecord(value);
@@ -608,6 +622,7 @@ export function createGoogleClassroomProvider(
   // activities. Resources are then served from here without asking the provider again.
   const attachments = new Map<string, readonly LearningResource[]>();
   const leftOut = new LearningLeftOut('google_classroom', dependencies.linkedUserIds ?? null);
+  let submissionRows: number | null = null;
 
   /** Stores an item only when Google says that it is for the whole class. */
   const readActivity = (value: unknown, courseId: string, source: ActivitySource): readonly LearningActivity[] => {
@@ -616,7 +631,7 @@ export function createGoogleClassroomProvider(
     const rawId = readable(() => learningValidation.externalId(row?.id));
     const externalActivityId = rawId === null ? null : `${kind}${rawId}`;
     if (row?.assigneeMode !== 'ALL_STUDENTS') {
-      leftOut.withheldActivity(kind, externalActivityId);
+      leftOut.withheldActivity(kind, externalActivityId, row?.assigneeMode === 'INDIVIDUAL_STUDENTS');
       return [];
     }
     const activity = readable(() => mapActivity(value, connectionId, courseId, source, policy));
@@ -633,6 +648,7 @@ export function createGoogleClassroomProvider(
   const adapter: LearningProvider = {
     provider: 'google_classroom',
     leftOut,
+    submissionRowsPerPage: () => submissionRows,
 
     async healthCheck(input: LearningHealthRequest): Promise<LearningProviderHealth> {
       const url = new URL('/v1/courses', GOOGLE_CLASSROOM_API_ORIGIN);
@@ -654,7 +670,7 @@ export function createGoogleClassroomProvider(
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
         const row = fieldsOf(value);
         return {
-          items: optionalArray(row.courses).flatMap((item) => {
+          items: pageList(row, 'courses').flatMap((item) => {
             const course = readable(() => normalizeLearningCourse(mapCourse(item, connectionId), policy));
             if (course === null) leftOut.skipped();
             return course === null ? [] : [course];
@@ -688,7 +704,7 @@ export function createGoogleClassroomProvider(
         const row = fieldsOf(value);
         const next = optionalPageToken(row.nextPageToken);
         return {
-          items: optionalArray(row[collection]).flatMap((item) => {
+          items: pageList(row, collection).flatMap((item) => {
             const enrollment = readable(() => mapRoster(item, connectionId, courseId, teachers ? 'TEACHER' : 'STUDENT'));
             if (enrollment !== null) return [enrollment];
             leftOut.skippedPerson(readable(() => learningValidation.externalId(fieldsOf(item).userId)));
@@ -719,7 +735,7 @@ export function createGoogleClassroomProvider(
         const row = fieldsOf(value);
         const next = optionalPageToken(row.nextPageToken);
         return {
-          items: optionalArray(row[responseKey])
+          items: pageList(row, responseKey)
             .flatMap((item) => readActivity(item, courseId, materials ? 'material' : 'coursework')),
           requestPageToken: input.page.pageToken,
           nextPageToken: materials
@@ -755,15 +771,20 @@ export function createGoogleClassroomProvider(
       const response = await request(url, input.operation);
       return readAndNormalizeLearningPage(response, input.operation, (value) => {
         const row = fieldsOf(value);
+        const next = optionalPageToken(row.nextPageToken);
+        const list = pageList(row, 'studentSubmissions');
+        if (next !== null) submissionRows = Math.max(submissionRows ?? 1, list.length);
         return {
-          items: optionalArray(row.studentSubmissions).flatMap((item) => {
+          items: list.flatMap((item) => {
             const raw = readable(() => learningValidation.dataRecord(item));
+            const owner = readable(() => learningValidation.externalId(raw?.userId));
+            // An answer about someone who was not asked for is refused as a whole.
+            if (learners !== null && owner !== null && owner !== learners[0]) learningValidation.invalid();
             const rawWork = readable(() => learningValidation.externalId(raw?.courseWorkId));
             const activityId = rawWork === null ? null : `coursework:${rawWork}`;
             // Work that is a draft, deleted, left out, or newer than the activity list just read.
             if (activityId !== null && !attachments.has(activityId)) return [];
-            const userId = readable(() => learningValidation.externalId(raw?.userId))
-              ?? (learners === null ? null : learners[0]);
+            const userId = owner ?? (learners === null ? null : learners[0]);
             if (!leftOut.needs(userId)) return [];
             const submission = readable(() => mapSubmission(item, connectionId, courseId));
             if (submission !== null) return [submission];
@@ -771,7 +792,7 @@ export function createGoogleClassroomProvider(
             return [];
           }),
           requestPageToken: input.page.pageToken,
-          nextPageToken: optionalPageToken(row.nextPageToken),
+          nextPageToken: next,
           pageNumber: input.page.pageNumber,
         };
       }, { kind: 'provider_submissions' }, dependencies.now);

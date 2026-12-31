@@ -372,7 +372,8 @@ the submissions of several learners at once. When upgrading a connected Canvas:
 1. Add `url:GET|/api/v1/courses/:course_id/students/submissions` to the developer key first.
 2. Deploy, then authorize each Canvas connection again at **Admin → Learning**.
 3. Remove the six permissions that are no longer used: modules, their items, one module item (`items/:id`),
-   pages, files, and the submissions of one assignment.
+   pages, files, and the submissions of one assignment. Wait until you are sure that you will not go back
+   to v1.9.1, which still needs them.
 
 Until step 2, a key that enforces scopes refuses the submissions, so synchronization stops and the Learning
 page asks staff to authorize again. The connection stays active and members keep the last complete result.

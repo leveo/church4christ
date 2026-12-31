@@ -53,7 +53,7 @@ const search = (query.get('q') ?? '').trim().slice(0, 100);
 let choices: readonly LearningPersonChoice[] = [];
 if (picked !== null) {
   if (picked.email !== null) {
-    suggestion = (await suggestLearningPeople(db, {
+    suggestion = (await suggestLearningPeople(db, Astro.locals.rawDb, {
       connectionId: course.connectionId, emails: [picked.email],
     })).get(picked.email) ?? null;
   }
@@ -191,6 +191,7 @@ const errorText = picking && !rosterFailed && picked === null
                   <input type="hidden" name="identity_link_id" value={link.identityLinkId} />
                   <input type="hidden" name="external_user_id" value={link.externalUserId} />
                   <input type="hidden" name="person_id" value={link.personId} />
+                  <input type="hidden" name="link_version" value={link.version} />
                   <button class={btnSecondary} type="submit" aria-label={`${t(lang, 'admin.learning.participants.unlink')}: ${link.personName ?? `#${link.personId}`}`}>{t(lang, 'admin.learning.participants.unlink')}</button>
                 </form>
               </li>

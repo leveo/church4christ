@@ -45,3 +45,12 @@ export function learningFormExternalId(value: string | null | undefined): string
   if (typeof value !== 'string' || value === '' || value !== value.trim() || value.length > 255) return null;
   return /[\u0000-\u001f\u007f]/u.test(value) ? null : value;
 }
+
+/** The page of the class list that staff are on; anything that is not a page number is the first page. */
+export function learningCoursesPage(value: string | null | undefined): number {
+  return typeof value === 'string' && /^[1-9]\d{0,3}$/u.test(value) ? Number(value) : 1;
+}
+
+export function learningCoursesPageHref(page: number): string {
+  return `/admin/learning${page > 1 ? `?courses_page=${page}` : ''}#learning-sync`;
+}

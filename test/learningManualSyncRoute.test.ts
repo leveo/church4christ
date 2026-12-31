@@ -61,6 +61,18 @@ describe('authorized manual Learning sync route', () => {
     await expect(scheduled).resolves.toBeUndefined();
   });
 
+  it('returns to the page of the class list that staff were on', async () => {
+    const start = vi.fn(async () => undefined);
+    const at = async (body: string) => (await createLearningManualSyncHandler({ startBackgroundSync: start })(
+      context(request(body), { waitUntil: () => undefined }),
+    )).headers.get('location');
+    expect(await at('course_id=42&courses_page=3')).toBe('/admin/learning?saved=sync_started&courses_page=3');
+    expect(await at('course_id=42&courses_page=https://evil.test')).toBe('/admin/learning?saved=sync_started');
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(await at('course_id=42&courses_page=3&courses_page=4')).toBe('/admin/learning?error=sync_invalid');
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
   it('does not start work without a usable execution context', async () => {
     const start = vi.fn(async () => undefined);
     const response = await createLearningManualSyncHandler({ startBackgroundSync: start })(context(request()));

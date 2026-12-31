@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memberNavigation } from '../src/lib/memberNavigation';
+import { loadDict } from '../src/lib/i18n';
+import { LOCALES } from '../src/lib/locales';
 import { moduleForPath } from '../src/lib/modules';
 
 describe('member navigation', () => {
@@ -22,6 +24,13 @@ describe('member navigation', () => {
         expect(owner === null || enabled.has(owner), `${keys}: ${link.href}`).toBe(true);
       }
     }
+  });
+  it('translates every label in every language', async () => {
+    await Promise.all(LOCALES.map(locale => loadDict(locale)));
+    const modules = new Set(['portal', 'registration', 'serve', 'groups', 'giving', 'learning']);
+    const tasks = LOCALES.map(locale => memberNavigation(modules, locale).find(link => link.key === 'workflows')!.label);
+    expect(tasks[LOCALES.indexOf('en')]).toBe('My follow-up tasks');
+    expect(new Set(tasks).size).toBe(LOCALES.length);
   });
   it('localizes labels and links with no duplicate destinations', () => {
     const modules = new Set(['portal', 'registration', 'serve', 'groups', 'giving', 'learning']);

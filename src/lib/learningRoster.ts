@@ -10,6 +10,7 @@ import {
   type LearningErrorCode,
   type LearningProviderKind,
 } from './learningModel';
+import { googleListMissing } from './learningGoogleProvider';
 import { GOOGLE_CLASSROOM_API_ORIGIN } from './learningProviderUrls';
 
 export type LearningRosterRole = 'student' | 'teacher' | 'observer';
@@ -174,6 +175,7 @@ export async function readGoogleClassroomRoster(
       if (pageToken !== null) url.searchParams.set('pageToken', pageToken);
       url.searchParams.set('fields', `${collection}(${googleFields(input.emailAccess)}),nextPageToken`);
       const body = record('google_classroom', (await readJson('google_classroom', { ...input, url })).body);
+      if (googleListMissing(body, collection)) throw failure('google_classroom', 'malformed_response');
       for (const value of rows('google_classroom', body[collection])) {
         const participant = readableRow(() => googleParticipant(value, role, input.emailAccess));
         if (participant === null) skippedCount += 1;
