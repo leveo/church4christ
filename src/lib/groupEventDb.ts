@@ -47,13 +47,15 @@ const EVENT_COLS = `id, group_id, title, description, location, recurrence, star
 // ── Event CRUD ─────────────────────────────────────────────────────────────
 
 /** Create a routine event; returns the new id. Occurrences are materialized
- *  separately (ensureOccurrences), called by the page after save. */
+ *  separately (ensureOccurrences), called by the page after save. The rows of a
+ *  group's schedule take the group's campus: staff pages under All campuses and the
+ *  hourly job hold an unscoped database, whose column default is the main campus. */
 export async function createEvent(db: AppDb, groupId: number, input: GroupEventInput): Promise<number> {
   const created = await db
     .prepare(
-      `INSERT INTO group_events (group_id, title, description, location, recurrence, starts_on, start_time,
+      `INSERT INTO group_events (group_id, campus_id, title, description, location, recurrence, starts_on, start_time,
             duration_min, ends_on, track_attendance)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id`,
+       VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id`,
     )
     .bind(
       groupId,
@@ -220,14 +222,15 @@ function occurrenceUpserts(
     rows.push([d, startsAt, addMinutesToUtcSql(startsAt, event.duration_min)]);
   }
 
+  const campus = '(SELECT g.campus_id FROM groups g JOIN group_events ge ON ge.group_id = g.id WHERE ge.id = ?1)';
   const statements: AppStatement[] = [];
   for (let i = 0; i < rows.length; i += UPSERT_ROWS) {
     const chunk = rows.slice(i, i + UPSERT_ROWS);
-    const values = chunk.map((_, k) => `(?1, ?${3 * k + 2}, ?${3 * k + 3}, ?${3 * k + 4})`).join(', ');
+    const values = chunk.map((_, k) => `(?1, ${campus}, ?${3 * k + 2}, ?${3 * k + 3}, ?${3 * k + 4})`).join(', ');
     statements.push(
       db
         .prepare(
-          `INSERT INTO group_event_occurrences (event_id, occurs_on, starts_at, ends_at) VALUES ${values}
+          `INSERT INTO group_event_occurrences (event_id, campus_id, occurs_on, starts_at, ends_at) VALUES ${values}
            ON CONFLICT(event_id, occurs_on) DO UPDATE SET deleted_at = NULL, starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
         )
         .bind(event.id, ...chunk.flat()),

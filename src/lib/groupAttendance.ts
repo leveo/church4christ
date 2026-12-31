@@ -20,6 +20,11 @@ const TZ = CHURCH_TZ;
 const TOKEN_TTL = '+72 hours';
 const TOPUP_DAYS = 35;
 
+/** Campus of the group that occurrence ?1 belongs to. The hourly job, All campuses and the
+ *  emailed link work on an unscoped database, whose column default is the main campus. */
+const OCCURRENCE_CAMPUS = `(SELECT g.campus_id FROM group_event_occurrences geo
+  JOIN group_events ge ON ge.id = geo.event_id JOIN groups g ON g.id = ge.group_id WHERE geo.id = ?1)`;
+
 /** A raw 32-byte base64url token (auth.ts shape; only its SHA-256 hex is stored). */
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -34,8 +39,8 @@ export async function createAttendanceToken(db: AppDb, occurrenceId: number, per
   const raw = randomToken();
   await db
     .prepare(
-      `INSERT INTO group_attendance_tokens (occurrence_id, person_id, token_hash, expires_at)
-       VALUES (?1, ?2, ?3, datetime('now', ?4))`,
+      `INSERT INTO group_attendance_tokens (occurrence_id, campus_id, person_id, token_hash, expires_at)
+       VALUES (?1, ${OCCURRENCE_CAMPUS}, ?2, ?3, datetime('now', ?4))`,
     )
     .bind(occurrenceId, personId, await sha256Hex(raw), TOKEN_TTL)
     .run();
@@ -129,8 +134,8 @@ export async function saveAttendance(
     members.map((m) =>
       db
         .prepare(
-          `INSERT INTO group_attendance (occurrence_id, member_id, present, recorded_by, recorded_at)
-           VALUES (?1, ?2, ?3, ?4, datetime('now'))
+          `INSERT INTO group_attendance (occurrence_id, campus_id, member_id, present, recorded_by, recorded_at)
+           VALUES (?1, ${OCCURRENCE_CAMPUS}, ?2, ?3, ?4, datetime('now'))
            ON CONFLICT(occurrence_id, member_id)
            DO UPDATE SET present = excluded.present, recorded_by = excluded.recorded_by, recorded_at = datetime('now')`,
         )

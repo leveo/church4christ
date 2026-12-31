@@ -292,7 +292,8 @@ export async function createJoinRequest(db: AppDb, groupId: number, personId: nu
   if ((await activeMemberId(db, groupId, personId)) !== null) return 'already_member';
   try {
     await db
-      .prepare(`INSERT INTO group_join_requests (group_id, person_id) VALUES (?1, ?2)`)
+      .prepare(`INSERT INTO group_join_requests (group_id, campus_id, person_id)
+        VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2)`)
       .bind(groupId, personId)
       .run();
     return 'created';

@@ -104,8 +104,8 @@ export async function saveGroupFile(
   await media.put(key, bytes, { httpMetadata: { contentType: file.type } });
   const row = await db
     .prepare(
-      `INSERT INTO group_files (group_id, uploaded_by, file_name, r2_key, content_type, size_bytes)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id`,
+      `INSERT INTO group_files (group_id, campus_id, uploaded_by, file_name, r2_key, content_type, size_bytes)
+       VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2, ?3, ?4, ?5, ?6) RETURNING id`,
     )
     .bind(groupId, uploadedBy, file.name, key, file.type, file.size)
     .first<{ id: number }>();

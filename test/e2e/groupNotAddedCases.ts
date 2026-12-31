@@ -4,6 +4,8 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
+import { sha256Hex } from '../../src/lib/auth';
+import { todayInTz } from '../../src/lib/dates';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
@@ -188,6 +190,31 @@ export function groupNotAddedCases() {
 
         const page = await (await get(manage(700), leader)).text();
         for (const name of ['nia north', 'omar north', 'Pat Nameonly']) expect(page).toContain(name);
+
+        // The same for an event, its dates and the attendance link that the hourly job emails.
+        const today = todayInTz('America/Chicago');
+        await expectSaved(await post(manage(700), new URLSearchParams({
+          action: 'save-event', title: 'North supper', recurrence: 'weekly', starts_on: today, start_time: '18:00',
+          duration_min: '60', track_attendance: 'on', active: 'on',
+        }).toString(), office));
+        const withEvent = await (await get(manage(700), leader)).text();
+        expect(withEvent).toContain('North supper');
+        const { occurrence, member } = await withDb(async (db) => ({
+          occurrence: (await db.prepare(`SELECT o.id FROM group_event_occurrences o JOIN group_events e ON e.id = o.event_id
+            WHERE e.group_id = 700 AND o.campus_id = 7 ORDER BY o.id`).first<number>('id'))!,
+          member: (await db.prepare("SELECT id FROM group_members WHERE group_id = 700 AND display_name = 'Pat Nameonly'").first<number>('id'))!,
+        }));
+        const raw = 'made-up-attendance-token-north';
+        await withDb(async (db) => db.prepare(`INSERT INTO group_attendance_tokens (occurrence_id, campus_id, person_id, token_hash, expires_at)
+          VALUES (?1, 7, ?2, ?3, datetime('now', '+72 hours'))`).bind(occurrence, leaderId, await sha256Hex(raw)).run());
+        // Opened without a session and without a chosen campus, as from an email.
+        const sheet = await get(`/attendance/${raw}`);
+        expect(sheet.status).toBe(200);
+        expect(await sheet.text()).toContain('Pat Nameonly');
+        expect((await post(`/attendance/${raw}`, `token=${raw}&member=${member}`)).status).toBe(303);
+        const recorded = await withDb((db) => db.prepare('SELECT campus_id, present FROM group_attendance WHERE occurrence_id = ?1 AND member_id = ?2')
+          .bind(occurrence, member).first<{ campus_id: number; present: number }>());
+        expect([Number(recorded?.campus_id), Number(recorded?.present)]).toEqual([7, 1]);
       } finally {
         // The files share one PostgreSQL database, and others expect a single open campus.
         await withDb(async (db) => {

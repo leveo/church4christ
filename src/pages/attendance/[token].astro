@@ -21,7 +21,9 @@ import { badForm, readFormData } from '../../lib/http';
 // a localized 404 that leaks no occurrence detail. CSRF is covered by the
 // middleware's same-origin check.
 const raw = Astro.params.token ?? '';
-const db = Astro.locals.db;
+// The link names no campus and most readers are not signed in, so the request's campus
+// may be another one than the group's. The token itself decides which sheet opens.
+const db = Astro.locals.rawDb;
 
 let valid = false;
 let saved = false;
