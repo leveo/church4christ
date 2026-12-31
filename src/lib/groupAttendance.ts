@@ -13,6 +13,7 @@ import { escapeHtml, sendEmail, type EmailEnv } from './email';
 import { listOccurrencesNeedingAttendance, topUpOccurrences } from './groupEventDb';
 import { t } from './i18n';
 import { type Locale } from './locales';
+import { getEffectiveCampusModules } from './campusDb';
 import { getEnabledModules } from './modules';
 import type { SessionUser } from './types';
 
@@ -50,6 +51,15 @@ export async function createAttendanceToken(db: AppDb, occurrenceId: number, per
 /** Drop a token whose link never reached anyone. */
 async function deleteAttendanceToken(db: AppDb, rawToken: string): Promise<void> {
   await db.prepare('DELETE FROM group_attendance_tokens WHERE token_hash = ?1').bind(await sha256Hex(rawToken)).run();
+}
+
+/** Whether the campus of the occurrence's group is open and uses Groups. */
+export async function attendanceCampusOpen(db: AppDb, occurrenceId: number, installed: ReadonlySet<string>): Promise<boolean> {
+  const campus = await db
+    .prepare(`SELECT id FROM campuses WHERE active = 1 AND id = ${OCCURRENCE_CAMPUS}`)
+    .bind(occurrenceId)
+    .first<number>('id');
+  return campus !== null && (await getEffectiveCampusModules(db, campus, installed)).has('groups');
 }
 
 export interface AttendanceTokenRow {
@@ -137,7 +147,7 @@ export async function saveAttendance(
           `INSERT INTO group_attendance (occurrence_id, campus_id, member_id, present, recorded_by, recorded_at)
            VALUES (?1, ${OCCURRENCE_CAMPUS}, ?2, ?3, ?4, datetime('now'))
            ON CONFLICT(occurrence_id, member_id)
-           DO UPDATE SET present = excluded.present, recorded_by = excluded.recorded_by, recorded_at = datetime('now')`,
+           DO UPDATE SET campus_id = excluded.campus_id, present = excluded.present, recorded_by = excluded.recorded_by, recorded_at = datetime('now')`,
         )
         .bind(occurrenceId, m.id, present.has(m.id) ? 1 : 0, recordedBy),
     ),

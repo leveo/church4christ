@@ -538,7 +538,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
               <li class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2 first:border-0 first:pt-0">
                 <div class="min-w-0">
                   <a href={localePath(locale, `/groups/${group.id}/files/${f.id}`)} class="font-medium text-primary hover:underline">{f.file_name}</a>
-                  <p class="text-xs text-ink-subtle">{fileSize(f.size_bytes)} · {t(locale, 'groups.manage.files.uploadedBy', { name: f.uploader_name })}</p>
+                  <p class="text-xs text-ink-subtle">{fileSize(f.size_bytes)}{f.uploader_name && ` · ${t(locale, 'groups.manage.files.uploadedBy', { name: f.uploader_name })}`}</p>
                 </div>
                 <form method="post" class="inline" data-confirm={t(locale, 'groups.manage.files.deleteConfirm')}>
                   <input type="hidden" name="action" value="delete-file" />

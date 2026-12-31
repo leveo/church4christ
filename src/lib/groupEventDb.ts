@@ -231,7 +231,7 @@ function occurrenceUpserts(
       db
         .prepare(
           `INSERT INTO group_event_occurrences (event_id, campus_id, occurs_on, starts_at, ends_at) VALUES ${values}
-           ON CONFLICT(event_id, occurs_on) DO UPDATE SET deleted_at = NULL, starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
+           ON CONFLICT(event_id, occurs_on) DO UPDATE SET campus_id = excluded.campus_id, deleted_at = NULL, starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
         )
         .bind(event.id, ...chunk.flat()),
     );

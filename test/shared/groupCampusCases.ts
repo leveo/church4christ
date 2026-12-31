@@ -14,7 +14,7 @@ import {
   createEvent, ensureOccurrences, getEvent, listEventsForGroup, listUpcomingOccurrencesForGroup, topUpOccurrences,
 } from '../../src/lib/groupEventDb';
 import { listGroupFiles, saveGroupFile } from '../../src/lib/groupFiles';
-import { createSpecialEvent, listSpecialEventsForGroup } from '../../src/lib/groupRegDb';
+import { createSpecialEvent, linkSpecialEvent, listLinkableEvents, listSpecialEventsForGroup } from '../../src/lib/groupRegDb';
 
 const GROUP = 7700;
 const PEOPLE = [7701, 7702, 7703] as const;
@@ -35,6 +35,7 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
   };
   const find = async <T>(name: string) => (await open().prepare(block(name)[0]).all<T>()).results;
   const findMembers = () => find<{ member_id: number; name: string; group_campus: number; stored_campus: number }>('find-group-members');
+  const findRegistrations = () => find<{ group_id: number; event_id: number }>('find-group-registrations');
   const findRecords = () => find<Record<string, number | string>>('find-group-records');
   const campuses = async (table: string) => (await open().prepare(`SELECT DISTINCT campus_id FROM ${table} ORDER BY campus_id`)
     .all<{ campus_id: number }>()).results.map((row) => Number(row.campus_id));
@@ -91,7 +92,8 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       for (const table of TABLES) expect([table, await campuses(table)]).toEqual([table, [2]]);
       await expectVisible(written);
       expect((await listSpecialEventsForGroup(north(), GROUP, 'en')).map((e) => e.title)).toEqual(['Retreat']);
-      expect(await listGroupFiles(open(), GROUP)).toHaveLength(1);
+      expect(await listGroupFiles(north(), GROUP)).toHaveLength(1);
+      expect(await findRegistrations()).toEqual([]);
       expect(await findMembers()).toEqual([]);
       expect(await findRecords()).toEqual([]);
     });
@@ -119,6 +121,29 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
         expect(await findMembers()).toEqual([]);
         expect(await findRecords()).toEqual([]);
         expect(Number(await open().prepare('SELECT campus_id FROM group_members WHERE id = ?1').bind(main).first('campus_id'))).toBe(1);
+      }
+    });
+
+    it('return to the campus of the group when the event and its attendance are saved again', async () => {
+      const { member, event, occurrence } = await writeAll();
+      for (const table of ['group_event_occurrences', 'group_attendance']) await open().prepare(`UPDATE ${table} SET campus_id = 1`).run();
+      await ensureOccurrences(open(), (await getEvent(open(), event))!, addDays(todayInTz('America/Chicago'), 14));
+      await saveAttendance(open(), occurrence, [member], PEOPLE[0]);
+      expect(await campuses('group_event_occurrences')).toEqual([2]);
+      expect(await campuses('group_attendance')).toEqual([2]);
+    });
+
+    it('do not offer a registration event of another campus, and the guide finds one linked before', async () => {
+      const db = open();
+      const id = (await db.prepare(`INSERT INTO reg_events (campus_id, starts_at, active) VALUES (1, '2099-02-01 18:00:00', 1) RETURNING id`)
+        .first<number>('id'))!;
+      try {
+        expect((await listLinkableEvents(db, GROUP)).map((e) => Number(e.id))).not.toContain(Number(id));
+        await linkSpecialEvent(db, GROUP, id);
+        expect((await findRegistrations()).map((row) => [Number(row.group_id), Number(row.event_id)])).toEqual([[GROUP, Number(id)]]);
+      } finally {
+        await db.prepare('DELETE FROM group_reg_events WHERE reg_event_id = ?1').bind(id).run();
+        await db.prepare('DELETE FROM reg_events WHERE id = ?1').bind(id).run();
       }
     });
 

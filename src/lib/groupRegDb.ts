@@ -192,7 +192,7 @@ export async function listLinkableEvents(db: AppDb, groupId: number): Promise<Li
        FROM reg_events e
        LEFT JOIN reg_event_i18n een ON een.event_id = e.id AND een.locale = 'en'
        LEFT JOIN reg_event_i18n ezh ON ezh.event_id = e.id AND ezh.locale = 'zh'
-       WHERE e.active = 1 AND e.is_template = 0
+       WHERE e.active = 1 AND e.is_template = 0 AND e.campus_id = (SELECT campus_id FROM groups WHERE id = ?1)
          AND NOT EXISTS (SELECT 1 FROM group_reg_events g WHERE g.reg_event_id = e.id AND g.group_id = ?1)
        ORDER BY e.starts_at DESC, e.id DESC`,
     )

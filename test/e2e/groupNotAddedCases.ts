@@ -170,14 +170,14 @@ export function groupNotAddedCases() {
 
     it('adds the person in the campus of the group, also under All campuses', async () => {
       const leaderId = await newPerson('North Leader', 'north.leader@example.test');
-      await withDb(async (db) => {
-        await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (7, 'north', 'North')").run();
-        await db.prepare("INSERT INTO groups (id, campus_id, name, description, is_public) VALUES (700, 7, 'North group', '', 1)").run();
-        await db.prepare('UPDATE people SET home_campus_id = 7 WHERE id = ?1').bind(leaderId).run();
-        await db.prepare('INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (7, ?1, 1) ON CONFLICT DO NOTHING').bind(leaderId).run();
-        await db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin) VALUES (700, 7, ?1, 'North Leader', 1)").bind(leaderId).run();
-      });
       try {
+        await withDb(async (db) => {
+          await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (7, 'north', 'North')").run();
+          await db.prepare("INSERT INTO groups (id, campus_id, name, description, is_public) VALUES (700, 7, 'North group', '', 1)").run();
+          await db.prepare('UPDATE people SET home_campus_id = 7 WHERE id = ?1').bind(leaderId).run();
+          await db.prepare('INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (7, ?1, 1) ON CONFLICT DO NOTHING').bind(leaderId).run();
+          await db.prepare("INSERT INTO group_members (group_id, campus_id, person_id, display_name, is_admin) VALUES (700, 7, ?1, 'North Leader', 1)").bind(leaderId).run();
+        });
         const at = (who: Record<string, string>, campus: string) => ({ cookie: `${who.cookie}; c4c_campus=${campus}` });
         const leader = at(await session(leaderId, 'north.leader@example.test'), 'north');
         const office = at(await session(1, 'admin@example.com'), 'all');
@@ -215,6 +215,21 @@ export function groupNotAddedCases() {
         const recorded = await withDb((db) => db.prepare('SELECT campus_id, present FROM group_attendance WHERE occurrence_id = ?1 AND member_id = ?2')
           .bind(occurrence, member).first<{ campus_id: number; present: number }>());
         expect([Number(recorded?.campus_id), Number(recorded?.present)]).toEqual([7, 1]);
+
+        // The campus of the group decides about the link, not the one the request falls back to.
+        const groupsOff = (campus: number) => withDb((db) => db.prepare("INSERT INTO campus_modules (campus_id, module_key, enabled) VALUES (?1, 'groups', 0)").bind(campus).run());
+        const reset = () => withDb((db) => db.prepare("DELETE FROM campus_modules WHERE module_key = 'groups' AND campus_id IN (1, 7)").run());
+        try {
+          await groupsOff(1);
+          expect((await get('/en/groups')).status).toBe(404);
+          expect((await get(`/attendance/${raw}`)).status).toBe(200);
+          await reset();
+          await groupsOff(7);
+          expect((await get(`/attendance/${raw}`)).status).toBe(404);
+          expect((await post(`/attendance/${raw}`, `token=${raw}&member=${member}`)).status).toBe(404);
+        } finally {
+          await reset();
+        }
       } finally {
         // The files share one PostgreSQL database, and others expect a single open campus.
         await withDb(async (db) => {

@@ -1123,8 +1123,8 @@ campus was selected. The upgrade stores new records in the campus of their group
 
 | Record | When it was stored under the main campus |
 | --- | --- |
-| Members | Added with an email address or a phone number, by anybody. Or added in any way, and approved join requests, while **All campuses** was selected |
-| Dates of events | Every date that the hourly job added. The leader saw the dates end some weeks after the event was last saved |
+| Members | Added with an email address or a phone number, by anybody. Or added in any way, and approved join requests, while **All campuses** was selected. Join requests sent under **All campuses** too |
+| Dates of events | Every date that the hourly job added, and dates of an event saved while **All campuses** was selected. The leader saw the dates end some weeks after the event was last saved |
 | Events, files, links to registration events | Added while **All campuses** was selected |
 | Attendance links and attendance | Links in the hourly emails did not open for such a group. Attendance recorded under **All campuses** was stored under the main campus |
 
@@ -1162,7 +1162,8 @@ ORDER BY group_id;
 ```
 
 If both return nothing, you are done. Otherwise look through the members first. Remove nobody yet, but note who should no longer be
-in the group. Somebody with `is_admin` 1 can manage the group again after the correction.
+in the group. Somebody with `is_admin` 1 and an empty `removed_at` can manage the group again after
+the correction.
 
 **Correct them.** [Make a backup](#2-back-up-before-staging-and-production) and install the upgrade first. Then run all of this, in
 this order. It changes only records whose campus differs from the campus of their group, so running it again changes nothing:
@@ -1187,7 +1188,8 @@ UPDATE group_attendance_tokens SET campus_id = (SELECT o.campus_id FROM group_ev
 WHERE campus_id <> (SELECT o.campus_id FROM group_event_occurrences o WHERE o.id = group_attendance_tokens.occurrence_id);
 ```
 
-Run both queries above again: they return nothing. Then select the campus of the group and open its member list.
+Run both queries above again: they return nothing. Then select the campus of the group, open its member list,
+and remove the people you noted.
 
 **If the same person is already in the group.** The database allows one active entry for each profile in a group, whatever campus it
 is stored under. The correction can therefore not create a second one, and an entry that was removed stays removed. Two entries
@@ -1196,8 +1198,19 @@ entry with the attendance history and remove the other one on the group's page. 
 
 **What the correction does not move.** A group created while **All campuses** was selected belongs to the main campus, with all its
 records, and no query can tell that it was meant for another. A registration event created on a group's page under **All campuses**
-stays in the main campus too, and its group does not show it. If nobody has signed up, create it again on the group's page in the
-right campus and deactivate the old one.
+stays in the main campus too, and one of another campus that was linked there stays in its own. The group does not show either. This
+query lists them:
+
+```sql
+-- find-group-registrations
+SELECT g.id AS group_id, g.name AS group_name, g.campus_id AS group_campus, e.id AS event_id, e.campus_id AS event_campus
+FROM group_reg_events l JOIN groups g ON g.id = l.group_id JOIN reg_events e ON e.id = l.reg_event_id
+WHERE e.campus_id <> g.campus_id
+ORDER BY g.id, e.id;
+```
+
+If nobody has signed up, create the event again on the group's page in the right campus and deactivate the old one. If people have
+signed up, keep it: it works in its own campus, and you find it there under **Registration**.
 
 ### Backup and restore advice on Supabase
 

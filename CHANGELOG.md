@@ -24,7 +24,8 @@ than published to npm.
   email or phone to a group of another campus was stored under the main campus, so the page answered **Saved** but the
   member list did not show them. The same happened to the dates that the hourly job adds to an event, and to
   events, files and attendance entered under **All campuses**; the attendance links in emails did not open for such a
-  group. Records now take the campus of their group, and the links open. Operator impact: no database migration. Churches with
+  group. Records now take the campus of their group, and the links open. A file also stays in the list when the person who
+  uploaded it is not a member of that campus, and **Link an existing event** offers only events of the group's campus. Operator impact: no database migration. Churches with
   several campuses should find and correct the records from before with the
   [upgrade notes](docs/upgrade.md#members-and-events-of-groups-in-another-campus). Churches with one campus have nothing to do.
 - **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
