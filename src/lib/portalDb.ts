@@ -5,7 +5,7 @@
 // household (app-layer enforced, not a DB constraint) and is orthogonal to
 // `is_primary` (the church's single point-of-contact marker).
 import type { AppDb } from './appDb';
-import { getLiveHouseholdForPerson, sameMember, type HouseholdWithMembers } from './householdDb';
+import { getLiveHouseholdForPerson, lockMembers, NOT_LAST_ADULT, sameMember, type HouseholdWithMembers } from './householdDb';
 
 export interface PortalHousehold extends HouseholdWithMembers {
   viewerIsOwner: boolean;
@@ -43,12 +43,13 @@ export async function isHouseholdOwner(db: AppDb, personId: number): Promise<boo
  * throws `owner_limit`; promoting an already-owner is a no-op. Demoting is
  * always allowed once authorized, except a non-admin owner may not demote
  * themselves (`cannot_demote_self`). Throws `not_found` when memberId isn't a
- * member of householdId.
+ * member of householdId, and `member_changed` when the row changed meanwhile.
+ * Returns false when the member already was what was asked for.
  */
 export async function setOwner(
   db: AppDb,
   args: { householdId: number; memberId: number; isOwner: boolean; actorPersonId: number; isAdmin: boolean; createdAt?: string },
-): Promise<void> {
+): Promise<boolean> {
   const { householdId, memberId, isOwner, actorPersonId, isAdmin } = args;
 
   if (!isAdmin) {
@@ -76,21 +77,27 @@ export async function setOwner(
     .first<{ id: number; person_id: number | null; role: string; is_owner: number; created_at: string; email: string | null }>();
   if (target === null) throw new Error('not_found');
   sameMember(target, args.createdAt);
+  const save = async (value: 0 | 1): Promise<true> => {
+    const { meta } = await db.prepare(`UPDATE household_members SET is_owner = ? WHERE id = ? AND household_id = ? AND created_at = ?`)
+      .bind(value, memberId, householdId, target.created_at).run();
+    if (meta.changes === 0) throw new Error('member_changed');
+    return true;
+  };
 
   if (isOwner) {
     if (target.role !== 'adult' || target.person_id === null || !target.email) throw new Error('not_eligible');
-    if (target.is_owner === 1) return; // already an owner
+    if (target.is_owner === 1) return false;
     const count = await db
-      .prepare(`SELECT COUNT(*) AS n FROM household_members WHERE household_id = ? AND is_owner = 1`)
+      .prepare(`SELECT COUNT(*) AS n FROM household_members hm WHERE hm.household_id = ? AND hm.is_owner = 1
+        AND NOT EXISTS (SELECT 1 FROM people gone WHERE gone.id = hm.person_id AND gone.deleted_at IS NOT NULL)`)
       .bind(householdId)
       .first<{ n: number }>();
     if ((count?.n ?? 0) >= 2) throw new Error('owner_limit');
-    await db.prepare(`UPDATE household_members SET is_owner = 1 WHERE id = ? AND created_at = ?`).bind(memberId, target.created_at).run();
-    return;
+    return save(1);
   }
 
   if (!isAdmin && target.person_id === actorPersonId) throw new Error('cannot_demote_self');
-  await db.prepare(`UPDATE household_members SET is_owner = 0 WHERE id = ? AND created_at = ?`).bind(memberId, target.created_at).run();
+  return target.is_owner === 0 ? false : save(0);
 }
 
 /** Fields an owner may edit on a linked member's people row (never email). */
@@ -110,7 +117,9 @@ export interface MemberProfilePatch {
  * to strip). A dependent row (person_id NULL) has no people row, so only its
  * own `display_name` and, when passed, `dependentRole` apply. Throws
  * `not_found` when memberId doesn't exist, `not_authorized` when the actor is
- * neither the member themselves, an owner of the household, nor an admin.
+ * neither the member themselves, an owner of the household, nor an admin,
+ * `member_changed` when the member changed meanwhile, and `not_saved` when the
+ * profile cannot be changed here. Returns false when there was nothing to save.
  */
 export async function updateMemberProfile(
   db: AppDb,
@@ -122,7 +131,7 @@ export async function updateMemberProfile(
     dependentRole?: 'adult' | 'child';
     createdAt?: string;
   },
-): Promise<void> {
+): Promise<boolean> {
   const { actorPersonId, isAdmin, memberId, patch, dependentRole } = args;
   const member = await db
     .prepare(
@@ -160,10 +169,15 @@ export async function updateMemberProfile(
       sets.push('role = ?');
       binds.push(dependentRole);
     }
-    if (sets.length === 0) return;
+    if (sets.length === 0) return false;
     binds.push(memberId, member.created_at);
-    await db.prepare(`UPDATE household_members SET ${sets.join(', ')} WHERE id = ? AND created_at = ?`).bind(...binds).run();
-    return;
+    const update = `UPDATE household_members SET ${sets.join(', ')} WHERE id = ? AND created_at = ?`;
+    // As for staff (setMemberRole), the last adult of the children stays an adult.
+    const saved = dependentRole === 'child'
+      ? (await db.batch([...lockMembers(db, member.household_id), db.prepare(`${update} AND ${NOT_LAST_ADULT}`).bind(...binds)])).at(-1)!
+      : await db.prepare(update).bind(...binds).run();
+    if (saved.meta.changes === 0) throw new Error('member_changed');
+    return true;
   }
 
   const sets: string[] = [];
@@ -192,8 +206,14 @@ export async function updateMemberProfile(
     sets.push('address = ?');
     binds.push(patch.address);
   }
-  if (sets.length === 0) return;
+  if (sets.length === 0) return false;
   sets.push("updated_at = datetime('now')");
-  binds.push(member.person_id);
-  await db.prepare(`UPDATE people SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
+  binds.push(member.person_id, memberId, member.created_at);
+  const { meta } = await db.prepare(`UPDATE people SET ${sets.join(', ')} WHERE id = ? AND EXISTS (
+    SELECT 1 FROM household_members hm WHERE hm.id = ? AND hm.created_at = ? AND hm.person_id = people.id)`).bind(...binds).run();
+  if (meta.changes > 0) return true;
+  // A scoped database also refuses a person without an active membership at this campus.
+  const still = await db.prepare(`SELECT 1 AS one FROM household_members WHERE id = ? AND created_at = ? AND person_id = ?`)
+    .bind(memberId, member.created_at, member.person_id).first();
+  throw new Error(still ? 'not_saved' : 'member_changed');
 }
