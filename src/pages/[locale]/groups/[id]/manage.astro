@@ -21,6 +21,7 @@ import {
   updateGroup,
   listJoinRequests,
   decideJoinRequest,
+  isGroupMember,
   listMembers,
   addMemberByPerson,
   addMemberInline,
@@ -97,7 +98,7 @@ const idOf = (v: FormDataEntryValue | null): number | null => (/^\d+$/.test(Stri
 
 // Load render data once (successful actions redirect, so the echo paths — the two
 // validated forms — render against pre-mutation data, which is correct).
-const [members, joinRequests, events, upcoming] = await Promise.all([
+let [members, joinRequests, events, upcoming] = await Promise.all([
   listMembers(db, group.id),
   listJoinRequests(db, group.id),
   listEventsForGroup(db, group.id),
@@ -129,6 +130,9 @@ if (hasRegistration) {
 let eventErrors: Record<string, string> = {};
 let eventFailedId: string | null = null; // id whose event form failed ('' = the create form)
 let inlineErrors: Record<string, string> = {};
+let inlineNotAdded = false; // the contact details need a check, so nobody was added
+let addFailed = false; // the profile is gone, so nobody was added
+let alreadyDecided = false; // somebody else decided the other way before
 let specialErrors: Record<string, string> = {};
 let fileError: string | null = null; // group-file upload failure (file_type/file_empty/file_too_large)
 let postFd: FormData | null = null;
@@ -139,6 +143,17 @@ if (Astro.request.method === 'POST') {
   postFd = fd;
   const action = String(fd.get('action') ?? '');
   const savedRedirect = () => Astro.redirect(localePath(locale, `/groups/${group.id}/manage?saved=1`), 303);
+
+  /** Runs an add. False when the profile was deleted or left the campus in the meantime. */
+  const added = async (add: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await add();
+      return true;
+    } catch (e) {
+      if (e instanceof Error && e.message === 'person_not_found') return false;
+      throw e;
+    }
+  };
 
   if (action === 'visibility') {
     // Flip visibility, preserving every other column (updateGroup rewrites the full row).
@@ -155,37 +170,41 @@ if (Astro.request.method === 'POST') {
   } else if (action === 'decide') {
     const requestId = idOf(fd.get('request_id'));
     const decision = String(fd.get('decision') ?? '');
-    // Scope to THIS group's pending requests — a forged request_id must not reach
-    // another group (same pattern as set-admin below).
-    if (
-      requestId !== null &&
-      (decision === 'approve' || decision === 'reject') &&
-      joinRequests.some((r) => r.id === requestId)
-    ) {
-      await decideJoinRequest(db, requestId, decision === 'approve', user.id);
-    }
-    return savedRedirect();
+    // Scope to THIS group's pending requests — a forged request_id must not reach another
+    // group. The list on the page leaves out a request whose profile is gone; ask for the row.
+    const readRequest = () => db.prepare('SELECT person_id, status FROM group_join_requests WHERE id = ?1 AND group_id = ?2')
+      .bind(requestId, group.id).first<{ person_id: number; status: string }>();
+    const request = requestId === null ? null : await readRequest();
+    if (requestId !== null && request && (decision === 'approve' || decision === 'reject')) {
+      const approve = decision === 'approve';
+      if (request.status === 'pending') addFailed = !await added(() => decideJoinRequest(db, requestId, approve, user.id));
+      // An old page, or somebody else at the same time: say it unless the result is what was asked for.
+      if (!addFailed) {
+        alreadyDecided = approve
+          ? !await isGroupMember(db, group.id, request.person_id)
+          : (await readRequest())?.status !== 'rejected';
+      }
+    } else alreadyDecided = true;
+    if (!addFailed && !alreadyDecided) return savedRedirect();
   } else if (action === 'add-person') {
     const personId = idOf(fd.get('person_id'));
-    if (personId !== null) {
-      try {
-        await addMemberByPerson(db, group.id, personId);
-      } catch {
-        // person_not_found (deleted between search and add) — ignore, no dead-end.
-      }
-    }
-    return savedRedirect();
+    addFailed = personId === null || !await added(() => addMemberByPerson(db, group.id, personId));
+    if (!addFailed) return savedRedirect();
   } else if (action === 'add-inline') {
     const parsed = parseInlineMemberForm(fd);
     if (!parsed.ok) inlineErrors = parsed.errors;
     else {
       if (parsed.data.email || parsed.data.phone) {
-        if (Astro.locals.campusMode !== 'campus' || !Astro.locals.campus) throw new Error('group_identity_campus_required');
-        await createGroupMemberObservation(Astro.locals.rawDb, env as unknown as IdentitySourceKeyEnv, {
-          campusId: Astro.locals.campus.id, operationId: crypto.randomUUID(), groupId: group.id, member: parsed.data,
+        // The group's own campus: under All campuses there is no selected one.
+        const campusId = await db.prepare('SELECT campus_id FROM groups WHERE id = ?1').bind(group.id).first<number>('campus_id');
+        if (campusId === null) throw new Error('group_identity_campus_required');
+        const result = await createGroupMemberObservation(Astro.locals.rawDb, env as unknown as IdentitySourceKeyEnv, {
+          campusId, operationId: crypto.randomUUID(), groupId: group.id, member: parsed.data,
         });
+        // Anything but 'created' added nobody. Say so, and keep the form filled in.
+        inlineNotAdded = result.status !== 'created';
       } else await addMemberInline(db, group.id, parsed.data);
-      return savedRedirect();
+      if (!inlineNotAdded) return savedRedirect();
     }
   } else if (action === 'remove-member') {
     const memberId = idOf(fd.get('member_id'));
@@ -293,7 +312,11 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const saved = Astro.url.searchParams.has('saved');
+// The request that somebody else decided is gone from the list, and the member may be there.
+if (alreadyDecided) [members, joinRequests] = await Promise.all([listMembers(db, group.id), listJoinRequests(db, group.id)]);
+
+// A POST that renders was refused, so ?saved=1 left over from the change before must not show.
+const saved = Astro.request.method !== 'POST' && Astro.url.searchParams.has('saved');
 
 // People search (add-member picker): GET ?q=.
 const q = (Astro.url.searchParams.get('q') ?? '').trim();
@@ -324,8 +347,13 @@ const ev = echoing
       };
 
 // Inline add-member echo.
-const inlineEchoing = postFd !== null && Object.keys(inlineErrors).length > 0;
+const inlineEchoing = postFd !== null && (inlineNotAdded || Object.keys(inlineErrors).length > 0);
 const gi = (n: string) => (inlineEchoing ? String(postFd?.get(n) ?? '') : '');
+
+const INLINE_LABELS = {
+  first_name: 'groups.manage.members.firstName', last_name: 'groups.manage.members.lastName',
+  email: 'groups.manage.members.email', phone: 'groups.manage.members.phone',
+} as const;
 
 // Create-special-event echo (registration module only).
 const specialEchoing = postFd !== null && Object.keys(specialErrors).length > 0;
@@ -352,6 +380,35 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
     <MemberPageHeader title={pageTitle} description={group.name} />
     <nav class="group-section-links" aria-label={pageTitle}>{['requests','members','events','attendance','visibility', ...(hasPortal ? ['files'] : []), ...(hasRegistration ? ['special'] : [])].map(key => <a href={`#group-${key}`}>{t(locale, `groups.manage.${key}.title`)}</a>)}</nav>
     {saved && <p class={`mt-4 ${noticeOk}`}>{t(locale, 'groups.manage.saved')}</p>}
+    {addFailed && <p class={`mt-4 ${noticeErr}`} role="alert">{t(locale, 'groups.manage.members.addFailed')}</p>}
+    {alreadyDecided && <p class={`mt-4 ${noticeErr}`} role="alert">{t(locale, 'groups.manage.requests.decided')}</p>}
+    {/* The form is far down the page, so what is wrong with it is also said here. */}
+    {Object.keys(inlineErrors).length > 0 && (
+      <div class={`mt-4 ${noticeErr}`} role="alert" data-form-errors>
+        <p class="font-semibold">{t(locale, 'groups.manage.members.notAdded.title')}</p>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+          {(['first_name', 'last_name', 'email', 'phone'] as const).filter((name) => inlineErrors[name]).map((name) => (
+            <li>{t(locale, INLINE_LABELS[name])}: {t(locale, inlineErrors[name])}</li>
+          ))}
+        </ul>
+        <p class="mt-3"><a href="#new-person-form" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
+      </div>
+    )}
+    {/* Speaks of "these contact details" only: never whose they are, or which one is in use. */}
+    {inlineNotAdded && (
+      <div class={`mt-4 ${noticeErr}`} role="alert" data-not-added>
+        <p class="font-semibold">{t(locale, 'groups.manage.members.notAdded.title')}</p>
+        <p class="mt-1">{t(locale, 'groups.manage.members.notAdded.unsent')}</p>
+        <p class="mt-3">{t(locale, 'groups.manage.members.notAdded.todo')}</p>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+          <li>{t(locale, 'groups.manage.members.notAdded.member', { section: t(locale, 'groups.manage.members.searchTitle') })}</li>
+          <li>{t(locale, 'groups.manage.members.notAdded.fix')}</li>
+          <li>{t(locale, 'groups.manage.members.notAdded.nameOnly')}</li>
+          <li>{t(locale, 'groups.manage.members.notAdded.office')}</li>
+        </ul>
+        <p class="mt-3"><a href="#new-person-form" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
+      </div>
+    )}
 
     {/* 1 ── Visibility ─────────────────────────────────────────── */}
     <section id="group-visibility" class={`mt-8 ${card}`}>
@@ -472,7 +529,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
       </div>
 
       {/* 3b ── Inline create ─────────────────────────────────── */}
-      <form method="post" class="mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
+      <form id="new-person-form" method="post" class="mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
         <input type="hidden" name="action" value="add-inline" />
         <p class="text-sm font-semibold sm:col-span-2">{t(locale, 'groups.manage.members.inlineTitle')}</p>
         <p class="text-sm text-ink-muted sm:col-span-2">{t(locale, 'groups.manage.members.inlineHint')}</p>
@@ -517,7 +574,7 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
               <li class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2 first:border-0 first:pt-0">
                 <div class="min-w-0">
                   <a href={localePath(locale, `/groups/${group.id}/files/${f.id}`)} class="font-medium text-primary hover:underline">{f.file_name}</a>
-                  <p class="text-xs text-ink-subtle">{fileSize(f.size_bytes)} · {t(locale, 'groups.manage.files.uploadedBy', { name: f.uploader_name })}</p>
+                  <p class="text-xs text-ink-subtle">{fileSize(f.size_bytes)}{f.uploader_name && ` · ${t(locale, 'groups.manage.files.uploadedBy', { name: f.uploader_name })}`}</p>
                 </div>
                 <form method="post" class="inline" data-confirm={t(locale, 'groups.manage.files.deleteConfirm')}>
                   <input type="hidden" name="action" value="delete-file" />
