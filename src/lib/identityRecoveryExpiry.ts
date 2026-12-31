@@ -1,11 +1,11 @@
 // A recovery request that has ended is marked as expired and recorded in the audit history. Until
 // then the database reserves its new address, so a write that links a known address to a person
-// starts with these statements.
+// has these statements before the link.
 import type { AppDb, AppStatement } from './appDb';
 
 const ENDED = "state='open' AND expires_at<=?1 AND (CAST(?2 AS INTEGER) IS NULL OR contact_point_id=?2)";
 
-/** For the start of a batch. Without `contactPointId` every ended request is marked. */
+/** For the batch that links the address. Without `contactPointId` every ended request is marked. */
 export function expireEndedRecoveries(db: AppDb, now: string, contactPointId: number | null = null): AppStatement[] {
   return [
     // PostgreSQL: a second writer waits here and then finds nothing left to record.

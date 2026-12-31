@@ -128,6 +128,7 @@ it('records a response once within the invitation window', async () => {
       db.prepare("INSERT INTO plans (id, service_type_id, plan_date) VALUES (9001, 1, '2999-01-01')"),
       db.prepare('INSERT INTO teams (id, ministry_id) VALUES (9001, NULL)'),
       db.prepare('INSERT INTO positions (id, team_id) VALUES (9001, 9001)'),
+      db.prepare('INSERT INTO plan_positions (plan_id, position_id, needed, open_signup) VALUES (9001, 9001, 1, 0)'),
       db.prepare("INSERT INTO roster_assignments (id,plan_id,position_id,person_id,status) VALUES (9001,9001,9001,3,'U')"),
     ]);
     const { raw } = await createRespondToken(db, 3, 9001);

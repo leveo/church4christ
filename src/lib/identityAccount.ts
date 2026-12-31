@@ -267,7 +267,6 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
   const mutation = await db.prepare(`SELECT COALESCE(MAX(generation),0) generation FROM contact_owner_mutation_claims WHERE contact_point_id=?1`)
     .bind(verified.contact.id).first<number>('generation');
   const statements = [
-    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO people(id,display_name,email,role,active,home_campus_id,membership_status,identity_state,auth_disabled_at,provisional_source)
       VALUES(?1,?2,?3,'member',0,?4,'visitor','provisional',datetime('now'),'verified_signup')`)
       .bind(op.reserved_person_id, op.requested_display_name, verified.contact.normalizedValue, op.campus_id),
@@ -275,6 +274,7 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
       displayName: op.requested_display_name }),
     db.prepare(`INSERT INTO identity_account_proof_uses(challenge_id,operation_id,contact_point_id,person_id,proof_category)
       VALUES(?1,?2,?3,?4,'signup_create')`).bind(op.challenge_id, op.operation_id, verified.contact.id, op.reserved_person_id),
+    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO person_contact_links(person_id,contact_point_id,kind,source,is_primary,notification_enabled)
       VALUES(?1,?2,'email','verified_signup',1,1)`).bind(op.reserved_person_id, verified.contact.id),
     db.prepare(`INSERT INTO contact_owner_mutation_claims(contact_point_id,generation,expected_person_id,resulting_person_id,operation)
@@ -505,7 +505,6 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
     .bind(verified.contact.id).first<number>('generation');
   const nextEpoch = op.expected_session_epoch + 1;
   const statements = [
-    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO identity_account_proof_uses(challenge_id,operation_id,contact_point_id,person_id,proof_category)
       VALUES(?1,?2,?3,?4,'contact_change')`).bind(op.challenge_id, op.operation_id, verified.contact.id, input.personId),
     db.prepare(`INSERT INTO identity_session_epoch_claims(operation_id,person_id,expected_epoch,resulting_epoch)
@@ -515,6 +514,7 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
     db.prepare('DELETE FROM verified_contact_owners WHERE contact_point_id=?1 AND person_id=?2').bind(op.prior_contact_point_id, input.personId),
     db.prepare("UPDATE person_contact_links SET ended_at=datetime('now'),is_primary=0 WHERE person_id=?1 AND contact_point_id=?2 AND ended_at IS NULL")
       .bind(input.personId, op.prior_contact_point_id),
+    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO person_contact_links(person_id,contact_point_id,kind,source,is_primary,notification_enabled)
       VALUES(?1,?2,'email','verified_contact_change',1,1)`).bind(input.personId, verified.contact.id),
     db.prepare(`INSERT INTO contact_owner_mutation_claims(contact_point_id,generation,expected_person_id,resulting_person_id,operation)
