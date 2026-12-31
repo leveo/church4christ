@@ -91,6 +91,14 @@ export async function saveTemplate(
     .run();
 }
 
+/** Emails handed to the provider in the last 7 days; refused ones are not counted. */
+export async function countRecentEmails(db: AppDb): Promise<number> {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS n FROM email_log WHERE status <> 'failed' AND created_at > datetime('now', '-7 days')`)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 /** Most recent send-log rows, newest first. */
 export async function listEmailLog(db: AppDb, limit = 50): Promise<EmailLogRow[]> {
   const { results } = await db

@@ -128,6 +128,14 @@ than published to npm.
   was checked in the local Workers runtime, not on a deployed Worker.
 - **The Canvas course page reads the Worker's secrets.** It looked for them at build time and always
   answered with an error.
+- **Every email now carries a Message-ID and a date.** Emails were built without a Message-ID. Cloudflare
+  documents that its email service refuses such a message, and the local simulator refused every one, so
+  sign-in links, sign-up codes, reminders and all other emails could fail to go out. The simulator now accepts them.
+  This was not tried on the real email service: after updating, send yourself a test from **Admin → Ministries →
+  Email**. No migration and no new setting.
+- **The Email tab no longer says "Test sent" when the test email was refused.** It shows that the test failed,
+  and saving a template says "Saved". The overview's number of emails sent in the last 7 days leaves out
+  refused ones.
 
 ## [1.9.1] - 2026-12-30
 

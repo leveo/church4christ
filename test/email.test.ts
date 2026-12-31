@@ -2,6 +2,7 @@
 // EMAIL_DEV_LOG='1' in test/wrangler.test.jsonc) returns true and writes an
 // email_log row without touching the provider; the no-sender path proves
 // sendEmail never throws — it logs 'failed' and returns false.
+import { EmailMessage } from 'cloudflare:email';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildMime, sendEmail } from '../src/lib/email';
@@ -105,6 +106,96 @@ describe('sendEmail dev-log', () => {
     expect(logSpy).not.toHaveBeenCalled();
     const row = await env.DB.prepare(`SELECT status FROM email_log WHERE kind='e2e-sink'`).first<{ status: string }>();
     expect(row).toEqual({ status: 'devlog' });
+  });
+});
+
+// The local simulator parses raw messages and refuses one without a Message-ID, as
+// Cloudflare documents for the real service (E_FIELD_MISSING).
+describe('sendEmail through the local email simulator', () => {
+  const FROM = 'serve@church.example';
+  const simulator = (env as unknown as { SIMULATED_EMAIL: SendEmail }).SIMULATED_EMAIL;
+
+  it.each<[string, Partial<Parameters<typeof sendEmail>[2]>]>([
+    ['a plain message', { subject: 'Sign in' }],
+    ['a Chinese subject and name', { subject: '登录链接', toName: '王小明' }],
+    ['a long subject', { subject: 'Retreat '.repeat(40).trim() }],
+    ['a line break in the subject', { subject: 'Hi\r\nMessage-ID: <evil@example.com>\r\nBcc: evil@example.com' }],
+    ['a calendar file', {
+      attachments: [{ filename: '秋季.ics', contentType: 'text/calendar; charset=utf-8; method=PUBLISH', content: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n' }],
+    }],
+  ])('accepts %s', async (_name, extra) => {
+    vi.stubEnv('DEV', false);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const sent = await sendEmail({ EMAIL: simulator, EMAIL_FROM: FROM }, env.DB, { ...base, kind: 'simulated', ...extra });
+      expect(errors.mock.calls).toEqual([]);
+      expect(sent).toBe(true);
+    } finally {
+      errors.mockRestore();
+      vi.unstubAllEnvs();
+    }
+    const row = await env.DB.prepare(`SELECT status FROM email_log WHERE kind='simulated'`).first();
+    expect(row).toEqual({ status: 'sent' });
+  });
+
+  it('logs a refused message as failed', async () => {
+    vi.stubEnv('DEV', false);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refusing = { send: (m: EmailMessage) => simulator.send(new EmailMessage(m.from, m.to, 'Subject: no id\r\n\r\nhi')) };
+    try {
+      expect(await sendEmail({ EMAIL: refusing as unknown as SendEmail, EMAIL_FROM: FROM }, env.DB, { ...base, kind: 'refused' })).toBe(false);
+      expect(String(errors.mock.calls[0]?.[1])).toContain('message-id');
+    } finally {
+      errors.mockRestore();
+      vi.unstubAllEnvs();
+    }
+    const row = await env.DB.prepare(`SELECT status FROM email_log WHERE kind='refused'`).first();
+    expect(row).toEqual({ status: 'failed' });
+  });
+});
+
+describe('message headers', () => {
+  const headers = (from: string, subject = 'Hi') => buildMime(from, { ...base, subject }).split('\r\n\r\n')[0].split('\r\n');
+  const only = (lines: string[], name: string) => {
+    const found = lines.filter((line) => line.toLowerCase().startsWith(`${name.toLowerCase()}:`));
+    expect(found).toHaveLength(1);
+    return found[0].slice(name.length + 2);
+  };
+
+  it('has one valid Date and one Message-ID, new for every message', () => {
+    const first = headers('serve@church.example', 'Hi\r\nMessage-ID: <evil@example.com>');
+    const id = only(first, 'Message-ID');
+    expect(id).toMatch(/^<[0-9a-f-]{36}@church\.example>$/);
+    expect(only(headers('serve@church.example'), 'Message-ID')).not.toBe(id);
+    const date = only(first, 'Date');
+    expect(date).toMatch(/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} \+0000$/);
+    expect(Math.abs(Date.parse(date) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it.each([
+    'serve@', 'serve', 'serve@.church.example', 'serve@church.example.', 'serve@church..example', 'serve@-church.example',
+    'serve@教会.example', 'serve@教会.公司', `serve@${'a'.repeat(64)}.example`, `serve@${'church.'.repeat(200)}example`,
+    'Church <serve@church.example>', 'serve@church.example\n', 'serve@church.example>\r\nBcc: x',
+  ])('keeps the Message-ID valid for the sender setting %j', (from) => {
+    expect(only(headers(from), 'Message-ID')).toMatch(/^<[0-9a-f-]{36}@church4christ\.invalid>$/);
+  });
+
+  it('gives messages of the same millisecond different Message-IDs', () => {
+    vi.useFakeTimers({ now: new Date('2026-01-02T03:04:05.678Z') });
+    try {
+      const all = Array.from({ length: 200 }, () => headers('serve@church.example'));
+      expect(new Set(all.map((lines) => only(lines, 'Message-ID'))).size).toBe(200);
+      expect(only(all[0], 'Date')).toBe('Fri, 02 Jan 2026 03:04:05 +0000');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('adds no header through the sender, recipient, name or subject', () => {
+    const evil = '\r\nBcc: evil@example.com\nX-Evil: 1\rX-Evil: 2';
+    const mime = buildMime(`serve@church.example>${evil}`, { ...base, to: `a@example.com${evil}`, toName: `Ann${evil}`, subject: `Hi${evil}` });
+    const names = mime.split('\r\n\r\n')[0].split(/\r\n|\r|\n/).map((line) => line.split(':')[0]);
+    expect(names).toEqual(['From', 'To', 'Subject', 'Date', 'Message-ID', 'MIME-Version', 'Content-Type']);
   });
 });
 

@@ -10,6 +10,7 @@ import { listMinistries, getPersonByEmail } from '../../src/lib/db';
 import { listHouseholds, linkPersonToHousehold, getHousehold } from '../../src/lib/householdDb';
 import { listPeople, saveEvent } from '../../src/lib/adminDb';
 import { getNeedsAttention } from '../../src/lib/adminOverviewDb';
+import { countRecentEmails, logEmail } from '../../src/lib/emailSettingsDb';
 import type { SessionUser } from '../../src/lib/types';
 import { listPlans } from '../../src/lib/planDb';
 import { listActiveEvents } from '../../src/lib/publicDb';
@@ -41,6 +42,15 @@ describe.skipIf(!hasPg)('cross-backend parity (Postgres)', () => {
   });
   afterAll(async () => {
     await sql?.end();
+  });
+
+  // ── email log ─────────────────────────────────────────────────────────────
+  it('counts the last 7 days of emails without refused ones', async () => {
+    const before = await countRecentEmails(db);
+    await logEmail(db, { to_email: 'parity-sent@example.com', kind: 'parity', status: 'sent' });
+    await logEmail(db, { to_email: 'parity-failed@example.com', kind: 'parity', status: 'failed' });
+    await db.prepare(`INSERT INTO email_log (to_email, kind, status, created_at) VALUES ('parity-old@example.com', 'parity', 'sent', datetime('now', '-8 days'))`).run();
+    expect(await countRecentEmails(db)).toBe(before + 1);
   });
 
   // ── settings ──────────────────────────────────────────────────────────────

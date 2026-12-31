@@ -102,7 +102,9 @@ dev-log and remote-send branches on the right, and each provider's distinct four
 
 ## For developers
 
-- **The choke point:** `src/lib/email.ts` (`sendEmail`) — builds the MIME message, attempts a send
+- **The choke point:** `src/lib/email.ts` (`sendEmail`) — builds the MIME message (with a new
+  `Message-ID` and `Date` each time; Cloudflare documents that it refuses a raw message
+  without a `Message-ID`), attempts a send
   via the Cloudflare `send_email` binding, and records that attempt in `email_log`; a row does not
   guarantee delivery. Local `EMAIL_DEV_LOG=1` routes to the terminal + a `devlog` row.
 - **Touchpoints:** `src/lib/notify.ts` (magic link, scheduling request, decline, application

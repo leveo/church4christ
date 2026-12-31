@@ -71,6 +71,57 @@ describe('email rules toggle POST', () => {
   });
 });
 
+describe('email template test send', () => {
+  const send = async (fields: string) => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const res = await post('/admin/ministries?tab=email', `_action=sendTest&locale=en&${fields}`, { cookie });
+    expect(res.status).toBe(303);
+    return (await get(res.headers.get('location')!, { cookie })).text();
+  };
+
+  it('says "Test sent" only when an email went out', async () => {
+    const sent = await send('template_key=request&subject=Hello&body=Hi');
+    expect(sent).toContain('Test sent');
+    expect(sent).not.toContain('Send test: Failed');
+    // An unknown template without a subject or body sends nothing.
+    const failed = await send('template_key=none');
+    expect(failed).not.toContain('Test sent');
+    expect(failed).toContain('Send test: Failed');
+  });
+
+  it('says the test failed when the email service refuses it, and does not count it as sent', async () => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const sentCount = async () => /\d+ emails sent in the last 7 days\./.exec(await (await get('/admin/ministries?tab=overview', { cookie })).text())?.[0];
+    const before = await sentCount();
+    expect(before).toBeDefined();
+    const bindings = env as unknown as Record<string, unknown>;
+    const { EMAIL_E2E_SINK, EMAIL } = bindings;
+    let attempts = 0;
+    let page: string;
+    try {
+      Object.assign(bindings, { EMAIL_E2E_SINK: '0', EMAIL: { async send() { attempts++; throw new Error('refused'); } } });
+      page = await send('template_key=request&subject=Hello&body=Hi');
+    } finally {
+      Object.assign(bindings, { EMAIL_E2E_SINK, EMAIL });
+    }
+    expect(attempts).toBe(1);
+    const row = await env.DB.prepare(`SELECT status FROM email_log ORDER BY id DESC LIMIT 1`).first();
+    expect(row).toEqual({ status: 'failed' });
+    expect(await sentCount()).toBe(before);
+    expect(page).not.toContain('Test sent');
+    expect(page).toContain('Send test: Failed');
+  });
+
+  it('says "Saved", not "Test sent", after saving a template', async () => {
+    const cookie = await sessionCookie(1, 'admin@example.com');
+    const res = await post('/admin/ministries?tab=email', '_action=saveTemplate&locale=en&template_key=request&subject=Hello&body=Hi', { cookie });
+    expect(res.status).toBe(303);
+    const page = await (await get(res.headers.get('location')!, { cookie })).text();
+    expect(page).toContain('Saved.');
+    expect(page).not.toContain('Test sent');
+  });
+});
+
 describe('/admin/reports.csv neutralization', () => {
   it('prefixes a single quote on a formula-like display name', async () => {
     await env.DB.batch([
