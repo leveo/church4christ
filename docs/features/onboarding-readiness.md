@@ -46,7 +46,8 @@ credential-bearing URLs.
 ## Learning readiness
 
 For **Learning**, catalog/database readiness means only that the `people` dependency, module
-setting, migrations `0017`–`0026` and the unlink migration (D1 `0058`, Supabase `0052`), and inspectable schedule/configuration are coherent. OAuth
+setting, migrations `0017`–`0026` and the two migrations of 1.9.2 (D1 `0058` and `0059`, Supabase `0052` and `0053`), and
+inspectable schedule/configuration are coherent. OAuth
 consent and minimal scopes, Google Pub/Sub or Canvas Live Events delivery, real provider mapping,
 manual/`:45` sync, `:15` cleanup/renewal, disconnect revocation, credential rotation, retention,
 and matched restore are external/manual evidence. Setup, the admin checklist, and doctor do not
