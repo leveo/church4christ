@@ -11,7 +11,7 @@ import { runSteps, SCHEDULED_WORK, scheduleForCron, SCHEDULES } from './lib/sche
 // The scheduled handler runs the jobs registered in src/lib/scheduledJobs.ts for
 // the cron expressions in config/schedules.json.
 export default {
-  async fetch(request, env, ctx) {
+  fetch: async (request, env, ctx) => {
     const response = await handle(request, env, ctx);
     if (!isFrameworkRefusal(request, response)) return response;
     // Still refused: only the words change, in the languages this site offers.
