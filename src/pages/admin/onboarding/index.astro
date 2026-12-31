@@ -10,6 +10,7 @@ import {
   acknowledgeOnboardingCheckForUser,
   listOnboardingReadinessForUser,
 } from '../../../lib/onboardingDb';
+import { remediationText } from '../../../lib/readinessCatalog';
 import { badForm, readFormData } from '../../../lib/http';
 
 export const prerender = false;
@@ -33,7 +34,7 @@ if (Astro.request.method === 'POST') {
 }
 
 const checks = await listOnboardingReadinessForUser(db, user, Astro.locals.modules);
-const copy = (check: { checkId: string }, field: 'title' | 'description' | 'remediation', value: { en: string; zh: string }) =>
+const copy = (check: { checkId: string }, field: 'title' | 'description', value: { en: string; zh: string }) =>
   catalogText('readiness', check.checkId, field, value, lang);
 const statusLabel = (status: string) => t(lang, `admin.onboarding.${status === 'not_applicable' ? 'notApplicable' : status === 'action_required' ? 'actionRequired' : status}`);
 ---
@@ -52,7 +53,7 @@ const statusLabel = (status: string) => t(lang, `admin.onboarding.${status === '
             <div><h2 class="font-display text-heading-sm font-bold">{copy(check, 'title', check.title)}</h2><p class="mt-1 text-sm text-ink-muted">{copy(check, 'description', check.description)}</p></div>
             <span class="rounded-full border border-border px-2 py-1 text-xs font-semibold">{statusLabel(check.status)}</span>
           </div>
-          {check.status !== 'pass' && check.status !== 'not_applicable' && <p class="mt-3 text-sm">{copy(check, 'remediation', check.remediation)}</p>}
+          {check.status !== 'pass' && check.status !== 'not_applicable' && <p class="mt-3 text-sm">{remediationText(check.checkId, Astro.locals.dbBackend, lang)}</p>}
           <div class="mt-4 flex items-center gap-3">
             {check.adminPath && <a class="text-sm font-semibold text-primary hover:underline" href={check.adminPath}>{copy(check, 'title', check.title)}</a>}
             {user.isSuperAdmin && check.status === 'manual' && <form method="post"><input type="hidden" name="check_id" value={check.checkId} /><button class={btn} type="submit">{t(lang, 'admin.onboarding.acknowledge')}</button></form>}

@@ -149,8 +149,16 @@ export async function checkServices(options) {
     checks.push(result('services.identity-recovery-key', 'error', 'The stable recovery security secret or key id is missing.', 'Configure IDENTITY_RECOVERY_KEY_SECRET and IDENTITY_RECOVERY_KEY_ID before accepting identity recovery requests.'));
   }
 
+  // `npm run restore` refuses Supabase's own exports and managed backups, and the backup
+  // credentials only serve the nightly D1 export (docs/upgrade.md, section 2).
+  const onSupabase = options.manifest.database === 'supabase';
+  const supabaseRecovery = "Make Supabase's own three exports or use its managed backups, practice with Supabase's restore procedure in a separate project, and compare the row counts. Use npm run restore only for a supported PostgreSQL custom archive and a new, empty database. See docs/upgrade.md, section 2.";
   checks.push(options.presence.backup
-    ? result('services.backup-ok', 'info', 'Optional backup configuration is present.', 'This does not prove that a backup can be restored. Practice with npm run restore; see docs/restore.md.')
-    : result('services.backup-absent', 'info', 'Optional application-managed backup configuration is absent.', 'Configure backup credentials if application-managed exports are desired, or make backups yourself with npm run backup; see docs/restore.md.'));
+    ? result('services.backup-ok', 'info', 'Optional backup configuration is present.', onSupabase
+      ? `It only serves the nightly D1 backup, which does not run on this database. ${supabaseRecovery}`
+      : 'This does not prove that a backup can be restored. Practice with npm run restore; see docs/restore.md.')
+    : result('services.backup-absent', 'info', 'Optional application-managed backup configuration is absent.', onSupabase
+      ? supabaseRecovery
+      : 'Configure backup credentials if application-managed exports are desired, or make backups yourself with npm run backup; see docs/restore.md.'));
   return checks;
 }

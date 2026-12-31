@@ -194,12 +194,14 @@
     "backups": {
       "title": "백업",
       "description": "자격 증명이 설정되어 있어도 사용 가능한 백업이 있다는 뜻은 아니에요.",
-      "remediation": "백업을 실행하고 보호된 저장 위치를 확인한 뒤 .manifest.json 파일도 함께 보관하세요. docs/restore.md를 참고하세요."
+      "remediation": "백업을 실행하고 보호된 저장 위치를 확인한 뒤 .manifest.json 파일도 함께 보관하세요. docs/restore.md를 참고하세요.",
+      "supabaseRemediation": "Supabase 자체 내보내기 세 가지(역할, 스키마, 데이터)를 만들거나 요금제에 관리형 백업이 포함되는지 확인하고, 내보낸 파일은 보호된 곳에 보관하세요. 다른 PostgreSQL 서버에서는 npm run backup을 사용하세요. docs/supabase-setup.md 10절을 참고하세요."
     },
     "restore-drill": {
       "title": "복원 훈련",
       "description": "복원 훈련은 90일마다 반복해야 해요.",
-      "remediation": "npm run restore로 백업을 격리된 빈 데이터베이스에 복원해(docs/restore.md 참고) 확인한 뒤 이 점검을 확인 완료로 표시하세요."
+      "remediation": "npm run restore로 백업을 격리된 빈 데이터베이스에 복원해(docs/restore.md 참고) 확인한 뒤 이 점검을 확인 완료로 표시하세요.",
+      "supabaseRemediation": "Supabase 자체 내보내기나 관리형 백업은 Supabase의 복원 절차에 따라 별도 프로젝트에 복원한 뒤 행 수를 원본과 비교하세요. npm run restore는 지원되는 PostgreSQL 사용자 지정 형식 아카이브를 새로운 빈 데이터베이스에 복원할 때만 사용하세요. docs/upgrade.md 2절을 참고한 뒤 이 점검을 확인 완료로 표시하세요."
     }
   }
 }

@@ -194,12 +194,14 @@
     "backups": {
       "title": "Backups",
       "description": "Credenciais configuradas não provam que existe um backup utilizável.",
-      "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o arquivo .manifest.json. Consulte docs/restore.md."
+      "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o arquivo .manifest.json. Consulte docs/restore.md.",
+      "supabaseRemediation": "Faça as três exportações próprias do Supabase (funções, esquema e dados) ou confirme que seu plano inclui backups gerenciados, e guarde as exportações em um local protegido. Em outro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, seção 10."
     },
     "restore-drill": {
       "title": "Simulado de restauração",
       "description": "Um simulado de restauração deve ser repetido a cada 90 dias.",
-      "remediation": "Restaure um backup com npm run restore em um banco de dados vazio e isolado (consulte docs/restore.md), verifique-o e depois confirme esta verificação."
+      "remediation": "Restaure um backup com npm run restore em um banco de dados vazio e isolado (consulte docs/restore.md), verifique-o e depois confirme esta verificação.",
+      "supabaseRemediation": "Restaure as exportações próprias do Supabase ou um backup gerenciado em um projeto separado com o procedimento de restauração do Supabase e depois compare o número de linhas com o original. Use npm run restore somente para um arquivo PostgreSQL em formato personalizado compatível e um banco de dados novo e vazio. Consulte docs/upgrade.md, seção 2, e depois confirme esta verificação."
     }
   }
 }

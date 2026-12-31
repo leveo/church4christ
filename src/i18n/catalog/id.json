@@ -194,12 +194,14 @@
     "backups": {
       "title": "Cadangan",
       "description": "Kredensial yang terkonfigurasi tidak membuktikan adanya cadangan yang dapat dipakai.",
-      "remediation": "Jalankan pencadangan, verifikasi tujuan penyimpanannya yang terlindungi, dan simpan file .manifest.json bersamanya. Lihat docs/restore.md."
+      "remediation": "Jalankan pencadangan, verifikasi tujuan penyimpanannya yang terlindungi, dan simpan file .manifest.json bersamanya. Lihat docs/restore.md.",
+      "supabaseRemediation": "Buat tiga ekspor bawaan Supabase (peran, skema, dan data) atau pastikan paket Anda menyediakan cadangan terkelola, dan simpan hasil ekspor di tempat yang terlindungi. Di server PostgreSQL lain, gunakan npm run backup. Lihat docs/supabase-setup.md, bagian 10."
     },
     "restore-drill": {
       "title": "Latihan pemulihan",
       "description": "Latihan pemulihan harus diulang setiap 90 hari.",
-      "remediation": "Pulihkan cadangan dengan npm run restore ke basis data kosong yang terisolasi (lihat docs/restore.md), verifikasi, lalu akui pemeriksaan ini."
+      "remediation": "Pulihkan cadangan dengan npm run restore ke basis data kosong yang terisolasi (lihat docs/restore.md), verifikasi, lalu akui pemeriksaan ini.",
+      "supabaseRemediation": "Pulihkan ekspor bawaan Supabase atau cadangan terkelola ke proyek terpisah dengan prosedur pemulihan Supabase, lalu bandingkan jumlah baris dengan sumbernya. Gunakan npm run restore hanya untuk arsip PostgreSQL berformat kustom yang didukung dan basis data baru yang kosong. Lihat docs/upgrade.md, bagian 2, lalu akui pemeriksaan ini."
     }
   }
 }

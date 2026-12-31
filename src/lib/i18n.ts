@@ -22,7 +22,7 @@ type Dict = Record<string, string>;
 export interface CatalogTranslations {
   capabilities?: Record<string, { label?: string; description?: string }>;
   presets?: Record<string, { label?: string; description?: string }>;
-  readiness?: Record<string, { title?: string; description?: string; remediation?: string }>;
+  readiness?: Record<string, { title?: string; description?: string; remediation?: string; supabaseRemediation?: string }>;
 }
 
 interface LocaleModule {

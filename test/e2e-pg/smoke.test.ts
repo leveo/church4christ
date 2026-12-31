@@ -233,7 +233,10 @@ describe('Postgres-backed worker: admin console (exercises the shortfall query)'
     const res = await get('/admin/onboarding', { cookie: await sessionCookie(1, 'admin@example.com') });
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.text()).toContain('data-screenshot-marker="admin-onboarding"');
+    const html = await res.text();
+    expect(html).toContain('data-screenshot-marker="admin-onboarding"');
+    expect(html).toContain('See docs/supabase-setup.md, section 10.');
+    expect(html).not.toContain('keep its .manifest.json file');
   });
   it('/admin/ministries: anon → 303 to signin', async () => {
     const res = await get('/admin/ministries');

@@ -194,12 +194,14 @@
     "backups": {
       "title": "バックアップ",
       "description": "認証情報が設定されていても、使用可能なバックアップが存在することの証明にはなりません。",
-      "remediation": "バックアップを実行し、保護された保存先を確認して、対応する .manifest.json ファイルも一緒に保管してください。docs/restore.md を参照してください。"
+      "remediation": "バックアップを実行し、保護された保存先を確認して、対応する .manifest.json ファイルも一緒に保管してください。docs/restore.md を参照してください。",
+      "supabaseRemediation": "Supabase 独自の 3 つのエクスポート（ロール、スキーマ、データ）を作成するか、ご利用のプランにマネージドバックアップが含まれることを確認し、エクスポートは保護された場所に保管してください。その他の PostgreSQL サーバーでは npm run backup を使ってください。docs/supabase-setup.md のセクション 10 を参照してください。"
     },
     "restore-drill": {
       "title": "リストアの訓練",
       "description": "リストアの訓練は、90日ごとに繰り返す必要があります。",
-      "remediation": "npm run restore でバックアップを分離された空のデータベースにリストアして確認し（docs/restore.md を参照）、このチェックを確認済みにしてください。"
+      "remediation": "npm run restore でバックアップを分離された空のデータベースにリストアして確認し（docs/restore.md を参照）、このチェックを確認済みにしてください。",
+      "supabaseRemediation": "Supabase 独自のエクスポートまたはマネージドバックアップを、Supabase のリストア手順に従って別のプロジェクトにリストアし、各テーブルの行数を元のデータベースと比較してください。npm run restore は、対応している PostgreSQL のカスタム形式アーカイブを新しい空のデータベースに戻す場合にのみ使えます。docs/upgrade.md のセクション 2 を参照し、このチェックを確認済みにしてください。"
     }
   }
 }

@@ -63,6 +63,32 @@ describe('edition renderer', () => {
     }
   });
 
+  it('describes local sign-in, check-in, group events and the website as they work', async () => {
+    const inputs = await loadEditionInputs();
+    const readmes = Object.fromEntries(config.editions.map((e) => [e.repo, renderEdition(e, inputs)['README.md']]));
+    for (const [repo, readme] of Object.entries(readmes)) {
+      const [english, chinese] = readme.split('## 中文简介');
+      // Setup writes AUTH_DEV_BYPASS_EMAIL, so nobody needs a sign-in link right after a local install.
+      for (const text of [english, chinese]) expect(text, repo).toContain('AUTH_DEV_BYPASS_EMAIL');
+      expect(english, repo).toMatch(/signs you in automatically/);
+      expect(readme, repo).not.toMatch(/sign-in links print to the terminal|live roster/i);
+    }
+    const checkin = readmes['church-checkin'];
+    expect(checkin).toMatch(/several open campuses, only a super administrator/);
+    expect(checkin).toMatch(/no checkout is recorded/);
+    expect(checkin).toContain('只有超级管理员可以选择');
+    expect(checkin).toContain('儿童事工 → 签到台 → 接送登记');
+    expect(checkin).not.toContain('报到机');
+    const groups = readmes['church-small-groups'];
+    expect(groups).toContain('only paid events need Supabase and Stripe');
+    expect(groups).toContain('只有收费活动才需要 Supabase 和 Stripe');
+    const website = readmes['church-website-cms'];
+    expect(website).not.toMatch(/archive\*\* with search|public calendar|prayer request notices|可搜索|活动日历/);
+    // Neither module has an admin page, so staff cannot edit them without the project files.
+    for (const key of ['articles', 'fellowships'] as const) expect(catalog.capabilities[key].adminPrefixes).toEqual([]);
+    expect(website).toMatch(/Articles and the fellowship directory are Markdown files/);
+  });
+
   it('rejects an edition whose preset is missing from the catalog', async () => {
     const inputs = await loadEditionInputs();
     expect(() => renderEdition({ ...config.editions[0], preset: 'missing' }, inputs)).toThrow(/unknown preset/);
