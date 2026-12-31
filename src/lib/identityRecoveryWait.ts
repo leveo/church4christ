@@ -7,6 +7,8 @@ import type { AppDb } from './appDb';
 export const UNDELIVERABLE_AFTER_HOURS = 48;
 /** The hourly job makes one attempt a run, so this many refusals take about a day. */
 export const UNDELIVERABLE_REFUSALS = 24;
+/** The outbox makes at most this many attempts for one notice; its table accepts no more. */
+export const MAX_NOTICE_ATTEMPTS = 100;
 /** So many refusals must fall within an hour of an email that did go out to somebody else. */
 export const REFUSALS_BESIDE_WORKING_MAIL = 3;
 
@@ -17,6 +19,8 @@ export type IdentityRecoverySecondApproval =
   | Readonly<{ status: 'from'; at: string }>
   /** At least one notice has not been sent yet. */
   | Readonly<{ status: 'waiting' }>
+  /** At least one notice has not been sent, and no attempt is left for it. */
+  | Readonly<{ status: 'unsent' }>
   /** The request ends at `at`, before the waiting period can be over. */
   | Readonly<{ status: 'too_late'; at: string }>
   /** The request ended at `at`. */
@@ -49,7 +53,7 @@ const noticeStarts = (caseId: string, undeliverable: string) => `SELECT CASE
             WHERE other.created_at BETWEEN datetime(r.created_at,'-1 hour') AND datetime(r.created_at,'+1 hour')
               AND other.status<>'failed' AND lower(other.to_email)<>cp.normalized_value))>=${REFUSALS_BESIDE_WORKING_MAIL}
       THEN CAST(${undeliverable} AS TEXT)
-    END AS start_at
+    END AS start_at,o.state,o.attempt_count,o.lease_expires_at
   FROM identity_recovery_owner_snapshots s
   JOIN contact_points cp ON cp.id=s.contact_point_id AND cp.kind='email'
   LEFT JOIN identity_recovery_notification_outbox o
@@ -73,7 +77,11 @@ export async function isWaitPeriodOver(db: AppDb, hold: RecoveryHoldPeriod, now:
 export async function getSecondApproval(db: AppDb, hold: RecoveryHoldPeriod, now: string): Promise<IdentityRecoverySecondApproval> {
   if (now >= hold.expires_at) return { status: 'ended', at: hold.expires_at };
   const undeliverable = undeliverableFrom(hold);
-  const { results } = await db.prepare(noticeStarts('?1', '?2')).bind(hold.case_id, undeliverable).all<{ start_at: string | null }>();
+  const { results } = await db.prepare(noticeStarts('?1', '?2')).bind(hold.case_id, undeliverable).all<{
+    start_at: string | null; state: string | null; attempt_count: number | null; lease_expires_at: string | null }>();
+  const unsent = results.some((row) => row.start_at === null && (row.state === null
+    || (row.attempt_count! >= MAX_NOTICE_ATTEMPTS && !(row.state === 'claimed' && row.lease_expires_at! > now))));
+  if (unsent) return { status: 'unsent' };
   // The earliest a waiting notice can count from is now, or when it may count as undeliverable.
   const soonest = now < undeliverable ? now : undeliverable;
   const start = results.map((row) => row.start_at ?? soonest).reduce((latest, at) => (at > latest ? at : latest), hold.created_at);

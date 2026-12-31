@@ -184,6 +184,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.identityRecovery.holding': 'पहली स्वीकृति दर्ज हो गई।',
   'admin.identityRecovery.secondFrom': 'दूसरी स्वीकृति {time} (UTC) से संभव है।',
   'admin.identityRecovery.secondWaiting': 'एक पुराने सत्यापित ईमेल पते की सूचना अभी भेजी जानी बाकी है। सुरक्षा रोक सूचना भेजे जाने के समय से गिनी जाती है। साइट हर घंटे कोशिश करती है; यदि कोई पता लगातार ईमेल अस्वीकार करता है, तो कुछ दिनों बाद रोक उसके बिना जारी रहती है।',
+  'admin.identityRecovery.secondUnsent': 'एक पुराने सत्यापित ईमेल पते की सूचना भेजी नहीं जा सकी, और अब कोई और कोशिश नहीं होगी। पुनर्प्राप्ति के लिए नया अनुरोध चाहिए।',
   'admin.identityRecovery.secondTooLate': 'यह अनुरोध {time} (UTC) को समाप्त होता है, दूसरी स्वीकृति संभव होने से पहले। पुनर्प्राप्ति के लिए नया अनुरोध चाहिए।',
   'admin.identityRecovery.secondEnded': 'यह अनुरोध {time} (UTC) को समाप्त हो गया। पुनर्प्राप्ति के लिए नया अनुरोध चाहिए।',
   'admin.identityRecovery.completed': 'पुनर्प्राप्ति पूरी हुई। मौजूदा सत्र और पुराने साइन-इन संपर्क रद्द कर दिए गए।',

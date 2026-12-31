@@ -348,6 +348,8 @@ describe('high-risk recovery route', () => {
     const headers = { cookie: `${SESSION_COOKIE}=${await mintSession(SESSION_SECRET, { id: adminIds[1], sessionEpoch: 0 }, { authMethod: 'email_otp' })}` };
     const first = await (await post(path, 'confirm_review=confirmed', headers)).text();
     expect(first).toContain('data-second-approval="waiting"');
+    expect(first).not.toContain('The request was blocked');
+    expect(first).not.toContain('role="alert"');
     expect(first).not.toContain(targetEmail);
     await vi.waitFor(async () => expect(await env.DB.prepare(`SELECT state FROM identity_recovery_notification_outbox
       WHERE case_id=?1 AND category='hold_old_contact'`).bind(request.recoveryCaseId).first<string>('state')).toBe('sent'), { timeout: 5_000 });
@@ -356,6 +358,11 @@ describe('high-risk recovery route', () => {
     const queue = await (await get('/admin/people/identity/recovery', headers)).text();
     expect(queue).toMatch(/hold · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC</u);
     expect(queue).not.toContain(targetEmail);
+    await env.DB.prepare(`INSERT INTO identity_recovery_owner_snapshots(case_id,contact_point_id,snapshot_role,expected_owner_person_id,expected_generation)
+      SELECT id,contact_point_id,'target_auth',person_id,0 FROM identity_recovery_cases WHERE id=?1`).bind(request.recoveryCaseId).run();
+    const unsent = await (await get(path, headers)).text();
+    expect(unsent).toContain('data-second-approval="unsent"');
+    expect(unsent).toContain('there are no further attempts');
 
     const ended = await beginRecovery(env.DB, IDENTITY_ENV, { campusId: 1, accountEmail: targetEmail, reachableEmail: 'ended-reachable@example.test',
       requestContext: identityTrustedRequestContext(new Headers(), 'ended-route'), now: at(8 * day + 2) });
@@ -368,6 +375,7 @@ describe('high-risk recovery route', () => {
     const page = await (await get(`/admin/people/identity/recovery/${old.recoveryCaseId}`, headers)).text();
     expect(page).toContain('data-second-approval="ended"');
     expect(page).toContain('This request ended on');
+    expect(await (await post(`/admin/people/identity/recovery/${old.recoveryCaseId}`, 'confirm_review=confirmed', headers)).text()).toContain('The request was blocked');
   });
 
   it('keeps veto GET mutation-free and requires an explicit replay-safe POST', async () => {

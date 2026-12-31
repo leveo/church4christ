@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.identityRecovery.holding": "Première approbation enregistrée.",
   "admin.identityRecovery.secondFrom": "La deuxième approbation est possible à partir du {time} (UTC).",
   "admin.identityRecovery.secondWaiting": "Un avis à une ancienne adresse e-mail vérifiée est encore en attente d'envoi. Le blocage de sécurité compte à partir de l'envoi. Le site réessaie toutes les heures ; si une adresse continue de refuser les e-mails, le blocage se poursuit sans elle après quelques jours.",
+  "admin.identityRecovery.secondUnsent": "Un avis à une ancienne adresse e-mail vérifiée n'a pas pu être envoyé et il n'y aura pas d'autre tentative. La récupération nécessite une nouvelle demande.",
   "admin.identityRecovery.secondTooLate": "Cette demande prend fin le {time} (UTC), avant que la deuxième approbation soit possible. La récupération nécessite une nouvelle demande.",
   "admin.identityRecovery.secondEnded": "Cette demande a pris fin le {time} (UTC). La récupération nécessite une nouvelle demande.",
   "admin.identityRecovery.completed": "Récupération terminée. Les sessions existantes et les anciens contacts de connexion ont été révoqués.",

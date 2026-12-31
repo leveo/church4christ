@@ -71,6 +71,7 @@ The page makes one attempt for a new notice. All further attempts belong to the 
 The waiting period (`IDENTITY_RECOVERY_COOLING_HOURS`, 24 hours by default) lets the account owner stop a recovery.
 It counts from the moment the notice with the block link was sent. With several earlier verified email
 addresses, it must be over for each of them. The case page shows the time, or says that a notice is still waiting.
+An approval that comes too early changes nothing, and the page shows the same text.
 
 - An address counts as undeliverable from 48 hours after the first approval, if the mail service has refused the notice
   at least 24 times, at least 3 of these refusals fall within one hour of an email that went out to somebody else, and
@@ -79,6 +80,8 @@ addresses, it must be over for each of them. The case page shows the time, or sa
 - A recovery request ends after seven days. If the waiting period does not fit into the time that is left, the case page
   says so and the person needs a new request. After the end, the page shows when the request ended. With a waiting
   period of five days or more there is no time left for an undeliverable address.
+- After 100 attempts, or if an address has no notice, the case page says that a new request is needed. Two requests can name
+  the same new address; the later one can be completed after the earlier one has ended or was blocked.
 - "Sent" means that the mail service accepted the message. Without a working mail service, a recovery for a person with an
   earlier verified email address cannot be completed.
 

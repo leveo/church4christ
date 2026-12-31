@@ -69,18 +69,18 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
   }
 
   /** A recovery request confirmed on 1 January of `y`; it stays open until 8 January. */
-  async function recovery(y: number, accountEmail?: string) {
+  async function recovery(y: number, accountEmail?: string, { reachable = `reachable-${++sequence}@example.test`, day = 1 } = {}) {
     const target = accountEmail ? { id: 0, email: accountEmail } : await person();
     const begun = await beginRecovery(getDb(), vars, {
-      campusId: 1, accountEmail: target.email, reachableEmail: `reachable-${++sequence}@example.test`, now: `${y}-01-01 00:00:00`,
+      campusId: 1, accountEmail: target.email, reachableEmail: reachable, now: `${y}-01-0${day} 00:00:00`,
       requestContext: identityTrustedRequestContext(
         new Headers({ 'CF-Connecting-IP': `203.0.113.${sequence % 240 + 1}` }), `account-email-${sequence}`),
     });
     const completed = await completeRecoveryRequest(getDb(), vars, {
-      campusId: 1, operationId: begun.public.operationId, publicId: begun.delivery.publicId, code: begun.delivery.code, now: `${y}-01-01 00:01:00`,
+      campusId: 1, operationId: begun.public.operationId, publicId: begun.delivery.publicId, code: begun.delivery.code, now: `${y}-01-0${day} 00:01:00`,
     });
     if (completed.status !== 'review') throw new Error('test recovery case was not created');
-    return { caseId: completed.recoveryCaseId, email: target.email, personId: target.id };
+    return { caseId: completed.recoveryCaseId, email: target.email, personId: target.id, reachable };
   }
 
   async function approve(caseId: number, now: string, db = getDb(), targetPersonId?: number) {
@@ -90,8 +90,8 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       assurance: { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: at, stepUpTime: at } });
   }
 
-  async function hold(caseId: number, y: number) {
-    const held = await approve(caseId, `${y}-01-01 00:02:00`);
+  async function hold(caseId: number, y: number, day = 1) {
+    const held = await approve(caseId, `${y}-01-0${day} 00:02:00`);
     if (held.status !== 'holding') throw new Error('test recovery hold was not created');
     return held.vetoToken;
   }
@@ -455,7 +455,7 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       await deliver(caseId, `${y}-01-01 00:03:00`);
       await run(`INSERT INTO identity_recovery_owner_snapshots(case_id,contact_point_id,snapshot_role,expected_owner_person_id,expected_generation)
         SELECT ?1,id,'target_auth',?2,0 FROM contact_points WHERE normalized_value=?3`, caseId, personId, await addEmail(personId));
-      expect(await second(caseId, `${y}-01-05 00:00:00`)).toEqual({ status: 'waiting' });
+      expect(await second(caseId, `${y}-01-05 00:00:00`)).toEqual({ status: 'unsent' });
       expect(await approve(caseId, `${y}-01-05 00:00:00`)).toEqual(blocked);
     });
 
@@ -470,6 +470,53 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
         expect((await second(caseId, `${y}-01-08 00:00:59`))?.status).toBe(caseId === sent.caseId ? 'from' : 'waiting');
         expect(await second(caseId, `${y}-01-08 00:01:00`)).toEqual({ status: 'ended', at: `${y}-01-08 00:01:00` });
       }
+    });
+
+    it('says when no attempt is left for a notice', async () => {
+      const y = ++year;
+      const { caseId, email } = await recovery(y);
+      await hold(caseId, y);
+      const id = await holdNotice(caseId, email);
+      const claim = () => run(`UPDATE identity_recovery_notification_outbox SET state='claimed',attempt_count=attempt_count+1,
+        lease_token_hash=?1,lease_expires_at=?2 WHERE id=?3`, 'a'.repeat(64), `${y}-01-05 04:05:00`, id);
+      const fail = () => run(`UPDATE identity_recovery_notification_outbox SET state='failed',lease_token_hash=NULL,lease_expires_at=NULL,
+        last_error_code='send_failed' WHERE id=?1`, id);
+      for (let attempt = 0; attempt < 99; attempt += 1) {
+        await claim();
+        await fail();
+      }
+      expect(await second(caseId, `${y}-01-05 04:00:00`)).toEqual({ status: 'waiting' });
+      await claim();
+      expect(await second(caseId, `${y}-01-05 04:04:59`)).toEqual({ status: 'waiting' });
+      expect(await second(caseId, `${y}-01-05 04:05:00`)).toEqual({ status: 'unsent' });
+      await fail();
+      expect(await second(caseId, `${y}-01-05 04:04:59`)).toEqual({ status: 'unsent' });
+      await deliver(caseId, `${y}-01-05 05:00:00`);
+      expect(await outbox(caseId)).toEqual({ request_old_contact: 'sent', hold_old_contact: 'failed' });
+      expect(await second(caseId, `${y}-01-08 00:01:00`)).toMatchObject({ status: 'ended' });
+    });
+
+    it('completes a new request for the same addresses after an earlier one ended', async () => {
+      const y = ++year;
+      const earlier = await recovery(y);
+      await hold(earlier.caseId, y);
+      const { caseId } = await recovery(y, earlier.email, { reachable: earlier.reachable, day: 7 });
+      expect(await approve(caseId, `${y}-01-07 00:02:00`)).toMatchObject({ status: 'holding' });
+      await deliver(caseId, `${y}-01-07 00:02:00`);
+      expect(await approve(caseId, `${y}-01-08 00:02:00`)).toMatchObject({ status: 'completed' });
+      expect(await getIdentityRecoveryCase(getDb(), 1, earlier.caseId)).toMatchObject({ state: 'expired' });
+    });
+
+    it('keeps the new address of an open request reserved for it', async () => {
+      const y = ++year;
+      const earlier = await recovery(y, undefined, { day: 2 });
+      await hold(earlier.caseId, y, 2);
+      const { caseId } = await recovery(y, earlier.email, { reachable: earlier.reachable, day: 3 });
+      await hold(caseId, y, 3);
+      await deliver(caseId, `${y}-01-03 00:02:00`);
+      expect(await approve(caseId, `${y}-01-09 00:00:59`)).toEqual({ status: 'blocked', reason: 'stale_review' });
+      expect(await getIdentityRecoveryCase(getDb(), 1, earlier.caseId)).toMatchObject({ state: 'open' });
+      expect(await approve(caseId, `${y}-01-09 00:01:00`)).toMatchObject({ status: 'completed' });
     });
 
     it('counts from the first approval when no email address is known', async () => {

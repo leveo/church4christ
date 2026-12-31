@@ -183,6 +183,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.identityRecovery.holding": "Persetujuan pertama tercatat.",
   "admin.identityRecovery.secondFrom": "Persetujuan kedua dapat dilakukan mulai {time} (UTC).",
   "admin.identityRecovery.secondWaiting": "Pemberitahuan ke alamat email lama yang terverifikasi masih menunggu dikirim. Penahanan keamanan dihitung sejak pemberitahuan dikirim. Situs mencoba setiap jam; jika suatu alamat terus menolak email, penahanan berlanjut tanpa alamat itu setelah beberapa hari.",
+  "admin.identityRecovery.secondUnsent": "Pemberitahuan ke alamat email lama yang terverifikasi tidak dapat dikirim, dan tidak ada percobaan lagi. Pemulihan memerlukan permintaan baru.",
   "admin.identityRecovery.secondTooLate": "Permintaan ini berakhir pada {time} (UTC), sebelum persetujuan kedua dapat dilakukan. Pemulihan memerlukan permintaan baru.",
   "admin.identityRecovery.secondEnded": "Permintaan ini berakhir pada {time} (UTC). Pemulihan memerlukan permintaan baru.",
   "admin.identityRecovery.completed": "Pemulihan selesai. Sesi yang ada dan kontak masuk lama telah dicabut.",

@@ -13,6 +13,7 @@ import {
   identityRecoveryKeyMaterial,
   type IdentityRecoveryKeyEnv,
 } from './identityRecoveryKey';
+import { MAX_NOTICE_ATTEMPTS } from './identityRecoveryWait';
 import type { Locale } from './locales';
 
 export type IdentityRecoveryNotificationCategory = 'request_old_contact' | 'hold_old_contact' | 'completed_old_contact';
@@ -30,8 +31,6 @@ function parseInstant(value: string): Date {
 
 /** A completion notice stays news for as long as a recovery request may stay open. */
 const COMPLETED_NOTICE_DAYS = 7;
-/** The table accepts at most this many attempts for one message. */
-const MAX_ATTEMPTS = 100;
 
 type NotificationInput = Readonly<{
   caseId: number;
@@ -101,7 +100,7 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
   const { results } = await db.prepare(`SELECT o.id,o.category,o.attempt_count,cp.normalized_value,o.locale,o.payload_key_id,o.payload_ciphertext
     FROM identity_recovery_notification_outbox o JOIN contact_points cp ON cp.id=o.contact_point_id AND cp.kind='email'
       JOIN identity_recovery_cases c ON c.id=o.case_id
-    WHERE (CAST(?1 AS INTEGER) IS NULL OR o.case_id=?1) AND o.attempt_count<${input.firstAttempt ? 1 : MAX_ATTEMPTS} AND (
+    WHERE (CAST(?1 AS INTEGER) IS NULL OR o.case_id=?1) AND o.attempt_count<${input.firstAttempt ? 1 : MAX_NOTICE_ATTEMPTS} AND (
       o.state IN ('pending','failed') OR (o.state='claimed' AND o.lease_expires_at<=?2)
     ) AND (
       (o.category IN ('request_old_contact','hold_old_contact') AND c.state='open' AND c.expires_at>?2)
