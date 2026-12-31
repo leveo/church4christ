@@ -553,10 +553,15 @@ function sameCourse(value: { connectionId: number; provider: LearningProviderKin
 }
 
 function normalizedLeftOut(rawValue: unknown): LearningLeftOutSummary {
-  const value = exact(rawValue, ['skippedCount', 'withheldCount', 'kept']);
+  const value = exact(rawValue, [
+    'skippedCount', 'withheldCount', 'unknownAudienceCount', 'postponedCount', 'continueFrom', 'kept',
+  ]);
   return Object.freeze({
     skippedCount: integer(value.skippedCount, 0, LEARNING_LIMITS.maxSyncItems),
     withheldCount: integer(value.withheldCount, 0, LEARNING_LIMITS.maxSyncItems),
+    unknownAudienceCount: integer(value.unknownAudienceCount, 0, LEARNING_LIMITS.maxSyncItems),
+    postponedCount: integer(value.postponedCount, 0, LEARNING_LIMITS.maxSyncItems),
+    continueFrom: value.continueFrom === null ? null : integer(value.continueFrom),
     kept: Object.freeze(array(value.kept, LEARNING_LIMITS.maxSyncItems).map((candidate) => {
       const [scope, first, second] = array(candidate, 3);
       if (!['activity', 'activities', 'withheld', 'person', 'resource', 'submission'].includes(scope as string)
@@ -805,6 +810,19 @@ function missingIdentitySql(db: AppDb, enrollments: string, connectionId: string
       WHERE i.connection_id=${connectionId} AND i.external_user_id=p.external_user_id
         AND i.person_id=p.person_id AND i.status='active'
         AND ${learningEligiblePersonSql('person', 'owner.campus_id')}))`;
+}
+
+/**
+ * The order in which the linked people of a class are read: by people.id, starting where the last
+ * complete synchronization stopped. So whoever did not fit then is the first now, and nobody waits
+ * longer than it takes to go around once. The order never depends on what is stored about somebody.
+ */
+export function learningContinueOrderSql(personId: string, connectionId: string, externalCourseId: string): string {
+  return `CASE WHEN ${personId}>=COALESCE((SELECT run.continue_from FROM learning_sync_runs run
+      WHERE run.id=(SELECT MAX(latest.id) FROM learning_sync_runs latest
+        JOIN learning_courses course ON course.id=latest.course_id
+        WHERE course.connection_id=${connectionId} AND course.external_course_id=${externalCourseId}
+          AND latest.status='succeeded')),0) THEN 0 ELSE 1 END,${personId}`;
 }
 
 /** True while the course is mapped and its program is not archived. */
@@ -1119,12 +1137,14 @@ export async function completeLearningCourseSync(
         own.connectionId, own.provider, own.externalCourseId, own.runId, finalizationMarker,
       ),
     db.prepare(`UPDATE learning_sync_runs SET status='succeeded',finished_at=?1,
-      scanned_count=?2,skipped_count=?8,withheld_count=?9,error_code=NULL
+      scanned_count=?2,skipped_count=?8,withheld_count=?9,unknown_audience_count=?10,
+      postponed_count=?11,continue_from=?12,error_code=NULL
       WHERE id=?4 AND connection_id=?3 AND course_id=?5 AND status='running'
         AND finalization_marker=?6 AND lease_marker=?7 AND lease_expires_at>?1
       RETURNING id AS run_id,changed_count,removed_count,event_count`).bind(
         snapshot.syncedAt, scannedCount, own.connectionId, own.runId, own.courseId,
         finalizationMarker, own.marker, snapshot.leftOut.skippedCount, snapshot.leftOut.withheldCount,
+        snapshot.leftOut.unknownAudienceCount, snapshot.leftOut.postponedCount, snapshot.leftOut.continueFrom,
       ),
     db.prepare(`UPDATE learning_provider_connections SET operation_marker=NULL,status='active',
       operation_expires_at=NULL,last_successful_sync_at=?1,last_error_code=NULL,updated_at=?1

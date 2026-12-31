@@ -14,11 +14,17 @@ export type LearningKeptRow = readonly [
 export interface LearningLeftOutSummary {
   readonly skippedCount: number;
   readonly withheldCount: number;
+  /** Items the provider did not say anything readable about who may see them. */
+  readonly unknownAudienceCount: number;
+  /** Linked people whose assignment status is left for the next synchronization. */
+  readonly postponedCount: number;
+  /** The person the next synchronization starts with, or null when nobody was postponed. */
+  readonly continueFrom: number | null;
   readonly kept: readonly LearningKeptRow[];
 }
 
 export const NOTHING_LEFT_OUT: LearningLeftOutSummary = Object.freeze({
-  skippedCount: 0, withheldCount: 0, kept: Object.freeze([]),
+  skippedCount: 0, withheldCount: 0, unknownAudienceCount: 0, postponedCount: 0, continueFrom: null, kept: Object.freeze([]),
 });
 
 /**
@@ -26,14 +32,18 @@ export const NOTHING_LEFT_OUT: LearningLeftOutSummary = Object.freeze({
  *
  * - Skipped: the row could not be read. It is counted, and whatever an earlier synchronization
  *   stored for it stays, because an unreadable answer says nothing about it.
- * - Withheld: the row is not for the whole class, or nobody can tell. It is counted, not stored,
- *   and removed if it was stored before.
+ * - Withheld: the row is not for the whole class, or nobody can tell. The two are counted apart,
+ *   because staff look for the reason in different places. Neither is stored, and both are removed
+ *   if they were stored before. When such a row cannot be named, any stored item of its list could
+ *   be the one, so nothing of that list is kept for being unreadable.
  *
  * Ids of a class member are kept only when that person is linked, so nothing here names a classmate.
  */
 export class LearningLeftOut {
   #skipped = 0;
   #withheld = 0;
+  #unknownAudience = 0;
+  #work = 0;
   readonly #activities = new Set<string>();
   readonly #activityPrefixes = new Set<string>();
   readonly #withheldActivities = new Set<string>();
@@ -56,12 +66,16 @@ export class LearningLeftOut {
 
   get skippedCount(): number { return this.#skipped; }
 
+  /** Work that was left out here, and that the list of submissions can still contain. */
+  get leftOutWork(): number { return this.#work; }
+
   /** A row this application has never stored anything for, so there is nothing to keep. */
   skipped(): void { this.#skipped += 1; }
 
   /** `kind` is the beginning that all activity ids of this list share, such as "coursework:". */
   skippedActivity(kind: string, externalActivityId: string | null): void {
     this.#skipped += 1;
+    if (kind !== 'material:') this.#work += 1;
     if (externalActivityId === null) this.#activityPrefixes.add(kind);
     else this.#activities.add(externalActivityId);
     if (this.#activities.size > MAX_NAMED) {
@@ -73,11 +87,14 @@ export class LearningLeftOut {
   /** Everything whose id begins like this stays, for a row that names only a part of its id. */
   skippedActivitiesOf(prefix: string): void {
     this.#skipped += 1;
+    this.#work += 1;
     this.#activityPrefixes.add(prefix);
   }
 
-  withheldActivity(kind: string, externalActivityId: string | null): void {
-    this.#withheld += 1;
+  withheldActivity(kind: string, externalActivityId: string | null, audienceKnown: boolean): void {
+    if (audienceKnown) this.#withheld += 1;
+    else this.#unknownAudience += 1;
+    if (kind !== 'material:') this.#work += 1;
     if (externalActivityId === null) this.#prefixesWithUnknownWithheld.add(kind);
     else this.#withheldActivities.add(externalActivityId);
   }
@@ -128,6 +145,8 @@ export class LearningLeftOut {
     return Object.freeze({
       skippedCount: Math.min(this.#skipped, MAX_COUNT),
       withheldCount: Math.min(this.#withheld, MAX_COUNT),
+      unknownAudienceCount: Math.min(this.#unknownAudience, MAX_COUNT),
+      postponedCount: 0, continueFrom: null,
       kept: Object.freeze(kept),
     });
   }

@@ -124,6 +124,8 @@ export interface LearningStaffLink {
   readonly identityLinkId: number;
   readonly externalUserId: string;
   readonly personId: number;
+  /** Changes with every unlink of this person, so a page opened before one can be told apart. */
+  readonly version: number;
   /** Null when the person is not visible in this campus any more. */
   readonly personName: string | null;
   /** False when the person was deleted, merged, deactivated, or left the campus, or the link is not active. */
@@ -132,11 +134,23 @@ export interface LearningStaffLink {
   readonly synced: boolean;
 }
 
+/**
+ * The id of the newest unlink that was recorded for this person on this connection, or 0. Both
+ * databases can give a new link the id of a deleted one, but audit entries are never deleted, so
+ * their ids are never used again. Every unlink writes one: after it, no earlier version returns.
+ */
+function linkVersionSql(entriesOfConnection: string, personId: string): string {
+  return `COALESCE((SELECT MAX(unlinked.id) FROM identity_audit_events unlinked
+    WHERE unlinked.subject_person_id=${personId} AND unlinked.event_type='learning_identity_unlinked'
+      AND unlinked.metadata_json LIKE ${entriesOfConnection}),0)`;
+}
+
 export async function listLearningStaffLinks(
   db: AppDb,
   course: LearningStaffCourse,
 ): Promise<readonly LearningStaffLink[]> {
   const { results } = await db.prepare(`SELECT link.id,link.external_user_id,link.person_id,
+      ${linkVersionSql(`'{"connectionId":' || link.connection_id || ',%'`, 'link.person_id')} AS version,
       person.display_name AS person_name,
       CASE WHEN link.status='active' AND person.id IS NOT NULL
         AND ${learningEligiblePersonSql('person', 'connection.campus_id')} THEN 1 ELSE 0 END AS usable,
@@ -150,7 +164,7 @@ export async function listLearningStaffLinks(
     .bind(course.connectionId, course.courseId).all<Record<string, unknown>>();
   return results.map((row) => Object.freeze({
     identityLinkId: positive(row.id), externalUserId: String(row.external_user_id),
-    personId: positive(row.person_id),
+    personId: positive(row.person_id), version: Number(row.version),
     personName: typeof row.person_name === 'string' ? row.person_name : null,
     usable: Number(row.usable) === 1, synced: Number(row.synced) === 1,
   }));
@@ -195,9 +209,14 @@ export async function searchLearningPeople(
  * link. An address copied from an old record ('legacy_unique') was not proved by its owner, so
  * it is not enough, and neither is a matching name. An address that another person's record or a
  * household also uses says nothing about who holds the account, so nobody is suggested for it.
+ *
+ * That other person or household can belong to another campus, which `db` hides. Only for this,
+ * `unscopedDb` is asked whether such a use exists anywhere. The answer is never passed on: staff
+ * see the same page as when no address matches.
  */
 export async function suggestLearningPeople(
   db: AppDb,
+  unscopedDb: AppDb,
   input: { readonly connectionId: number; readonly emails: readonly string[] },
 ): Promise<ReadonlyMap<string, LearningPersonChoice>> {
   const connectionId = positive(input.connectionId);
@@ -207,16 +226,24 @@ export async function suggestLearningPeople(
       JOIN verified_contact_owners owner ON owner.contact_point_id=contact.id
       JOIN people person ON person.id=owner.person_id
       WHERE ${LINKABLE_PERSON} AND contact.kind='email' AND owner.verification_method<>'legacy_unique'
-        AND NOT EXISTS (SELECT 1 FROM person_contact_links shared
-          WHERE shared.contact_point_id=contact.id AND shared.ended_at IS NULL AND shared.person_id<>person.id)
-        AND NOT EXISTS (SELECT 1 FROM household_contact_links household
-          WHERE household.contact_point_id=contact.id AND household.ended_at IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM people other
-          WHERE other.email=contact.normalized_value AND other.id<>person.id AND other.deleted_at IS NULL)
         AND contact.normalized_value IN (${placeholders})`)
       .bind(connectionId, ...chunk).all<Record<string, unknown>>()
   ));
-  return new Map(rows.map((row) => [String(row.normalized_value), personChoice(row)]));
+  const shared = new Set((await queryInChunks(rows.map((row) => String(row.normalized_value)), (placeholders, chunk) => (
+    unscopedDb.prepare(`SELECT contact.normalized_value
+      FROM contact_points contact
+      JOIN verified_contact_owners owner ON owner.contact_point_id=contact.id
+      WHERE contact.kind='email' AND contact.normalized_value IN (${placeholders})
+        AND (EXISTS (SELECT 1 FROM person_contact_links shared
+            WHERE shared.contact_point_id=contact.id AND shared.ended_at IS NULL AND shared.person_id<>owner.person_id)
+          OR EXISTS (SELECT 1 FROM household_contact_links household
+            WHERE household.contact_point_id=contact.id AND household.ended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM people other
+            WHERE other.email=contact.normalized_value AND other.id<>owner.person_id AND other.deleted_at IS NULL))`)
+      .bind(...chunk).all<Record<string, unknown>>()
+  ))).map((row) => String(row.normalized_value)));
+  return new Map(rows.filter((row) => !shared.has(String(row.normalized_value)))
+    .map((row) => [String(row.normalized_value), personChoice(row)]));
 }
 
 export interface UnlinkedLearningIdentity {
@@ -229,27 +256,32 @@ export interface UnlinkedLearningIdentity {
  * once, records stored under the link are deleted, and both the account and the person can be
  * linked again. The audit entry stays.
  *
- * A link id can be used again after an unlink, so every statement also names the account and the
- * person that staff saw. Null means that this exact link is not there (any more).
+ * A link id can be used again after an unlink, so every statement also names the account, the
+ * person, and the link version that staff saw. Null means that this exact link is not there (any more).
  */
 export async function unlinkLearningIdentity(
   db: AppDb,
   input: {
     readonly connectionId: number; readonly identityLinkId: number;
-    readonly externalUserId: string; readonly personId: number; readonly actorPersonId: number;
+    readonly externalUserId: string; readonly personId: number; readonly version: number;
+    readonly actorPersonId: number;
   },
 ): Promise<UnlinkedLearningIdentity | null> {
   const connectionId = positive(input.connectionId);
   const identityLinkId = positive(input.identityLinkId);
   const externalUserId = learningValidation.externalId(input.externalUserId);
   const personId = positive(input.personId);
+  const version = learningValidation.integer(input.version, 0, LEARNING_LIMITS.databaseInteger);
   const actor = positive(input.actorPersonId);
+  const seen = [identityLinkId, connectionId, externalUserId, personId, version, `{"connectionId":${connectionId},%`] as const;
+  const sameVersion = `${linkVersionSql('?6', '?4')}=?5`;
   const link = await db.prepare(`SELECT connection.provider
     FROM learning_identity_links link JOIN learning_provider_connections connection ON connection.id=link.connection_id
     WHERE link.id=?1 AND link.connection_id=?2 AND link.external_user_id=?3 AND link.person_id=?4
-      AND connection.deleted_at IS NULL`)
-    .bind(identityLinkId, connectionId, externalUserId, personId).first<Record<string, unknown>>();
+      AND connection.deleted_at IS NULL AND ${sameVersion}`)
+    .bind(...seen).first<Record<string, unknown>>();
   if (link === null) return null;
+  // The connection id comes first: linkVersionSql finds the entries of a connection by it.
   const metadata = JSON.stringify({
     connectionId, identityLinkId, provider: link.provider, externalUserId,
   });
@@ -257,26 +289,28 @@ export async function unlinkLearningIdentity(
     const results = await db.batch<Record<string, unknown>>([
       // Serializes with a synchronization that is being written on PostgreSQL.
       db.prepare('UPDATE learning_provider_connections SET revision=revision WHERE id=?1').bind(connectionId),
-      db.prepare(`INSERT INTO identity_audit_events
-        (campus_id,event_type,actor_person_id,subject_person_id,metadata_json)
-        SELECT connection.campus_id,'learning_identity_unlinked',?1,link.person_id,?2
-        FROM learning_identity_links link
-        JOIN learning_provider_connections connection ON connection.id=link.connection_id
-        WHERE link.id=?3 AND link.connection_id=?4 AND link.external_user_id=?5 AND link.person_id=?6`)
-        .bind(actor, metadata, identityLinkId, connectionId, externalUserId, personId),
       // Only 'disabled' is what allows the append-only events of this link to be deleted.
       db.prepare(`UPDATE learning_identity_links SET status='disabled',updated_at=datetime('now')
-        WHERE id=?1 AND connection_id=?2 AND external_user_id=?3 AND person_id=?4`)
-        .bind(identityLinkId, connectionId, externalUserId, personId),
+        WHERE id=?1 AND connection_id=?2 AND external_user_id=?3 AND person_id=?4 AND ${sameVersion}`)
+        .bind(...seen),
       db.prepare(`DELETE FROM learning_activity_events WHERE identity_link_id=?1 AND connection_id=?2
         AND EXISTS (SELECT 1 FROM learning_identity_links link
-          WHERE link.id=?1 AND link.connection_id=?2 AND link.external_user_id=?3 AND link.person_id=?4)`)
-        .bind(identityLinkId, connectionId, externalUserId, personId),
+          WHERE link.id=?1 AND link.connection_id=?2 AND link.external_user_id=?3 AND link.person_id=?4)
+        AND ${sameVersion}`).bind(...seen),
       db.prepare(`DELETE FROM learning_identity_links
-        WHERE id=?1 AND connection_id=?2 AND external_user_id=?3 AND person_id=?4 RETURNING id`)
-        .bind(identityLinkId, connectionId, externalUserId, personId),
+        WHERE id=?1 AND connection_id=?2 AND external_user_id=?3 AND person_id=?4 AND ${sameVersion} RETURNING id`)
+        .bind(...seen),
+      // Last, because this entry is what changes the version. If the version is still the one staff
+      // saw and the link is gone, the statement above removed it.
+      db.prepare(`INSERT INTO identity_audit_events
+        (campus_id,event_type,actor_person_id,subject_person_id,metadata_json)
+        SELECT connection.campus_id,'learning_identity_unlinked',?7,?4,?8
+        FROM learning_provider_connections connection
+        WHERE connection.id=?2 AND ${sameVersion} AND NOT EXISTS (SELECT 1 FROM learning_identity_links link
+          WHERE link.id=?1 AND link.connection_id=?2 AND link.external_user_id=?3 AND link.person_id=?4)`)
+        .bind(...seen, actor, metadata),
     ]);
-    if (results[4]?.results.length !== 1) return null;
+    if (results[3]?.results.length !== 1) return null;
   } catch { throw new LearningPersistenceError(); }
   return Object.freeze({ externalUserId, personId });
 }

@@ -625,6 +625,7 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
   // has an assignment too).
   const activityByAssignment = new Map<string, string>();
   const leftOut = new LearningLeftOut('canvas', dependencies.linkedUserIds ?? null);
+  let submissionRows: number | null = null;
 
   /**
    * Stores an item only when Canvas says that everyone in the class can see it. That answer already
@@ -648,7 +649,7 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
       return [];
     }
     if (row?.visible_to_everyone !== true) {
-      leftOut.withheldActivity(kind, externalActivityId);
+      leftOut.withheldActivity(kind, externalActivityId, row?.visible_to_everyone === false);
       return [];
     }
     const activity = externalActivityId === null ? null : readable(() => mapActivity(
@@ -666,6 +667,7 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
   const adapter: LearningProvider = {
     provider: 'canvas',
     leftOut,
+    submissionRowsPerPage: () => submissionRows,
 
     async healthCheck(input: LearningHealthRequest): Promise<LearningProviderHealth> {
       const url = endpoint(baseUrl, '/api/v1/courses');
@@ -878,8 +880,10 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
       const received = await request(url, input.operation);
       const next = nextLink(received.response, baseUrl, path);
       const asked = new Set(input.externalUserIds);
-      return readAndNormalizeLearningPage(received.response, input.operation, (value) => ({
-        items: learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems).flatMap((item) => {
+      return readAndNormalizeLearningPage(received.response, input.operation, (value) => {
+        const list = learningValidation.dataArray(value, LEARNING_LIMITS.maxPageItems);
+        if (next !== null) submissionRows = Math.max(submissionRows ?? 1, list.length);
+        const items = list.flatMap((item) => {
           const row = readable(() => data(item));
           const userId = readable(() => externalId(row?.user_id));
           // An answer about someone who was not asked for is refused as a whole.
@@ -893,11 +897,11 @@ export function createCanvasProvider(dependencies: CanvasProviderDependencies): 
           if (submission !== null) return [submission];
           leftOut.skippedSubmission(activityId, userId);
           return [];
-        }),
-        requestPageToken: input.page.pageToken,
-        nextPageToken: next,
-        pageNumber: input.page.pageNumber,
-      }), { kind: 'provider_submissions' }, dependencies.now, received.deadlineAt);
+        });
+        return {
+          items, requestPageToken: input.page.pageToken, nextPageToken: next, pageNumber: input.page.pageNumber,
+        };
+      }, { kind: 'provider_submissions' }, dependencies.now, received.deadlineAt);
     },
 
     async buildLaunchUrl(input: LearningBuildLaunchRequest) {
