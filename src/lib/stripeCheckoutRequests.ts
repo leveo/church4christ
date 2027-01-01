@@ -70,6 +70,8 @@ export interface RegistrationCheckoutRequestInput {
   eventTitle: string;
   locale: SupportedLocale;
   appOrigin: string;
+  /** For the unscoped database: see RegistrationInsertInput. Not part of the digest. */
+  inEventCampus?: true;
 }
 
 export type CheckoutRequestResolution =
@@ -891,6 +893,10 @@ export async function resolveRegistrationCheckoutRequest(
   const approval = await db.prepare(`SELECT requires_approval FROM reg_events WHERE id = ?1`).bind(normalized.eventId).first<{ requires_approval: number }>();
   if (approval?.requires_approval === 1) throw new Error('approval_requires_free');
   const serializedRequest = JSON.stringify(requestJson);
+  const campusColumn = input.inEventCampus ? 'campus_id, ' : '';
+  const campusOf = (row: string): string => (input.inEventCampus ? `${row}.campus_id, ` : '');
+  /** For a VALUES list whose parameter `id` is the registration. */
+  const campusValue = (id: string): string => (input.inEventCampus ? `(SELECT r.campus_id FROM registrations r WHERE r.id = ${id}), ` : '');
   const statements: AppStatement[] = [
     // Acquire the parent-row lock before the registration insert takes its FK
     // key-share lock. Capacity-one contenders therefore serialize instead of
@@ -906,9 +912,9 @@ export async function resolveRegistrationCheckoutRequest(
     db
       .prepare(
         `INSERT INTO registrations
-           (id, event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
+           (id, ${campusColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
             locale, phone, payment_method)
-         SELECT ?1, e.id, ?3, ?4, ?5, 'pending', ?6, ?7, ?8, ${confirmationNoSql('e')}, ?9, ?10, ?11, 'stripe'
+         SELECT ?1, ${campusOf('e')}e.id, ?3, ?4, ?5, 'pending', ?6, ?7, ?8, ${confirmationNoSql('e')}, ?9, ?10, ?11, 'stripe'
          FROM reg_events e WHERE e.id = ?2 AND e.is_template = 0 AND e.requires_approval = 0`,
       )
       .bind(
@@ -932,14 +938,14 @@ export async function resolveRegistrationCheckoutRequest(
     const personId = index === 0 ? (attendee.personId ?? normalized.personId) : attendee.personId;
     statements.push(
       db
-        .prepare(`INSERT INTO reg_attendees (registration_id, sort, name, person_id, ticket_type_id) VALUES (?1, ?2, ?3, ?4, ?5)`)
+        .prepare(`INSERT INTO reg_attendees (${campusColumn}registration_id, sort, name, person_id, ticket_type_id) VALUES (${campusValue('?1')}?1, ?2, ?3, ?4, ?5)`)
         .bind(registrationId, index, attendee.name, personId, (attendee as { ticketTypeId?: number | null }).ticketTypeId ?? null),
     );
   });
   for (const [questionId, value] of normalized.answers) {
     statements.push(
       db
-        .prepare(`INSERT INTO reg_answers (registration_id, question_id, value) VALUES (?1, ?2, ${storedAnswerSql('?3')})`)
+        .prepare(`INSERT INTO reg_answers (${campusColumn}registration_id, question_id, value) VALUES (${campusValue('?1')}?1, ?2, ${storedAnswerSql('?3')})`)
         .bind(registrationId, questionId, value),
     );
   }
@@ -948,8 +954,8 @@ export async function resolveRegistrationCheckoutRequest(
       statements.push(
         db
           .prepare(
-            `INSERT INTO reg_attendee_answers (attendee_id, question_id, value)
-             SELECT a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
+            `INSERT INTO reg_attendee_answers (${campusColumn}attendee_id, question_id, value)
+             SELECT ${campusOf('a')}a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
              WHERE a.registration_id = ?1 AND a.sort = CAST(?2 AS INTEGER)`,
           )
           .bind(registrationId, index, questionId, value),
@@ -960,8 +966,8 @@ export async function resolveRegistrationCheckoutRequest(
     db
       .prepare(
         `INSERT INTO church_private.stripe_checkout_requests
-           (request_id, request_sha256, registration_id, request_json, state, next_reconcile_at)
-         VALUES (?1, ?2, ?3, ?4, 'creating', datetime('now','+45 minutes'))`,
+           (${campusColumn}request_id, request_sha256, registration_id, request_json, state, next_reconcile_at)
+         VALUES (${campusValue('?3')}?1, ?2, ?3, ?4, 'creating', datetime('now','+45 minutes'))`,
       )
       .bind(requestId, digest, registrationId, serializedRequest),
   );
