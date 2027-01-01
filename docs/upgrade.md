@@ -1421,7 +1421,7 @@ People whom staff added or imported still cannot sign in with that address; see
 An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
 
 **The name and email index.** This release improves index maintenance. Nothing has to be done: the next sign-up brings the
-index up to date, also after an earlier release left it unfinished. If more than about 1,000 people are waiting, some
+index up to date. If more than about 1,000 people are waiting, some
 sign-ups are asked for the same code again until it is ready.
 
 **If the code is deployed without the migration.** Sign-up stays safe, but some people are asked for the same code
