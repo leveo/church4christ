@@ -1699,6 +1699,261 @@ ORDER BY kind, id;
 If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
 Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
 
+### Serving teams
+
+**Who should check.** Churches that use the volunteer module. There is no database migration and no new setting.
+
+**What changes.** Team leaders add, invite and approve active adults of the team's campus. Young helpers under 18 are added, invited
+and approved by staff with the Serve grant or a super administrator, after a confirmation. People who are already in a team stay in it.
+See [who can be added](features/volunteer-serve.md#how-your-team-uses-it).
+
+Only active members of the team who belong to its campus can be assigned to a date, whoever assigns them. Dates that people already
+have stay, also for somebody who is not in the team. Add a person who helps once to the team before you assign them.
+
+Somebody whose membership in the campus has ended stays in the lists of those who manage the team or the plan, with the note
+*not in this campus now* and a button to remove them. Schedules are changed by staff with the Serve grant and by the leaders of the team.
+
+**What to do once.** Open **Volunteer console → Applications** as staff with the Serve grant. Applications that wait for these staff come first.
+Make sure that somebody in each campus has the Serve grant, and tell team leaders whom to ask about young helpers.
+
+**Audit history.** From this version on, each person who is added to a team or removed from it has an entry. Earlier changes have none.
+This query only reads and lists the newest entries (D1 and PostgreSQL):
+
+```sql
+-- list-team-changes
+SELECT e.created_at, e.event_type, e.campus_id, e.metadata_json,
+       subject.display_name AS person, actor.display_name AS changed_by
+FROM identity_audit_events e
+LEFT JOIN people subject ON subject.id = e.subject_person_id
+LEFT JOIN people actor ON actor.id = e.actor_person_id
+WHERE e.event_type IN ('team_member_added', 'team_member_removed')
+ORDER BY e.id DESC LIMIT 100;
+```
+
+`metadata_json` holds the number of the team. The times are in UTC.
+
+**New teams, ministries and service types.** With more than one active campus, a new team belongs to the campus of its ministry. While
+**All campuses** is selected, the pages ask for a campus before a team without a ministry, a new ministry or a new service type is
+created. A service type that exists is edited in its own campus.
+
+**Campus of older entries.** Only for churches with more than one campus. Entries that were made earlier while **All campuses** was
+selected can name the main campus instead of their own. Only people of the campus of the team can be added to a team and assigned to
+its dates, so check this once. Follow the steps in this order. All queries here only read, and everything works on D1 and PostgreSQL.
+
+*Step 1: teams.* The first query lists teams whose campus differs from their ministry, positions that differ from their team, and
+active members who do not belong to the campus of their team, with a campus they belong to:
+
+```sql
+-- list-team-campus-differences
+SELECT 'team' AS entry, tm.ministry_id, tm.id AS team_id, CAST(NULL AS INTEGER) AS position_id, CAST(NULL AS INTEGER) AS person_id,
+       tm.campus_id AS stored_campus, mi.campus_id AS other_campus
+FROM teams tm JOIN ministries mi ON mi.id = tm.ministry_id
+WHERE tm.campus_id <> mi.campus_id
+UNION ALL
+SELECT 'position', tm.ministry_id, tm.id, pos.id, NULL, pos.campus_id, tm.campus_id
+FROM positions pos JOIN teams tm ON tm.id = pos.team_id
+WHERE pos.campus_id <> tm.campus_id
+UNION ALL
+SELECT 'member outside the campus', tm.ministry_id, tm.id, NULL, own.person_id, tm.campus_id,
+       (SELECT MIN(cm.campus_id) FROM campus_memberships cm WHERE cm.person_id = own.person_id AND cm.active = 1)
+FROM team_members own JOIN teams tm ON tm.id = own.team_id AND tm.deleted_at IS NULL
+JOIN people p ON p.id = own.person_id AND p.active = 1 AND p.deleted_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM campus_memberships cm
+                  WHERE cm.person_id = own.person_id AND cm.campus_id = tm.campus_id AND cm.active = 1)
+ORDER BY 1, 2, 3, 4, 5;
+```
+
+*Step 2: dates.* The second query lists service dates, needed positions, assignments and team members that differ from their schedule
+or team:
+
+```sql
+-- list-campus-differences
+SELECT 'service date' AS entry, p.id AS plan_id, CAST(NULL AS INTEGER) AS team_id, CAST(NULL AS INTEGER) AS position_id,
+       CAST(NULL AS INTEGER) AS person_id, p.campus_id AS stored_campus, st.campus_id AS expected_campus
+FROM plans p JOIN service_types st ON st.id = p.service_type_id
+WHERE p.campus_id <> st.campus_id
+UNION ALL
+SELECT 'needed position', pp.plan_id, pos.team_id, pp.position_id, NULL, pp.campus_id, p.campus_id
+FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id JOIN positions pos ON pos.id = pp.position_id
+WHERE pp.campus_id <> p.campus_id
+UNION ALL
+SELECT 'assignment', ra.plan_id, pos.team_id, ra.position_id, ra.person_id, ra.campus_id, p.campus_id
+FROM roster_assignments ra JOIN plans p ON p.id = ra.plan_id JOIN positions pos ON pos.id = ra.position_id
+WHERE ra.campus_id <> p.campus_id
+UNION ALL
+SELECT 'team member', NULL, own.team_id, NULL, own.person_id, own.campus_id, tm.campus_id
+FROM team_members own JOIN teams tm ON tm.id = own.team_id
+WHERE own.campus_id <> tm.campus_id
+UNION ALL
+SELECT 'team of another campus', p.id, pos.team_id, pp.position_id, NULL, tm.campus_id, st.campus_id
+FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id JOIN service_types st ON st.id = p.service_type_id
+JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id
+WHERE tm.campus_id <> st.campus_id
+ORDER BY 1, 2, 3, 4, 5;
+```
+
+**There is nothing to do only if both queries return no rows.** A single member outside the campus can also be somebody who moved
+away: remove them on the page of the team, or add them to the campus. But if most members of a team are listed, or the team itself is,
+then the ministry or the team was stored in the wrong campus. And if the second query lists `team of another campus`, compare the team
+and the service type: either of them can be the wrong one. Whenever a ministry, a team or a service type was stored in the wrong
+campus, do not remove people or positions. Go on with step 3, also if the ministry itself is right already.
+
+*Step 3: move a ministry to its campus.* Do this for one ministry at a time, and only when you are sure where it belongs. In the
+examples, replace `12` with the number of the ministry and `2` with the number of its right campus. Look first at the service types
+that its positions are used on and that are in another campus:
+
+```sql
+-- list-ministry-service-types
+SELECT st.id AS service_type_id, (SELECT MIN(n.name) FROM service_type_i18n n WHERE n.service_type_id = st.id AND n.locale = 'en') AS name,
+       st.campus_id AS stored_campus,
+       (SELECT COUNT(*) FROM bulletins x WHERE x.service_type_id = st.id) AS bulletins,
+       (SELECT COUNT(*) FROM sermons x WHERE x.service_type_id = st.id) AS sermons,
+       (SELECT COUNT(*) FROM service_attendance x WHERE x.service_type_id = st.id) AS attendance,
+       (SELECT COUNT(*) FROM service_type_checkin_events x WHERE x.service_type_id = st.id)
+         + (SELECT COUNT(*) FROM service_checkin_link_state x WHERE x.service_type_id = st.id) AS checkin_links,
+       (SELECT COUNT(*) FROM newcomer_submissions x WHERE x.service_type_id = st.id) AS newcomer_cards,
+       (SELECT COUNT(DISTINCT tm.id) FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
+          JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id
+        WHERE p.service_type_id = st.id AND tm.campus_id <> 2 AND (tm.ministry_id IS NULL OR tm.ministry_id <> 12)) AS other_teams
+FROM service_types st
+WHERE st.campus_id <> 2 AND st.id IN (SELECT p.service_type_id FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
+  JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id WHERE tm.ministry_id = 12)
+ORDER BY st.id;
+```
+
+Go on if it returns no row, or if every listed service type really belongs to campus `2` and has only zeros after `stored_campus`.
+Replace `34` in the statements with the numbers of these service types, for example `34, 35`, or with `0` if there are none. The
+statements move the ministry, its teams and positions, and these service types. Running them again changes nothing:
+
+```sql
+-- move-ministry-to-campus
+UPDATE ministries SET campus_id = 2 WHERE id = 12;
+UPDATE ministry_i18n SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12) WHERE ministry_id = 12;
+UPDATE teams SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12) WHERE ministry_id = 12;
+UPDATE team_i18n SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
+WHERE team_id IN (SELECT tm.id FROM teams tm WHERE tm.ministry_id = 12);
+UPDATE positions SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
+WHERE team_id IN (SELECT tm.id FROM teams tm WHERE tm.ministry_id = 12);
+UPDATE position_i18n SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
+WHERE position_id IN (SELECT pos.id FROM positions pos JOIN teams tm ON tm.id = pos.team_id WHERE tm.ministry_id = 12);
+UPDATE team_applications SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
+WHERE team_id IN (SELECT tm.id FROM teams tm WHERE tm.ministry_id = 12);
+UPDATE service_types SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
+WHERE id IN (34)
+  AND id IN (SELECT p.service_type_id FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
+  JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id WHERE tm.ministry_id = 12)
+  AND NOT EXISTS (SELECT 1 FROM bulletins x WHERE x.service_type_id = service_types.id)
+  AND NOT EXISTS (SELECT 1 FROM sermons x WHERE x.service_type_id = service_types.id)
+  AND NOT EXISTS (SELECT 1 FROM service_attendance x WHERE x.service_type_id = service_types.id)
+  AND NOT EXISTS (SELECT 1 FROM service_type_checkin_events x WHERE x.service_type_id = service_types.id)
+  AND NOT EXISTS (SELECT 1 FROM service_checkin_link_state x WHERE x.service_type_id = service_types.id)
+  AND NOT EXISTS (SELECT 1 FROM newcomer_submissions x WHERE x.service_type_id = service_types.id)
+  AND NOT EXISTS (SELECT 1 FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
+                    JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id
+                  WHERE p.service_type_id = service_types.id
+                    AND tm.campus_id <> (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12));
+UPDATE service_type_i18n SET campus_id = (SELECT st.campus_id FROM service_types st WHERE st.id = service_type_i18n.service_type_id)
+WHERE service_type_id IN (34);
+```
+
+Otherwise stop. The statements do not move a service type whose bulletins, sermons, attendance, check-in links or newcomer cards belong
+to its campus too, or that other teams use. If you moved only the ministry, nobody new could be assigned to the dates of that service
+type. So:
+
+- If only `other_teams` is not zero, and these teams have ministries that belong to campus `2` as well: run the query above for each of
+  these ministries first. If nothing else stands in the way, put the statements for all of them into one file, each with the numbers of
+  the service types. A shared service type moves with the last ministry.
+- In all other cases, also if the service type is right where it is, select the right campus and create a service type there. Then run
+  the statements for the ministry without the old service type, create the dates of the new one, and set the needed positions there.
+  People on the old dates stay there, and can answer or be removed.
+
+A team without a ministry cannot be moved this way. If the team is wrong, create it again in the right campus, add its members, and
+archive the old one. If its service type is wrong, create that again in the right campus.
+
+Events in **Planning** that are linked to a date do not move with it. Run the query for them below before and after this step.
+
+*Step 4: correct the dates.* Run these statements in this order. They change only the campus of the entries from the second query,
+and running them again changes nothing:
+
+```sql
+-- correct-campus-differences
+UPDATE plans SET campus_id = (SELECT st.campus_id FROM service_types st WHERE st.id = plans.service_type_id)
+WHERE campus_id <> (SELECT st.campus_id FROM service_types st WHERE st.id = plans.service_type_id);
+UPDATE plan_positions SET campus_id = (SELECT p.campus_id FROM plans p WHERE p.id = plan_positions.plan_id)
+WHERE campus_id <> (SELECT p.campus_id FROM plans p WHERE p.id = plan_positions.plan_id);
+UPDATE roster_assignments SET campus_id = (SELECT p.campus_id FROM plans p WHERE p.id = roster_assignments.plan_id)
+WHERE campus_id <> (SELECT p.campus_id FROM plans p WHERE p.id = roster_assignments.plan_id);
+UPDATE team_members SET campus_id = (SELECT tm.campus_id FROM teams tm WHERE tm.id = team_members.team_id)
+WHERE campus_id <> (SELECT tm.campus_id FROM teams tm WHERE tm.id = team_members.team_id);
+```
+
+Then run both queries again. In the second one, only entries of the kind `team of another campus` can be left: a position of one campus
+on a date of another. New dates do not copy such positions. If the campus of the team or of the service type is wrong, go back to step 3. Only if the position
+really does not belong on that date, open the plan with **All campuses** selected, remove the people there, and schedule them on a
+plan of their own campus. This includes people who declined, because they count as people too. After that, this statement removes the
+position from that one date. Replace `56` with the `plan_id` and `78` with the `position_id` from the list:
+
+```sql
+-- remove-position-of-another-campus
+DELETE FROM plan_positions
+WHERE plan_id = 56 AND position_id = 78
+  AND NOT EXISTS (SELECT 1 FROM roster_assignments ra
+                  WHERE ra.plan_id = plan_positions.plan_id AND ra.position_id = plan_positions.position_id AND ra.deleted_at IS NULL)
+  AND EXISTS (SELECT 1 FROM plans p, service_types st, positions pos, teams tm
+              WHERE p.id = plan_positions.plan_id AND st.id = p.service_type_id
+                AND pos.id = plan_positions.position_id AND tm.id = pos.team_id
+                AND tm.campus_id <> st.campus_id AND pos.campus_id = tm.campus_id
+                AND EXISTS (SELECT 1 FROM plans q JOIN plan_positions qp ON qp.plan_id = q.id JOIN positions qo ON qo.id = qp.position_id
+                              JOIN teams qt ON qt.id = qo.team_id WHERE q.service_type_id = st.id AND qt.campus_id = st.campus_id)
+                AND NOT EXISTS (SELECT 1 FROM ministries mi WHERE mi.id = tm.ministry_id AND mi.campus_id <> tm.campus_id)
+                AND EXISTS (SELECT 1 FROM team_members own JOIN campus_memberships cm ON cm.person_id = own.person_id
+                            WHERE own.team_id = tm.id AND cm.campus_id = tm.campus_id AND cm.active = 1)
+                AND NOT EXISTS (SELECT 1 FROM team_members own JOIN people who ON who.id = own.person_id AND who.active = 1 AND who.deleted_at IS NULL
+                                WHERE own.team_id = tm.id
+                                  AND NOT EXISTS (SELECT 1 FROM campus_memberships cm
+                                                  WHERE cm.person_id = own.person_id AND cm.campus_id = tm.campus_id AND cm.active = 1)));
+```
+
+It removes nothing while the position has people on that date, while the first query still lists its team, while the team has no member
+of its campus, or while no team of the campus of the service type is needed on any of its dates: then the service type is probably the
+wrong one. Also look at the upcoming plans, because a position can have more people than it needs.
+
+*Two more things to look at.* Assignments whose position is not needed on that date (any more) are not shown on the page of the plan.
+This query lists them. Add the position on the page of the plan, and the people appear there and can be kept or removed. The page offers
+only positions of teams that are not archived and are in the campus of the service type:
+
+```sql
+-- list-assignments-without-position
+SELECT ra.id AS assignment_id, ra.plan_id, p.plan_date, ra.position_id, pos.team_id, ra.person_id, ra.status
+FROM roster_assignments ra JOIN plans p ON p.id = ra.plan_id AND p.deleted_at IS NULL JOIN positions pos ON pos.id = ra.position_id
+WHERE ra.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM plan_positions pp WHERE pp.plan_id = ra.plan_id AND pp.position_id = ra.position_id)
+ORDER BY p.plan_date, ra.id;
+```
+
+An event in **Planning** can be linked to a date of another campus. This query lists such events:
+
+```sql
+-- list-planning-differences
+SELECT e.id AS event_id, e.event_date, e.title_en, e.campus_id AS stored_campus, e.plan_id, st.campus_id AS plan_campus
+FROM planning_events e JOIN plans p ON p.id = e.plan_id JOIN service_types st ON st.id = p.service_type_id
+WHERE e.campus_id <> st.campus_id
+ORDER BY e.id;
+```
+
+No statement here changes them. In the campus of the event its page does not show that date, and saving the event there removes the
+link. Keep the list, and plan the event again in the campus of the date if you need the link.
+
+**How to run the statements.** Make a [backup](#2-back-up-before-staging-and-production) first, keep the results of the queries, and do it
+while nobody edits schedules. Put the statements of steps 3 and 4 into one file, in this order, so that either all of them are saved or none:
+
+- **Cloudflare D1:** `npm exec -- wrangler d1 execute DB --remote --file serving.sql`. Do not write `BEGIN` or `COMMIT` into the file:
+  Wrangler returns the database to its earlier state if a statement fails.
+- **PostgreSQL:** `psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f serving.sql`. In the SQL editor of Supabase, write
+  `BEGIN;` before the statements and `COMMIT;` after them.
+
+Try it on a copy of your data first if you can.
+
 ### New groups and prayers
 
 **Who should check.** Churches with several campuses that use Groups, Registration or the prayers of the member portal (**My Portal → Prayer**), if a super administrator worked while **All campuses** was

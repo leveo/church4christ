@@ -22,17 +22,20 @@ import { localePath, parseLocale } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
 import {
   assignPerson,
+  canBeAssigned,
   canEditPosition,
   claimOpenSlot,
   getAssignmentPositionId,
   getConflicts,
   getPlan,
+  listAssignable,
   removeAssignment,
   setPlanPosition,
   type Conflict,
 } from '../../../../lib/planDb';
+import { recordCampusDb } from '../../../../lib/staffCampus';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
-import { listServiceTypes, listTeamMembers, listTeamPositions, listTeamSummaries } from '../../../../lib/teamDb';
+import { listServiceTypes, listTeamPositions, listTeamSummaries } from '../../../../lib/teamDb';
 import { formatDate } from '../../../../lib/dates';
 import { sendSchedulingRequest } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
@@ -45,7 +48,7 @@ if (!locale) {
   return Astro.rewrite('/404');
 }
 const user = Astro.locals.user!;
-const db = Astro.locals.db;
+const { db } = Astro.locals;
 
 const idOf = (v: string | FormDataEntryValue | null): number | null =>
   /^\d+$/.test(String(v ?? '')) ? Number(v) : null;
@@ -89,7 +92,8 @@ if (Astro.request.method === 'POST') {
       if (row) await sendSchedulingRequest(env as unknown as EmailEnv, db, row.id);
       return back();
     }
-    if (result === 'full') flashKey = 'serve.plans.slotFull';
+    if (result === 'not_member') flashKey = 'serve.plans.assignNotMember';
+    else if (result === 'full') flashKey = 'serve.plans.slotFull';
     else if (result === 'duplicate') flashKey = 'serve.plans.duplicate';
     else conflictFor = { positionId, personId, conflicts: await getConflicts(db, personId, planId) };
   }
@@ -123,7 +127,7 @@ if (Astro.request.method === 'POST') {
 if (!conflictFor && Astro.request.method === 'GET') {
   const cPerson = idOf(Astro.url.searchParams.get('cperson'));
   const cPosition = idOf(Astro.url.searchParams.get('cposition'));
-  if (cPerson && cPosition && (await canEditPosition(db, user, cPosition))) {
+  if (cPerson && cPosition && (await canEditPosition(db, user, cPosition)) && (await canBeAssigned(db, planId, cPosition, cPerson))) {
     const conflicts = await getConflicts(db, cPerson, planId);
     if (conflicts.length) conflictFor = { positionId: cPosition, personId: cPerson, conflicts };
   }
@@ -137,17 +141,18 @@ const serviceTime =
 // Teams the viewer may edit: admins every team, leaders their own — this drives
 // the assign pickers, the needs editors, and the add-position form (teams the
 // user leads that aren't on this plan yet can still add needs).
-const allTeams = await listTeamSummaries(db, locale);
+const campusDb = await recordCampusDb(db, 'service_types', plan.service_type_id); // only teams of its campus fit
+const allTeams = await listTeamSummaries(campusDb, locale);
 const editableTeams = allTeams.filter((tm) => hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(tm.id));
 const membersByTeam = new Map(
-  await Promise.all(editableTeams.map(async (tm) => [tm.id, await listTeamMembers(db, tm.id)] as const)),
+  await Promise.all(editableTeams.map(async (tm) => [tm.id, await listAssignable(campusDb, tm.id)] as const)),
 );
 
 const inPlan = new Set(plan.positions.map((pp) => pp.position_id));
 const addablePositions = (
   await Promise.all(
     editableTeams.map(async (tm) =>
-      (await listTeamPositions(db, tm.id, locale))
+      (await listTeamPositions(campusDb, tm.id, locale))
         .filter((p) => !inPlan.has(p.id))
         .map((p) => ({ ...p, teamName: tm.name })),
     ),
@@ -155,6 +160,9 @@ const addablePositions = (
 ).flat();
 
 const teams = [...new Map(plan.positions.map((pp) => [pp.team_id, pp.team_name])).entries()];
+// Who can claim a place: the same people that can be assigned.
+const claimTeams = new Set((await Promise.all(teams.map(async ([id]) =>
+  user.memberTeamIds.includes(id) && (await listAssignable(campusDb, id)).some((m) => Number(m.person_id) === user.id) ? [id] : []))).flat());
 const personName = (id: number) =>
   [...membersByTeam.values()].flat().find((m) => m.person_id === id)?.display_name ?? `#${id}`;
 const copy = ministryCopy(locale);
@@ -203,7 +211,7 @@ const copy = ministryCopy(locale);
                   const slotsLeft = pp.needed - activeCount;
                   const mine = pp.assignees.some((a) => a.person_id === user.id && a.status !== 'D');
                   const canClaim =
-                    pp.open_signup === 1 && user.memberTeamIds.includes(teamId) && slotsLeft > 0 && !mine;
+                    pp.open_signup === 1 && claimTeams.has(teamId) && slotsLeft > 0 && !mine;
                   return (
                     <div class="mw-panel">
                       <div class="flex flex-wrap items-center gap-3">
@@ -219,10 +227,11 @@ const copy = ministryCopy(locale);
                       </div>
 
                       <ul class="mt-2 space-y-1.5">
-                        {pp.assignees.map((a) => (
+                        {pp.assignees.filter((a) => canEdit || !Number(a.left_campus)).map((a) => (
                           <li class="flex flex-wrap items-center gap-2 text-sm">
                             <span>{a.person_name}</span>
                             <StatusBadge status={a.status} locale={locale} />
+                            {Number(a.left_campus) === 1 && <span class="text-xs text-ink-subtle">({t(locale, 'serve.teams.notInCampus')})</span>}
                             {canEdit && a.decline_reason && (
                               <span class="text-xs text-ink-subtle">({a.decline_reason})</span>
                             )}

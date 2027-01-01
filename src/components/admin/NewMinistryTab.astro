@@ -6,7 +6,7 @@
 import { t } from '../../lib/i18n';
 import { operationsCopy } from '../../i18n/designOperations';
 import { editorialEligible } from '../../lib/editorialLocale';
-import { type Locale, isChinese } from '../../lib/locales';
+import { SUPPORTED_LOCALES, type Locale, isChinese } from '../../lib/locales';
 import { tin, lab, btn, btnSecondary, rowBtn, card } from '../../lib/adminUi';
 import LocaleFields from './LocaleFields.astro';
 
@@ -16,8 +16,17 @@ interface Props {
   leaders: { id: number; name: string }[];
   published: boolean;
   publishedName: string;
+  /** What was typed before, to fill the form in again. */
+  typed?: FormData;
 }
-const { lang, categories, leaders, published, publishedName } = Astro.props;
+const { lang, categories, leaders, published, publishedName, typed } = Astro.props;
+const was = (name: string) => String(typed?.get(name) ?? '');
+const wasIn = (stem: string) => Object.fromEntries(SUPPORTED_LOCALES.map((code) => [code, was(`${stem}_${code}`)]));
+const column = (name: string) => (typed?.getAll(name) ?? []).map(String);
+const [namesEn, namesZh, needed, open] = ['pos_name_en', 'pos_name_zh', 'pos_needed', 'pos_open'].map(column);
+const roles = (namesEn.length ? namesEn : ['', '', '']).map((en, i) => ({
+  en, zh: namesZh[i] ?? '', needed: needed[i] || '1', open: open[i] === '1',
+}));
 
 const steps = [
   { n: 1, label: t(lang, 'admin.console.wiz.basics') },
@@ -58,30 +67,30 @@ const freqs = [
 
     <div class={`mt-5 ${card}`}>
       <div data-step-panel="1" tabindex="-1" role="region" aria-label={steps[0].label} class="grid sm:grid-cols-2 gap-4">
-        <div class="sm:col-span-2"><LocaleFields name="name" label={t(lang, 'admin.console.wiz.nameEn')} lang={lang} /></div>
+        <div class="sm:col-span-2"><LocaleFields name="name" label={t(lang, 'admin.console.wiz.nameEn')} lang={lang} values={wasIn('name')} /></div>
         <label><span class={lab}>{t(lang, 'admin.console.wiz.category')}</span>
-          <select name="category" class={tin}>{categories.map((c) => <option value={c.value}>{c.label}</option>)}</select>
+          <select name="category" class={tin}>{categories.map((c) => <option value={c.value} selected={c.value === was('category')}>{c.label}</option>)}</select>
         </label>
-        <label><span class={lab}>{t(lang, 'admin.console.wiz.icon')}</span><input name="icon" placeholder="🎵" class={tin} /></label>
+        <label><span class={lab}>{t(lang, 'admin.console.wiz.icon')}</span><input name="icon" value={was('icon')} placeholder="🎵" class={tin} /></label>
         <label><span class={lab}>{t(lang, 'admin.console.wiz.leader')}</span>
           <select name="leader_person_id" class={tin}>
             <option value="">{t(lang, 'admin.console.wiz.leaderNone')}</option>
-            {leaders.map((l) => <option value={l.id}>{l.name}</option>)}
+            {leaders.map((l) => <option value={l.id} selected={String(l.id) === was('leader_person_id')}>{l.name}</option>)}
           </select>
         </label>
-        <div class="sm:col-span-2"><LocaleFields name="intro" label={t(lang, 'admin.console.wiz.intro')} lang={lang} multiline rows={2} controlClass="resize-y" /></div>
+        <div class="sm:col-span-2"><LocaleFields name="intro" label={t(lang, 'admin.console.wiz.intro')} lang={lang} values={wasIn('intro')} multiline rows={2} controlClass="resize-y" /></div>
       </div>
 
       <div data-step-panel="2" tabindex="-1" role="region" aria-label={steps[1].label}>
         <p class="text-sm text-ink-muted">{t(lang, 'admin.console.wiz.rolesHint')}</p>
         <div class="mt-4 flex flex-col gap-2.5" data-roles>
-          {[0, 1, 2].map(() => (
+          {roles.map((role) => (
             <div class="flex items-end gap-2.5 flex-wrap rounded-lg border border-border px-3 py-2.5" data-role-row>
-              <label class="flex-1 min-w-32"><span class={lab}>{t(lang, 'admin.console.wiz.roleNameEn')}</span><input name="pos_name_en" class={tin} /></label>
-              <label class="flex-1 min-w-32"><span class={lab}>{t(lang, 'admin.console.wiz.roleNameZh')}</span><input name="pos_name_zh" class={tin} /></label>
-              <label class="w-20"><span class={lab}>{t(lang, 'admin.console.wiz.needed')}</span><input type="number" min="1" name="pos_needed" value="1" class={tin} /></label>
-              <input type="hidden" name="pos_open" value="0" data-open-hidden />
-              <label class="flex items-center gap-1.5 text-xs text-ink-muted pb-2.5"><input type="checkbox" data-open-check class="h-4 w-4" />{t(lang, 'admin.console.wiz.openSignup')}</label>
+              <label class="flex-1 min-w-32"><span class={lab}>{t(lang, 'admin.console.wiz.roleNameEn')}</span><input name="pos_name_en" value={role.en} class={tin} /></label>
+              <label class="flex-1 min-w-32"><span class={lab}>{t(lang, 'admin.console.wiz.roleNameZh')}</span><input name="pos_name_zh" value={role.zh} class={tin} /></label>
+              <label class="w-20"><span class={lab}>{t(lang, 'admin.console.wiz.needed')}</span><input type="number" min="1" name="pos_needed" value={role.needed} class={tin} /></label>
+              <input type="hidden" name="pos_open" value={role.open ? '1' : '0'} data-open-hidden />
+              <label class="flex items-center gap-1.5 text-xs text-ink-muted pb-2.5"><input type="checkbox" checked={role.open} data-open-check class="h-4 w-4" />{t(lang, 'admin.console.wiz.openSignup')}</label>
               <button type="button" data-remove-role class={`${rowBtn} pb-2 ml-auto`}>{t(lang, 'admin.console.wiz.removeRole')}</button>
             </div>
           ))}
@@ -91,12 +100,12 @@ const freqs = [
 
       <div data-step-panel="3" tabindex="-1" role="region" aria-label={steps[2].label} class="grid sm:grid-cols-2 gap-4">
         <label><span class={lab}>{t(lang, 'admin.console.wiz.frequency')}</span>
-          <select name="frequency" class={tin}>{freqs.map((f) => <option value={f.value}>{f.label}</option>)}</select>
+          <select name="frequency" class={tin}>{freqs.map((f) => <option value={f.value} selected={f.value === was('frequency')}>{f.label}</option>)}</select>
         </label>
-        <label><span class={lab}>{t(lang, 'admin.console.wiz.time')}</span><input name="meeting_time" placeholder="10:00 – 11:30" class={tin} /></label>
+        <label><span class={lab}>{t(lang, 'admin.console.wiz.time')}</span><input name="meeting_time" value={was('meeting_time')} placeholder="10:00 – 11:30" class={tin} /></label>
         <div class="sm:col-span-2 rounded-lg border border-border bg-surface-sunken p-4 text-sm text-ink-muted">
           <label class="flex items-center gap-2.5 cursor-pointer font-semibold text-ink">
-            <input type="checkbox" name="auto_generate" value="1" checked class="h-4 w-4" />
+            <input type="checkbox" name="auto_generate" value="1" checked={!typed || was('auto_generate') === '1'} class="h-4 w-4" />
             {t(lang, 'admin.console.wiz.autoGen')}
           </label>
           <p class="mt-1.5 ml-6">{t(lang, 'admin.console.wiz.autoGenNote')}</p>

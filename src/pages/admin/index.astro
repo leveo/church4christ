@@ -19,6 +19,7 @@ import {
   type WeekPrepRow,
   type RecentRevisionRow,
 } from '../../lib/adminDb';
+import { countPendingApplicationsForTeams, listAllTeamIds } from '../../lib/teamDb';
 import { countPendingTestimonies } from '../../lib/testimonyDb';
 import { badge, badgeActive, badgeInactive, card, th, td, btn, btnSecondary, noticeErr } from '../../lib/adminUi';
 import { CHURCH_TZ, todayInTz, nextWeekday, formatAgo, formatDate } from '../../lib/dates';
@@ -93,10 +94,9 @@ const areaOkServe = user.isAdmin ? hasAreaAccess(user, 'serve') : false;
 let pendingApps = 0;
 try {
   if (user.isAdmin && areaOk('serve')) {
-    pendingApps = (await db.prepare(`SELECT COUNT(*) AS n FROM team_applications WHERE status = 'P'`).first<{ n: number }>())?.n ?? 0;
+    pendingApps = await countPendingApplicationsForTeams(db, await listAllTeamIds(db));
   } else if (isLeader) {
-    const ph = user.leaderTeamIds.map(() => '?').join(',');
-    pendingApps = (await db.prepare(`SELECT COUNT(*) AS n FROM team_applications WHERE status = 'P' AND team_id IN (${ph})`).bind(...user.leaderTeamIds).first<{ n: number }>())?.n ?? 0;
+    pendingApps = await countPendingApplicationsForTeams(db, user.leaderTeamIds);
   }
 } catch (e) {
   console.error('pending applications count failed', e);

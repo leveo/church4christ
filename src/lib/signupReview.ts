@@ -9,7 +9,7 @@ import { canPerformSensitivePersonAction } from './adminDb';
 import type { AppDb, AppStatement } from './appDb';
 import { signupObstacle } from './identityAccount';
 import { exactIdentityPersonCanonicalKeyStatement } from './identityCanonical';
-import { adultBirthday } from './groupDb';
+import { adultBirthday } from './adultRule';
 import { findVerifiedContactOwner } from './identityDb';
 import { IDENTITY_MERGE_REFERENCE_REGISTRY } from './identityMergeRegistry';
 import { normalizeEmail } from './identityNormalize';

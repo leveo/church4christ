@@ -26,6 +26,9 @@ import {
 /** Delete every table this suite touches in FK-safe (child → parent) order. */
 async function wipe(): Promise<void> {
   await env.DB.batch([
+    // The audit history only grows; this suite starts over with the same person numbers.
+    env.DB.prepare('DROP TRIGGER IF EXISTS identity_audit_events_append_only_delete'),
+    env.DB.prepare('DELETE FROM identity_audit_events'),
     env.DB.prepare('DELETE FROM roster_assignments'),
     env.DB.prepare('DELETE FROM plan_positions'),
     env.DB.prepare('DELETE FROM plans'),
@@ -108,13 +111,13 @@ describe('teamDb', () => {
 
   describe('roster mutations', () => {
     it('addTeamMember is idempotent, remove deletes, setTeamLeader toggles', async () => {
-      await addTeamMember(env.DB, 1, 3);
-      await addTeamMember(env.DB, 1, 3); // second add is a no-op, not an error
+      await addTeamMember(env.DB, 1, 3, 1);
+      await addTeamMember(env.DB, 1, 3, 1); // second add is a no-op, not an error
       let members = await listTeamMembers(env.DB, 1);
       expect(members.map((m) => m.person_id).sort()).toEqual([1, 2, 3]);
 
       // An existing member's leader flag survives a duplicate add.
-      await addTeamMember(env.DB, 1, 1);
+      await addTeamMember(env.DB, 1, 1, 1);
       members = await listTeamMembers(env.DB, 1);
       expect(members.find((m) => m.person_id === 1)!.is_leader).toBe(1);
 
@@ -125,15 +128,15 @@ describe('teamDb', () => {
       members = await listTeamMembers(env.DB, 1);
       expect(members.find((m) => m.person_id === 3)!.is_leader).toBe(0);
 
-      await removeTeamMember(env.DB, 1, 3);
+      await removeTeamMember(env.DB, 1, 3, 1);
       members = await listTeamMembers(env.DB, 1);
       expect(members.map((m) => m.person_id).sort()).toEqual([1, 2]);
     });
 
     it('createTeam writes i18n names (zh optional → en fallback)', async () => {
-      const id = await createTeam(env.DB, { ministryId: 2, nameEn: 'Stream Team' });
+      const id = (await createTeam(env.DB, { ministryId: 2, nameEn: 'Stream Team' }))!;
       expect((await getTeam(env.DB, id, 'zh'))!.name).toBe('Stream Team');
-      const id2 = await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', nameZh: '招待' });
+      const id2 = (await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', nameZh: '招待' }))!;
       expect((await getTeam(env.DB, id2, 'zh'))!.name).toBe('招待');
       expect((await getTeam(env.DB, id2, 'en'))!.ministry_name).toBeNull();
     });
@@ -171,7 +174,7 @@ describe('teamDb', () => {
 
     it('approve sets decided fields and adds the member; reject only decides', async () => {
       const approveId = await apply(3, 1);
-      const decided = await decideApplication(env.DB, approveId, true, 'leader@example.com', 1);
+      const decided = await decideApplication(env.DB, approveId, true, { id: 1, email: 'leader@example.com' }, 1);
       expect(decided).toEqual({ person_id: 3, team_id: 1 });
       const row = await env.DB
         .prepare('SELECT status, decided_by, decided_at FROM team_applications WHERE id = ?')
@@ -183,7 +186,7 @@ describe('teamDb', () => {
       expect((await listTeamMembers(env.DB, 1)).map((m) => m.person_id)).toContain(3);
 
       const rejectId = await apply(5, 1);
-      await decideApplication(env.DB, rejectId, false, 'leader@example.com', 1);
+      await decideApplication(env.DB, rejectId, false, { id: 1, email: 'leader@example.com' }, 1);
       const rejected = await env.DB
         .prepare('SELECT status, decided_by, decided_at FROM team_applications WHERE id = ?')
         .bind(rejectId)
@@ -197,10 +200,10 @@ describe('teamDb', () => {
     it('refuses the wrong team, non-pending rows, and double-deciding', async () => {
       const appId = await apply(3, 1);
       // A leader of team 2 can't decide team 1's application.
-      expect(await decideApplication(env.DB, appId, true, 'other@example.com', 2)).toBeNull();
-      expect(await decideApplication(env.DB, appId, true, 'leader@example.com', 1)).not.toBeNull();
+      expect(await decideApplication(env.DB, appId, true, { id: 1, email: 'other@example.com' }, 2)).toBeNull();
+      expect(await decideApplication(env.DB, appId, true, { id: 1, email: 'leader@example.com' }, 1)).not.toBeNull();
       // Already decided → null (no double-processing).
-      expect(await decideApplication(env.DB, appId, false, 'leader@example.com', 1)).toBeNull();
+      expect(await decideApplication(env.DB, appId, false, { id: 1, email: 'leader@example.com' }, 1)).toBeNull();
       expect(
         (await env.DB.prepare('SELECT status FROM team_applications WHERE id = ?').bind(appId).first<{ status: string }>())!
           .status,
@@ -222,7 +225,7 @@ describe('teamDb', () => {
 
       // After a rejection the pending slot frees up: a new application lands.
       const firstId = (results[0] as { id: number }).id;
-      await decideApplication(env.DB, firstId, false, 'leader@example.com', 1);
+      await decideApplication(env.DB, firstId, false, { id: 1, email: 'leader@example.com' }, 1);
       const again = await env.DB
         .prepare(`INSERT INTO team_applications (person_id, team_id) VALUES (3, 1) ON CONFLICT DO NOTHING`)
         .run();

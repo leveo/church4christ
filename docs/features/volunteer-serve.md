@@ -35,6 +35,21 @@ one axis and positions across the other, so a leader can fill an entire month at
 Click a cell to assign someone; the site warns if that person is already booked elsewhere that
 day or has a blockout, and the leader can still go ahead if they mean to.
 
+**Who can be assigned.** On the matrix and on the page of a plan, everybody who schedules assigns active members of the team
+who belong to its campus, young helpers in the team included. Somebody who helps once, such as a guest musician, needs
+a profile in the campus and is added to the team first (see **Who can be added** below). Volunteers claim open slots by the same
+rule. When nobody was assigned, the page gives the reason and no email is sent. Schedules are changed by staff with the Serve grant and by
+the leaders of the team. Dates that a person already has stay when they leave the team: they can still be seen, confirmed, declined and removed.
+
+**When somebody leaves the campus.** People who are in a team or on a date, and whose membership in the campus has ended, stay in the
+list of those who manage the team, with the note *not in this campus now* and without contact details or blockout dates. They keep their place until
+somebody removes them on the page of the plan or of the team.
+
+**With several campuses.** A schedule, its positions and the people on it belong to one campus. This also holds while **All campuses**
+is selected. A new team belongs to the campus of its ministry. While **All campuses** is selected, the pages ask for a campus before you
+create a team without a ministry, a new ministry or a new service type. Nothing is saved without one, and the page keeps what you typed.
+The [upgrade notes](../upgrade.md#serving-teams) explain how to check entries that were made earlier.
+
 ![The scheduling matrix](../images/serve/matrix.png)
 
 **One plan at a time.** Each plan also has its own page showing every position, who is on it,
@@ -81,7 +96,25 @@ emailed the result either way. Every open team and serving date is also gathered
 
 **Suggested volunteers.** On their team's page, team leaders see people who showed interest in the ministry, or whose
 gifts quiz recommended it, and who are not in the team yet. The leader clicks **Invite to serve**, and the site emails
-that person an invitation with a link to apply. This list shows names, not addresses.
+that person an invitation with a link to apply. This list shows names, not addresses. When no invitation was sent, the
+page gives the reason, for example that the person is already in the team.
+
+**Who can be added.** Team leaders add, invite and approve active adults of the team's campus. Young helpers under 18 are
+added, invited and approved by staff with full serving rights (the Serve grant, or a super administrator); the page says so and asks
+them to confirm first. Your church follows its own child protection rules for young helpers. "Under 18" means a birthday less than 18
+years ago or the child role in a household; somebody with neither counts as an adult. People who are already in a team stay in it.
+The same holds for the person who becomes the leader of a new ministry, because they join its first team.
+Cancelling the question there brings the form back with what was typed.
+
+**Applications for the serving staff.** Some applications are decided by staff with full serving rights. The leader sees a note
+about it. Staff find these applications first on the **Applications** tab of the volunteer console, with their number.
+
+**How many invitations.** A team leader can send 30 invitations in an hour, and staff with the Serve or People grant 300, which is more than a whole service needs. One
+person receives up to three invitations a day (UTC), from everybody together. When a number is reached, the page says how long to wait and keeps
+the chosen team.
+
+**Audit history.** Each person who is added to a team or removed from it gets an entry in the audit history, with who did it.
+Merging two profiles has a record of its own. The [upgrade notes](../upgrade.md#serving-teams) have a query that lists the entries.
 
 **My schedule and calendar.** Every volunteer has a personal schedule and a month calendar,
 plus a private subscribe link that adds their serving dates to Apple Calendar, Google Calendar,
@@ -114,7 +147,7 @@ and two swimlanes for what leaders do and what volunteers do.
 ## For developers
 
 - **Structure & scheduling:** `src/lib/ministryDb.ts` (ministries/teams, the new-ministry
-  wizard), `src/lib/teamDb.ts`, and `src/lib/planDb.ts` (`ensureWeeklyPlans`, `assignPerson`,
+  wizard), `src/lib/teamDb.ts`, `src/lib/teamInvite.ts` (invitations), and `src/lib/planDb.ts` (`ensureWeeklyPlans`, `assignPerson`, `canBeAssigned`,
   `getConflicts`, `claimOpenSlot`, `respondToAssignment`, `getTeamAvailability`). Pages live
   under `src/pages/[locale]/serve/` (`plans`, `matrix`, `teams`, `apply`, `gifts`) and the
   admin console tabs in `src/components/admin/`.
@@ -127,4 +160,4 @@ and two swimlanes for what leaders do and what volunteers do.
   scheduled jobs in `src/lib/scheduledJobs.ts`.
 - **Tests:** `test/planDb.test.ts`, `test/ministryDb.test.ts`, `test/teamDb.test.ts`,
   `test/ministryWizard.test.ts`, `test/giftQuiz.test.ts`, `test/giftDb.test.ts`,
-  `test/myDb.test.ts`, `test/ical.test.ts`, `test/digest.test.ts`, `test/notify.test.ts`.
+  `test/teamInvite.test.ts`, `test/myDb.test.ts`, `test/ical.test.ts`, `test/digest.test.ts`, `test/notify.test.ts`.

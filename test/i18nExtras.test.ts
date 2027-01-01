@@ -33,7 +33,7 @@ describe('ministries', () => {
   });
 
   it('stores, lists, updates, and clears extra-language names', async () => {
-    const id = await createMinistryFromWizard(env.DB, input({ extra: { names: { es: 'Hospitalidad' }, intros: { es: 'Bienvenidos.' } } }));
+    const id = (await createMinistryFromWizard(env.DB, input({ extra: { names: { es: 'Hospitalidad' }, intros: { es: 'Bienvenidos.' } } })))!;
     let row = (await listMinistryEditRows(env.DB)).find((r) => r.id === id)!;
     expect(row.extra.es).toEqual({ name: 'Hospitalidad', intro: 'Bienvenidos.' });
     expect(row.name_en).toBe('Hospitality');
@@ -65,7 +65,7 @@ describe('ministries', () => {
 
 describe('teams, service types, and custom pages', () => {
   it('creates a team with extra-language names', async () => {
-    const id = await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', extraNames: { pt: 'Recepcionistas', ko: '' } });
+    const id = (await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', extraNames: { pt: 'Recepcionistas', ko: '' } }))!;
     const map = await loadExtraI18n(env.DB, 'team_i18n', 'team_id', ['name']);
     expect(map.get(String(id))).toEqual({ pt: { name: 'Recepcionistas' } });
   });
