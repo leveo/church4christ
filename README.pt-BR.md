@@ -146,13 +146,13 @@ auto-hospedado:
 | Pequenos grupos | [Grupos](docs/features/groups.md) com diretório público, pedidos de participação, eventos e presença |
 | Escalas de voluntários | [Escalas de voluntários](docs/features/volunteer-serve.md) com matriz mensal e confirmação por e-mail, sem precisar de login |
 | Planejamento de cultos | [Roteiros, ensaios, disponibilidade e calendários](docs/features/service-planning.md) para cultos e eventos |
-| Check-in infantil | [Check-in em totem](docs/features/children-checkin.md) com gráficos de presença e códigos de retirada opcionais |
+| Check-in infantil | [Check-in em totem](docs/features/children-checkin.md) com gráficos de presença e códigos opcionais para buscar a criança |
 | Presença e engajamento | [Presença nos cultos](docs/features/service-attendance.md) e [pontuações de atividade](docs/features/activity-score.md) |
 | Acompanhamento de visitantes e cuidado | [Fila de visitantes](docs/features/newcomers.md), [mural de oração](docs/features/prayer-wall.md) e [fluxos de trabalho da comunidade](docs/features/community-workflows.md) |
 | Site da igreja e CMS | [Site público, temas, mensagens, boletins e editor de páginas](docs/features/public-site-and-themes.md) |
 | Avisos e mensagens de texto | [Avisos por e-mail e mensagem de texto](docs/features/announcements.md) com estimativa de custo, e [SMS ou WhatsApp](docs/sms.md) via Twilio, Brevo ou Meta |
 | Autoatendimento para membros | [Portal do membro](docs/features/member-portal.md) (família, grupos, oração; roda em D1 ou Supabase) |
-| Vários campi | [Multicampus](docs/features/multi-campus.md) com dados e funções isolados por campus |
+| Várias unidades | [Várias unidades](docs/features/multi-campus.md) com dados e funções isolados por unidade |
 
 **Migração gradual a partir do Planning Center.** Uma
 [sincronização do Planning Center People](docs/deploy.md#9-optional-configure-planning-center-synchronization)
@@ -294,7 +294,7 @@ Cada recurso tem seu próprio guia em linguagem simples. Comece por qualquer um 
 | [![](docs/images/public/home-en.png)](docs/features/public-site-and-themes.md) | **[Site público e temas](docs/features/public-site-and-themes.md)** | A porta de entrada da sua igreja — início, mensagens, eventos, equipe — em um de três temas prontos. |
 | [![](docs/images/admin/dashboard.png)](docs/features/cms-admin.md) | **[A área de administração](docs/features/cms-admin.md)** | Login sem senha, funções e restauração com um clique para o conteúdo editorial versionado que a suporta. |
 | [![](docs/images/admin/person-permissions.png)](docs/features/admin-permissions.md) | **[Permissões de administração](docs/features/admin-permissions.md)** | Dê a cada administrador apenas as áreas de que ele precisa — o mural de oração e o diretório de membros vêm incluídos, o restante por escolha. |
-| [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[Multicampus](docs/features/multi-campus.md)** | Gerencie vários campi em um único backend, com dados, configurações, recursos e funções locais isolados por campus; somente o superadministrador vê todos os campi. |
+| [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[Várias unidades](docs/features/multi-campus.md)** | Gerencie várias unidades em um único backend, com dados, configurações, recursos e funções locais isolados por unidade; somente o superadministrador vê todas as unidades. |
 | [![](docs/images/admin/bulletin-editor.png)](docs/features/bulletins.md) | **[Boletins semanais](docs/features/bulletins.md)** | Monte o boletim do culto de domingo e programe a publicação automática. |
 | [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[Arquivo de mensagens](docs/features/sermons.md)** | Cole um link do YouTube e tenha uma biblioteca de mensagens anteriores organizada por ano e de carregamento rápido. |
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[Mural de oração](docs/features/prayer-wall.md)** | Receba pedidos de oração e acompanhe-os em um quadro simples, de forma privada. |
@@ -302,13 +302,13 @@ Cada recurso tem seu próprio guia em linguagem simples. Comece por qualquer um 
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[Pessoas e famílias](docs/features/people-households.md)** | Perfis e famílias, além de exportação CSV canônica somente para criação e mapeamento reutilizável de colunas de origem para migrações. |
 | [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[Segurança de identidade de membros](docs/features/member-identity.md)** | Identidade vinculada a comprovação em Contribuições, Inscrições, Grupos, Equipes, Visitantes e importações; duplicatas ambíguas vão para revisão em vez de serem mescladas apenas pelo nome, com aprovação vinculada a OTP e uma reversão protegida de 24 horas. |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[Grupos](docs/features/groups.md)** | Pequenos grupos com diretório público, lista de verificação de membros, pedidos de participação, eventos e presença por pessoa por link de e-mail. |
-| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[Check-in infantil](docs/features/children-checkin.md)** | Um totem sensível ao toque em que os pais fazem o check-in das crianças, além de gráficos semanais de presença. A sua igreja escolhe: registrar a retirada com um código ou **Somente check-in**. |
+| [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[Check-in infantil](docs/features/children-checkin.md)** | Um totem sensível ao toque em que os pais fazem o check-in das crianças, além de gráficos semanais de presença. A sua igreja escolhe: usar um código para buscar a criança ou **Somente check-in**. |
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[Presença nos cultos](docs/features/service-attendance.md)** | Registre totais agregados de adultos, obtenha totais opcionais de crianças a partir dos check-ins, corrija o histórico e baixe relatórios CSV sem identidades. |
 | [![](docs/images/admin/newcomers-queue.png)](docs/features/newcomers.md) | **[Acompanhamento de visitantes](docs/features/newcomers.md)** | Receba cartões públicos bilíngues com consentimento, faça a triagem de uma fila da equipe com escopo limitado e encaminhe correspondências exatas para Pessoas sem vazar anotações ou respostas. |
 | [![](docs/images/admin/onboarding.png)](docs/features/onboarding-readiness.md) | **[Prontidão para o lançamento](docs/features/onboarding-readiness.md)** | Uma lista de verificação bilíngue compartilhada pela configuração, pelo doctor e por cada administrador real, com confirmações do superadministrador para verificações manuais. |
 |  | **[Planejamento de cultos](docs/features/service-planning.md)** | Planeje um roteiro cronometrado, ensaios com as pessoas escaladas, disponibilidade dos membros, a busca por um horário em comum, calendários e e-mail automático. |
 |  | **[Pontuação de atividade](docs/features/activity-score.md)** | Combine atividades selecionadas ligadas a pessoas em pontuações de membros explicáveis e em um resumo de engajamento de toda a igreja. |
-| [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Aprendizado](docs/features/learning.md)** | Continue a escola bíblica dominical e o discipulado entre os encontros com vídeos bilíngues, arquivos, tarefas, questionários e status sincronizado com o provedor. |
+| [![](docs/images/learning/genesis-1-en.png)](docs/features/learning.md) | **[Cursos](docs/features/learning.md)** | Continue a escola bíblica dominical e o discipulado entre os encontros com vídeos bilíngues, arquivos, tarefas, questionários e status sincronizado com o provedor. |
 | [![](docs/images/admin/page-builder.png)](docs/features/page-builder.md) | **[Editor de páginas](docs/features/page-builder.md)** | Monte suas próprias páginas personalizadas arrastando e soltando — multilíngues, sempre no tema, e as páginas publicadas carregam sem nenhum JavaScript. Opcional; desativá-lo nunca quebra uma página que você já criou. |
 | [![](docs/images/admin/giving.png)](docs/features/giving.md) | **[Contribuições](docs/features/giving.md)** | Implementado: contribuições on-line pelo Stripe (modo de teste por padrão, ao vivo após a lista de verificação de entrada em produção), um livro-caixa offline para cheques e dinheiro e extratos anuais de contribuições. |
 | [![](docs/images/admin/registration.png)](docs/features/registration.md) | **[Inscrições](docs/features/registration.md)** | Implementado: inscrição gratuita em eventos no D1 ou no Supabase, perguntas personalizadas, lista de espera, etapas do evento e exportação da lista de participantes, além de pagamento pelo Stripe no Supabase, no mesmo modo do Stripe das Contribuições (verifique com uma pequena inscrição real antes de depender dele). |
@@ -360,11 +360,11 @@ o resto com um clique: as páginas, os links e os e-mails do módulo desaparecem
 
 ### Gestão da comunidade e fluxos de trabalho
 
-Os campi podem gerenciar diretamente os grupos e o acompanhamento dos membros. As comunhões opcionais acrescentam uma camada comunitária com participação independente e grupos subordinados. Os fluxos de trabalho reutilizáveis oferecem passos atribuídos, prazos, acompanhamento da conclusão e lembretes por e-mail da Cloudflare. Veja o [guia de fluxos de trabalho da comunidade](docs/features/community-workflows.md) para configuração, permissões e controles de envio.
+As unidades podem gerenciar diretamente os grupos e o acompanhamento dos membros. As comunhões opcionais acrescentam uma camada comunitária com participação independente e grupos subordinados. Os fluxos de trabalho reutilizáveis oferecem passos atribuídos, prazos, acompanhamento da conclusão e lembretes por e-mail da Cloudflare. Veja o [guia de fluxos de trabalho da comunidade](docs/features/community-workflows.md) para configuração, permissões e controles de envio.
 
-### Aprendizado além do domingo
+### Cursos além do domingo
 
-A versão 1.1 acrescenta o módulo opcional **Aprendizado** para a escola bíblica dominical,
+A versão 1.1 acrescenta o módulo opcional **Cursos** para a escola bíblica dominical,
 o discipulado e outros ministérios que continuam entre os encontros. Os alunos têm
 uma visão de curso bilíngue e com privacidade delimitada para vídeos não listados do YouTube, arquivos,
 tarefas e questionários. A entrega continua sendo de responsabilidade do provedor: o site
@@ -381,7 +381,7 @@ agendada e limitada alimentam apenas os metadados de atividade de que o Church4C
 |---|---|---|
 | [![Curso Gênesis 1 em inglês](docs/images/learning/genesis-1-en.png)](docs/images/learning/genesis-1-en.png) | [![Curso Gênesis 1 em chinês](docs/images/learning/genesis-1-zh.png)](docs/images/learning/genesis-1-zh.png) | [![Administração da conexão com o Google Classroom e o Canvas](docs/images/learning/admin-overview.png)](docs/images/learning/admin-overview.png) |
 
-Veja o **[guia do recurso Aprendizado](docs/features/learning.md)** para a configuração
+Veja o **[guia do recurso Cursos](docs/features/learning.md)** para a configuração
 do provedor, os limites de privacidade, os orçamentos de sincronização, a demonstração de Gênesis 1 e os
 requisitos separados de operação do Canvas e de código-fonte correspondente.
 
