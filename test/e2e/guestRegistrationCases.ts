@@ -7,6 +7,7 @@ import type { AppDb } from '../../src/lib/appDb';
 import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
+import { saveLocaleSettings } from '../../src/lib/localeSettings';
 import { completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
@@ -14,7 +15,7 @@ import { eventOverview } from '../../src/lib/regAdmin';
 import { demandOf, shortfall } from '../../src/lib/regAdminCore';
 import { createRegistration, promoteWaitlist, registrationInsertStatements } from '../../src/lib/regDb';
 import { t } from '../../src/lib/i18n';
-import { completeGivingContinuation } from '../../src/lib/identityBusinessContinuation';
+import { completeGivingContinuation, completeRegistrationContinuation } from '../../src/lib/identityBusinessContinuation';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckoutRequests';
 import upgradeGuide from '../../docs/upgrade.md?raw';
@@ -79,7 +80,7 @@ class Visitor {
   async submit(path: string, body: string) { return this.request(path, body); }
 
   /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
-  async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string; fields?: Array<[string, string]> }): Promise<string> {
+  async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string; fields?: Array<[string, string]>; locale?: string }): Promise<string> {
     const path = `/en/register/${eventId}`;
     if (guest.campus) this.select(guest.campus);
     const review = await (await this.submit(path, form([
@@ -89,9 +90,10 @@ class Visitor {
       ...(guest.fields ?? []),
       ...(guest.family ?? []).map((name, index) => [`person_name_${index + 1}`, name] as [string, string]),
     ]))).text();
-    const fields = hidden(review, '/api/identity/continuation/start').filter(([name]) => name !== 'step');
+    const fields = hidden(review, '/api/identity/continuation/start').filter(([name]) => name !== 'step')
+      .map(([name, value]): [string, string] => [name, name === 'locale' && guest.locale ? guest.locale : value]);
     const started = await this.submit('/api/identity/continuation/start', form([...fields, ['step', 'confirm']]));
-    expect(started.headers.get('location')).toBe('/en/identity/continue');
+    expect(started.headers.get('location')).toBe(`/${guest.locale ?? 'en'}/identity/continue`);
     expect(await this.page('/en/identity/continue')).toContain('We sent a one-time code to your email.');
     return fields.find(([name]) => name === 'identityIntentId')![1].toLowerCase();
   }
@@ -181,6 +183,14 @@ const northCampus = () => run("INSERT INTO campuses (id, slug, name, active) SEL
 
 const caseOf = (intentId: string) => all(`SELECT c.state, c.resolution FROM identity_account_review_cases c
   JOIN identity_business_intents i ON i.signup_operation_id = c.operation_id WHERE i.intent_id = ?1`, intentId);
+
+const challengeOf = async (intentId: string) => (await all<{ challenge: string }>(`SELECT c.public_id AS challenge FROM identity_business_intents i
+  JOIN identity_account_operations op ON op.operation_id = i.signup_operation_id JOIN identity_challenges c ON c.id = op.challenge_id WHERE i.intent_id = ?1`, intentId))[0].challenge;
+/** As after the upgrade that made Brazilian Portuguese a language of its own: what was `pt` is `pt-BR` now. */
+async function withBrazilian(use: (db: AppDb) => Promise<void>) {
+  await withDb((db) => saveLocaleSettings(db, ['en', 'pt-BR'], 'en'));
+  try { await withDb(use); } finally { await withDb((db) => saveLocaleSettings(db, ['en', 'zh'], 'en')); }
+}
 
 /**
  * Stands in for Stripe: nothing leaves this computer. It answers like the Checkout API, gives the same session for the
@@ -441,6 +451,18 @@ export function guestRegistrationCases(postgres: boolean) {
         const page = await again.page(location); expect(page).toContain(text); expect(page).not.toContain('You’re registered!');
         expect(await registrations(eventId)).toHaveLength(1);
       }
+    });
+
+    it.each(['a known', 'an unknown'])('registers %s guest who chose Portuguese before it became two languages', async (who) => {
+      const email = address('portuguese'); if (who === 'a known') await staffAdds(email);
+      const eventId = await newEvent(); const question = eventId * 10 + 1;
+      await run("INSERT INTO reg_questions (id, event_id, sort, type, required, scope) VALUES (?1, ?2, 1, 'text', 1, 'registration')", question, eventId);
+      await run("INSERT INTO reg_question_i18n (question_id, locale, label) VALUES (?1, 'en', 'Diet'), (?1, 'pt', 'Dieta')", question);
+      const intentId = await new Visitor().begin(eventId, { email, locale: 'pt', fields: [[String(question), 'Vegetariana']] });
+      const sent = { campusId: 1, intentId, publicId: await challengeOf(intentId), code: await codeOf(intentId), appOrigin: ORIGIN };
+      await run("UPDATE reg_question_i18n SET locale = 'pt-BR' WHERE locale = 'pt' AND question_id = ?1", question);
+      await withBrazilian(async (db) => { expect(await completeRegistrationContinuation(db, vars as never, sent)).toMatchObject({ status: 'done' }); });
+      expect(await all('SELECT locale FROM registrations WHERE event_id = ?1', eventId)).toEqual([{ locale: 'pt-BR' }]);
     });
 
     it.each(['a known', 'an unknown'])('keeps the phone number and the answers of %s guest', async (who) => {
@@ -1072,11 +1094,22 @@ export function guestRegistrationCases(postgres: boolean) {
         it('writes the note in the language of the donor, also in a process that has not loaded it yet', async () => {
           const email = address('giftde'); await staffAdds(email); const stripe = stubStripe();
           const { intentId, code } = await give(new Visitor(), await fund(7800 + ++serial), email, 'de');
-          const [{ challenge }] = await all<{ challenge: string }>(`SELECT c.public_id AS challenge FROM identity_business_intents i
-            JOIN identity_account_operations op ON op.operation_id = i.signup_operation_id JOIN identity_challenges c ON c.id = op.challenge_id WHERE i.intent_id = ?1`, intentId);
+          const challenge = await challengeOf(intentId);
           expect(t('de', 'give.checkout.noStatement')).toContain(NOTE);
           expect(await withDb((db) => completeGivingContinuation(db, vars as never, { campusId: 1, intentId, publicId: challenge, code }))).toMatchObject({ status: 'redirect', guest: true });
           expect(stripe.sessions[0].sent['custom_text[submit][message]']).toContain('Spendenbescheinigung');
+        });
+
+        it('sends a gift that began as Portuguese to Stripe in Brazilian Portuguese, with its pages and texts', async () => {
+          const email = address('giftpt'); await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          await run("INSERT INTO fund_i18n (fund_id, locale, name, campus_id) VALUES (?1, 'pt-BR', 'Ofertas', 1)", fundId);
+          const { intentId, code } = await give(new Visitor(), fundId, email, 'pt'); const publicId = await challengeOf(intentId);
+          await withBrazilian(async (db) => {
+            expect(await completeGivingContinuation(db, vars as never, { campusId: 1, intentId, publicId, code })).toMatchObject({ status: 'redirect', guest: true });
+          });
+          const { sent } = stripe.sessions[0];
+          expect(sent['custom_text[submit][message]']).toContain('em um extrato anual'); expect(JSON.stringify(sent)).toContain('Ofertas');
+          expect(sent.success_url).toContain('/pt-BR/give/thanks?'); expect(sent.cancel_url).toContain('/pt-BR/give');
         });
 
         it('says that the code was right when Stripe refuses or the fund was closed', async () => {
