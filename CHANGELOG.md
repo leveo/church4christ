@@ -10,6 +10,21 @@ than published to npm.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
+  or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
+  queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
+  longer reads that a card was received when it was not. A double click stores one card. The form, the queue
+  and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
+  changing the status of a card and creating a visitor from it work again, and cards can be assigned to people who have the
+  Newcomers grant in that campus. On Cloudflare D1, a card that is assigned to somebody can be given to another person;
+  before, this failed. The form names the country code that it adds to a phone number. A contact with many cards shows its
+  first 25 matches, and a required question that was added while the form was open is asked before the card is stored.
+  Operator impact: no database migration.
+  Churches outside the US and Canada should set the default country calling code; see the
+  [upgrade notes](docs/upgrade.md#newcomer-cards).
+
 ## [1.9.3] - 2027-01-01
 
 Upgrading from 1.9.2: see [Upgrading 1.9.2 to 1.9.3](docs/upgrade.md#upgrading-192-to-193).
