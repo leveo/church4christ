@@ -1602,6 +1602,10 @@ If it returns nothing, you are done. Otherwise a super administrator sees these 
 the staff of that campus. The upgrade does not change them. They still count for the limits of the event and its ticket types when a guest
 registers. The staff of that campus do not see them until they are corrected, so its list can show free places although the event is full.
 
+As long as an event has such earlier registrations and a waitlist, a cancellation can move up the next person of one campus only,
+and may go over the limit of the event or of a ticket type. This was so before. Until the registrations are corrected, a super
+administrator should check the waitlist of such an event with **All campuses** selected.
+
 ### Newcomer cards
 
 **Who should check.** Churches that use Newcomers. There is no database migration.
