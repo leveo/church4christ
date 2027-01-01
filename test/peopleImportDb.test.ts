@@ -1288,7 +1288,7 @@ describe('commitPeopleImport SQL safety and maximum model', () => {
       dependents: 0,
     });
     expect(db.batchCalls).toBe(1);
-    expect(db.lastBatchSize).toBe(900);
+    expect(db.lastBatchSize).toBe(1_100);
     expect(await importTableCounts()).toEqual({ people: 200, households: 100, members: 200 });
     const { results } = await env.DB.prepare(`
       SELECT h.name, COUNT(*) AS member_count,

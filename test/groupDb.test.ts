@@ -193,12 +193,13 @@ describe('join requests', () => {
 });
 
 describe('searchPeopleForGroup', () => {
-  it('matches name/email case-insensitively and escapes LIKE wildcards', async () => {
-    const hits = await searchPeopleForGroup(env.DB, 'PERSON 2');
-    expect(hits.map((h) => h.email)).toEqual(['p2@example.com']);
+  it('matches the name case-insensitively and takes % literally', async () => {
+    const id = await createGroup(env.DB, G);
+    const hits = await searchPeopleForGroup(env.DB, id, 'PERSON 2');
+    expect(hits.map((h) => h.email)).toEqual(['***@example.com']);
     // A literal '%' matches itself — nothing here has one.
-    expect(await searchPeopleForGroup(env.DB, '%')).toHaveLength(0);
-    expect(await searchPeopleForGroup(env.DB, '  ')).toHaveLength(0);
+    expect(await searchPeopleForGroup(env.DB, id, 'on%2')).toHaveLength(0);
+    expect(await searchPeopleForGroup(env.DB, id, '  ')).toHaveLength(0);
   });
 });
 

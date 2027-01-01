@@ -26,6 +26,12 @@ name are the same person.
 4. **Claim or sign in.** Anonymous claims and new accounts use a short-lived email OTP.
    Successful verification still rechecks the owner, Person status, version, and session epoch
    so an old code cannot survive a privilege reduction, logout, or concurrent change.
+   A new account is compared by its confirmed email address only. If the address belongs to a
+   profile or a household, also to a deleted one or in the past, or to a Planning Center
+   record, the request goes to review. Earlier gifts and registrations stay unattached: each
+   needs its own proof, and an account that is newer than the record is not one. **My events**
+   lists registrations with the confirmed address of the account, as before. If the name and
+   email index is not up to date, the page asks for the same code again.
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in
@@ -77,6 +83,16 @@ Rate limiting is an abuse-control layer. Operators must also protect email deliv
 administrator accounts, and Worker secrets, and respond to unusual claims, recovery vetoes,
 and the review backlog.
 
+## When somebody is deleted in Planning Center
+
+With the optional [Planning Center synchronization](../deploy.md#9-optional-configure-planning-center-synchronization),
+a person deleted there keeps everything here: the account and sign-in, campus membership, contacts and all records.
+Only the link between the two records is marked as deleted, with a receipt. Nothing is hidden. If the person is
+restored in Planning Center, the link comes back only if the details still fit the same church person; otherwise it waits
+in review, and somebody has to decide. No page shows the open cases yet. A person merged into another profile
+there loses the link in the same way; if both profiles belonged to different church people, a review case opens, and
+nothing is merged automatically.
+
 ## Migration boundaries
 
 | Migration | Provided boundary |
@@ -91,6 +107,7 @@ and the review backlog.
 | 0035 | Anonymous Giving/Registration OTP continuation and minimal business payloads |
 | 0036 | Restricted merge handlers, per-row sealed journals, bound approvals, atomic execution, and drift-protected 24-hour rollback |
 | 0037 | Optional read-only Planning Center connections, sync jobs, webhook receipts, mappings, and merger evidence |
+| 0060 (D1), 0054 (Supabase) | New accounts compared by the confirmed email address |
 
 ### Merge execution and 24-hour rollback
 

@@ -50,6 +50,12 @@ than published to npm.
   no longer promise a sermon search, an event calendar or a live check-in roster. The Chinese part of every edition README now
   has the same limits as the English, such as when paid events need Supabase and Stripe. The small groups texts now say
   how to add a member who has no active profile.
+- **Team leaders see the contact details of the people they work with.** On a person's profile, a team leader sees email
+  and phone for active members of a team they lead, and for people with a pending application or an upcoming assignment
+  there. Teams, serving history and dates away are shown as before, and administrators keep what they see. On a team's page the
+  site sends the invitation to a suggested volunteer, also when the People module is off, and that list shows names only.
+  Operator impact: no database migration. Tell team leaders to use **Invite to serve**; see the
+  [people guide](docs/features/people-households.md#how-your-team-uses-it).
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
@@ -77,6 +83,42 @@ than published to npm.
   explain how, and what to do about older ones.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+- **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
+  only. People who were told that the church needs to review their request can sign up again: they are let in, without
+  help from staff, unless a profile, a household, an account or a Planning Center record has the address. Earlier gifts and
+  registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
+  code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
+  card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
+  Operator impact: apply D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql` before deploying; see the
+  [upgrade notes](docs/upgrade.md#sign-up-and-people-the-church-already-knows).
+- **The import guide says what is true about sign-in.** An imported person cannot sign in, also when `active` is `true`. The guide now
+  explains [what the church can do](docs/features/people-households.md#imported-people-and-sign-in).
+- **The people search in groups shows a shortened email address.** On a group's manage page and on its admin page,
+  search by name, with at least two letters (one character for Chinese, Japanese and Korean), or by a complete email
+  address, up to 60 times in ten minutes. Only people the search can list (active adults of the group's campus) can be
+  added as an existing person. Add a child, known by household role or birthday, by name only.
+  A group leader can enter up to 30 new people with an email or phone number in an hour, staff who manage groups up to
+  300; adding by name only has no limit. Operator impact: no database migration. Tell
+  group leaders about the new search; see the [groups guide](docs/features/groups.md#how-your-team-uses-it).
+- **An attendance link stops working when the person no longer leads the group**, when the group is deleted, or when the
+  person's account is switched off. Otherwise it works for 72 hours as before.
+  The signed-in attendance sheet of a deleted group is closed too. Operator impact: no database migration.
+- **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
+  Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
+  over. A deletion removes only the link; the person's account, membership and records in the church stay. One
+  connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
+  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
+  `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
+  connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
+  Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
+  in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
+  read. Nobody counts as deleted only because a list left them out.
+- **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
+  case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
+  in review instead of moving, also after a deletion or with a new connection. No page shows or decides such cases yet, see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
 
 ## [1.9.2] - 2026-12-31
 
