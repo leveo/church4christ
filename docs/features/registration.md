@@ -212,7 +212,8 @@ then depends on the address:
   not signed in, gets no account, and is not linked to anybody. The confirmation email and its private link work as
   usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
 
-In the third case a **paid event** cannot be finished online yet: the page says that the code was right and asks the guest to
+This works for free and for paid events. For a paid event the guest goes on to Stripe, and the place is held as **Pending** until
+Stripe answers. If the event closed in the meantime or Stripe refuses the payment page, the page says that the code was right and asks the guest to
 contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
 
 If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is

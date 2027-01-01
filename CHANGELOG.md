@@ -12,12 +12,12 @@ than published to npm.
 
 ### Fixed
 
-- **Guests can register for a free event with an address that the church already has.** When staff had added or imported the
+- **Guests can register with an address that the church already has.** When staff had added or imported the
   person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
   right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,
   a sign-in or a link to the known person, and the guest gets the usual confirmation. Staff who may open People see
-  **May be somebody you know** on it. If the event filled up in the meantime, the page says so. Paid events and gifts cannot be finished
-  online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
+  **May be somebody you know** on it. If the event filled up in the meantime, the page says so. For a paid event the guest
+  pays at Stripe as usual. Gifts cannot be finished online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
   Registrations of guests who confirm their address with a code now also belong to the campus of the event. Before, they were stored under the main
   campus, so staff of another campus did not see them and the private link did not open.
   Operator impact: no database migration. Earlier tries were not stored; the

@@ -1556,9 +1556,9 @@ This part needs no database migration and no new setting.
 **Who should check.** Churches that use Registration. There is no database migration.
 
 **What changes.** A guest who registered with an address that the church already had, for example from People, an import or a visitor
-card, was told that the right code was invalid, and nothing was stored. A registration for a free event is now stored
+card, was told that the right code was invalid, and nothing was stored. The registration is now stored
 without a link to a person, and staff who may open People see **May be somebody you know** on it. See the
-[registration guide](features/registration.md#signing-up). For a paid event or a gift, the page now asks such a guest to
+[registration guide](features/registration.md#signing-up). For a gift, the page now asks such a guest to
 contact the church office.
 
 **What to do once.** Earlier tries cannot be brought back. This query only reads, and counts them for each event (D1 and
@@ -1576,15 +1576,15 @@ JOIN reg_events e ON e.id = c.event_id
 LEFT JOIN reg_event_i18n t ON t.event_id = e.id AND t.locale = 'en'
 WHERE c.state = 'review' AND NOT EXISTS (
   SELECT 1 FROM registrations r WHERE r.event_id = c.event_id
-    AND (lower(r.email) = o.normalized_email OR r.submission_key = 'continuation:' || c.intent_id))
+    AND (lower(r.email) = o.normalized_email
+      OR r.submission_key IN ('continuation:' || c.intent_id, 'checkout:' || c.checkout_request_id)))
 GROUP BY e.id, e.starts_at, t.title
 ORDER BY e.starts_at, e.id;
 ```
 
 If it returns nothing, you are done. For an event that is still to come, expect that some people believe they are registered: ask at
 the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
-turned away, so the number can include them. After the upgrade, the query also counts guests of paid events who were asked
-to contact the office, and guests who were told that the event is full.
+turned away, so the number can include them. After the upgrade, the query also counts guests who were told that the event is full.
 
 **Several campuses.** Registrations of guests who confirmed their address with a code were stored under the main campus, also for an
 event of another campus, so staff of that campus did not see them. New ones are stored under the campus of the event. This query only reads, and

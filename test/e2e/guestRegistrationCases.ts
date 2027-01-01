@@ -2,7 +2,7 @@
 // a person, nobody is signed in, and staff see that it may be somebody they know. Through the pages of the built
 // site, on D1 (test/e2e) and PostgreSQL (test/e2e-pg). Made-up data.
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
@@ -171,6 +171,49 @@ async function householdAddress(email: string, name = 'Shared Home', campus = 1)
 
 const northCampus = () => run("INSERT INTO campuses (id, slug, name, active) SELECT 7, 'north', 'North', 1 WHERE NOT EXISTS (SELECT 1 FROM campuses WHERE id = 7)");
 
+const caseOf = (intentId: string) => all(`SELECT c.state, c.resolution FROM identity_account_review_cases c
+  JOIN identity_business_intents i ON i.signup_operation_id = c.operation_id WHERE i.intent_id = ?1`, intentId);
+
+/**
+ * Stands in for Stripe: nothing leaves this computer. It answers like the Checkout API, gives the same session for the
+ * same idempotency key, and sends the signed event of a paid session to the site.
+ */
+function stubStripe() {
+  const sessions: Array<Record<string, unknown> & { url: string; sent: Record<string, string> }> = [];
+  const state = { sessions, keys: [] as string[], answer: 'ok' as 'ok' | 'none' | 'refused', paid };
+  const byKey = new Map<string, (typeof sessions)[number]>();
+  vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) !== 'https://api.stripe.com/v1/checkout/sessions') throw new Error(`unexpected request to ${String(url)}`);
+    const key = new Headers(init?.headers).get('idempotency-key')!; state.keys.push(key);
+    if (state.answer === 'none') throw new TypeError('network');
+    if (state.answer === 'refused') return Response.json({ error: { type: 'invalid_request_error', message: 'refused' } }, { status: 400 });
+    let session = byKey.get(key);
+    if (!session) {
+      const sent = Object.fromEntries(new URLSearchParams(String(init?.body)));
+      const id = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
+      const total = Object.keys(sent).filter((name) => name.endsWith('[quantity]'))
+        .reduce((sum, name) => sum + Number(sent[name]) * Number(sent[name.replace('[quantity]', '[price_data][unit_amount]')]), 0);
+      session = { id, url: `https://checkout.stripe.com/c/pay/${id}`, object: 'checkout.session', mode: 'payment', livemode: false, status: 'open',
+        payment_status: 'unpaid', payment_intent: null, amount_total: total, currency: sent['line_items[0][price_data][currency]'], customer: null,
+        metadata: Object.fromEntries(Object.entries(sent).flatMap(([name, value]) => { const match = /^metadata\[(.+)\]$/.exec(name); return match ? [[match[1], value]] : []; })), sent };
+      byKey.set(key, session); sessions.push(session);
+    }
+    return Response.json(session);
+  });
+  async function paid(index: number) {
+    const { sent, ...session } = sessions[index]; const bytes = (text: string) => new TextEncoder().encode(text);
+    const at = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ id: `evt_${crypto.randomUUID().replaceAll('-', '')}`, object: 'event', api_version: '2024-06-20', created: at, livemode: false,
+      type: 'checkout.session.completed', data: { object: { ...session, status: 'complete', payment_status: 'paid', payment_intent: `pi_${String(session.id).slice(8)}`,
+        customer_details: { email: sent.customer_email } } } });
+    const key = await crypto.subtle.importKey('raw', bytes(vars.STRIPE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const signature = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(`${at}.${body}`)))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    const response = await send(`${ORIGIN}/api/stripe/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${at},v1=${signature}` }, body, redirect: 'manual' });
+    expect(response.status).toBe(200);
+  }
+  return state;
+}
+
 /** The event page as staff see it: what the hint of this registration says, or null. */
 async function hint(eventId: number, as: { cookie: string }, suffix = ''): Promise<{ text: string; html: string } | null> {
   const response = await get(`/admin/registration/${eventId}${suffix}`, as);
@@ -223,8 +266,7 @@ export function guestRegistrationCases(postgres: boolean) {
         const manage = await post('/api/register/manage', JSON.stringify({ token: tokenOf(location), locale: 'en', action: 'view' }), { 'content-type': 'application/json' });
         expect(manage.status).toBe(200);
         // Nobody has to decide about a sign-up that was never asked for.
-        expect(await all(`SELECT c.state, c.resolution FROM identity_account_review_cases c JOIN identity_business_intents i ON i.signup_operation_id = c.operation_id WHERE i.intent_id = ?1`, intentId))
-          .toEqual([{ state: 'dismissed', resolution: 'guest_registration' }]);
+        expect(await caseOf(intentId)).toEqual([{ state: 'dismissed', resolution: 'guest_registration' }]);
         expect(await (await get(`/admin/registration/${eventId}`, await superAdmin())).text()).toContain(email);
       }
     });
@@ -643,15 +685,88 @@ export function guestRegistrationCases(postgres: boolean) {
     });
 
     if (postgres) {
-      it('sends a known guest of a paid event or with a gift to the church office', async () => {
-        const email = address('paid'); await staffAdds(email);
-        const eventId = await newEvent({ price: 1500 }); const visitor = new Visitor();
-        const code = await codeOf(await visitor.begin(eventId, { email }));
-        expect(await visitor.enter(code)).toBe('/en/identity/continue?error=office');
-        const page = await visitor.page('/en/identity/continue?error=office');
-        expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
-        expect(await registrations(eventId)).toHaveLength(0); expect(sessionOf(visitor)).toBe(false);
+      describe('paid events', () => {
+        afterEach(() => { vi.unstubAllGlobals(); });
 
+        it.each(known)('sends the guest to Stripe and confirms after the payment: an address that %s', async (_, prepare) => {
+          const email = address('paid'); await prepare(email);
+          for (const family of [undefined, ['Kid One', 'Kid Two']]) {
+            const people = family ? 3 : 1; const stripe = stubStripe();
+            await run('DELETE FROM email_log');
+            const eventId = await newEvent({ price: 1500, capacity: 10 }); const before = await identities();
+            const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email, family });
+            expect(await visitor.enter(await codeOf(intentId))).toBe(stripe.sessions[0].url);
+            expect(sessionOf(visitor)).toBe(false);
+            expect(stripe.sessions).toHaveLength(1);
+            expect(stripe.sessions[0]).toMatchObject({ amount_total: 1500 * people, sent: { customer_email: email } });
+            expect(await registrations(eventId)).toMatchObject([{ person_id: null, name: 'Typed Name', email, status: 'pending', party_size: people }]);
+            expect(await all('SELECT DISTINCT a.person_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId)).toEqual([{ person_id: null }]);
+            expect(await caseOf(intentId)).toEqual([{ state: 'dismissed', resolution: 'guest_registration' }]);
+            expect(await mails(email)).toEqual(['identitySignupOtp']);
+
+            await stripe.paid(0);
+            await expect.poll(async () => (await registrations(eventId))[0].status, { timeout: 15_000 }).toBe('confirmed');
+            await expect.poll(() => mails(email), { timeout: 15_000 }).toEqual(['identitySignupOtp', 'regConfirm']);
+            expect(await registrations(eventId)).toMatchObject([{ person_id: null, party_size: people }]);
+            expect(await identities()).toEqual(before);
+          }
+        });
+
+        it('holds one place and one payment when the same code arrives twice, one after the other or together', async () => {
+          const email = address('paidtwice'); await staffAdds(email); const stripe = stubStripe();
+          for (const together of [false, true]) {
+            const eventId = await newEvent({ price: 1500, capacity: 1 }); const one = new Visitor(); const code = await codeOf(await one.begin(eventId, { email })); const two = new Visitor(one);
+            const places = together ? await Promise.all([one.enter(code), two.enter(code)]) : [await one.enter(code), await two.enter(code)];
+            expect(await registrations(eventId)).toHaveLength(1);
+            expect(new Set(places.filter((place) => place !== '/en/identity/continue?error=waiting'))).toEqual(new Set([stripe.sessions.at(-1)!.url]));
+          }
+          expect(stripe.sessions).toHaveLength(2);
+        });
+
+        it('finishes with the same code after Stripe did not answer', async () => {
+          const email = address('offline'); await staffAdds(email); const stripe = stubStripe(); stripe.answer = 'none';
+          const eventId = await newEvent({ price: 1500 }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
+          expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting');
+          expect(await registrations(eventId)).toMatchObject([{ status: 'pending', person_id: null }]);
+          stripe.answer = 'ok';
+          expect(await visitor.enter(code)).toBe(stripe.sessions[0].url);
+          expect(stripe.keys[0]).toBe(stripe.keys.at(-1));
+          expect(await registrations(eventId)).toHaveLength(1);
+        });
+
+        it('gives the place back and asks the guest to contact the office when Stripe refuses', async () => {
+          const email = address('refused'); await staffAdds(email); const stripe = stubStripe(); stripe.answer = 'refused';
+          const eventId = await newEvent({ price: 1500, capacity: 1 }); const visitor = new Visitor();
+          expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email })))).toBe('/en/identity/continue?error=office');
+          const page = await visitor.page('/en/identity/continue?error=office');
+          expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
+          expect(await registrations(eventId)).toMatchObject([{ status: 'cancelled', person_id: null }]);
+        });
+
+        it.each(['a known', 'an unknown'])('tells %s guest that the event is full, also with a waiting list', async (who) => {
+          const stripe = stubStripe();
+          for (const waitlist of [false, true]) {
+            const email = address('paidfull'); if (who === 'a known') await staffAdds(email);
+            const eventId = await newEvent({ price: 1500, capacity: 1, waitlist }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
+            await run(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, submission_key, party_size)
+              VALUES (?1, 'Quick Guest', 'quick@example.test', 'confirmed', 1500, 'usd', ?2, 1)`, eventId, crypto.randomUUID());
+            expect(await visitor.enter(code)).toBe(`/en/register/${eventId}?error=full`);
+            expect(await registrations(eventId)).toHaveLength(1);
+          }
+          expect(stripe.sessions).toHaveLength(0);
+        });
+
+        it('stays in the campus of the event, and shows the hint', async () => {
+          await northCampus(); const email = address('paidnorth'); await householdAddress(email, 'North Home', 7); const stripe = stubStripe();
+          const eventId = await newEvent({ price: 1500, campus: 7 }); const visitor = new Visitor();
+          expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email, campus: 'north', family: ['Kid One'] })))).toBe(stripe.sessions[0].url);
+          expect(await all('SELECT DISTINCT r.campus_id AS r, a.campus_id AS a FROM registrations r JOIN reg_attendees a ON a.registration_id = r.id WHERE r.event_id = ?1', eventId)).toEqual([{ r: 7, a: 7 }]);
+          expect((await hint(eventId, await superAdmin(), '?campus=north'))?.text).toBe(`${HINT} Household: North Home`);
+        });
+      });
+
+      it('sends a known guest with a gift to the church office', async () => {
+        const email = address('gift'); await staffAdds(email);
         await run("INSERT INTO funds (id, fund_number, active, sort) VALUES (7701, '7701', 1, 1) ON CONFLICT DO NOTHING");
         await run("INSERT INTO fund_i18n (fund_id, locale, name) VALUES (7701, 'en', 'General') ON CONFLICT DO NOTHING");
         const giver = new Visitor(); const fields = hidden(await giver.page('/en/give'), '/api/identity/continuation/start');
@@ -659,6 +774,8 @@ export function guestRegistrationCases(postgres: boolean) {
         const gift = fields.find(([name]) => name === 'checkoutRequestId')![1].toLowerCase();
         expect(await giver.enter(await codeOf(gift))).toBe('/en/identity/continue?error=office');
         expect(sessionOf(giver)).toBe(false);
+        const page = await giver.page('/en/identity/continue?error=office');
+        expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
       });
     }
   });

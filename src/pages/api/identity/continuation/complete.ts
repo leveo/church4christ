@@ -49,7 +49,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       await sendConfirmation(vars, locals.rawDb, result.registrationId, { manageToken: result.manageToken });
     }
     // A guest registration has no account, so nobody is signed in.
-    if ('guest' in result && result.guest) {
+    if ('guest' in result && result.guest && result.status !== 'waiting') {
       headers.append('set-cookie', clearIdentityContinuationCookieHeader(import.meta.env.PROD));
       return businessRedirect(pending, result, locale, headers, locals.campus?.slug);
     }
