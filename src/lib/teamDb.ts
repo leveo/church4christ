@@ -341,6 +341,8 @@ const lockTeam = (db: AppDb, teamId: number): AppStatement =>
 /** PostgreSQL: the profile and its campuses stay as they are until the change is saved. D1 runs one change at a time. */
 const lockPerson = (db: AppDb, personId: number): AppStatement[] => (db.supportsRowLocks
   ? [
+      // First the lock that the triggers on these tables take, so that everybody waits in the same order.
+      unscopedDatabase(db).prepare('SELECT pg_advisory_xact_lock(CAST(? AS BIGINT))').bind(personId),
       unscopedDatabase(db).prepare('SELECT id FROM people WHERE id = ? FOR SHARE').bind(personId),
       unscopedDatabase(db).prepare('SELECT campus_id FROM campus_memberships WHERE person_id = ? FOR SHARE').bind(personId),
     ]
@@ -415,6 +417,7 @@ const ofTeam = (db: AppDb): string =>
 export async function removeTeamMember(db: AppDb, teamId: number, personId: number, actorId: number): Promise<void> {
   const all = unscopedDatabase(db);
   await db.batch([
+    ...lockPerson(db, personId),
     lockTeam(db, teamId),
     all
       .prepare(
@@ -477,9 +480,10 @@ export async function getTeamCandidate(
   return row && { ...row, young: Number(row.young) };
 }
 
+/** Only an active person who belongs to the campus of the team becomes its leader. */
 export async function setTeamLeader(db: AppDb, teamId: number, personId: number, isLeader: boolean): Promise<void> {
   await unscopedDatabase(db)
-    .prepare(`UPDATE team_members SET is_leader = ? WHERE team_id = ? AND person_id = ?${ofTeam(db)}`)
+    .prepare(`UPDATE team_members SET is_leader = ? WHERE team_id = ? AND person_id = ?${ofTeam(db)}${isLeader ? ` AND ${canJoin('team_members.person_id', 'team_members.team_id', true)}` : ''}`)
     .bind(isLeader ? 1 : 0, teamId, personId)
     .run();
 }
@@ -563,7 +567,7 @@ export async function listPendingApplicationsForTeams(
               COALESCE(tm_l.name, tm_d.name) AS team_name,
               COALESCE(pos_l.name, pos_d.name) AS position_name,
               ta.message AS message, ta.status AS status, ta.created_at AS created_at,
-              EXISTS(SELECT 1 FROM gift_results gr WHERE gr.person_id = ta.person_id) AS has_gifts
+              EXISTS(SELECT 1 FROM gift_results gr WHERE gr.person_id = ta.person_id AND gr.campus_id = tm.campus_id) AS has_gifts
        ${pendingApplications(db)}
        ${tmJ.joins}
        LEFT JOIN positions pos ON pos.id = ta.position_id
@@ -956,7 +960,7 @@ export interface PlanFill {
 
 /** Per-plan filled/needed totals for the plans list. */
 export async function listPlanFills(db: AppDb, planIds: number[]): Promise<PlanFill[]> {
-  return queryInChunks(planIds, (marks, chunk) => db
+  return queryInChunks(planIds, (marks, chunk) => unscopedDatabase(db)
     .prepare(
       `SELECT pp.plan_id AS plan_id, SUM(pp.needed) AS needed,
               SUM(MIN(pp.needed,
@@ -964,6 +968,7 @@ export async function listPlanFills(db: AppDb, planIds: number[]): Promise<PlanF
                  WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                    AND ra.status != 'D' AND ra.deleted_at IS NULL))) AS filled
        FROM plan_positions pp
+       JOIN plans ON plans.id = pp.plan_id${inCampus(db, 'plans.campus_id')}
        WHERE pp.plan_id IN (${marks})
        GROUP BY pp.plan_id`,
     )

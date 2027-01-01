@@ -1657,5 +1657,17 @@ WHERE campus_id <> (SELECT tm.campus_id FROM teams tm WHERE tm.id = team_members
 ```
 
 Then run the first query again. Only entries of the kind `team of another campus` can be left: a position on a schedule of a different
-campus. Open that plan with **All campuses** selected, remove the people there, and schedule them on a plan of their own campus.
+campus. New dates do not copy such positions. Open that plan with **All campuses** selected, remove the people there, and schedule them
+on a plan of their own campus. Then this statement removes those positions. It leaves every position that still has people:
+
+```sql
+-- remove-positions-of-other-campuses
+DELETE FROM plan_positions
+WHERE EXISTS (SELECT 1 FROM plans p, positions pos, teams tm
+              WHERE p.id = plan_positions.plan_id AND pos.id = plan_positions.position_id AND tm.id = pos.team_id
+                AND tm.campus_id <> p.campus_id)
+  AND NOT EXISTS (SELECT 1 FROM roster_assignments ra
+                  WHERE ra.plan_id = plan_positions.plan_id AND ra.position_id = plan_positions.position_id AND ra.deleted_at IS NULL);
+```
+
 Also look at the upcoming plans in the list, because a position can have more people than it needs.

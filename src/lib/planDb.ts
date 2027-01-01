@@ -18,7 +18,6 @@
 import type { AppDb, AppStatement } from './appDb';
 import { hasAreaAccess } from './adminAreas';
 import { inCampus, unscopedDatabase } from './campusScope';
-import { recordCampusDb } from './staffCampus';
 import { i18nJoin } from './db';
 import { editorialEligible } from './editorialLocale';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
@@ -74,24 +73,35 @@ export async function canEditPosition(db: AppDb, user: SessionUser, positionId: 
 
 // ── Plan creation & weekly generation ──
 
-/** Revive-or-create against UNIQUE(service_type_id, plan_date). Returns the id. */
-export async function createPlan(db: AppDb, args: CreatePlanArgs): Promise<number> {
-  const { serviceTypeId, planDate, title = null, series = null } = args;
-  db = await recordCampusDb(db, 'service_types', serviceTypeId);
-  await db
+/** Writes a plan with the campus of its service type, also over a row from an earlier version; null when the type is not in reach. */
+async function writePlan(db: AppDb, serviceTypeId: number, planDate: string, text?: { title: string | null; series: string | null }): Promise<number | null> {
+  if (serviceTypeId > MAX_ID) return null;
+  const row = await unscopedDatabase(db)
     .prepare(
-      `INSERT INTO plans (service_type_id, plan_date, title, series) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(service_type_id, plan_date)
-       DO UPDATE SET deleted_at = NULL, title = excluded.title, series = excluded.series`,
+      `INSERT INTO plans (campus_id, service_type_id, plan_date, title, series)
+       SELECT st.campus_id, st.id, CAST(?2 AS TEXT), CAST(?3 AS TEXT), CAST(?4 AS TEXT) FROM service_types st
+       WHERE st.id = ?1 AND st.deleted_at IS NULL${inCampus(db, 'st.campus_id')}
+       ON CONFLICT(service_type_id, plan_date) DO UPDATE SET campus_id = excluded.campus_id, deleted_at = NULL${
+         text ? ', title = excluded.title, series = excluded.series' : ''}
+       RETURNING id`,
     )
-    .bind(serviceTypeId, planDate, title, series)
-    .run();
-  const row = await db
-    .prepare(`SELECT id FROM plans WHERE service_type_id = ? AND plan_date = ?`)
-    .bind(serviceTypeId, planDate)
+    .bind(serviceTypeId, planDate, text?.title ?? null, text?.series ?? null)
     .first<{ id: number }>();
-  return row!.id;
+  return row?.id ?? null;
 }
+
+/** Revive-or-create against UNIQUE(service_type_id, plan_date). Returns the id, or null when the service type is not in the campus of `db`. */
+export async function createPlan(db: AppDb, args: CreatePlanArgs): Promise<number | null> {
+  return writePlan(db, args.serviceTypeId, args.planDate, { title: args.title ?? null, series: args.series ?? null });
+}
+
+/** SQL: the needs of a plan, with a position that belongs to a team of the campus of that plan. */
+const fittingNeeds = (plan: string) => `plan_positions pp
+             JOIN plans source ON source.id = pp.plan_id
+             JOIN service_types fit ON fit.id = source.service_type_id
+             JOIN positions pos ON pos.id = pp.position_id AND pos.deleted_at IS NULL
+             JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL AND tm.campus_id = fit.campus_id
+             WHERE pp.plan_id = ${plan}`;
 
 /**
  * Create a plan for every `weekday` (0=Sun..6=Sat) from the next occurrence
@@ -107,46 +117,37 @@ export async function ensureWeeklyPlans(
   throughDate: string,
   now: Date = new Date(),
 ): Promise<number> {
-  db = await recordCampusDb(db, 'service_types', serviceTypeId);
+  const all = unscopedDatabase(db); // the plans follow from the service type
   const today = todayInTz(TZ, now);
   const cap = addDays(today, 370);
   if (throughDate > cap) throughDate = cap;
   let created = 0;
   for (let d = nextWeekday(today, weekday); d <= throughDate; d = addDays(d, 7)) {
-    await db
-      .prepare(
-        `INSERT INTO plans (service_type_id, plan_date) VALUES (?1, ?2)
-         ON CONFLICT(service_type_id, plan_date) DO UPDATE SET deleted_at = NULL`,
-      )
-      .bind(serviceTypeId, d)
-      .run();
-    const plan = (await db
-      .prepare(`SELECT id FROM plans WHERE service_type_id = ? AND plan_date = ?`)
-      .bind(serviceTypeId, d)
-      .first<{ id: number }>())!;
+    const planId = await writePlan(db, serviceTypeId, d);
+    if (planId === null) return 0;
 
-    const hasNeeds = await db
+    const hasNeeds = await all
       .prepare(`SELECT 1 AS one FROM plan_positions WHERE plan_id = ? LIMIT 1`)
-      .bind(plan.id)
+      .bind(planId)
       .first<{ one: number }>();
     if (!hasNeeds) {
       // Template = nearest earlier plan of this type that has needs.
-      const template = await db
+      const template = await all
         .prepare(
           `SELECT plans.id FROM plans
            WHERE plans.service_type_id = ?1 AND plans.plan_date < ?2 AND plans.deleted_at IS NULL
-             AND EXISTS (SELECT 1 FROM plan_positions WHERE plan_positions.plan_id = plans.id)
+             AND EXISTS (SELECT 1 FROM ${fittingNeeds('plans.id')})
            ORDER BY plans.plan_date DESC LIMIT 1`,
         )
         .bind(serviceTypeId, d)
         .first<{ id: number }>();
       if (template) {
-        await db
+        await all
           .prepare(
-            `INSERT INTO plan_positions (plan_id, position_id, needed, open_signup)
-             SELECT ?1, position_id, needed, open_signup FROM plan_positions WHERE plan_id = ?2`,
+            `INSERT INTO plan_positions (campus_id, plan_id, position_id, needed, open_signup)
+             SELECT tm.campus_id, CAST(?1 AS INTEGER), pp.position_id, pp.needed, pp.open_signup FROM ${fittingNeeds('?2')}`,
           )
-          .bind(plan.id, template.id)
+          .bind(planId, template.id)
           .run();
       }
       created++;
@@ -234,7 +235,7 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
 
   const stJ = i18nJoin('service_type_i18n', 'st', 'service_type_id', ['name'], 'en');
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], 'en');
-  const { results: doubles } = await db
+  const { results: doubles } = await unscopedDatabase(db)
     .prepare(
       `SELECT COALESCE(st_l.name, st_d.name) AS st_name,
               COALESCE(pos_l.name, pos_d.name) AS pos_name
@@ -245,7 +246,7 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
        JOIN positions pos ON pos.id = ra.position_id
        ${posJ.joins}
        WHERE ra.person_id = ?1 AND p.plan_date = ?2
-         AND ra.status != 'D' AND ra.deleted_at IS NULL`,
+         AND ra.status != 'D' AND ra.deleted_at IS NULL${inCampus(db, 'p.campus_id')}`,
     )
     .bind(personId, plan.plan_date)
     .all<{ st_name: string; pos_name: string }>();
@@ -505,7 +506,7 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
   const stJ = i18nJoin('service_type_i18n', 'st', 'service_type_id', ['name'], locale);
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
   const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], locale);
-  const { results } = await db
+  const { results } = await unscopedDatabase(db)
     .prepare(
       `SELECT pp.plan_id AS plan_id, pp.position_id AS position_id, pp.needed AS needed,
               plans.plan_date AS plan_date,
@@ -523,11 +524,8 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
        ${posJ.joins}
        JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL
        ${tmJ.joins}
-       WHERE pp.open_signup = 1 AND plans.plan_date >= ?1
-         AND tm.campus_id = plans.campus_id
-         AND tm.id IN (SELECT team_id FROM team_members WHERE person_id = ?2)
-         AND EXISTS (SELECT 1 FROM campus_memberships cm
-              WHERE cm.person_id = ?2 AND cm.campus_id = tm.campus_id AND cm.active = 1)
+       WHERE pp.open_signup = 1 AND plans.plan_date >= ?1${inCampus(db, 'plans.campus_id')}
+         AND ${inTeam('plans.id', 'pos.id', '?2')}
          AND (SELECT COUNT(*) FROM roster_assignments ra
               WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                 AND ra.status != 'D' AND ra.deleted_at IS NULL) < pp.needed
@@ -535,11 +533,11 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
               WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                 AND ra.person_id = ?2 AND ra.status != 'D' AND ra.deleted_at IS NULL)
          AND NOT EXISTS (SELECT 1 FROM blockout_dates b
-              WHERE b.person_id = ?2 AND b.start_date <= plans.plan_date AND b.end_date >= plans.plan_date)
+              WHERE b.person_id = ?2 AND b.start_date <= plans.plan_date AND b.end_date >= plans.plan_date${inCampus(db, 'b.campus_id')})
          AND NOT EXISTS (SELECT 1 FROM roster_assignments ra2
               JOIN plans p2 ON p2.id = ra2.plan_id AND p2.deleted_at IS NULL
               WHERE ra2.person_id = ?2 AND p2.plan_date = plans.plan_date
-                AND ra2.status != 'D' AND ra2.deleted_at IS NULL)
+                AND ra2.status != 'D' AND ra2.deleted_at IS NULL${inCampus(db, 'p2.campus_id')})
        ORDER BY plans.plan_date, tm.sort, pos.sort`,
     )
     .bind(fromDate, personId)
@@ -562,6 +560,8 @@ export interface AvailCell {
 export interface AvailRow {
   person_id: number;
   name: string;
+  /** 1 when the person does not belong to the campus of the team now. */
+  left_campus: number;
   cells: AvailCell[];
 }
 
@@ -573,29 +573,32 @@ export interface AvailabilityData {
 /** Team roster availability across the next 4 plans carrying any of the team's positions. */
 export async function getTeamAvailability(db: AppDb, teamId: number, locale: Locale): Promise<AvailabilityData> {
   const fromDate = todayInTz(TZ);
-  const { results: plans } = await db
+  const all = unscopedDatabase(db); // plans and members follow from the team, whatever campus their rows name
+  const { results: plans } = await all
     .prepare(
       `SELECT DISTINCT plans.id, plans.plan_date
        FROM plans
        JOIN plan_positions ON plan_positions.plan_id = plans.id
        JOIN positions ON positions.id = plan_positions.position_id
          AND positions.team_id = ?1 AND positions.deleted_at IS NULL
+       JOIN teams ON teams.id = positions.team_id AND teams.campus_id = plans.campus_id${inCampus(db, 'teams.campus_id')}
        WHERE plans.plan_date >= ?2 AND plans.deleted_at IS NULL
        ORDER BY plans.plan_date LIMIT 4`,
     )
     .bind(teamId, fromDate)
     .all<AvailPlan>();
 
-  const { results: members } = await db
+  const { results: members } = await all
     .prepare(
-      `SELECT people.id AS person_id, people.display_name AS name
-       FROM team_members
-       JOIN people ON people.id = team_members.person_id AND people.deleted_at IS NULL
-       WHERE team_members.team_id = ?
-       ORDER BY people.display_name`,
+      `SELECT people.id AS person_id, people.display_name AS name, ${leftCampus('own.person_id', 'tm.campus_id')} AS left_campus
+       FROM team_members own
+       JOIN teams tm ON tm.id = own.team_id${inCampus(db, 'tm.campus_id')}
+       JOIN people ON people.id = own.person_id AND people.deleted_at IS NULL
+       WHERE own.team_id = ?
+       ORDER BY people.display_name, people.id`,
     )
     .bind(teamId)
-    .all<{ person_id: number; name: string }>();
+    .all<{ person_id: number; name: string; left_campus: number }>();
 
   if (plans.length === 0 || members.length === 0) return { plans, rows: [] };
 
@@ -606,7 +609,7 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
 
   const [assignments, blockouts] = await Promise.all([
     queryInChunks(memberIds, (marks, chunk) =>
-      db
+      all
         .prepare(
           `SELECT ra.plan_id, ra.person_id, COALESCE(pos_l.name, pos_d.name) AS position_name
            FROM roster_assignments ra
@@ -632,6 +635,7 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
   const rows = members.map((m) => ({
     person_id: m.person_id,
     name: m.name,
+    left_campus: Number(m.left_campus),
     cells: plans.map((p): AvailCell => {
       const sched = assignments.find((a) => a.plan_id === p.id && a.person_id === m.person_id);
       if (sched) return { state: 'scheduled', label: sched.position_name };

@@ -154,9 +154,9 @@ describe('planDb engine', () => {
 
   describe('getConflicts', () => {
     it('detects blockout overlap edges inclusively', async () => {
-      const start = await createPlan(env.DB, { serviceTypeId: 1, planDate: '2030-06-01' });
-      const end = await createPlan(env.DB, { serviceTypeId: 1, planDate: '2030-06-03' });
-      const outside = await createPlan(env.DB, { serviceTypeId: 1, planDate: '2030-06-04' });
+      const start = (await createPlan(env.DB, { serviceTypeId: 1, planDate: '2030-06-01' }))!;
+      const end = (await createPlan(env.DB, { serviceTypeId: 1, planDate: '2030-06-03' }))!;
+      const outside = (await createPlan(env.DB, { serviceTypeId: 1, planDate: '2030-06-04' }))!;
       expect(await getConflicts(env.DB, 2, start)).toHaveLength(1); // start edge
       expect(await getConflicts(env.DB, 2, end)).toHaveLength(1); // end edge
       expect(await getConflicts(env.DB, 2, outside)).toHaveLength(0); // outside
@@ -185,9 +185,9 @@ describe('planDb engine', () => {
            VALUES (4, '2030-07-07', '2030-07-07', '08:00', '10:00')`,
         ),
       ]);
-      const noOverlap = await createPlan(env.DB, { serviceTypeId: 10, planDate: '2030-07-07' });
-      const overlap = await createPlan(env.DB, { serviceTypeId: 11, planDate: '2030-07-07' });
-      const untimed = await createPlan(env.DB, { serviceTypeId: 12, planDate: '2030-07-07' });
+      const noOverlap = (await createPlan(env.DB, { serviceTypeId: 10, planDate: '2030-07-07' }))!;
+      const overlap = (await createPlan(env.DB, { serviceTypeId: 11, planDate: '2030-07-07' }))!;
+      const untimed = (await createPlan(env.DB, { serviceTypeId: 12, planDate: '2030-07-07' }))!;
       expect(await getConflicts(env.DB, 4, noOverlap)).toEqual([]); // 14:00–15:00 vs 08:00–10:00
       const clash = await getConflicts(env.DB, 4, overlap); // 09:00–11:00 overlaps
       expect(clash).toHaveLength(1);
