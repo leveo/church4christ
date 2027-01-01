@@ -31,6 +31,19 @@ than published to npm.
   Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
+  **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
+  was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave
+  out campuses where the feature is switched off. Operator impact: no database migration. Churches with several campuses should
+  check older groups; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new texts of this and the next entry were
+  translated with AI help in the ten languages other than English and Chinese.
+- **Prayers in the member portal appear in the right campus.** A prayer for a group or a registration event that is posted under
+  **All campuses** is stored in the campus of that group or event. For a prayer for the whole church the form asks for the campus, unless only one is
+  active. People who may see a prayer now see it, with the name of its author, also when the author is not an active member of that campus, as is
+  usual for super administrators; older prayers that were missing for this reason appear too. Authors see their private prayers whichever campus
+  is selected. An event admin added under **All campuses** is stored in the campus of the event. Operator impact: no database
+  migration. Look through the waiting prayers after the upgrade. Churches with several campuses should also check older prayers and event admins; the
+  [upgrade notes](docs/upgrade.md#new-groups-and-prayers) have a query and a correction for both.
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
   invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
   all twelve languages. Operator impact: none.
