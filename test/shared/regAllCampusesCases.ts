@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { adminAddPerson, adminCreateRegistration, adminUpdateRegistration } from '../../src/lib/regAdmin';
-import { createRegistration, saveEvent } from '../../src/lib/regDb';
+import { createRegistration, saveEvent, waitlistPromotion } from '../../src/lib/regDb';
 import { updateRegistrationSelf } from '../../src/lib/regManage';
 import { tsAt } from './regOfficeCases';
 
@@ -32,6 +32,15 @@ export function defineRegAllCampusesCases(label: string, getDb: () => AppDb): vo
     }
     const people = async (id: number) => (await getDb().prepare('SELECT id FROM reg_attendees WHERE registration_id = ?1 ORDER BY sort').bind(id).all<{ id: number }>()).results;
     const every = (rows: number) => Array.from({ length: rows }, () => CAMPUS);
+
+    it('gives a free place also to somebody who joins the waitlist just before it is free', async () => {
+      const db = getDb(); const eventId = await saveEvent(db, { title_en: 'Full', starts_at: tsAt(30 * 24 * 3600_000), active: 1, capacity: 1, waitlist_enabled: 1 });
+      const join = (name: string) => createRegistration(db, { eventId, personId: null, name, email: `${name}@example.com`, status: 'confirmed', amountCents: 0, currency: 'usd', answers: [], submissionKey: crypto.randomUUID() });
+      const first = await join('first'); const promotion = await waitlistPromotion(db, eventId); const late = await join('late'); const later = await join('later');
+      expect([late.status, later.status]).toEqual(['waitlist', 'waitlist']);
+      const results = await db.batch([db.prepare("UPDATE registrations SET status = 'cancelled' WHERE id = ?1").bind(first.id), ...promotion.statements]);
+      expect(promotion.promoted(results)).toEqual([late.id]);
+    });
 
     for (const [mode, handle] of [['all campuses', getDb], ['the campus', () => scopeDatabase(getDb(), CAMPUS)]] as const) {
       it(`stores what staff add and change in the campus of the event (${mode})`, async () => {

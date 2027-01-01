@@ -741,8 +741,8 @@ A payment can still arrive after the cancellation. It is always recorded:
 
 - **The place is still free:** the registration is confirmed again with its people, and the person gets the confirmation.
 - **The place is taken, or the event is no longer active:** the registration stays cancelled and is listed under **Paid, but no place**. Nothing is refunded
-  automatically. The list is on the registration pages for your team, and in the giving ledger and the payment operations for finance staff. People with the
-  **payment operations** permission open the registration and refund it, or agree on something else with the person and press
+  automatically. The list is on the registration pages for your team, and in the giving ledger and the payment operations for finance staff. People who manage
+  registrations for the event and also have the **payment operations** permission open the registration and refund it, or agree on something else with the person and press
   **Mark as settled without a refund**.
 
 The panel offers a refund only when the number of a Stripe payment is stored.

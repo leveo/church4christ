@@ -7,7 +7,7 @@ import { canTakePayments } from './backendCapabilities';
 import { getBackend, type DbEnv } from './dbProvider';
 import { classifyRegistrationCheckoutFailure } from './registrationCheckoutFailure';
 import {
-  createRegistrationCheckoutFromParams, expireCheckoutSession, retrieveCheckoutSession, stripeConfiguredMode, StripeError,
+  createRegistrationCheckoutFromParams, expireCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent, stripeConfiguredMode, StripeError,
   type StripeCheckoutSession, type StripeEnv,
 } from './stripe';
 import { loadOpenCheckout } from './stripeCheckoutRequests';
@@ -26,8 +26,15 @@ export interface PaymentCloseDeps {
 /** Stripe keeps a request id, and a payment page stays open, for a day. */
 const DAY_MS = 24 * 60 * 60_000;
 
-const stateOf = (session: StripeCheckoutSession): PaymentClose =>
-  session.status === 'expired' ? 'closed' : session.payment_status === 'paid' || session.status === 'complete' ? 'payment_made' : 'payment_unreachable';
+async function stateOf(env: StripeEnv, session: StripeCheckoutSession, fetcher?: typeof fetch): Promise<PaymentClose> {
+  if (session.status === 'expired') return 'closed';
+  if (session.payment_status === 'paid') return 'payment_made';
+  if (session.status !== 'complete') return 'payment_unreachable';
+  if (session.payment_intent === null) return 'payment_made';
+  // Sent, but not paid: a bank payment that is on its way, or one that failed. Only the payment itself says which.
+  const payment = await retrievePaymentIntent(env, session.payment_intent, { fetcher });
+  return payment.status === 'requires_payment_method' || payment.status === 'canceled' ? 'closed' : 'payment_made';
+}
 
 /** Stripe answered and does not know the page: there is nothing to pay. */
 const unknownToStripe = (error: unknown): boolean => error instanceof StripeError && error.stage === 'response' && error.status === 404;
@@ -55,12 +62,12 @@ export async function closeRegistrationPayment(env: StripeEnv & DbEnv, db: AppDb
   // A page of the other mode (test or live) cannot be asked about.
   if (!sessionId.startsWith(`cs_${mode}_`)) return 'closed';
   try {
-    return stateOf(await (deps.expireCheckout ?? expireCheckoutSession)(env, sessionId, { fetcher }));
+    return await stateOf(env, await (deps.expireCheckout ?? expireCheckoutSession)(env, sessionId, { fetcher }), fetcher);
   } catch (error) {
     if (unknownToStripe(error)) return 'closed';
     // Stripe refuses to close a page that is closed or paid already, so ask what it is.
     try {
-      return stateOf(await (deps.retrieveCheckout ?? retrieveCheckoutSession)(env, sessionId, { fetcher }));
+      return await stateOf(env, await (deps.retrieveCheckout ?? retrieveCheckoutSession)(env, sessionId, { fetcher }), fetcher);
     } catch (second) {
       return unknownToStripe(second) ? 'closed' : 'payment_unreachable';
     }

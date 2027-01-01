@@ -317,7 +317,8 @@ export async function cancelAndNotify(env: RegNotifyEnv, db: AppDb, registration
  * waitlist counts again (waitlistPromotion clears the stamp); `updated_at`, set by the promotion, leaves the immediate mail
  * those 15 minutes, so the two do not both go out. Rows from
  * before the manage link existed (no token hash) are never swept, so an upgrade does not
- * mail old registrants. Returns how many mails went out.
+ * mail old registrants. A registration that got its place back after a late payment (regLatePayment.ts) has no hash either, but is
+ * swept: the person was told that it is cancelled. Returns how many mails went out.
  */
 export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now: Date = new Date()): Promise<number> {
   try {
@@ -330,7 +331,8 @@ export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now
          JOIN reg_events e ON e.id = r.event_id
          WHERE r.confirmation_sent_at IS NULL
            AND r.status IN ('confirmed', 'waitlist', 'review')
-           AND r.manage_token_hash IS NOT NULL
+           AND (r.manage_token_hash IS NOT NULL
+                OR EXISTS (SELECT 1 FROM reg_activity late WHERE late.registration_id = r.id AND late.action = 'paid_restored'))
            AND r.created_at < ?1 AND r.updated_at < ?1
            AND COALESCE(e.ends_at, e.starts_at) > ?2
          ORDER BY r.id

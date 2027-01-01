@@ -67,7 +67,7 @@ than published to npm.
   expires or is refused. When the email about the new place could not be sent, the site sends it later. Operator impact: none.
 - **The price is checked again when the place is stored.** If it changed while a guest entered the code, the page asks the guest to fill in the
   form again. When the database does not answer, the page says to try the same code again. Operator impact: none.
-- **Payments, refunds and disputes are recorded in any order.** A payment, refund or dispute is recorded also while its module is switched off, and a
+- **Payments, refunds and disputes are recorded in any order.** Payments, refunds and disputes of gifts are recorded also while the module is switched off, and a
   refund or dispute that Stripe reports before its gift is kept until the gift is there. If the name of a fund changes after an answer from Stripe was lost,
   the page asks the donor to contact the church office before trying again. Operator impact: none.
 - **Registrations stay in the campus of their event under All campuses.** What staff add or change there is stored in the campus of

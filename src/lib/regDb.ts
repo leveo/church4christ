@@ -1089,7 +1089,9 @@ export async function cancelledCheckoutRelease(db: AppDb, registrationId: number
   const reg = await db.prepare(`SELECT event_id FROM registrations WHERE id = ?1`).bind(registrationId).first<{ event_id: number }>();
   if (!reg) return { lock: [], statements: [], promoted: () => [] };
   const release = await logisticsReleaseNeeded(db, registrationId);
-  const promotion = await waitlistPromotion(db, reg.event_id);
+  // A payment page can expire after the event, or after it was switched off: then nobody moves up.
+  const promotion = await waitlistPromotion(db, reg.event_id, {
+    guard: `EXISTS (SELECT 1 FROM reg_events ge WHERE ge.id = ?2 AND ge.active = 1 AND COALESCE(ge.ends_at, ge.starts_at) > datetime('now'))` });
   return {
     lock: [db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(reg.event_id)],
     statements: [
@@ -1569,11 +1571,15 @@ export async function waitlistPromotion(db: AppDb, eventId: number, opts: { excl
     .all<{ id: number }>();
   const skip = new Set(opts.exclude ?? []);
   const candidates = everyone.filter((c) => !skip.has(c.id));
-  const statements = candidates.map((candidate) =>
+  // After those who wait now: the first person who joins the waitlist before the place is free.
+  const seen = [...everyone.map((c) => c.id), ...skip].map(Number).filter(Number.isSafeInteger);
+  const newcomer = `(SELECT nw.id FROM ${ALL_REGISTRATIONS} nw WHERE nw.event_id = ?2 AND nw.status = 'waitlist'${seen.length ? ` AND nw.id NOT IN (${seen.join(',')})` : ''}
+                     ORDER BY nw.created_at, nw.id LIMIT 1)`;
+  const statements = [...candidates.map((candidate) => ({ id: candidate.id as number | null, where: 'id = ?1' })), { id: null, where: `CAST(?1 AS INTEGER) IS NULL AND id = ${newcomer}` }].map((candidate) =>
     db
       .prepare(
         `UPDATE ${ALL_REGISTRATIONS} SET status = ?3, confirmation_sent_at = NULL, version = version + 1, updated_at = datetime('now')
-         WHERE id = ?1 AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
+         WHERE ${candidate.where} AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
            AND EXISTS (
              SELECT 1 FROM reg_events e
              WHERE e.id = ?2
@@ -1592,7 +1598,6 @@ export async function waitlistPromotion(db: AppDb, eventId: number, opts: { excl
          RETURNING id`,
       )
       .bind(candidate.id, eventId, target));
-  if (statements.length === 0) return none;
   return {
     statements,
     promoted: (results) => results.slice(-statements.length)

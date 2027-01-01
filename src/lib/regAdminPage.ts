@@ -29,7 +29,7 @@ import {
   adminSetNote, adminUpdateRegistration, decideRegistration, listRoster,
   type AdminEditInput, type Decision, type OpFailure, type RosterOptions, type RosterPage, type RosterRow, type RosterSort,
 } from './regAdmin';
-import { logActivity } from './regAdminCore';
+import { activityStatement, logActivity } from './regAdminCore';
 import { listQuestions, type RegQuestion, type RegStatus } from './regDb';
 import { saveFormRequest, type FormSaveResponse } from './regFormSave';
 import { drainOutbox, DRAIN_ON_REQUEST, queueBulkEmail } from './regMessaging';
@@ -238,13 +238,21 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
 
   /** Before a registration that waits for its payment is cancelled: nobody may pay for it any more. */
   const closePayment = async (): Promise<{ stop: ActionOutcome | null; cancelledMeanwhile: () => Promise<boolean>; tidy: () => Promise<void> }> => {
-    const statusNow = async () => (await db.prepare(`SELECT status FROM registrations WHERE id = ?1`).bind(rid).first<{ status: string }>())?.status;
-    const pending = await statusNow() === 'pending';
+    const now = async () => db.prepare(`SELECT status, version FROM registrations WHERE id = ?1`).bind(rid).first<{ status: string; version: number }>();
+    const before = await now();
+    const pending = before?.status === 'pending';
+    // Somebody changed it since staff opened it: say so before anything happens at Stripe.
+    if (pending && version !== null && before.version !== version) return { stop: { kind: 'conflict', reg: rid }, cancelledMeanwhile: async () => false, tidy: async () => {} };
     const closed = pending ? await closeRegistrationPayment(env, db, rid!, { fetcher: ctx.fetcher }) : 'closed';
     return {
       stop: closed === 'closed' ? null : { kind: 'failed', code: closed, reg: rid },
       // Stripe tells the site that the page was closed, and that can cancel the registration first.
-      cancelledMeanwhile: async () => pending && await statusNow() === 'cancelled',
+      cancelledMeanwhile: async () => {
+        if (!pending || (await now())?.status !== 'cancelled') return false;
+        await activityStatement(db, rid!, actor, 'cancelled', { from: 'pending' }).run();
+        await notifyAfterRelease(env, db, { cancelledId: rid!, promoted: [] });
+        return true;
+      },
       tidy: async () => { if (pending && canTakePayments(getBackend(env))) await resolveCancelledCheckout(db, rid!); },
     };
   };
@@ -276,9 +284,9 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
       if (bad) return bad;
       const attendeeId = int(fd, 'attendee_id') ?? 0;
       const row = await db.prepare(`SELECT name FROM reg_attendees WHERE id = ?1`).bind(attendeeId).first<{ name: string }>();
-      const people = await db.prepare(`SELECT COUNT(*) AS n FROM reg_attendees WHERE registration_id = ?1 AND status = 'active'`).bind(rid).first<{ n: number }>();
+      const people = await db.prepare(`SELECT COUNT(*) AS n, MAX(id) AS id FROM reg_attendees WHERE registration_id = ?1 AND status = 'active'`).bind(rid).first<{ n: number; id: number | null }>();
       // The last person leaving cancels the registration, so its payment page is closed first.
-      const closed = Number(people?.n) === 1 ? await closePayment() : null;
+      const closed = Number(people?.n) === 1 && Number(people?.id) === attendeeId ? await closePayment() : null;
       if (closed?.stop) return closed.stop;
       const result = await adminRemovePerson(db, rid!, { version: version!, attendeeId }, { actor, paymentClosed: closed !== null });
       if (!result.ok && closed && await closed.cancelledMeanwhile()) return done('person_removed');
