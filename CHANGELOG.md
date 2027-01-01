@@ -10,11 +10,23 @@ than published to npm.
 
 ## [Unreleased]
 
+## [1.9.3] - 2027-01-01
+
+Upgrading from 1.9.2: see [Upgrading 1.9.2 to 1.9.3](docs/upgrade.md#upgrading-192-to-193).
+**Every church should update soon:** signing up and group records work better, and some pages show fewer contact
+details. There is one new database migration, D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql`; apply
+it before you deploy. Churches with several campuses should then check their records for groups, giving, pledges and mission trips.
+People who were told that the church needs to review their request can sign up again, unless the church has already entered
+their address. Churches that use the Planning Center
+synchronization look at its connection some hours after the update, and read
+[the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version. Super
+administrators look at open [account recoveries](docs/upgrade.md#account-recoveries-and-serving-slots) after the update.
+
 ### Changed
 
 - **Account emails and their log entries follow one path on D1 and Supabase.** Sign-in, verification and recovery
-  emails appear in the email log. Recovery notices go out while they are
-  current: request and waiting-period notices while the request is open, the completion notice for seven days after
+  emails appear in the email log. Recovery notices go out the same way on D1 and Supabase.
+  They go out while they are current: request and waiting-period notices while the request is open, the completion notice for seven days after
   the approval. A recovery notice or background delivery that fails has its own line in the Worker log, without an
   address. Operator impact: no database migration and no new setting. See
   [the feature page](docs/features/member-identity.md#recovery-notices).
@@ -39,7 +51,7 @@ than published to npm.
 
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
   phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
-  was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  was not added, keeps what was typed, and lists what to do.
   The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
   A phone number without a country code, and adding by email or phone under **All campuses**, no longer end in an error page.
   If the profile was deleted in the meantime, adding or approving somebody says that nobody was added, and
@@ -87,30 +99,30 @@ than published to npm.
   own campus, with only that campus's funds. Check **Mission trips** in your main campus if a super administrator
   created trips while All campuses was selected. Operator impact: no database migration; see the
   [upgrade notes](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
-- **The Stripe comparison in Reconcile now follows the selected campus.** Select **All campuses** to compare every payment,
+- **The Stripe comparison in Reconciliation now follows the selected campus.** Select **All campuses** to compare every payment,
   also one that names no known fund. Operator impact: no database migration.
 - **Giving records stay with their campus when All campuses is selected.** A check or cash gift for a fund of
   another campus was stored under the main campus and was then missing from the totals by fund, the export and the
   annual statements of both campuses. Statements queued under All campuses went out for the main campus only, so
   a donor of another campus could get none, or one with a wrong amount. Making a fund the default removed the
   default of every other campus. Recording a gift, changing funds, and statements now ask for one campus first, and
-  the server refuses the change without one. A gift always takes the campus of its fund. A page left open for another
-  campus can no longer rename that campus's fund. Two related faults are fixed: an online gift made under All
+  the server refuses the change without one. A gift always takes the campus of its fund. A fund is now changed only in its own campus. Two related faults are fixed: an online gift made under All
   campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
   under the main campus. A payment from Stripe now always takes the campus of its fund, also when Stripe names another
   one. With several campuses, the link in a statement email now names the campus the statement is for. The give page
   preselects one fund and no longer offers funds of a closed campus. Under All campuses, a pledge that was stored under
   the wrong campus is found again when the online form is sent twice, for an additional pledge, and for its confirmation email.
   **Check your records if your church has, or had, several campuses** and a super administrator worked under All
-  campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
+  campuses, which is their normal view after signing in. **Giving → Reconciliation** lists the affected gifts,
   recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
   An online gift that was paid but not recorded in the last 90 days can be replayed after the upgrade; the upgrade notes
-  explain how, and what to do about older ones.
+  explain how, and what to do about older ones. Each Church4Christ installation needs its own Stripe account.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
 - **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
   only. People who were told that the church needs to review their request can sign up again: they are let in, without
-  help from staff, unless a profile, a household, an account or a Planning Center record has the address. Earlier gifts and
+  help from staff, unless a profile, a household or a Planning Center record has the address. As before, the code signs in a person who already has an
+  active account in the same campus. Earlier gifts and
   registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
   code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
   card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
@@ -132,11 +144,11 @@ than published to npm.
   Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
   over. A deletion removes only the link; the person's account, membership and records in the church stay. One
   connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
-  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
+  look at **People → Planning Center** some hours after the update, as a super administrator. The connection should no longer show
   `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
   connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
   Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
-  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version.
 - **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
   in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
   read. Nobody counts as deleted only because a list left them out.

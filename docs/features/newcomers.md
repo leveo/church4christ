@@ -11,7 +11,8 @@ without gaining People or console-wide admin access. Only super admins can chang
 fields, and options. Disabling the capability returns 404 for its public and admin routes.
 
 The public form requires explicit contact consent, uses a generic success response, and
-never creates or changes a People record. Staff entry records the consent choice that staff
+never changes an existing People record. For contact details that nobody in the church has yet, it
+creates a new inactive profile, which cannot sign in. Staff entry records the consent choice that staff
 actually received. Answers and notes are rendered as text, not HTML.
 
 ## Rate limiting
@@ -32,3 +33,6 @@ requires both Newcomers and full People access, the People module, and an email 
 Phone-only records remain in the handoff workflow.
 
 An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+
+A card whose email or phone is already in the church's records may not appear in the queue, for example on a second
+visit. Ask the welcome team to greet such guests personally. This is planned for the next version.
