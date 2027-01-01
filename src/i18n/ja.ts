@@ -610,6 +610,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimConflict": "その日は予定が重なっています(奉仕できない日、または別の割り当て)。",
   "serve.plans.claimNotMember": "このチームのメンバーのみ、この枠に申し込めます。",
   "serve.plans.slotFull": "その役割はすでに満員です。",
+  "serve.plans.needNumber": "必要人数は保存されませんでした。0から9999までの整数を入力してください。0にすると、この日程からその役割が削除されます。",
+  "serve.plans.needNotSaved": "必要人数は保存されませんでした。日程または役割がすでに存在しないか、チームがこの日程のキャンパスに属していません。",
   "serve.plans.duplicate": "この方は、すでにこの役割に割り当てられています。",
   "serve.plans.assignNotMember": "誰も割り当てられませんでした。日程に割り当てられるのは、このチームの有効なメンバーで、チームのキャンパスに所属する人だけです。",
   "serve.plans.conflicts": "{name}さんには、スケジュールの重複があります:",

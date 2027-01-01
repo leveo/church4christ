@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import { consumeToken, peekToken } from '../../lib/auth';
 import { getPersonById } from '../../lib/db';
+import { linkCampus, withCampus } from '../../lib/linkCampus';
 import { loadSessionUser } from '../../lib/currentUser';
 import { completeSigninLink } from '../../lib/identityAccount';
 import { peekEmailLinkChallenge, type IdentityAuthEnv } from '../../lib/identityAuth';
@@ -44,7 +45,8 @@ async function authenticatedResponse(personId: number, sessionEpoch: number): Pr
   return new Response(null, {
     status: 303,
     headers: {
-      location: `/${target}/${landing}`,
+      // The browser may still have a campus selected that this person cannot open.
+      location: withCampus(`/${target}/${landing}`, modern ? await linkCampus(db, modern.campus.id) : null),
       'set-cookie': sessionCookie(jwt, import.meta.env.PROD),
     },
   });

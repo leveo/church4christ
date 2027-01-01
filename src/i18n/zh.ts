@@ -638,6 +638,8 @@ export default {
   'serve.plans.claimConflict': '你当天有冲突（不可服事日或已有其他服事）。',
   'serve.plans.claimNotMember': '只有该团队的成员才能认领这个岗位。',
   'serve.plans.slotFull': '该岗位人数已满。',
+  'serve.plans.needNumber': '需要人数未保存。请输入 0 到 9999 之间的整数。输入 0 会把该岗位从这个日期中移除。',
+  'serve.plans.needNotSaved': '需要人数未保存。这个日期或岗位已不存在，或者该团队不属于这个日期所在的堂点。',
   'serve.plans.duplicate': 'TA 已被安排在这个岗位。',
   'serve.plans.assignNotMember': '没有安排任何人。只有帐号已启用、并属于该团队所在堂点的团队成员，才能被安排到某个日期。',
   'serve.plans.conflicts': '{name} 的服事时间有冲突：',

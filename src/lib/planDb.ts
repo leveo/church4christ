@@ -157,14 +157,17 @@ export async function ensureWeeklyPlans(
   return created;
 }
 
-/** Set (or clear, with needed <= 0) how many people a plan needs in a position of a team of its campus. */
+/**
+ * Set (or clear, with needed <= 0) how many people a plan needs in a position of a team of its campus.
+ * False when nothing was saved: the plan or the position is gone, or the team is of another campus.
+ */
 export async function setPlanPosition(
   db: AppDb,
   planId: number,
   positionId: number,
   needed: number,
   openSignup: boolean,
-): Promise<void> {
+): Promise<boolean> {
   if (needed <= 0) {
     await unscopedDatabase(db)
       .prepare(
@@ -173,9 +176,13 @@ export async function setPlanPosition(
       )
       .bind(planId, positionId)
       .run();
-    return;
+    // Without an entry, also one that was cleared before, the position needs nobody.
+    return (await unscopedDatabase(db)
+      .prepare('SELECT 1 AS found FROM plan_positions WHERE plan_id = ?1 AND position_id = ?2')
+      .bind(planId, positionId)
+      .first()) === null;
   }
-  await unscopedDatabase(db)
+  const saved = await unscopedDatabase(db)
     .prepare(
       `INSERT INTO plan_positions (campus_id, plan_id, position_id, needed, open_signup)
        SELECT plans.campus_id, plans.id, pos.id, CAST(?3 AS INTEGER), CAST(?4 AS INTEGER)
@@ -189,6 +196,7 @@ export async function setPlanPosition(
     )
     .bind(planId, positionId, needed, openSignup ? 1 : 0)
     .run();
+  return saved.meta.changes > 0;
 }
 
 // ── Conflicts ──

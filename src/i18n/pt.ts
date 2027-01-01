@@ -610,6 +610,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimConflict": "Tem um conflito nesse dia (uma data indisponível ou outra escala).",
   "serve.plans.claimNotMember": "Apenas membros desta equipa podem assumir a vaga.",
   "serve.plans.slotFull": "Essa função já está preenchida.",
+  "serve.plans.needNumber": "O número de pessoas necessárias não foi guardado. Introduza um número inteiro de 0 a 9999. Com 0, a função é removida desta data.",
+  "serve.plans.needNotSaved": "O número de pessoas necessárias não foi guardado. A data ou a função já não existe, ou a equipa não pertence ao campus desta data.",
   "serve.plans.duplicate": "Essa pessoa já está escalada para esta função.",
   "serve.plans.assignNotMember": "Ninguém foi escalado. Só é possível escalar para uma data os membros ativos desta equipa que pertencem ao campus dela.",
   "serve.plans.conflicts": "{name} tem conflitos de escala:",

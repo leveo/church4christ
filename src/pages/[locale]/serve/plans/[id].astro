@@ -33,6 +33,7 @@ import {
   setPlanPosition,
   type Conflict,
 } from '../../../../lib/planDb';
+import { withCampus } from '../../../../lib/linkCampus';
 import { recordCampusDb } from '../../../../lib/staffCampus';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { listServiceTypes, listTeamPositions, listTeamSummaries } from '../../../../lib/teamDb';
@@ -67,14 +68,16 @@ if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = fd.get('_action');
-  const back = () => Astro.redirect(localePath(locale, `/serve/plans/${planId}`), 303);
+  // A link from an email names the campus; the page after the change stays in it.
+  const back = (query = '') => Astro.redirect(withCampus(localePath(locale, `/serve/plans/${planId}`) + query, Astro.url.searchParams.get('campus')), 303);
 
   if (action === 'setNeed') {
     const positionId = idOf(fd.get('position_id'));
     if (!positionId || !(await canEditPosition(db, user, positionId))) return new Response(null, { status: 403 });
-    const needed = Number(fd.get('needed') ?? 0) || 0;
-    await setPlanPosition(db, planId, positionId, needed, fd.get('open_signup') !== null);
-    return back();
+    const typed = String(fd.get('needed') ?? '').trim();
+    const needed = /^-?\d{1,4}$/.test(typed) ? Number(typed) : null;
+    if (needed !== null && (await setPlanPosition(db, planId, positionId, needed, fd.get('open_signup') !== null))) return back();
+    flashKey = needed === null ? 'serve.plans.needNumber' : 'serve.plans.needNotSaved';
   }
   if (action === 'assign') {
     const positionId = idOf(fd.get('position_id'));
@@ -110,7 +113,7 @@ if (Astro.request.method === 'POST') {
     const positionId = idOf(fd.get('position_id'));
     if (positionId) {
       const result = await claimOpenSlot(db, { planId, positionId, personId: user.id });
-      if (result === 'ok') return Astro.redirect(localePath(locale, `/serve/plans/${planId}?claimed=1`), 303);
+      if (result === 'ok') return back('?claimed=1');
       flashKey = {
         not_member: 'serve.plans.claimNotMember',
         closed: 'serve.plans.claimClosed',
@@ -189,7 +192,7 @@ const copy = ministryCopy(locale);
     {claimed && <p class={`mb-4 ${noticeOk}`}>{t(locale, 'serve.plans.claimed')}</p>}
     {
       flashKey && (
-        <p class="mb-4 rounded-md border border-warn bg-warn-soft px-4 py-2 text-sm text-warn">
+        <p class="mb-4 rounded-md border border-warn bg-warn-soft px-4 py-2 text-sm text-warn" role="alert">
           {t(locale, flashKey)}
         </p>
       )
@@ -320,7 +323,9 @@ const copy = ministryCopy(locale);
                                 name="needed"
                                 type="number"
                                 inputmode="numeric"
-                                min="1"
+                                min="0"
+                                max="9999"
+                                required
                                 value={pp.needed}
                                 class="ml-1 min-h-11 w-20 rounded-md border border-border bg-surface px-2 py-1 text-base sm:min-h-9 sm:w-16 sm:text-sm"
                               />
@@ -355,7 +360,7 @@ const copy = ministryCopy(locale);
             </select>
             <label class="text-xs text-ink-muted">
               {t(locale, 'serve.plans.needed')}
-              <input name="needed" type="number" inputmode="numeric" min="1" value="1" class="ml-1 min-h-11 w-20 rounded-md border border-border bg-surface px-2 py-1 text-base sm:min-h-9 sm:w-16 sm:text-sm" />
+              <input name="needed" type="number" inputmode="numeric" min="1" max="9999" required value="1" class="ml-1 min-h-11 w-20 rounded-md border border-border bg-surface px-2 py-1 text-base sm:min-h-9 sm:w-16 sm:text-sm" />
             </label>
             <label class="flex min-h-11 items-center gap-2 text-sm text-ink-muted">
               <input type="checkbox" name="open_signup" class="h-5 w-5" />

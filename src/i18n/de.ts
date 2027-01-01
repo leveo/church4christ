@@ -610,6 +610,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.plans.claimConflict': 'An diesem Tag hast du eine Terminüberschneidung (Sperrtermin oder eine andere Einteilung).',
   'serve.plans.claimNotMember': 'Nur Mitglieder dieses Teams können den Platz übernehmen.',
   'serve.plans.slotFull': 'Diese Position ist bereits besetzt.',
+  'serve.plans.needNumber': 'Die benötigte Anzahl wurde nicht gespeichert. Gib eine ganze Zahl von 0 bis 9999 ein. Mit 0 wird die Position von diesem Termin entfernt.',
+  'serve.plans.needNotSaved': 'Die benötigte Anzahl wurde nicht gespeichert. Den Termin oder die Position gibt es nicht mehr, oder das Team gehört nicht zum Standort dieses Termins.',
   'serve.plans.duplicate': 'Die Person ist dieser Position bereits zugeteilt.',
   'serve.plans.assignNotMember': 'Es wurde niemand eingeteilt. Nur aktive Mitglieder dieses Teams, die zu seinem Standort gehören, können für ein Datum eingeteilt werden.',
   'serve.plans.conflicts': '{name} hat Terminkonflikte:',

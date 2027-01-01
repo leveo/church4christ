@@ -12,19 +12,36 @@ import { sendDeclineNotice } from '../../lib/notify';
 import { type EmailEnv } from '../../lib/email';
 import { formatDateWithWeekday } from '../../lib/dates';
 import { badForm, readFormData } from '../../lib/http';
+import { linkCampus, withCampus } from '../../lib/linkCampus';
 
 // Email Accept/Decline without signing in. Same two-step shape as /auth: GET
 // only peeks (mail scanners), the explicit Accept/Decline POST consumes. The
 // page renders in the token owner's saved language (the email was sent in it),
 // else the site default.
 const raw = Astro.params.token ?? '';
-const db = Astro.locals.db;
+// The link names no campus, and the browser may have selected another one than that of the date.
+// The token alone decides which assignment is shown and answered.
+const db = Astro.locals.rawDb;
 
 interface Summary {
   plan_date: string;
   start_time: string | null;
   service_name: string;
   position_name: string;
+}
+
+/** The campus of the assignment; null when that is closed, or the assignment is gone or not this person's. */
+async function openCampus(assignmentId: number, personId: number): Promise<number | null> {
+  return db
+    .prepare(
+      `SELECT c.id FROM roster_assignments ra
+       JOIN plans p ON p.id = ra.plan_id
+       JOIN service_types st ON st.id = p.service_type_id
+       JOIN campuses c ON c.id = st.campus_id AND c.active = 1
+       WHERE ra.id = ? AND ra.person_id = ? AND ra.deleted_at IS NULL`,
+    )
+    .bind(assignmentId, personId)
+    .first<number>('id');
 }
 
 /** Assignment context for the summary, localized via i18nJoin (en fallback). */
@@ -55,20 +72,29 @@ let state: State = 'invalid';
 let summary: Summary | null = null;
 let locale: Locale = Astro.locals.locales.default;
 
+const peeked = await peekToken(db, raw, 'respond');
+if (peeked?.assignment_id) {
+  const person = await getPersonById(db, peeked.person_id);
+  locale = userLocale(person?.lang, Astro.locals.locales);
+  await loadDict(locale);
+}
+const campusId = peeked?.assignment_id ? await openCampus(peeked.assignment_id, peeked.person_id) : null;
+const assignmentId = campusId === null ? null : peeked!.assignment_id;
+// The pages behind the buttons need a sign-in. Somebody else who is signed in keeps their own campus.
+const user = Astro.locals.user;
+const campus = campusId !== null && (!user || user.id === peeked!.person_id) ? await linkCampus(db, campusId) : null;
+
 if (Astro.request.method === 'POST') {
   const form = await readFormData(Astro.request);
   if (!form) return badForm();
   const rawAction = form.get('action');
   const action = rawAction === 'accept' ? 'accept' : rawAction === 'decline' ? 'decline' : null;
-  // Validate the action BEFORE touching the token: a malformed POST (missing or
+  // Validate the action BEFORE using the token up: a malformed POST (missing or
   // unknown action) must not burn a still-valid single-use token to no effect.
-  if (action) {
+  if (action && assignmentId) {
     const reason = String(form.get('reason') ?? '').trim() || null;
     const consumed = await consumeToken(db, raw, 'respond');
     if (consumed?.assignment_id) {
-      const person = await getPersonById(db, consumed.person_id);
-      locale = userLocale(person?.lang, Astro.locals.locales);
-      await loadDict(locale);
       const result = await respondToAssignment(db, consumed.assignment_id, consumed.person_id, action, reason);
       if (result.ok) {
         state = action === 'accept' ? 'accepted' : 'declined';
@@ -77,15 +103,9 @@ if (Astro.request.method === 'POST') {
       } else state = result.reason === 'notfound' ? 'invalid' : result.reason;
     }
   }
-} else {
-  const peeked = await peekToken(db, raw, 'respond');
-  if (peeked?.assignment_id) {
-    const person = await getPersonById(db, peeked.person_id);
-    locale = userLocale(person?.lang, Astro.locals.locales);
-    await loadDict(locale);
-    summary = await loadSummary(peeked.assignment_id, locale);
-    if (summary) state = 'show';
-  }
+} else if (assignmentId) {
+  summary = await loadSummary(assignmentId, locale);
+  if (summary) state = 'show';
 }
 
 const message =
@@ -145,8 +165,8 @@ const message =
           <h1 class="font-display text-heading-sm font-semibold">{t(locale, message)}</h1>
           {(state === 'accepted' || state === 'declined' || state === 'full') && (
             <div class="mt-6 grid gap-3">
-              <a href={`/${locale}/my`} class="inline-flex min-h-12 items-center justify-center rounded-full bg-primary text-on-primary font-semibold px-6 py-3 hover:bg-primary-hover">{t(locale, 'respond.viewServing')}</a>
-              <a href={`/${locale}/my/calendar`} class="inline-flex min-h-12 items-center justify-center rounded-full border border-border font-semibold px-6 py-3 hover:bg-surface-raised">{t(locale, 'respond.viewCalendar')}</a>
+              <a href={withCampus(`/${locale}/my`, campus)} class="inline-flex min-h-12 items-center justify-center rounded-full bg-primary text-on-primary font-semibold px-6 py-3 hover:bg-primary-hover">{t(locale, 'respond.viewServing')}</a>
+              <a href={withCampus(`/${locale}/my/calendar`, campus)} class="inline-flex min-h-12 items-center justify-center rounded-full border border-border font-semibold px-6 py-3 hover:bg-surface-raised">{t(locale, 'respond.viewCalendar')}</a>
             </div>
           )}
           {(state === 'past' || state === 'invalid') && (

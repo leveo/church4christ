@@ -48,7 +48,8 @@ if (Astro.request.method === 'POST') {
   } else if (!nameEn) {
     errKey = 'errors.required';
   } else {
-    await saveServiceType(target.db ?? db, id, {
+    // One that exists keeps its campus, also a closed one while only one campus is open.
+    await saveServiceType(id === null ? target.db ?? db : db, id, {
       nameEn,
       nameZh: nameZh || null,
       extraNames,

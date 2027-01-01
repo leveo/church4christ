@@ -76,6 +76,14 @@ requests may use any active campus and otherwise fall back to the active default
 Authenticated non-master users must have an active membership in the requested campus;
 unauthorized selection returns 403. Only a master admin may request the reserved `all` value.
 
+Links in emails that need no session are the exception, because they are opened in any browser.
+Where the selected campus or the signed-in person would be refused, such a link opens as for
+somebody who is signed out, for that one request, and the cookies stay as they are. The link to
+answer a serving date, the attendance link and the recovery link find their campus through the
+code in the address. Sign-in and sign-up links, calendar addresses, private registration links, invitations to
+serve and pledge campaigns name it with `campus=`; `src/lib/linkCampus.ts` has the list. Most links to
+pages behind a sign-in name their campus too; the weekly digest does not, because it can list dates of several.
+
 Master admins default to all-campus mode. They can deliberately switch into one campus to
 preview exactly what that campus sees. This is the only unscoped application context.
 

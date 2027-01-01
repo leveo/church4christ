@@ -640,6 +640,8 @@ export default {
   'serve.plans.claimConflict': 'You have a conflict that day (a blockout or another assignment).',
   'serve.plans.claimNotMember': 'Only members of this team can claim the slot.',
   'serve.plans.slotFull': 'That position is already full.',
+  'serve.plans.needNumber': 'The needed number was not saved. Enter a whole number from 0 to 9999. With 0 the position is removed from this date.',
+  'serve.plans.needNotSaved': 'The needed number was not saved. The date or the position no longer exists, or the team does not belong to the campus of this date.',
   'serve.plans.duplicate': 'They are already assigned to this position.',
   'serve.plans.assignNotMember': 'Nobody was assigned. Only active members of this team who belong to its campus can be assigned to a date.',
   'serve.plans.conflicts': '{name} has scheduling conflicts:',

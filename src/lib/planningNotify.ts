@@ -7,6 +7,7 @@ import { errorText } from './errorText';
 import { getBackend, type DbEnv } from './dbProvider';
 import { sendEmail, type EmailEnv } from './email';
 import { getEffectiveCampusModules } from './campusDb';
+import { linkCampus, withCampus } from './linkCampus';
 import { todayInTz, addDays, CHURCH_TZ } from './dates';
 import { getEnabledModules } from './modules';
 import { bilingualEmail } from './notify';
@@ -80,10 +81,11 @@ export async function notifySession(
       if (kind === 'remind') return p.reminded_at === null;
       return p.notified_at !== null;
     });
+    const campus = people.length > 0 ? await linkCampus(db, event.campus_id) : null;
     let sent = 0;
     for (const person of people) {
       try {
-        if (await sendOne(env, db, session, event, person, kind, sms)) sent++;
+        if (await sendOne(env, db, session, event, person, kind, sms, campus)) sent++;
       } catch (e) {
         console.error(`planning ${kind} notice failed for person ${person.person_id}`, errorText(e));
       }
@@ -112,6 +114,7 @@ async function sendOne(
   },
   kind: PlanningNoticeKind,
   sms: PlanningSms | null,
+  campus: string | null,
 ): Promise<boolean> {
   const langs = await emailLanguagesFor(db, person.lang);
   const only: Locale | null = langs.length === 1 ? langs[0] : null;
@@ -128,7 +131,7 @@ async function sendOne(
       call,
       location: both(session.location_en, session.location_zh, only) || '-',
     },
-    link: `${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/planning/${event.id}`,
+    link: withCampus(`${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/planning/${event.id}`, campus),
     only,
     langs,
   });
@@ -166,7 +169,7 @@ async function sendOne(
           event: pickPair(lang, event.title_en, event.title_zh),
           date: session.session_date,
           call,
-          link: `${env.APP_ORIGIN ?? ''}/${lang}/planning/${event.id}`,
+          link: withCampus(`${env.APP_ORIGIN ?? ''}/${lang}/planning/${event.id}`, campus),
         }) + signature,
       },
       { settings: sms.settings },

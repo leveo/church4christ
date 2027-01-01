@@ -9,11 +9,13 @@
 import type { AppDb } from './appDb';
 import { errorText } from './errorText';
 import { createLoginToken, createRespondToken, LOGIN_TTL_MIN } from './auth';
+import { scopeDatabase, unscopedDatabase } from './campusScope';
 import { i18nJoin } from './db';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
 import { t } from './i18n';
 import { type Locale } from './locales';
 import { emailLanguagesFor } from './emailLocales';
+import { linkCampus, withCampus } from './linkCampus';
 
 /** The person fields sendMagicLink needs (subset of the people row). */
 interface MagicLinkPerson {
@@ -178,7 +180,9 @@ interface AssignmentDetail {
   position_name: string;
   team_id: number;
   team_name: string;
+  team_campus_id: number;
   plan_id: number;
+  plan_campus_id: number;
   plan_date: string;
   service_type_name: string;
 }
@@ -192,8 +196,8 @@ async function getAssignmentDetail(db: AppDb, assignmentId: number): Promise<Ass
       `SELECT ra.person_id AS person_id, people.display_name AS person_name,
               people.email AS person_email, people.lang AS person_lang,
               COALESCE(pos_l.name, pos_d.name) AS position_name,
-              tm.id AS team_id, COALESCE(tm_l.name, tm_d.name) AS team_name,
-              ra.plan_id AS plan_id, plans.plan_date AS plan_date,
+              tm.id AS team_id, COALESCE(tm_l.name, tm_d.name) AS team_name, tm.campus_id AS team_campus_id,
+              ra.plan_id AS plan_id, plans.campus_id AS plan_campus_id, plans.plan_date AS plan_date,
               COALESCE(st_l.name, st_d.name) AS service_type_name
        FROM roster_assignments ra
        JOIN people ON people.id = ra.person_id
@@ -217,6 +221,7 @@ interface ApplicationDetail {
   applicant_lang: string | null;
   team_id: number;
   team_name: string;
+  team_campus_id: number;
 }
 
 async function getApplicationDetail(db: AppDb, applicationId: number): Promise<ApplicationDetail | null> {
@@ -225,7 +230,7 @@ async function getApplicationDetail(db: AppDb, applicationId: number): Promise<A
     .prepare(
       `SELECT ta.person_id AS person_id, people.display_name AS applicant_name,
               people.email AS applicant_email, people.lang AS applicant_lang,
-              tm.id AS team_id, COALESCE(tm_l.name, tm_d.name) AS team_name
+              tm.id AS team_id, COALESCE(tm_l.name, tm_d.name) AS team_name, tm.campus_id AS team_campus_id
        FROM team_applications ta
        JOIN people ON people.id = ta.person_id
        JOIN teams tm ON tm.id = ta.team_id
@@ -290,22 +295,26 @@ export async function sendSchedulingRequest(env: EmailEnv, db: AppDb, assignment
 /**
  * When a volunteer declines, notify the leaders of the position's team so they
  * can find a replacement instead of discovering the hole on Sunday. Each leader
- * gets the mail in their own language with a link to the plan.
+ * gets the mail in their own language with a link to the plan. The caller has found the
+ * assignment; the leaders, the sender's name and the mail history are those of the team's campus.
  */
 export async function sendDeclineNotice(
   env: EmailEnv,
-  db: AppDb,
+  requestDb: AppDb,
   assignmentId: number,
   reason: string | null,
 ): Promise<void> {
   try {
-    const d = await getAssignmentDetail(db, assignmentId);
+    const all = unscopedDatabase(requestDb);
+    const d = await getAssignmentDetail(all, assignmentId);
     if (!d) return;
+    const db = scopeDatabase(all, Number(d.team_campus_id));
+    const campus = await linkCampus(db, d.plan_campus_id);
     const leaders = await listTeamLeaders(db, d.team_id);
     const origin = env.APP_ORIGIN ?? '';
     for (const ldr of leaders) {
       const { langs, only } = await resolveLang(db, ldr.lang);
-      const link = `${origin}/${only ?? 'en'}/serve/plans/${d.plan_id}`;
+      const link = withCampus(`${origin}/${only ?? 'en'}/serve/plans/${d.plan_id}`, campus);
       const built = bilingualEmail({
         subjectKey: 'email.declineSubject',
         bodyKey: 'email.declineBody',
@@ -326,11 +335,12 @@ export async function sendApplicationReceived(env: EmailEnv, db: AppDb, applicat
   try {
     const a = await getApplicationDetail(db, applicationId);
     if (!a) return;
+    const campus = await linkCampus(db, a.team_campus_id);
     const leaders = await listTeamLeaders(db, a.team_id);
     const origin = env.APP_ORIGIN ?? '';
     for (const ldr of leaders) {
       const { langs, only } = await resolveLang(db, ldr.lang);
-      const link = `${origin}/${only ?? 'en'}/serve/teams/${a.team_id}`;
+      const link = withCampus(`${origin}/${only ?? 'en'}/serve/teams/${a.team_id}`, campus);
       const built = bilingualEmail({
         subjectKey: 'email.appReceivedSubject',
         bodyKey: 'email.appReceivedBody',
@@ -388,14 +398,14 @@ export async function sendServeInvite(
     const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], only ?? 'en');
     const team = await db
       .prepare(
-        `SELECT tm.id AS id, COALESCE(tm_l.name, tm_d.name) AS name
+        `SELECT tm.id AS id, tm.campus_id AS campus_id, COALESCE(tm_l.name, tm_d.name) AS name
          FROM teams tm ${tmJ.joins}
          WHERE tm.id = ? AND tm.deleted_at IS NULL`,
       )
       .bind(args.teamId)
-      .first<{ id: number; name: string }>();
+      .first<{ id: number; campus_id: number; name: string }>();
     if (!team) return false;
-    const link = `${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/serve/apply?team=${team.id}`;
+    const link = withCampus(`${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/serve/apply?team=${team.id}`, await linkCampus(db, team.campus_id));
     const built = bilingualEmail({
       subjectKey: 'invite.email.subject',
       bodyKey: 'invite.email.body',
@@ -428,7 +438,7 @@ export async function sendApplicationResult(
     const a = await getApplicationDetail(db, applicationId);
     if (!a?.applicant_email) return;
     const { langs, only } = await resolveLang(db, a.applicant_lang);
-    const link = `${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/my`;
+    const link = withCampus(`${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/my`, await linkCampus(db, a.team_campus_id));
     const built = bilingualEmail({
       subjectKey: approved ? 'email.appApprovedSubject' : 'email.appRejectedSubject',
       bodyKey: approved ? 'email.appApprovedBody' : 'email.appRejectedBody',

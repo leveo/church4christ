@@ -45,6 +45,7 @@ import {
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
+import { signedOutCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
   carryPageCampus,
@@ -393,6 +394,16 @@ const handleRequest = (async (context, next) => {
     const requestedCampus = linkedCampus ?? rememberedCampus ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
+    // A link in an email works in every browser. Where the remembered campus or the signed-in
+    // person would be refused, it opens as for somebody signed out. The cookies stay as they are.
+    const signedOut = campusContext ? null : signedOutCampus(rest, linkedCampus);
+    if (signedOut) {
+      campusContext = await resolveCampusContext(db, signedOut.slug, null);
+      if (campusContext) {
+        person = null;
+        context.locals.assurance = null;
+      }
+    }
     // A remembered campus can be switched off later, and `all` outlives the session of the
     // master admin who chose it. Forget it when a page opens and choose again as if none
     // was remembered. A link that names a campus, a change

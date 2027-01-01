@@ -609,6 +609,8 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimConflict": "Bạn có xung đột vào ngày đó (ngày không thể hầu việc hoặc một phân công khác).",
   "serve.plans.claimNotMember": "Chỉ thành viên của đội này mới có thể nhận vị trí.",
   "serve.plans.slotFull": "Vị trí đó đã đủ người.",
+  "serve.plans.needNumber": "Số người cần chưa được lưu. Hãy nhập một số nguyên từ 0 đến 9999. Nếu nhập 0, vị trí này sẽ được gỡ khỏi ngày này.",
+  "serve.plans.needNotSaved": "Số người cần chưa được lưu. Ngày hoặc vị trí này không còn tồn tại, hoặc đội không thuộc cơ sở của ngày này.",
   "serve.plans.duplicate": "Họ đã được phân công vào vị trí này.",
   "serve.plans.assignNotMember": "Không có ai được phân công. Chỉ những thành viên đang hoạt động của đội này và thuộc cơ sở của đội mới có thể được phân công vào một ngày.",
   "serve.plans.conflicts": "{name} có xung đột lịch:",
