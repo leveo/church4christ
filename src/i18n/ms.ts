@@ -2151,6 +2151,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.groups': 'Kumpulan',
   'admin.groups.title': 'Kumpulan',
   'admin.groups.newTitle': 'Kumpulan Baharu',
+  'admin.groups.chooseCampus': 'Kumpulan dimiliki oleh satu kampus. Pilih kampus untuk kumpulan baharu.',
   'admin.groups.editTitle': 'Edit Kumpulan',
   'admin.groups.name': 'Nama',
   'admin.groups.description': 'Penerangan',

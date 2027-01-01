@@ -10,13 +10,15 @@ import { scopeDatabase } from '../../src/lib/campusScope';
 import { addDays, todayInTz } from '../../src/lib/dates';
 import { createAttendanceToken, getAttendanceMap, saveAttendance, verifyAttendanceToken } from '../../src/lib/groupAttendance';
 import {
-  addMemberByPerson, addMemberInline, createJoinRequest, decideJoinRequest, listJoinRequests, listMembers, removeMember,
+  addMemberByPerson, addMemberInline, createGroup, createJoinRequest, decideJoinRequest, listJoinRequests, listMembers, removeMember,
 } from '../../src/lib/groupDb';
 import {
   createEvent, ensureOccurrences, getEvent, listEventsForGroup, listUpcomingOccurrencesForGroup, topUpOccurrences,
 } from '../../src/lib/groupEventDb';
 import { listGroupFiles, saveGroupFile } from '../../src/lib/groupFiles';
 import { createSpecialEvent, linkSpecialEvent, listLinkableEvents, listSpecialEventsForGroup } from '../../src/lib/groupRegDb';
+import { listGroupPrayersForPerson, listPendingForApprover, postPrayerItem } from '../../src/lib/prayerDb';
+import { CampusRequiredError } from '../../src/lib/staffCampus';
 
 const GROUP = 7700;
 const PEOPLE = [7701, 7702, 7703] as const;
@@ -190,6 +192,65 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       expect(entries.map((m) => Number(m.id))).not.toContain(Number(earlier));
       await removeMember(north(), typed);
       expect((await listMembers(north(), GROUP)).map((m) => Number(m.id))).toEqual([Number(hidden)]);
+    });
+  });
+
+  describe('a new group and the prayers of a group', () => {
+    const input = { name: 'New circle', description: '', isPublic: true, kind: 'fellowship', termLabel: null, termStart: null, termEnd: null } as const;
+    const stored = async () => (await open().prepare("SELECT campus_id FROM groups WHERE name = 'New circle' ORDER BY id").all<{ campus_id: number }>())
+      .results.map((row) => Number(row.campus_id));
+
+    beforeEach(async () => {
+      const db = open();
+      await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (2, 'north', 'North') ON CONFLICT DO NOTHING").run();
+      const active = (await db.prepare('SELECT id FROM campuses WHERE active = 1').all<{ id: number }>()).results.map((row) => Number(row.id));
+      return async () => {
+        await open().prepare("DELETE FROM groups WHERE name = 'New circle'").run();
+        for (const id of active) await open().prepare('UPDATE campuses SET active = 1 WHERE id = ?1').bind(id).run();
+      };
+    });
+
+    it('needs a campus when several are active, and uses the only active one', async () => {
+      await expect(createGroup(open(), input)).rejects.toBeInstanceOf(CampusRequiredError);
+      expect(await stored()).toEqual([]);
+      await createGroup(north(), input);
+      expect(await stored()).toEqual([2]);
+      await open().prepare('UPDATE campuses SET active = 0 WHERE id <> 2').run();
+      await createGroup(open(), input);
+      expect(await stored()).toEqual([2, 2]);
+    });
+
+    it('stores a group prayer in the campus of the group, and the guide corrects one stored before', async () => {
+      const db = open();
+      await db.prepare(`INSERT INTO groups (id, campus_id, name) VALUES (${GROUP}, 2, 'North group') ON CONFLICT DO NOTHING`).run();
+      for (const id of PEOPLE) {
+        await db.prepare('INSERT INTO people (id, display_name, email) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING')
+          .bind(id, `Person ${id}`, `person${id}@example.test`).run();
+        await joinNorth(id);
+      }
+      await db.prepare('DELETE FROM prayer_items').run();
+      await db.prepare(`DELETE FROM group_members WHERE group_id = ${GROUP}`).run();
+      await addMemberByPerson(db, GROUP, PEOPLE[0], true);
+      await addMemberByPerson(db, GROUP, PEOPLE[1]);
+      const post = (scope: 'group' | 'private') => postPrayerItem(db, {
+        authorPersonId: PEOPLE[1], authorEmail: 'person7702@example.test', scope, groupId: scope === 'group' ? GROUP : null, body: 'For our circle',
+      });
+      const id = Number(await post('group'));
+      const own = await post('private');
+      const waiting = async () => (await listPendingForApprover(north(), PEOPLE[0], false, 'en')).map((item) => Number(item.id));
+      expect(await waiting()).toEqual([id]);
+      await db.prepare("UPDATE prayer_items SET campus_id = 1, status = 'approved' WHERE id = ?1").bind(id).run();
+      const shown = async () => (await listGroupPrayersForPerson(north(), PEOPLE[0], 'en')).map((item) => Number(item.id));
+      expect(await shown()).toEqual([]);
+      expect((await find<{ id: number }>('find-group-prayers')).map((row) => Number(row.id))).toEqual([id]);
+      for (let run = 0; run < 2; run++) {
+        for (const statement of block('correct-group-prayers')) await db.prepare(statement).run();
+        expect(await shown()).toEqual([id]);
+        expect(await find('find-group-prayers')).toEqual([]);
+      }
+      // A prayer without a group is not touched.
+      expect(Number(await db.prepare('SELECT campus_id FROM prayer_items WHERE id = ?1').bind(own).first('campus_id'))).toBe(1);
+      await db.prepare('DELETE FROM prayer_items').run();
     });
   });
 

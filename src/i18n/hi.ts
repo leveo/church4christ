@@ -2153,6 +2153,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.groups': 'समूह',
   'admin.groups.title': 'समूह',
   'admin.groups.newTitle': 'नया समूह',
+  'admin.groups.chooseCampus': 'हर समूह एक ही शाखा का होता है। नए समूह की शाखा चुनें।',
   'admin.groups.editTitle': 'समूह संपादित करें',
   'admin.groups.name': 'नाम',
   'admin.groups.description': 'विवरण',

@@ -2268,6 +2268,7 @@ export default {
   // 小组管理后台（网站管理员的增删改查 + 指定小组管理员）
   'admin.groups.title': '小组',
   'admin.groups.newTitle': '新建小组',
+  'admin.groups.chooseCampus': '每个小组属于一个堂点。请选择新小组所属的堂点。',
   'admin.groups.editTitle': '编辑小组',
   'admin.groups.name': '名称',
   'admin.groups.description': '简介',

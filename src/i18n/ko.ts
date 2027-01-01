@@ -2151,6 +2151,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.groups': '그룹',
   'admin.groups.title': '그룹',
   'admin.groups.newTitle': '새 그룹',
+  'admin.groups.chooseCampus': '그룹은 한 캠퍼스에 속해요. 새 그룹의 캠퍼스를 선택해 주세요.',
   'admin.groups.editTitle': '그룹 수정',
   'admin.groups.name': '이름',
   'admin.groups.description': '설명',

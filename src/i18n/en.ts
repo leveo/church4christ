@@ -2272,6 +2272,7 @@ export default {
   // Groups admin console (site-admin CRUD + assign group admins)
   'admin.groups.title': 'Groups',
   'admin.groups.newTitle': 'New Group',
+  'admin.groups.chooseCampus': 'A group belongs to one campus. Choose the campus for the new group.',
   'admin.groups.editTitle': 'Edit Group',
   'admin.groups.name': 'Name',
   'admin.groups.description': 'Description',

@@ -2150,6 +2150,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.dashboard.groups": "Các nhóm",
   "admin.groups.title": "Các nhóm",
   "admin.groups.newTitle": "Nhóm mới",
+  "admin.groups.chooseCampus": "Mỗi nhóm thuộc về một cơ sở. Hãy chọn cơ sở cho nhóm mới.",
   "admin.groups.editTitle": "Sửa nhóm",
   "admin.groups.name": "Tên",
   "admin.groups.description": "Mô tả",

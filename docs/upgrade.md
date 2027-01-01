@@ -1259,7 +1259,7 @@ entry with the attendance history and remove the other one on the group's page. 
 
 **What the correction does not move.** A group created while **All campuses** was selected belongs to the main campus, with all its
 records, and no query can tell that it was meant for another.
-This is still so in 1.9.3: select the campus before you create a group. A registration event created on a group's page under **All campuses**
+This is so up to 1.9.3; later versions [ask for the campus first](#new-groups-and-group-prayers). A registration event created on a group's page under **All campuses**
 stays in the main campus too, and one of another campus that was linked there stays in its own. The group does not show either. This
 query lists them:
 
@@ -1577,3 +1577,38 @@ ORDER BY kind, id;
 
 If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
 Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
+
+### New groups and group prayers
+
+**Who should check.** Churches with several campuses that use Groups, if a super administrator worked while **All campuses** was
+selected. Churches that always had one campus have nothing to do. There is no database migration, and the upgrade changes no
+existing record.
+
+**What changes.** While **All campuses** is selected and more than one campus is active, **Admin → Groups** asks for one campus
+before a new group is entered. Before, the group was stored in the main campus. A group that exists is edited in its own campus, as before.
+A prayer for a group on the prayer wall of the member portal is stored in the campus of that group. Before, one posted under **All
+campuses** was stored in the main campus, so the group of another campus did not show it.
+
+**Groups that were meant for another campus.** Select the main campus and look through **Admin → Groups**; no query can tell which
+ones were meant for another. If such a group has no members and events yet, select the right campus, create it there again, and
+delete the old one. Otherwise it keeps working in the main campus. Nothing can move it with its members on a page here.
+
+**Group prayers.** This query finds the ones stored in another campus than their group. It only reads (D1 and PostgreSQL):
+
+```sql
+-- find-group-prayers
+SELECT p.id, g.name AS group_name, p.status, p.created_at, p.campus_id AS stored_campus, g.campus_id AS group_campus
+FROM prayer_items p JOIN groups g ON g.id = p.group_id
+WHERE p.campus_id <> g.campus_id AND p.deleted_at IS NULL
+ORDER BY p.id;
+```
+
+If it returns nothing, you are done. Otherwise [make a backup](#2-back-up-before-staging-and-production), install the upgrade and
+run the correction. Approved prayers then appear for the members of the group, and waiting ones for its leaders. Running it again
+changes nothing:
+
+```sql
+-- correct-group-prayers
+UPDATE prayer_items SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id)
+WHERE group_id IS NOT NULL AND campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id);
+```

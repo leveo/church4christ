@@ -36,6 +36,7 @@
 import type { AppDb } from './appDb';
 import type { Locale } from './db';
 import type { SessionUser } from './types';
+import { recordCampusDb } from './staffCampus';
 import { isGroupAdmin, isGroupMember } from './groupDb';
 
 export type PrayerScope = 'church' | 'group' | 'event' | 'private';
@@ -169,7 +170,9 @@ export async function postPrayerItem(
   }
 
   const status = scope === 'private' ? 'approved' : 'pending';
-  const row = await db
+  // A group prayer belongs to the group's campus, also when it is posted under All campuses.
+  const target = scope === 'group' ? await recordCampusDb(db, 'groups', groupId!) : db;
+  const row = await target
     .prepare(
       `INSERT INTO prayer_items (author_person_id, scope, group_id, reg_event_id, body, status)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id`,

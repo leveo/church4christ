@@ -2151,6 +2151,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.dashboard.groups': 'Gruppen',
   'admin.groups.title': 'Gruppen',
   'admin.groups.newTitle': 'Neue Gruppe',
+  'admin.groups.chooseCampus': 'Eine Gruppe gehört zu einem Standort. Wähle den Standort für die neue Gruppe.',
   'admin.groups.editTitle': 'Gruppe bearbeiten',
   'admin.groups.name': 'Name',
   'admin.groups.description': 'Beschreibung',
