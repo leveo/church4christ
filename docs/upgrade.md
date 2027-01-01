@@ -1577,6 +1577,8 @@ AI-assisted first version that no native speaker has checked yet.
      Portuguese text, reload the page first.
    - An announcement, event or page that was opened **between** the migration and the deployment shows no Portuguese
      text, and saving it still deletes that text.
+   - The form builder of a registration event that was opened in that time shows none either. Typing one Portuguese text
+     there and saving removes the other Portuguese texts of that question or ticket type.
    - On an open people import page, `pt` now means European Portuguese, so start the import again.
 4. Check **Settings → Languages**, the menu, the home page under `/pt-BR/`, and one saved email template.
 
