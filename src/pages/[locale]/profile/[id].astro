@@ -22,7 +22,7 @@ import {
   listPersonServingHistory,
   listPersonTeams,
 } from '../../../lib/myDb';
-import { listTeamSummaries, type TeamSummary } from '../../../lib/teamDb';
+import { leaderMayContact, listTeamSummaries, type TeamSummary } from '../../../lib/teamDb';
 import { sendServeInvite } from '../../../lib/notify';
 import { type EmailEnv } from '../../../lib/email';
 import { MINISTRY_CATEGORIES } from '../../../lib/ministryMeta';
@@ -79,6 +79,10 @@ const inviteTeams: TeamSummary[] = hasPeople
   ? (await listTeamSummaries(db, locale)).filter((tm) => hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(tm.id))
   : [];
 
+// Email and phone: administrators read them in the member directory (/admin/people is
+// adminOnly) and keep them here. A leader sees them only of active people of their own teams.
+const showContact = user.isAdmin || (person.active === 1 && (await leaderMayContact(db, user.id, personId)));
+
 const [teams, history, blockouts, gift, interests] = await Promise.all([
   listPersonTeams(db, personId, locale),
   listPersonServingHistory(db, personId, locale),
@@ -96,9 +100,11 @@ const categoryLabel = (c: string) => (MINISTRY_CATEGORIES.includes(c) ? t(locale
       ← {t(locale, 'serve.teams.title')}
     </a>
     <MemberPageHeader title={person.display_name} description={t(locale, 'profile.title')} />
-    <p class="mt-1 text-sm text-ink-muted">
-      {person.email}{person.phone && ` · ${person.phone}`}
-    </p>
+    {showContact && (
+      <p class="mt-1 text-sm text-ink-muted">
+        {person.email}{person.phone && ` · ${person.phone}`}
+      </p>
+    )}
 
     <section class="mt-6">
       <h2 class="font-display text-lg font-semibold">{t(locale, 'profile.myTeams')}</h2>

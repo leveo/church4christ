@@ -43,9 +43,9 @@ describe.skipIf(!hasPg)('team recruiting candidates (Postgres)', () => {
 
   it('unions exact latest recommendations and interests with source badges and eligibility exclusions', async () => {
     await expect(listPotentialVolunteers(db, 'worship', 1, 'supabase')).resolves.toEqual([
-      { person_id: 4, display_name: 'Both sources', email: 'both@example.test', via_interest: 1, via_gift: 1 },
-      { person_id: 3, display_name: 'Gift only', email: 'gift@example.test', via_interest: 0, via_gift: 1 },
-      { person_id: 2, display_name: 'Interest only', email: 'interest@example.test', via_interest: 1, via_gift: 0 },
+      { person_id: 4, display_name: 'Both sources', via_interest: 1, via_gift: 1 },
+      { person_id: 3, display_name: 'Gift only', via_interest: 0, via_gift: 1 },
+      { person_id: 2, display_name: 'Interest only', via_interest: 1, via_gift: 0 },
     ]);
   });
 
@@ -69,9 +69,9 @@ describe.skipIf(!hasPg)('team recruiting candidates (Postgres)', () => {
       (100,3,'[]','["children"]','2031-01-01 00:00:00',2),
       (101,9,'[]','["worship"]','2031-01-01 00:00:00',2)`);
     await expect(listPotentialVolunteers(scopeDatabase(db, 1), 'worship', 1, 'supabase')).resolves.toEqual([
-      { person_id: 4, display_name: 'Both sources', email: 'both@example.test', via_interest: 1, via_gift: 1 },
-      { person_id: 3, display_name: 'Gift only', email: 'gift@example.test', via_interest: 0, via_gift: 1 },
-      { person_id: 2, display_name: 'Interest only', email: 'interest@example.test', via_interest: 1, via_gift: 0 },
+      { person_id: 4, display_name: 'Both sources', via_interest: 1, via_gift: 1 },
+      { person_id: 3, display_name: 'Gift only', via_interest: 0, via_gift: 1 },
+      { person_id: 2, display_name: 'Interest only', via_interest: 1, via_gift: 0 },
     ]);
   });
 

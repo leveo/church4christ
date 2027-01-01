@@ -50,6 +50,12 @@ than published to npm.
   no longer promise a sermon search, an event calendar or a live check-in roster. The Chinese part of every edition README now
   has the same limits as the English, such as when paid events need Supabase and Stripe. The small groups texts now say
   how to add a member who has no active profile.
+- **Team leaders see the contact details of the people they work with.** On a person's profile, a team leader sees email
+  and phone for active members of a team they lead, and for people with a pending application or an upcoming assignment
+  there. Teams, serving history and dates away are shown as before, and administrators keep what they see. On a team's page the
+  site sends the invitation to a suggested volunteer, also when the People module is off, and that list shows names only.
+  Operator impact: no database migration. Tell team leaders to use **Invite to serve**; see the
+  [people guide](docs/features/people-households.md#how-your-team-uses-it).
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
