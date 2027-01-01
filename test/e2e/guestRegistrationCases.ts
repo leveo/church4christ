@@ -13,6 +13,8 @@ import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
 import { eventOverview } from '../../src/lib/regAdmin';
 import { demandOf, shortfall } from '../../src/lib/regAdminCore';
 import { createRegistration, promoteWaitlist, registrationInsertStatements } from '../../src/lib/regDb';
+import { t } from '../../src/lib/i18n';
+import { completeGivingContinuation } from '../../src/lib/identityBusinessContinuation';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckoutRequests';
 import upgradeGuide from '../../docs/upgrade.md?raw';
@@ -927,13 +929,13 @@ export function guestRegistrationCases(postgres: boolean) {
           expect(await registrations(eventId)).toHaveLength(1);
         });
 
-        it('gives the place back and asks the guest to contact the office when Stripe refuses', async () => {
-          const email = address('refused'); await staffAdds(email); const stripe = stubStripe(); stripe.answer = 'refused';
+        it.each(['a known', 'an unknown'])('gives the place back and asks %s guest to contact the office when Stripe refuses', async (who) => {
+          const email = address('refused'); if (who === 'a known') await staffAdds(email); const stripe = stubStripe(); stripe.answer = 'refused';
           const eventId = await newEvent({ price: 1500, capacity: 1 }); const visitor = new Visitor();
           expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email })))).toBe('/en/identity/continue?error=office');
           const page = await visitor.page('/en/identity/continue?error=office');
           expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
-          expect(await registrations(eventId)).toMatchObject([{ status: 'cancelled', person_id: null }]);
+          expect(await registrations(eventId)).toMatchObject([{ status: 'cancelled', person_id: who === 'a known' ? null : await person(email) }]);
         });
 
         it.each(['a known', 'an unknown'])('tells %s guest that the event is full, also with a waiting list', async (who) => {
@@ -995,8 +997,8 @@ export function guestRegistrationCases(postgres: boolean) {
           await run("INSERT INTO fund_i18n (fund_id, locale, name, campus_id) VALUES (?1, 'en', 'General', ?2) ON CONFLICT DO NOTHING", id, campus);
           return id;
         };
-        const give = async (visitor: Visitor, fundId: number, email: string) => {
-          const fields = hidden(await visitor.page('/en/give'), '/api/identity/continuation/start');
+        const give = async (visitor: Visitor, fundId: number, email: string, locale = 'en') => {
+          const fields = hidden(await visitor.page('/en/give'), '/api/identity/continuation/start').map(([name, value]): [string, string] => [name, name === 'locale' ? locale : value]);
           await visitor.submit('/api/identity/continuation/start', form([...fields, ['fund_id', String(fundId)], ['amount', '25'], ['frequency', 'once'], ['name', 'Typed Name'], ['email', email]]));
           const intentId = fields.find(([name]) => name === 'checkoutRequestId')![1].toLowerCase();
           return { intentId, code: await codeOf(intentId) };
@@ -1065,6 +1067,16 @@ export function guestRegistrationCases(postgres: boolean) {
           await run("UPDATE fund_i18n SET name = 'Renamed' WHERE fund_id = ?1", fundId);
           expect(await two.enter(code)).toBe('/en/identity/continue?error=waiting');
           expect(stripe.sessions).toHaveLength(1);
+        });
+
+        it('writes the note in the language of the donor, also in a process that has not loaded it yet', async () => {
+          const email = address('giftde'); await staffAdds(email); const stripe = stubStripe();
+          const { intentId, code } = await give(new Visitor(), await fund(7800 + ++serial), email, 'de');
+          const [{ challenge }] = await all<{ challenge: string }>(`SELECT c.public_id AS challenge FROM identity_business_intents i
+            JOIN identity_account_operations op ON op.operation_id = i.signup_operation_id JOIN identity_challenges c ON c.id = op.challenge_id WHERE i.intent_id = ?1`, intentId);
+          expect(t('de', 'give.checkout.noStatement')).toContain(NOTE);
+          expect(await withDb((db) => completeGivingContinuation(db, vars as never, { campusId: 1, intentId, publicId: challenge, code }))).toMatchObject({ status: 'redirect', guest: true });
+          expect(stripe.sessions[0].sent['custom_text[submit][message]']).toContain('Spendenbescheinigung');
         });
 
         it('says that the code was right when Stripe refuses or the fund was closed', async () => {

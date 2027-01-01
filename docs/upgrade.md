@@ -1606,8 +1606,8 @@ ORDER BY r.event_id, r.id;
 
 If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected. The upgrade does
 not change them, but it treats them as part of their event: they count for the limits of the event and its ticket types, they move up from the waitlist in
-their order, and their private links open again. Only the staff of the campus of the event do not see them until they are corrected, so there
-**Seats taken** can be higher than the number of people in the list.
+their order, and their private links open again. Until they are corrected, the staff of the campus of the event do not see them, so there **Seats taken** can be
+higher than the number of people in the list, and a guest who got an account does not see the registration under **My events**.
 
 **Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
 registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all

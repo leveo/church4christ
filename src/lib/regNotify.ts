@@ -11,7 +11,7 @@
 // whose mail then fails is rolled back, so a broken mail sender can never invalidate
 // working links. A token is never written to a log, a query string or email_log.
 import type { AppDb } from './appDb';
-import { campusIdForDatabase, scopeDatabase } from './campusScope';
+import { campusIdForDatabase, everyCampusDatabase, scopeDatabase } from './campusScope';
 import { getBackend, type DbEnv } from './dbProvider';
 import { getEffectiveCampusModules } from './campusDb';
 import { toUtcSql } from './dates';
@@ -36,7 +36,8 @@ export const SWEEP_GRACE_MS = 15 * 60_000;
 export async function emailLocale(db: AppDb, registrationLocale: string | null): Promise<Locale> {
   let settings = LEGACY_LOCALE_SETTINGS;
   try {
-    settings = await getLocaleSettings(db);
+    // The languages are one setting for the whole installation, also when a campus is selected.
+    settings = await getLocaleSettings(everyCampusDatabase(db));
   } catch {
     /* fail safe to the legacy en + zh state */
   }

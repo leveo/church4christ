@@ -27,7 +27,7 @@ import {
   type CreatedRegistration, type RegAttendeeInput, type RegEvent, type RegQuestion, type RegStatus,
 } from './regDb';
 import { demandOf, shortfall } from './regAdminCore';
-import { t } from './i18n';
+import { loadDict, t } from './i18n';
 import { visibleQuestionIds, type ConditionQuestion } from './regConditions';
 import { sha256Utf8 } from './stripeWebhookInbox';
 import { checkoutParamsTotal, newCheckoutRequestId, parseCheckoutRequestId } from './stripeCheckoutRequests';
@@ -670,6 +670,8 @@ async function completeGuestGift(db: AppDb, env: IdentityBusinessContinuationEnv
   try { fund = child && await getFund(db, child.locale, child.fund_id); } catch { return { status: 'waiting' }; }
   if (!child || !fund || fund.active !== 1 || !child.typed_name || !intent.normalized_email) return { status: 'office' };
   try {
+    // A repeated code must send Stripe the same text, so the language is loaded first.
+    await loadDict(child.locale);
     const session = await createOneTimeCheckout(env, { amountCents: child.amount_cents, currency: child.currency, fundId: child.fund_id,
       fundName: fund.name, locale: child.locale, personId: null, donorName: child.typed_name, donorEmail: intent.normalized_email,
       campusId: intent.campus_id, noStatementNote: t(child.locale, 'give.checkout.noStatement') },
@@ -1152,7 +1154,8 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
   resolution = await continuePaidRegistrationCheckout(db, env, resolution, intent.event_id);
   if (resolution.kind === 'conflict' || resolution.kind === 'expired') {
     await release().run();
-    return { status: 'invalid' };
+    // The code was right: Stripe refused the payment or its page has expired.
+    return { status: 'office' };
   }
   if (resolution.kind === 'review') {
     await release().run();

@@ -715,7 +715,7 @@ export interface RegistrationInsertInput {
   /** Extra conditions for the guest continuation: open at `now`, the party within the event's limit, free, same currency. */
   guard?: { now: string; currency: string };
   /** For the unscoped database: the new rows get the campus of the event, and the limits still count every registration of
-   *  the event, also one that is stored under another campus. A scoped database does not need this and counts its campus only. */
+   *  the event, also one that is stored under another campus. A scoped database does not need this. */
   inEventCampus?: true;
   /** Staff-created (the back office's manual add): the status is stored as given (never 'review', never a
    *  waitlist fallback), `payment_method` is recorded, the ticket prices need not add up to the amount
