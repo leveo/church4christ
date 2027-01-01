@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb, AppStatement } from '../src/lib/appDb';
+import { SUPPORTED_LOCALES } from '../src/lib/locales';
 import { MODULE_KEYS } from '../src/lib/modules';
 import { bootstrapFirstAdmin, initializeModuleSettings } from '../src/lib/setupDb.mjs';
 import { beginSignin, completeSigninLink } from '../src/lib/identityAccount';
@@ -95,6 +96,14 @@ describe('setup database operations on D1', () => {
     })).resolves.toEqual({ status: 'promoted', email: 'limited@setup.test' });
     expect(await env.DB.prepare('SELECT role, super_admin, admin_areas FROM people WHERE email=?')
       .bind('limited@setup.test').first()).toEqual({ role: 'admin', super_admin: 1, admin_areas: 'events' });
+  });
+
+  it('creates the first administrator in every supported language', async () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const email = `first-${locale.toLowerCase()}@setup.test`;
+      await expect(bootstrapFirstAdmin(env.DB as unknown as AppDb, { email, displayName: 'Admin', locale })).resolves.toMatchObject({ status: 'created' });
+      expect(await env.DB.prepare('SELECT lang FROM people WHERE email = ?').bind(email).first('lang')).toBe(locale);
+    }
   });
 
   it('rejects malformed inputs before querying', async () => {
