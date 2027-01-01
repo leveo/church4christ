@@ -141,7 +141,7 @@ Do not delete the imported profile to free its address: a deleted profile keeps 
 **People → Sign-ups to check** lists people who confirmed an email address that the church already knows: a profile uses it or
 used it before, or a household or a Planning Center record has it. Only super administrators see the page, and a decision needs
 a confirmation of their own email address in the last ten minutes. Several requests from one address are one row and get one
-decision.
+decision. Event registrations and gifts are not in the list, because they do not ask for an account.
 
 Ask the person first, for example by phone. The same name or address proves nothing: families share addresses, and old
 addresses are given to new people.
@@ -152,8 +152,8 @@ addresses are given to new people.
 | **Different person: new account** | The person gets a new, empty account. The profile keeps everything else but loses the address, and shows a placeholder address that no email reaches. |
 | **Decline** | No account is made. The email asks the person to use their own address or to contact the church office. |
 | **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has the link to sign up. |
-| **Add the campus to the account** | Offered when the address has an account, but not in the campus where the person signed up. The account becomes an ordinary member there, without any rights. |
-| **Close** | Offered when the address has an account by now. No email is sent. |
+| **Add the campus to the account** | Offered when the address has an account, but not in the campus where the person signed up. The account becomes an ordinary member there, without any rights, also when an earlier membership there was made inactive. Without this decision only **Decline** is left. |
+| **Close** | Offered when the address has an account by now that works in this campus. No email is sent. |
 
 After the first two decisions and after **Add the campus to the account**, volunteer applications that came with the newest name go to their teams.
 
@@ -168,7 +168,7 @@ After the first two decisions and after **Add the campus to the account**, volun
   parent who uses the address gets a new account.
 - An address that an account recovery has reserved stays reserved until the recovery ends. After a successful recovery no
   other account can have it: decline, and ask for another address.
-- When more than ten profiles use the address, correct it in some of them first.
+- When more than ten profiles use the address, decline and ask for another address.
 - A profile or an account of another campus is decided under **All campuses**.
 
 **Putting an address back.** Open the decision under **Recently decided**. This works while nothing belongs to the new account:

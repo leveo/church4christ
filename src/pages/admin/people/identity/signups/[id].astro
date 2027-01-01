@@ -80,8 +80,8 @@ const holds = (holds: NonNullable<SignupReviewProfile['holds']>) => [
 ];
 const missing = review.account?.missing.map((campus) => campus.name).join(', ') ?? '';
 const help = (decision: SignupReviewDecision) => say(decision === 'new_account' && review.profiles.length === 0 ? 'help.new_account_only'
-  : decision === 'close' && missing ? 'help.close_without_campus' : `help.${decision}`, { campus: missing });
-const confirmText = (decision: SignupReviewDecision) => say(decision === 'same_person' ? 'confirm.same_person'
+  : `help.${decision}`, { campus: missing });
+const confirmText = (decision: SignupReviewDecision) => say(decision === 'same_person' || decision === 'add_campus' ? `confirm.${decision}`
   : decision === 'new_account' && review.profiles.length > 0 ? 'confirm.new_account' : 'confirm.other');
 const button = (decision: SignupReviewDecision) => decision === 'same_person' || decision === 'add_campus' ? btn : decision === 'decline' ? btnDanger : btnSecondary;
 const offered = SIGNUP_REVIEW_DECISIONS.flatMap((decision) => {
@@ -155,7 +155,7 @@ const link = 'font-semibold text-primary hover:underline';
   {review.state === 'open' && (
     <section class={`mt-6 ${card}`} aria-labelledby="decide-heading">
       <h2 id="decide-heading">{say('decide')}</h2>
-      {review.decisions.same_person && <p class="mt-3 max-w-3xl text-sm">{say('ask')}</p>}
+      {(review.decisions.same_person || review.decisions.add_campus) && <p class="mt-3 max-w-3xl text-sm">{say('ask')}</p>}
       <div class="mt-4 divide-y divide-border">
         {offered.map(({ decision, blocks }) => <div class="py-5 first:pt-0 last:pb-0">
           <h3 class="text-sm font-semibold">{say(`action.${decision}`)}</h3>

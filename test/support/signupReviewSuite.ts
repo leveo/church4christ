@@ -5,6 +5,7 @@ import { savePerson } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
 import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
+import { beginGivingContinuation, beginRegistrationContinuation, completeGivingContinuation, completeRegistrationContinuation } from '../../src/lib/identityBusinessContinuation';
 import { beginTeamApplicationIntent, completeTeamApplicationIntent, createNewcomerObservationIntent } from '../../src/lib/identityBusinessIntent';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
@@ -198,17 +199,18 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       await run("INSERT INTO campus_memberships(campus_id,person_id,role,finance,admin_areas,active) VALUES(1,?1,'editor',1,'newcomers',0)", id);
       const elsewhere = await review(email, 'Max Muster', third);
       expect(await decide(elsewhere, 'add_campus', { campusId: third })).toEqual({ status: 'refused', reason: 'other_campus' });
-      const caseId = await review(email);
+      const application = await apply(email, 'Max Muster'); const { caseId } = application;
       expect(await signsIn(email)).toBeNull();
       const view = (await getSignupReview(db, { caseId, campusId: null }))!;
       expect(view.account!.missing.map((item) => item.id).sort((a, b) => a - b)).toEqual([1, third]);
-      expect(Object.keys(view.decisions)).toEqual(['add_campus', 'close']);
+      expect(Object.keys(view.decisions)).toEqual(['add_campus', 'decline']);
       const results = await Promise.all([decide(view.caseId, 'add_campus'), decide(view.caseId, 'add_campus')]);
       expect(results.filter((result) => result.status === 'done')).toMatchObject([{ personId: id, notice: 'ready' }]);
       expect(results).toContainEqual({ status: 'refused', reason: 'already_decided' });
       for (const place of [1, third]) expect(await row('SELECT role,finance,admin_areas,active FROM campus_memberships WHERE campus_id=?1 AND person_id=?2', place, id))
         .toEqual({ role: 'member', finance: 0, admin_areas: '', active: 1 });
       expect(await signsIn(email)).toBe(id); expect(await signsIn(email, third)).toBe(id);
+      expect(await value('SELECT count(*) n FROM team_applications WHERE person_id=?1 AND team_id=?2', id, application.teamId)).toBe(1);
       expect(await audits('signup_review_campus_added', id)).toBe(1); expect(await caseOf(view.caseId)).toEqual({ state: 'approved', resolution: 'campus_added' });
     });
 
@@ -218,6 +220,32 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       expect(await decide(caseId, 'add_campus', { through: between(() => run('UPDATE people SET active=0 WHERE id=?1', id)) })).toMatchObject({ status: 'refused' });
       expect(await value('SELECT count(*) n FROM campus_memberships WHERE person_id=?1 AND campus_id=1', id)).toBe(0);
       expect(await caseOf(caseId)).toMatchObject({ state: 'open' });
+    });
+
+    it('leaves out event registrations and gifts, which did not ask for an account', async () => {
+      const email = address('guest'); await person(email); const event = next();
+      await run("INSERT INTO reg_events(id,starts_at,price_cents,currency,active) VALUES(?1,'2036-01-01 00:00:00',0,'usd',1)", event);
+      const guest = { campusId: 1, name: 'Maria Muster', email, locale: 'en' as const, requestContext: context() };
+      const env = { ...vars, STRIPE_MODE: 'test' }; const origin = 'https://church.example';
+      const place = await beginRegistrationContinuation(db, env, { ...guest, intentId: crypto.randomUUID(), answers: [],
+        event: { id: event, title: 'Suite Event', price_cents: 0, currency: 'usd', active: 1, closes_at: null, starts_at: '2036-01-01 00:00:00' } });
+      if (place.status !== 'verification_required') throw new Error(place.status);
+      await completeRegistrationContinuation(db, env, { campusId: 1, intentId: place.intentId, publicId: place.delivery.publicId, code: place.delivery.code, appOrigin: origin });
+      const gift = await beginGivingContinuation(db, env, { ...guest, intentId: crypto.randomUUID(), fundId: 1, fundName: 'General', amountCents: 1_000, currency: 'usd', frequency: 'once', requestContext: context() });
+      if (gift.status !== 'verification_required') throw new Error(gift.status);
+      await completeGivingContinuation(db, env, { campusId: 1, intentId: gift.intentId, publicId: gift.delivery.publicId, code: gift.delivery.code });
+      const cases = (await db.prepare('SELECT id FROM identity_account_review_cases WHERE operation_id IN (?1,?2) ORDER BY id').bind(place.operationId, gift.operationId).all<{ id: number }>()).results;
+      expect(cases).toHaveLength(2);
+      const listed = async () => (await listSignupReviews(db, null)).filter((item) => item.address === email);
+      expect(await listed()).toEqual([]);
+      for (const item of cases) expect(await getSignupReview(db, { caseId: item.id, campusId: null })).toBeNull();
+      // A sign-up with the same address is one request and is decided alone.
+      const caseId = await review(email); expect(await listed()).toMatchObject([{ caseId, requests: 1 }]);
+      await run("UPDATE identity_account_review_cases SET state='dismissed',resolution='guest_registration',resolved_at=datetime('now') WHERE id=?1", cases[0].id);
+      expect((await listDecidedSignupReviews(db, null)).filter((item) => item.address === email)).toEqual([]);
+      expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done' });
+      expect(await caseOf(cases[1].id)).toEqual({ state: 'open', resolution: null });
+      expect((await listDecidedSignupReviews(db, null)).filter((item) => item.address === email)).toMatchObject([{ caseId, resolution: 'same_person' }]);
     });
 
     it('has one row for each address and shows a campus only its own requests', async () => {

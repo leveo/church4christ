@@ -104,13 +104,15 @@ type CaseRow = {
   contact_point_id: number; address: string; team_id: number | null; position_id: number | null; message: string | null;
   team_name: string | null; team_open: number;
 };
+// A guest who registered for an event or gave a gift did not ask for an account, so those records are not in the list.
 const CASES = `SELECT c.id,c.campus_id,cs.name campus_name,cs.slug campus_slug,c.state,c.resolution,c.created_at,c.resolved_at,
     reviewer.display_name reviewer_name,op.operation_id,op.observation_id,op.reserved_person_id,op.requested_display_name,
     op.requested_normalized_name,op.challenge_id,ch.contact_point_id,cp.normalized_value address,ti.team_id,ti.position_id,ti.message,
     (SELECT n.name FROM team_i18n n WHERE n.team_id=ti.team_id ORDER BY CASE n.locale WHEN $lang THEN 0 WHEN 'en' THEN 1 ELSE 2 END,n.locale LIMIT 1) team_name,
     CASE WHEN EXISTS (SELECT 1 FROM teams t WHERE t.id=ti.team_id AND t.campus_id=c.campus_id AND t.deleted_at IS NULL) THEN 1 ELSE 0 END team_open
   FROM identity_account_review_cases c
-  JOIN identity_account_operations op ON op.operation_id=c.operation_id AND op.kind='signup'
+  JOIN identity_account_operations op ON op.operation_id=c.operation_id AND op.kind='signup' AND NOT EXISTS (
+    SELECT 1 FROM identity_business_intents g WHERE g.signup_operation_id=op.operation_id AND g.kind IN ('registration','giving_checkout'))
   JOIN identity_challenges ch ON ch.id=op.challenge_id
   JOIN contact_points cp ON cp.id=ch.contact_point_id
   JOIN campuses cs ON cs.id=c.campus_id
@@ -229,8 +231,9 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
   const decisions: SignupReview['decisions'] = {};
   if (account) {
     // The same mailbox as the account. Without a membership the person could not sign in in the campus of the request.
-    if (missing.length) decisions.add_campus = account.name === '' ? ['other_campus'] : [];
-    decisions.close = [];
+    // A family can share it, so staff can also decline.
+    if (missing.length) { decisions.add_campus = account.name === '' ? ['other_campus'] : []; decisions.decline = []; }
+    else decisions.close = [];
   }
   else if (obstacle === null) decisions.sign_up_again = [];
   else {
