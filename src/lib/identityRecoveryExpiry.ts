@@ -1,6 +1,8 @@
 // A recovery request that has ended is marked as expired and recorded in the audit history. Until
 // then the database reserves its new address, so a write that links a known address to a person
-// has these statements before the link.
+// runs these statements before it writes the address or the link.
+// Order of locks on PostgreSQL: first the requests, by id, then the locks that the database takes for a
+// decision, an address or a link. Every batch that needs both keeps this order.
 import type { AppDb, AppStatement } from './appDb';
 
 const ENDED = "state='open' AND expires_at<=?1 AND (CAST(?2 AS INTEGER) IS NULL OR contact_point_id=?2)";
@@ -16,6 +18,19 @@ export function expireEndedRecoveries(db: AppDb, now: string, contactPointId: nu
       FROM identity_recovery_cases WHERE ${ENDED}`),
     db.prepare(`UPDATE identity_recovery_cases SET state='expired',resolved_at=?1,version=version+1 WHERE ${ENDED}`),
   ].map((statement) => statement.bind(now, contactPointId));
+}
+
+/**
+ * For the start of a batch that decides a request. On PostgreSQL it waits until nobody else is changing the request,
+ * and the statements after it see the result. With `ended` it also locks the requests that `expireEndedRecoveries` marks.
+ */
+export function lockRecovery(db: AppDb, caseId: number, ended?: { now: string; contactPointId: number }): AppStatement[] {
+  return db.supportsRowLocks ? [
+    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    ended ? db.prepare(`SELECT id FROM identity_recovery_cases WHERE id=?3 OR (${ENDED}) ORDER BY id FOR UPDATE`)
+      .bind(ended.now, ended.contactPointId, caseId)
+      : db.prepare('SELECT id FROM identity_recovery_cases WHERE id=?1 FOR UPDATE').bind(caseId),
+  ] : [];
 }
 
 /** Hourly: mark every request that has ended. */

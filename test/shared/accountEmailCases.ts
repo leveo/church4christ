@@ -16,7 +16,7 @@ import {
 } from '../../src/lib/identityGateway';
 import { sendIdentitySigninLink } from '../../src/lib/identityNotify';
 import { approveIdentityRecovery, getIdentityRecoveryCase, listOpenIdentityRecoveryCases, vetoIdentityRecovery } from '../../src/lib/identityRecovery';
-import { runIdentityRecoveryExpiry } from '../../src/lib/identityRecoveryExpiry';
+import { expireEndedRecoveries, runIdentityRecoveryExpiry } from '../../src/lib/identityRecoveryExpiry';
 import { getSecondApproval } from '../../src/lib/identityRecoveryWait';
 import {
   deliverIdentityRecoveryNotifications,
@@ -278,6 +278,25 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       expect(await sweep(`${y}-01-01 01:00:00`)).toEqual({ attempted: 25, sent: 0, failed: 25 });
       expect(await sweep(`${y}-01-01 02:00:00`)).toEqual({ attempted: 25, sent: 1, failed: 24 });
       expect(await outbox(current.caseId)).toEqual({ request_old_contact: 'sent' });
+    });
+
+    it('goes on with the other notices after one has used its last attempt', async () => {
+      const y = ++year;
+      const last = await recovery(y);
+      const point = await upsertContactPoint(getDb(), { kind: 'email', value: `last-attempt-${++sequence}@example.test` });
+      await run(`INSERT INTO identity_recovery_notification_outbox(case_id,category,contact_point_id,recipient_hash,locale,state,attempt_count)
+        VALUES(?1,'request_old_contact',?2,?3,'en','failed',99)`, last.caseId, point.id, sequence.toString(16).padStart(64, '0'));
+      const other = await recovery(y);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const refusing = mailer(async () => { throw new Error('refused'); });
+      const deliver = (mail: ReturnType<typeof mailer>, hour: number) =>
+        deliverIdentityRecoveryNotifications(getDb(), mail.env, { now: `${y}-01-01 0${hour}:00:00` });
+      expect(await deliver(refusing, 1)).toEqual({ attempted: 3, sent: 0, failed: 3 });
+      expect(await deliver(refusing, 2)).toEqual({ attempted: 2, sent: 0, failed: 2 });
+      const accepting = mailer();
+      expect(await deliver(accepting, 3)).toEqual({ attempted: 2, sent: 2, failed: 0 });
+      expect(accepting.to).toEqual([last.email, other.email]);
+      expect(await count("SELECT COUNT(*) n FROM identity_recovery_notification_outbox WHERE case_id=?1 AND state='failed' AND attempt_count=100", last.caseId)).toBe(1);
     });
 
     it('sends the other notices of a run beside one whose content cannot be read', async () => {
@@ -844,5 +863,81 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       expect(await getDb().prepare('SELECT resolution FROM identity_recovery_cases WHERE id=?1').bind(vetoed.caseId).first<string>('resolution')).toBe('veto');
       expect(await Promise.all([ended, vetoed, elsewhere].map(async ({ caseId }) => (await expiries(caseId)).length))).toEqual([1, 0, 0]);
     });
+
+    /** A request with its notice sent on 1 January, ready for the second approval. */
+    async function ready(y: number, accountEmail?: string, options?: { reachable: string; day: number }) {
+      const request = await recovery(y, accountEmail, options);
+      const vetoToken = await hold(request.caseId, y, options?.day);
+      await deliverIdentityRecoveryNotifications(getDb(), mailer().env, { caseId: request.caseId, now: `${y}-01-0${options?.day ?? 1} 00:03:00` });
+      return { ...request, vetoToken };
+    }
+    /** Until `n` connections wait for a lock. */
+    const waiting = (n: number) => vi.waitFor(async () => expect(await count(`SELECT COUNT(*) n FROM pg_stat_activity
+      WHERE datname=current_database() AND wait_event_type='Lock'`)).toBe(n), { timeout: 5_000, interval: 20 });
+    const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+    const contactPoint = (email: string) => getDb().prepare("SELECT id FROM contact_points WHERE kind='email' AND normalized_value=?1").bind(email).first<number>('id');
+
+    it.runIf(openTransaction)('does not complete a request that is being marked as expired', async () => {
+      const y = ++year;
+      const { caseId, email, personId, reachable } = await ready(y);
+      const db = getStrictDb();
+      const statements = expireEndedRecoveries(getDb(), `${y}-01-08 00:01:00`, await contactPoint(reachable));
+      let marked = 0;
+      const between: AppDb = {
+        supportsRowLocks: db.supportsRowLocks,
+        prepare: (sql) => db.prepare(sql),
+        batch: async (writes) => {
+          if (writes.length <= 5) return db.batch(writes);
+          const marking = await openTransaction!(statements);
+          const writing = Promise.allSettled([db.batch(writes)]);
+          await waiting(1);
+          await marking.end();
+          marked += 1;
+          const [written] = await writing;
+          if (written!.status === 'rejected') throw written!.reason;
+          return written!.value;
+        },
+      };
+      const approval = approve(caseId, `${y}-01-08 00:00:59`, between);
+      expect(await approval).toEqual({ status: 'blocked', reason: 'stale_review' });
+      expect(marked).toBe(1);
+      expect(await state(caseId)).toBe('expired');
+      expect(await expiries(caseId)).toHaveLength(1);
+      expect(await getDb().prepare('SELECT email FROM people WHERE id=?1').bind(personId).first<string>('email')).toBe(email);
+      expect(await outbox(caseId)).not.toHaveProperty('completed_old_contact');
+    });
+
+    // The pause is longer than the second after which PostgreSQL looks for a deadlock.
+    it.runIf(openTransaction)('lets the block link and the second approval wait for each other', async () => {
+      const y = ++year;
+      const { caseId, vetoToken } = await ready(y);
+      const deciding = await openTransaction!([getDb().prepare('SELECT pg_advisory_xact_lock(CAST(?1 AS bigint))').bind(caseId)]);
+      const veto = vetoIdentityRecovery(getStrictDb(), vars, vetoToken, `${y}-01-02 00:04:00`);
+      await waiting(1);
+      const approval = approve(caseId, `${y}-01-02 00:04:00`);
+      await pause(1_500);
+      await deciding.end();
+      expect(await veto).toEqual({ vetoed: true });
+      expect(await approval).toEqual({ status: 'blocked', reason: 'stale_review' });
+      expect(await state(caseId)).toBe('rejected');
+    });
+
+    it.runIf(openTransaction).each([['sign-up', signUp], ['a change of email', changeEmail]] as const)(
+      'completes a request while %s waits for an ended one with the same new address', async (_name, link) => {
+        const y = ++year;
+        const ended = await recovery(y);
+        const { caseId } = await ready(y, (await person()).email, { reachable: ended.reachable, day: 7 });
+        const at = `${y}-01-08 00:04:00`;
+        const using = await openTransaction!([getDb().prepare('SELECT pg_advisory_xact_lock(732,CAST(?1 AS integer))').bind(await contactPoint(ended.reachable))]);
+        const approval = approve(caseId, at, getStrictDb());
+        await waiting(1);
+        const linking = link(ended.reachable, at);
+        await pause(1_500);
+        await using.end();
+        expect(await approval).toMatchObject({ status: 'completed' });
+        expect(['invalid', 'review']).toContain((await linking).status);
+        expect([await state(ended.caseId), await state(caseId)]).toEqual(['expired', 'approved']);
+        expect(await expiries(ended.caseId)).toHaveLength(1);
+      });
   });
 }

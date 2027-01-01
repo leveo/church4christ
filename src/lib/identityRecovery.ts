@@ -4,7 +4,7 @@ import type { IdentityAuthEnv } from './identityAuth';
 import { exactIdentityPersonCanonicalKeyStatement, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
 import { normalizeEmail } from './identityNormalize';
 import { hmacIdentityRecoveryValue, identityRecoveryKeyMaterial, type IdentityRecoveryKeyEnv } from './identityRecoveryKey';
-import { expireEndedRecoveries } from './identityRecoveryExpiry';
+import { expireEndedRecoveries, lockRecovery } from './identityRecoveryExpiry';
 import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
 import {
   getSecondApproval, isWaitPeriodOver, waitPeriodBindings, waitPeriodOver, type IdentityRecoverySecondApproval,
@@ -398,10 +398,10 @@ export async function approveIdentityRecovery(db: AppDb, env: IdentityRecoveryEn
     })))).filter((statement): statement is AppStatement => statement !== null);
   const decisionId = crypto.randomUUID();
   // The write checks the waiting period itself: without a time the decision is refused, and the
-  // whole batch with it. PostgreSQL first locks the notices, so that none changes meanwhile.
+  // whole batch with it. PostgreSQL first locks the request and the notices, so that none changes meanwhile.
   const statements: AppStatement[] = [
+    ...lockRecovery(db, recovery.id, { now: input.now, contactPointId: recovery.contact_point_id }),
     ...(db.supportsRowLocks ? [
-      db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
       db.prepare(`SELECT id FROM identity_recovery_notification_outbox
         WHERE case_id=?1 AND category='hold_old_contact' ORDER BY id FOR UPDATE`).bind(recovery.id),
     ] : []),
@@ -494,6 +494,7 @@ export async function vetoIdentityRecovery(db: AppDb, env: IdentityRecoveryKeyEn
   if (now >= hold.expires_at) return { vetoed: false };
   try {
     await db.batch([
+      ...lockRecovery(db, hold.case_id),
       db.prepare(`INSERT INTO identity_recovery_decisions(decision_id,case_id,decision,actor_person_id,expected_case_version,
           expected_person_id,expected_person_identity_version,expected_person_session_epoch,expected_reachable_owner_person_id,
           expected_reachable_owner_generation,created_at)

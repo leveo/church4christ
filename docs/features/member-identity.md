@@ -115,7 +115,8 @@ answer, so the email log shows the notice as sent and the waiting period counts 
 
 ### Where problems appear
 
-An attempt appears in the email log as sent or failed; a failed one shows the code of the mail service. The Worker log also has one line for each problem; none of
+An attempt appears in the email log as sent or failed; a failed one shows the code of the mail service. If notices
+stay unsent, look at the email log first, then at the mail service and its quota. The Worker log also has one line for each problem; none of
 these lines contains an address: `identity_recovery_notice_failed` (with the outbox id and category), `identity_recovery_notices_failed`
 (the hourly job could not run) and `identity_delivery_failed` (a background delivery could not run). The person who asks
 for a recovery sees the same page in every case.
