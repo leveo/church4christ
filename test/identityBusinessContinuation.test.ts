@@ -325,7 +325,7 @@ describe('identity business continuations', () => {
     expect((await run(crypto.randomUUID(), 'a')).status).toBe('done');
     const counter = await env.DB.prepare('SELECT next_confirmation n FROM reg_events WHERE id=?1').bind(eventId).first<number>('n');
     const losing = crypto.randomUUID();
-    expect(await run(losing, 'b')).toEqual({ status: 'invalid' });
+    expect(await run(losing, 'b')).toEqual({ status: 'full' });
     expect(await env.DB.prepare('SELECT count(*) n FROM registrations WHERE event_id=?1').bind(eventId).first<number>('n')).toBe(1);
     expect(await env.DB.prepare('SELECT count(*) n FROM reg_attendees a JOIN registrations r ON r.id=a.registration_id WHERE r.event_id=?1')
       .bind(eventId).first<number>('n')).toBe(1);
@@ -352,7 +352,7 @@ describe('identity business continuations', () => {
       });
     }));
 
-    expect(results.map((result) => result.status).sort()).toEqual(['done', 'invalid']);
+    expect(results.map((result) => result.status).sort()).toEqual(['done', 'full']);
     expect(await env.DB.prepare(`SELECT count(*) n FROM registrations WHERE event_id=?1 AND status='confirmed'`)
       .bind(eventId).first<number>('n')).toBe(1);
     expect(await env.DB.prepare(`SELECT count(*) n FROM identity_business_intent_receipts WHERE intent_id IN (?1,?2)`)

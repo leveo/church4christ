@@ -18,6 +18,8 @@ than published to npm.
   a sign-in or a link to the known person, and the guest gets the usual confirmation. Staff who may open People see
   **May be somebody you know** on it. If the event filled up in the meantime, the page says so. Paid events and gifts cannot be finished
   online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
+  Registrations of guests who confirm their address with a code now also belong to the campus of the event. Before, they were stored under the main
+  campus, so staff of another campus did not see them and the private link did not open.
   Operator impact: no database migration. Earlier tries were not stored; the
   [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
 - **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit

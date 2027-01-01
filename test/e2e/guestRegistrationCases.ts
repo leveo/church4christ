@@ -4,6 +4,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
+import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { MODULE_KEYS } from '../../src/lib/modules';
@@ -69,11 +70,13 @@ class Visitor {
   async submit(path: string, body: string) { return this.request(path, body); }
 
   /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
-  async begin(eventId: number, guest: { name?: string; email: string; family?: string[] }): Promise<string> {
+  async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string }): Promise<string> {
     const path = `/en/register/${eventId}`;
+    if (guest.campus) this.cookies.set(CAMPUS_COOKIE, guest.campus);
     const review = await (await this.submit(path, form([
       ...hidden(await this.page(path), path).filter(([name]) => name !== 'step' && !name.startsWith('person_id_')),
       ['step', 'review'], ['name', guest.name ?? 'Typed Name'], ['email', guest.email],
+      ...(guest.ticket ? [['ticket_0', String(guest.ticket)] as [string, string]] : []),
       ...(guest.family ?? []).map((name, index) => [`person_name_${index + 1}`, name] as [string, string]),
     ]))).text();
     const fields = hidden(review, '/api/identity/continuation/start').filter(([name]) => name !== 'step');
@@ -100,14 +103,14 @@ async function codeOf(intentId: string): Promise<string> {
 }
 
 let nextEvent = 7000;
-async function newEvent(options: { capacity?: number; approval?: boolean; waitlist?: boolean; price?: number } = {}): Promise<number> {
+async function newEvent(options: { capacity?: number; approval?: boolean; waitlist?: boolean; price?: number; campus?: number } = {}): Promise<number> {
   const id = ++nextEvent;
   const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
   await run('DELETE FROM reg_event_i18n WHERE event_id = ?1', id);
   await run('DELETE FROM reg_events WHERE id = ?1', id);
-  await run(`INSERT INTO reg_events (id, starts_at, capacity, price_cents, currency, closes_at, active, waitlist_enabled, max_party_size, requires_approval)
-    VALUES (?1, ?2, ?3, ?4, 'usd', ?5, 1, ?6, 4, ?7)`, id, day(20), options.capacity ?? null, options.price ?? null, day(15), options.waitlist ? 1 : 0, options.approval ? 1 : 0);
-  await run("INSERT INTO reg_event_i18n (event_id, locale, title) VALUES (?1, 'en', 'Test Evening')", id);
+  await run(`INSERT INTO reg_events (id, starts_at, capacity, price_cents, currency, closes_at, active, waitlist_enabled, max_party_size, requires_approval, campus_id)
+    VALUES (?1, ?2, ?3, ?4, 'usd', ?5, 1, ?6, 4, ?7, ?8)`, id, day(20), options.capacity ?? null, options.price ?? null, day(15), options.waitlist ? 1 : 0, options.approval ? 1 : 0, options.campus ?? 1);
+  await run("INSERT INTO reg_event_i18n (event_id, locale, title, campus_id) VALUES (?1, 'en', 'Test Evening', ?2)", id, options.campus ?? 1);
   return id;
 }
 
@@ -157,12 +160,14 @@ async function makesAccount(email: string, name = 'Abe Account') {
 async function deactivate(id: number) {
   expect((await post(`/admin/people/${id}`, form([['action', 'flags'], ['role', 'member']]), await superAdmin())).status).toBe(303);
 }
-async function householdAddress(email: string, name = 'Shared Home') {
+async function householdAddress(email: string, name = 'Shared Home', campus = 1) {
   const id = 880_000 + ++serial;
-  await run('INSERT INTO households (id, name) VALUES (?1, ?2)', id, name);
-  await run("INSERT INTO contact_points (kind, normalized_value, display_value) VALUES ('email', ?1, ?1)", email);
-  await run("INSERT INTO household_contact_links (household_id, contact_point_id, source) SELECT ?1, id, 'staff' FROM contact_points WHERE normalized_value = ?2", id, email);
+  await run('INSERT INTO households (id, name, campus_id) VALUES (?1, ?2, ?3)', id, name, campus);
+  await run("INSERT INTO contact_points (kind, normalized_value, display_value) VALUES ('email', ?1, ?1) ON CONFLICT DO NOTHING", email);
+  await run("INSERT INTO household_contact_links (household_id, contact_point_id, source, campus_id) SELECT ?1, id, 'staff', CAST(?3 AS INTEGER) FROM contact_points WHERE normalized_value = ?2", id, email, campus);
 }
+
+const northCampus = () => run("INSERT INTO campuses (id, slug, name, active) SELECT 7, 'north', 'North', 1 WHERE NOT EXISTS (SELECT 1 FROM campuses WHERE id = 7)");
 
 /** The event page as staff see it: what the hint of this registration says, or null. */
 async function hint(eventId: number, as: { cookie: string }, suffix = ''): Promise<{ text: string; html: string } | null> {
@@ -173,7 +178,7 @@ async function hint(eventId: number, as: { cookie: string }, suffix = ''): Promi
 }
 
 export function guestRegistrationCases(postgres: boolean) {
-  describe('guest registration with an address the church knows', () => {
+  describe('guest registration with an address the church knows', { timeout: 30_000 }, () => {
     beforeEach(async () => {
       const body = new URLSearchParams({ action: 'modules' });
       for (const key of MODULE_KEYS) body.append(`module.${key}`, '1');
@@ -269,6 +274,11 @@ export function guestRegistrationCases(postgres: boolean) {
       expect(places.every((place) => MANAGE.test(place) || place === '/en/register/done?ok=1')).toBe(true);
       expect(await registrations(eventId)).toHaveLength(1); expect(await registrations(both)).toHaveLength(1);
       expect((await mails(email)).filter((kind) => kind === 'regConfirm')).toHaveLength(2);
+      // The guest who has the last place is never told that the event is full.
+      const last = await newEvent({ capacity: 1 }); const one = new Visitor(); const lastCode = await codeOf(await one.begin(last, { email })); const two = new Visitor(one);
+      const answers = await Promise.all([one.enter(lastCode), two.enter(lastCode)]);
+      expect(answers.every((place) => MANAGE.test(place) || place === '/en/register/done?ok=1'), answers.join()).toBe(true);
+      expect(await registrations(last)).toHaveLength(1);
     });
 
     it('finishes with the same code after a stop between the two steps, and the upgrade notes count a try that was not stored', async () => {
@@ -315,7 +325,7 @@ export function guestRegistrationCases(postgres: boolean) {
     });
 
     it('keeps people of another campus apart', async () => {
-      await run("INSERT INTO campuses (id, slug, name, active) SELECT 7, 'north', 'North', 1 WHERE NOT EXISTS (SELECT 1 FROM campuses WHERE id = 7)");
+      await northCampus();
       const email = address('north'); const id = await makesAccount(email, 'Nora North');
       await run('UPDATE people SET home_campus_id = 7 WHERE id = ?1', id);
       await run('DELETE FROM campus_memberships WHERE person_id = ?1', id);
@@ -325,6 +335,46 @@ export function guestRegistrationCases(postgres: boolean) {
       expect(sessionOf(visitor)).toBe(false);
       expect(await registrations(eventId)).toMatchObject([{ person_id: null, name: 'Typed Name' }]);
       expect(await hint(eventId, await superAdmin())).toBeNull();
+    });
+
+    it.each(['a known', 'an unknown'])('keeps the registration of %s guest in the campus of the event', async (who) => {
+      await northCampus();
+      const email = address('there');
+      if (who === 'a known') {
+        // The same address for a household in each campus: only the one of the event's campus counts.
+        await householdAddress(email, 'Main Home'); await householdAddress(email, 'North Home', 7);
+      }
+      const eventId = await newEvent({ campus: 7 }); const visitor = new Visitor();
+      const location = await visitor.enter(await codeOf(await visitor.begin(eventId, { email, campus: 'north', family: ['Kid One'] })));
+      expect(location).toMatch(MANAGE); expect(location).toContain('campus=north');
+      expect(await all('SELECT r.campus_id AS r, a.campus_id AS a FROM registrations r JOIN reg_attendees a ON a.registration_id = r.id WHERE r.event_id = ?1', eventId))
+        .toEqual([{ r: 7, a: 7 }, { r: 7, a: 7 }]);
+      const elsewhere = /(?<=-- find-registrations-in-another-campus\s)[^;]+/.exec(upgradeGuide)![0];
+      expect(await all(elsewhere)).toEqual([]);
+      await run('UPDATE registrations SET campus_id = 1 WHERE event_id = ?1', eventId);
+      expect((await all<{ event_id: number; stored_campus: number; event_campus: number }>(elsewhere)).map((row) => [row.event_id, row.stored_campus, row.event_campus].map(Number)))
+        .toEqual([[eventId, 1, 7]]);
+      await run('UPDATE registrations SET campus_id = 7 WHERE event_id = ?1', eventId);
+      const manage = await post('/api/register/manage?campus=north', JSON.stringify({ token: tokenOf(location), locale: 'en', action: 'view' }), { 'content-type': 'application/json' });
+      expect(manage.status).toBe(200);
+      for (const campus of ['north', 'all']) {
+        const shown = await hint(eventId, await superAdmin(), `?campus=${campus}`);
+        expect(shown?.text ?? null).toBe(who === 'a known' ? `${HINT} Household: North Home` : null);
+      }
+    });
+
+    it('says that a ticket type is sold out when only other types are left', async () => {
+      const email = address('ticket'); await staffAdds(email); const eventId = await newEvent({ capacity: 10 });
+      const [small, large] = [eventId * 10, eventId * 10 + 1];
+      for (const [id, label, capacity] of [[small, 'Small', 1], [large, 'Large', null]] as const) {
+        await run('INSERT INTO reg_ticket_types (id, event_id, price_cents, capacity, sort, active) VALUES (?1, ?2, 0, ?3, 0, 1)', id, eventId, capacity);
+        await run("INSERT INTO reg_ticket_type_i18n (ticket_type_id, locale, label) VALUES (?1, 'en', ?2)", id, label);
+      }
+      const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email, ticket: small }));
+      const other = new Visitor(); await other.enter(await codeOf(await other.begin(eventId, { email: address('faster'), ticket: small })));
+      expect(await visitor.enter(code)).toBe(`/en/register/${eventId}?error=sold_out`);
+      expect(await visitor.page(`/en/register/${eventId}?error=sold_out`)).not.toContain('This event is full.');
+      expect(await registrations(eventId)).toHaveLength(1);
     });
 
     describe('hint for staff', () => {

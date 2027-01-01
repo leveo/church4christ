@@ -92,6 +92,8 @@ const errorKey =
     ? 'register.error.full'
     : errParam === 'not_enough'
     ? 'register.error.notEnough'
+    : errParam === 'sold_out'
+    ? 'register.ticket.soldOut'
     : errParam === 'paid_unavailable'
       ? 'register.error.paidUnavailable'
       : errParam === 'closed'

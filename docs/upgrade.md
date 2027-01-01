@@ -1584,7 +1584,22 @@ ORDER BY e.starts_at, e.id;
 If it returns nothing, you are done. For an event that is still to come, expect that some people believe they are registered: ask at
 the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
 turned away, so the number can include them. After the upgrade, the query also counts guests of paid events who were asked
-to contact the office.
+to contact the office, and guests who were told that the event is full.
+
+**Several campuses.** Registrations of guests who confirmed their address with a code were stored under the main campus, also for an
+event of another campus, so staff of that campus did not see them. New ones are stored under the campus of the event. This query only reads, and
+lists earlier ones (D1 and PostgreSQL):
+
+```sql
+-- find-registrations-in-another-campus
+SELECT r.id AS registration_id, r.event_id, r.confirmation_no, r.campus_id AS stored_campus, e.campus_id AS event_campus
+FROM registrations r JOIN reg_events e ON e.id = r.event_id
+WHERE r.campus_id <> e.campus_id
+ORDER BY r.event_id, r.id;
+```
+
+If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected and can tell
+the staff of that campus. The upgrade does not change them.
 
 ### Newcomer cards
 

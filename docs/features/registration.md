@@ -214,8 +214,8 @@ In the third case a **paid event** cannot be finished online yet: the page says 
 contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
 
 If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is
-full, or that not enough places are left for the group. If a place becomes free, the same code still works for a short
-time.
+full, or that not enough places are left for the group. The guest can go back to the page for the code: if a place becomes free within
+a short time, the same code still works.
 
 ![The public list of events](../images/registration/public-list.png)
 

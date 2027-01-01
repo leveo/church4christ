@@ -27,6 +27,7 @@ import {
   type CreatedRegistration, type RegAttendeeInput, type RegEvent, type RegQuestion, type RegStatus,
 } from './regDb';
 import { demandOf, shortfall } from './regAdminCore';
+import { scopeDatabase } from './campusScope';
 import { visibleQuestionIds, type ConditionQuestion } from './regConditions';
 import { sha256Utf8 } from './stripeWebhookInbox';
 import { checkoutParamsTotal, newCheckoutRequestId, parseCheckoutRequestId } from './stripeCheckoutRequests';
@@ -789,8 +790,8 @@ async function savedRegistrationStatus(db: AppDb, registrationId: number): Promi
 }
 
 export type RegistrationContinuationResult = {
-  /** office: the code was right, but this cannot be finished online. full / not_enough: no place is left for the party. */
-  status: 'done' | 'redirect' | 'waiting' | 'retry' | 'invalid' | 'office' | 'full' | 'not_enough';
+  /** office: the code was right, but this cannot be finished online. full / not_enough / sold_out: no place is left for the party. */
+  status: 'done' | 'redirect' | 'waiting' | 'retry' | 'invalid' | 'office' | 'full' | 'not_enough' | 'sold_out';
   personId?: number; sessionEpoch?: number;
   /** Stored without a person: there is no account to sign in to. */
   guest?: true;
@@ -852,12 +853,13 @@ const attendeeRows = (party: RegistrationContinuationParty): RegAttendeeInput[] 
   ...(attendee.answers ? { answers: attendee.answers } : {}),
 }));
 
-/** Why nobody was stored: no place is left, or too few for this party. Null: there is a place or a waiting list, so it was something else. */
-async function missingPlaces(db: AppDb, eventId: number, party?: RegistrationContinuationParty): Promise<'full' | 'not_enough' | null> {
+/** Why nobody was stored: no place is left, too few for this party, or none of this ticket type. Null: there is a place or a waiting list, so it was something else. */
+async function missingPlaces(db: AppDb, eventId: number, party?: RegistrationContinuationParty): Promise<'full' | 'not_enough' | 'sold_out' | null> {
   if (await db.prepare('SELECT waitlist_enabled FROM reg_events WHERE id=?1').bind(eventId).first<number>('waitlist_enabled') === 1) return null;
   const people = party?.attendees ?? [];
   if (await shortfall(db, eventId, demandOf(people.length || 1, people.map((person) => person.ticketTypeId ?? null))) === null) return null;
-  return people.length > 1 && await shortfall(db, eventId, demandOf(1, [])) === null ? 'not_enough' : 'full';
+  if (await shortfall(db, eventId, demandOf(1, [])) !== null) return 'full';
+  return people.length > 1 ? 'not_enough' : 'sold_out';
 }
 
 /**
@@ -892,7 +894,7 @@ async function completeGuestRegistration(
   const manage = await generateManageToken();
   try {
     const created = readRegistrationInsert(await db.batch([
-      ...registrationInsertStatements(db, {
+      ...registrationInsertStatements(scopeDatabase(db, intent.campus_id), {
         id: registrationId, eventId: child.event_id, personId: null, name: intent.typed_name, email: intent.normalized_email,
         status: 'confirmed', amountCents: 0, currency: child.currency, submissionKey, allowWaitlist: true, answers,
         guard: { now: current, currency: child.currency },
@@ -910,7 +912,8 @@ async function completeGuestRegistration(
     // Another request with the same code can have stored it a moment before.
     return await stored() ?? { status: 'waiting' };
   }
-  return { status: await missingPlaces(db, child.event_id, party) ?? 'waiting' };
+  // Another request with the same code can have taken the last place for this very guest.
+  return await stored() ?? { status: await missingPlaces(db, child.event_id, party) ?? 'waiting' };
 }
 
 export async function completeRegistrationContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
@@ -971,7 +974,8 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
         // free, same currency). When the event is full and has no waitlist nothing
         // is inserted, and the foreign key on registration_id below aborts the
         // whole batch (counter included) - handled in the catch.
-        ...registrationInsertStatements(db, {
+        // Scoped, so that the rows belong to the campus of the event.
+        ...registrationInsertStatements(scopeDatabase(db, intent.campus_id), {
           id: registrationId, eventId: child.event_id, personId: auth.personId,
           name: owner.display_name, email: owner.email, status: 'confirmed',
           amountCents: 0, currency: child.currency, submissionKey: `continuation:${input.intentId}`,
@@ -1004,7 +1008,7 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
     // A ticket-typed event bills one line per type at the prices the database holds now.
     const tickets = typedAmount === null ? undefined
       : (await listTicketTypes(db, child.locale, child.event_id, { activeOnly: true })).map((type) => ({ ticketTypeId: type.id, unitAmountCents: type.price_cents, label: type.label }));
-    resolution = await resolveRegistrationCheckoutRequest(db, { requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
+    resolution = await resolveRegistrationCheckoutRequest(scopeDatabase(db, intent.campus_id), { requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
       name: owner.display_name, email: owner.email, amountCents: child.amount_cents, currency: child.currency,
       answers, ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee, index) => ({
         name: attendee.name, personId: index === 0 ? auth.personId : null,
