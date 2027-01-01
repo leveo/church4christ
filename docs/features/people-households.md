@@ -152,20 +152,24 @@ addresses are given to new people.
 | **Different person: new account** | The person gets a new, empty account. The profile keeps everything else but loses the address, and shows a placeholder address that no email reaches. |
 | **Decline** | No account is made. The email asks the person to use their own address or to contact the church office. |
 | **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has the link to sign up. |
+| **Add the campus to the account** | Offered when the address has an account, but not in the campus where the person signed up. The account becomes an ordinary member there, without any rights. |
 | **Close** | Offered when the address has an account by now. No email is sent. |
 
-After the first two decisions, volunteer applications that came with the newest name go to their teams.
+After the first two decisions and after **Add the campus to the account**, volunteer applications that came with the newest name go to their teams.
 
 **Not possible now.** The page says why, and what to do:
 
 - **Same person** needs exactly one profile that is not deleted or merged. A profile with admin or finance rights, or whose
-  person leads something, must lose that role first; give it again afterwards.
+  person leads something, must lose that role first; give it again afterwards. Deleted teams and groups do not count.
 - **Same person** and **Different person** are refused when the profile has a confirmed email address or an open account
-  recovery. A confirmed address means that the owner can sign in with it.
+  recovery. A confirmed address means that the owner can sign in with it. If that profile is not active, set it to
+  active when it is the same person. If it was deleted, neither it nor the address can be used again: decline.
 - **Same person** is refused for a child: the household role is **Child**, or the birthday is less than 18 years ago. A
   parent who uses the address gets a new account.
-- An address that an account recovery has reserved stays reserved until the recovery ends.
-- A profile of another campus is decided under **All campuses**.
+- An address that an account recovery has reserved stays reserved until the recovery ends. After a successful recovery no
+  other account can have it: decline, and ask for another address.
+- When more than ten profiles use the address, correct it in some of them first.
+- A profile or an account of another campus is decided under **All campuses**.
 
 **Putting an address back.** Open the decision under **Recently decided**. This works while nothing belongs to the new account:
 it is closed, and the earlier profile has its address again. Later the address stays with the new account.

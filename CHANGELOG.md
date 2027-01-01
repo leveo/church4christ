@@ -14,7 +14,7 @@ than published to npm.
 
 - **Sign-ups to check.** When a person confirms an email address that a profile, a household or a Planning Center record already
   has, a super administrator now decides under **People → Sign-ups to check**: the same person, a different person with a new
-  account, or decline. The page shows what each profile holds, says why a decision is not possible and what to do then, and
+  account, or decline. An account of another campus can be added to the campus where the person signed up. The page shows what each profile holds, says why a decision is not possible and what to do then, and
   the person gets an email. An address given to a different person can be put back while the new account is empty. Decisions need
   a recent confirmation of the administrator's own email address. Operator impact: no database migration; requests that were already
   waiting appear in the list. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).

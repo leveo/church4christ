@@ -1561,8 +1561,6 @@ waiting for an answer.
 [Sign-ups to check](features/people-households.md#sign-ups-to-check). Each one sends the person an email, except
 **Close**. Check that email works before you decide many requests.
 
-**Visitor cards.** The list also has people who signed up with an address from a visitor card.
-
 **Going back.** Deploy the older code. Decisions stay valid, and open requests keep waiting, but there is no page for them.
 A profile whose address went to a different person keeps its placeholder address; put the address back **before** you go back,
 if you want to undo that.

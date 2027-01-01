@@ -116,7 +116,7 @@ export function carryPageCampus(response: Response, page: URL, campus: string): 
 // test/node/pageCampusCoverage.test.ts names every hidden field that is missing here.
 const PAGE_VALUE = /^_|^(?:[^.]*_)?id$|Id$|_created$/;
 const PAGE_FIELDS = new Set([
-  'action', 'op', 'intent', 'next', 'version', 'expectedVersion', 'rev', 'revision', 'stamp', 'request_key', 'card', 'visitCode', 'visitTime',
+  'action', 'op', 'intent', 'next', 'version', 'expectedVersion', 'rev', 'revision', 'stamp', 'request_key', 'card', 'visitCode', 'visitTime', 'profile',
   'back', 'tab', 'scope', 'limit', 'idx', 'dir', 'make', 'find', 'force', 'decision', 'leader', 'provider', 'campus',
   'rule_key', 'template_key', 'image_key', 'poster', 'table_ids', 'pos_open', 'participant', 'reg_answers', 'logistics_section', 'locale.enabled_form', 'link_version', 'courses_page',
 ]);

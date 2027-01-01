@@ -95,6 +95,3 @@ Opening profiles and creating visitors needs People access. Staff with the Newco
 administrator to do these steps; they can still link a listed person, assign the card and follow up.
 
 No email is sent and no task is created automatically when a card arrives. Staff find it in the queue.
-
-When a person signs up with the address of a visitor card that is linked to a profile, a super administrator decides
-under [Sign-ups to check](people-households.md#sign-ups-to-check).

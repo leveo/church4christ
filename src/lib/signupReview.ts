@@ -16,11 +16,11 @@ import { normalizeEmail } from './identityNormalize';
 import { expireEndedRecoveries } from './identityRecoveryExpiry';
 import type { SessionAssurance } from './sessionAssurance';
 
-export const SIGNUP_REVIEW_DECISIONS = ['same_person', 'new_account', 'decline', 'sign_up_again', 'close'] as const;
+export const SIGNUP_REVIEW_DECISIONS = ['same_person', 'new_account', 'add_campus', 'decline', 'sign_up_again', 'close'] as const;
 export type SignupReviewDecision = typeof SIGNUP_REVIEW_DECISIONS[number];
 export type SignupReviewBlock =
   | 'several_profiles' | 'deleted' | 'merged' | 'verified_address' | 'recovery' | 'address_recovery'
-  | 'child' | 'rights' | 'leadership' | 'other_campus';
+  | 'child' | 'rights' | 'leadership' | 'other_campus' | 'inactive_owner' | 'deleted_owner' | 'address_recovered' | 'too_many_profiles';
 export type PutBackBlock = 'account_in_use' | 'profile_changed' | 'recovery' | 'address_recovery';
 export type SignupReviewRefusal = SignupReviewBlock | PutBackBlock | 'not_offered' | 'already_decided' | 'changed';
 
@@ -57,9 +57,10 @@ const RULES = {
   child: "(COALESCE(p.birthday,'')>$adultborn OR EXISTS (SELECT 1 FROM household_members x WHERE x.person_id=p.id AND x.role='child'))",
   rights: `(p.role<>'member' OR p.finance=1 OR p.super_admin=1 OR p.admin_areas<>'' OR EXISTS (
     SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND (m.role<>'member' OR m.finance=1 OR m.admin_areas<>'')))`,
-  leadership: `(EXISTS (SELECT 1 FROM team_members x WHERE x.person_id=p.id AND x.is_leader=1)
-    OR EXISTS (SELECT 1 FROM group_members x WHERE x.person_id=p.id AND x.is_admin=1 AND x.removed_at IS NULL)
-    OR EXISTS (SELECT 1 FROM ministries x WHERE x.leader_person_id=p.id)
+  // A deleted team, group or ministry does not count: staff could not take the role away there.
+  leadership: `(EXISTS (SELECT 1 FROM team_members x JOIN teams t ON t.id=x.team_id AND t.deleted_at IS NULL WHERE x.person_id=p.id AND x.is_leader=1)
+    OR EXISTS (SELECT 1 FROM group_members x JOIN groups g ON g.id=x.group_id AND g.deleted_at IS NULL WHERE x.person_id=p.id AND x.is_admin=1 AND x.removed_at IS NULL)
+    OR EXISTS (SELECT 1 FROM ministries x WHERE x.leader_person_id=p.id AND x.deleted_at IS NULL)
     OR EXISTS (SELECT 1 FROM fellowships x WHERE x.coordinator_id=p.id)
     OR EXISTS (SELECT 1 FROM fellowship_members x WHERE x.person_id=p.id AND x.role='coordinator')
     OR EXISTS (SELECT 1 FROM planning_event_coordinators x WHERE x.person_id=p.id)
@@ -71,13 +72,20 @@ const RULES = {
 type ProfileRule = keyof typeof RULES;
 const SAME_PERSON_RULES: ProfileRule[] = ['deleted', 'merged', 'child', 'verified_address', 'recovery', 'rights', 'leadership'];
 const NEW_ACCOUNT_RULES: ProfileRule[] = ['merged', 'verified_address', 'recovery'];
+/** What the page says instead of `verified_address` when the owner cannot sign in. */
+const OWNER_BLOCKS: SignupReviewBlock[] = ['inactive_owner', 'deleted_owner'];
+/** More profiles than this would need too many statements in one decision. */
+const MAX_PROFILES = 10;
 
 /**
  * A recovery reserves the address, also after it has succeeded; the database then refuses any other link to it. One
  * that has ended is marked as expired in the batch of the decision, which releases the address.
  */
-const ADDRESS_RECOVERY = `(EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
-    WHERE h.reachable_contact_point_id=$contact AND (r.state='approved' OR (r.state='open' AND r.expires_at>datetime('now'))))
+const ADDRESS_RECOVERED = `EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
+    WHERE h.reachable_contact_point_id=$contact AND r.state='approved')`;
+const ADDRESS_RECOVERY = `(${ADDRESS_RECOVERED}
+  OR EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
+    WHERE h.reachable_contact_point_id=$contact AND r.state='open' AND r.expires_at>datetime('now'))
   OR EXISTS (SELECT 1 FROM identity_recovery_cases r WHERE r.contact_point_id=$contact AND r.state='open' AND r.expires_at>datetime('now')))`;
 
 const ACTOR = `EXISTS (SELECT 1 FROM people a WHERE a.id=$actor AND a.role='admin' AND a.super_admin=1 AND a.active=1
@@ -143,7 +151,7 @@ export async function listDecidedSignupReviews(db: AppDb, campusId: number | nul
 }
 
 export type SignupReviewProfile = Readonly<{
-  id: number; name: string; deleted: boolean; active: boolean; lang: string | null; blocks: SignupReviewBlock[];
+  id: number; name: string; deleted: boolean; lang: string | null; blocks: SignupReviewBlock[];
   /** Null for a profile of another campus: the row says only that. */
   holds: Readonly<{
     household: string | null; householdMembers: number; children: number; groups: number; teams: number; registrations: number; gifts: number;
@@ -157,8 +165,11 @@ export type SignupReview = Readonly<{
   /** Profiles that use the address now, and people who had it before. */
   profiles: SignupReviewProfile[]; earlier: ReadonlyArray<Readonly<{ id: number; name: string; deleted: boolean }>>;
   households: string[]; planningCenter: boolean;
-  /** The account that has this address by now. The name is empty for an account of another campus. */
-  account: Readonly<{ id: number; name: string; inCampus: boolean }> | null;
+  /**
+   * The account that has this address by now. The name is empty for an account of another campus. `missing` lists the
+   * campuses of the requests in which the account is no active member, so that the person cannot sign in there.
+   */
+  account: Readonly<{ id: number; name: string; lang: string | null; missing: ReadonlyArray<Readonly<{ id: number; name: string }>> }> | null;
   /** The decisions that make sense here. A list that is not empty says why one is refused. */
   decisions: Partial<Record<SignupReviewDecision, SignupReviewBlock[]>>;
   putBack: Readonly<{ blocks: PutBackBlock[] }> | null;
@@ -203,30 +214,38 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
     named(db, `SELECT 'household' kind,h.name FROM household_contact_links l JOIN households h ON h.id=l.household_id WHERE l.contact_point_id=$contact
         AND (CAST($campus AS INTEGER) IS NULL OR l.campus_id=$campus)
       UNION SELECT 'planning_center',NULL FROM identity_observations o WHERE o.normalized_email=$address AND o.source='planning_center'
-      UNION SELECT 'address_recovery',NULL FROM campuses z WHERE z.is_default=1 AND ${ADDRESS_RECOVERY}`, values)
+      UNION SELECT 'address_recovery',CASE WHEN ${ADDRESS_RECOVERED} THEN 'done' END FROM campuses z WHERE z.is_default=1 AND ${ADDRESS_RECOVERY}`, values)
       .all<{ kind: string; name: string | null }>(),
   ]);
   const account = owner ? await named(db, `SELECT p.id,CASE WHEN CAST($scope AS INTEGER) IS NULL
-      OR EXISTS (SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND m.campus_id=$scope) THEN p.display_name ELSE '' END name,CASE WHEN EXISTS (SELECT 1 FROM campus_memberships m
-      WHERE m.person_id=p.id AND m.campus_id=$campus AND m.active=1) THEN 1 ELSE 0 END member FROM people p WHERE p.id=$person`,
-  { person: owner.personId, campus: primary.campus_id, scope: input.campusId }).first<{ id: number; name: string; member: number }>() : null;
+      OR EXISTS (SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND m.campus_id=$scope) THEN p.display_name ELSE '' END name,p.lang FROM people p WHERE p.id=$person`,
+  { person: owner.personId, scope: input.campusId }).first<{ id: number; name: string; lang: string | null }>() : null;
+  const member = new Set(account ? (await db.prepare('SELECT campus_id id FROM campus_memberships WHERE person_id=?1 AND active=1')
+    .bind(account.id).all<{ id: number }>()).results.map((row) => row.id) : []);
+  const missing = [...new Map(open.filter((row) => !member.has(row.campus_id)).map((row) => [row.campus_id, { id: row.campus_id, name: row.campus_name }])).values()];
 
-  const reserved: SignupReviewBlock[] = others.results.some((row) => row.kind === 'address_recovery') ? ['address_recovery'] : [];
+  const reserved: SignupReviewBlock[] = others.results.filter((row) => row.kind === 'address_recovery')
+    .map((row) => row.name === 'done' ? 'address_recovered' : 'address_recovery');
   const decisions: SignupReview['decisions'] = {};
-  if (account) decisions.close = [];
+  if (account) {
+    // The same mailbox as the account. Without a membership the person could not sign in in the campus of the request.
+    if (missing.length) decisions.add_campus = account.name === '' ? ['other_campus'] : [];
+    decisions.close = [];
+  }
   else if (obstacle === null) decisions.sign_up_again = [];
   else {
     const only = (rules: readonly SignupReviewBlock[]) => profiles.flatMap((profile) => profile.blocks.filter((block) => rules.includes(block)));
-    if (profiles.length === 1) decisions.same_person = [...new Set([...only([...SAME_PERSON_RULES, 'other_campus']), ...reserved])];
+    if (profiles.length === 1) decisions.same_person = [...new Set([...only([...SAME_PERSON_RULES, ...OWNER_BLOCKS, 'other_campus']), ...reserved])];
     if (profiles.length > 1) decisions.same_person = ['several_profiles'];
-    decisions.new_account = [...new Set([...only([...NEW_ACCOUNT_RULES, 'other_campus']), ...reserved])];
+    decisions.new_account = [...new Set([...only([...NEW_ACCOUNT_RULES, ...OWNER_BLOCKS, 'other_campus']), ...reserved])];
+    if (profiles.length > MAX_PROFILES) decisions.new_account = ['too_many_profiles'];
     decisions.decline = [];
   }
   return { primary, open, releases: [], view: { ...base, profiles, decisions, putBack: null,
     earlier: earlier.results.map((row) => ({ id: row.id, name: row.name, deleted: row.deleted === 1 })),
     households: others.results.filter((row) => row.kind === 'household').map((row) => row.name ?? ''),
     planningCenter: others.results.some((row) => row.kind === 'planning_center'),
-    account: account ? { id: account.id, name: account.name, inCampus: account.member === 1 } : null } };
+    account: account ? { ...account, missing } : null } };
 }
 
 export async function getSignupReview(db: AppDb, input: { caseId: number; campusId: number | null; lang?: string }): Promise<SignupReview | null> {
@@ -236,6 +255,12 @@ export async function getSignupReview(db: AppDb, input: { caseId: number; campus
 /** An application is filed when it came with the name of the newest request; one mailbox can serve a family. */
 function files(row: CaseRow, primary: CaseRow): boolean {
   return row.team_id !== null && row.team_open === 1 && row.requested_normalized_name === primary.requested_normalized_name;
+}
+
+function blocksOf(row: Record<string, unknown>): SignupReviewBlock[] {
+  const blocks = (Object.keys(RULES) as ProfileRule[]).filter((rule) => row[rule] === 1);
+  if (row.verified_address !== 1 || row.merged === 1 || (row.deleted !== 1 && row.active === 1)) return blocks;
+  return [row.deleted === 1 ? 'deleted_owner' : 'inactive_owner', ...blocks.filter((block) => block !== 'deleted' && block !== 'verified_address')];
 }
 
 async function readProfiles(db: AppDb, values: Values): Promise<SignupReviewProfile[]> {
@@ -258,12 +283,12 @@ async function readProfiles(db: AppDb, values: Values): Promise<SignupReviewProf
       ${flag('p.birthday IS NOT NULL')} birthday,${flag("p.address IS NOT NULL AND p.address<>''")} postal_address,
       ${flag("(p.phone IS NOT NULL AND p.phone<>'') OR EXISTS (SELECT 1 FROM person_contact_links x WHERE x.person_id=p.id AND x.kind='phone' AND x.ended_at IS NULL)")} phone,
       ${flag('EXISTS (SELECT 1 FROM planning_center_person_mappings x WHERE x.person_id=p.id)')} planning_center
-    FROM people p WHERE ${uses('p')} ORDER BY p.id LIMIT 10`, values).all<Row>();
+    FROM people p WHERE ${uses('p')} ORDER BY p.id LIMIT ${MAX_PROFILES + 1}`, values).all<Row>();
   return results.map((row) => {
     const elsewhere = row.other_campus === 1;
     return {
-      id: row.id, name: elsewhere ? '' : row.name, deleted: row.deleted === 1, active: row.active === 1, lang: row.lang,
-      blocks: elsewhere ? ['other_campus'] : rules.filter((rule) => row[rule] === 1),
+      id: row.id, name: elsewhere ? '' : row.name, deleted: row.deleted === 1, lang: row.lang,
+      blocks: elsewhere ? ['other_campus'] : blocksOf(row),
       holds: elsewhere ? null : {
         household: row.household, householdMembers: row.household_members, children: row.children, groups: row.groups_count, teams: row.teams_count,
         registrations: row.registrations_count, gifts: row.gifts_count, notes: row.notes_count, newcomerCards: row.newcomer_count, birthday: row.birthday === 1,
@@ -426,6 +451,25 @@ function moveEmail(db: AppDb, personId: number, displayName: string, email: stri
   ];
 }
 
+/** The account with this address becomes an ordinary member of the campuses of the requests. Nothing else changes. */
+function addCampus(db: AppDb, { primary, open, view }: Loaded, input: Actor): AppStatement[] {
+  const account = view.account!; const actor = input.actorPersonId;
+  return [
+    ...locks(db, open.map((row) => row.id), [account.id]),
+    guardedAudit(db, 'signup_review_campus_added', `${CASE_OPEN} AND ${ACTOR} AND EXISTS (SELECT 1 FROM people p
+      JOIN verified_contact_owners v ON v.person_id=p.id AND v.contact_point_id=$contact
+      WHERE p.id=$subject AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active' AND p.auth_disabled_at IS NULL AND ${IN_CAMPUS})`,
+    { case: primary.id, contact: primary.contact_point_id, actor, campus: primary.campus_id, scope: input.campusId, subject: account.id,
+      metadata: JSON.stringify({ caseId: primary.id, campusIds: account.missing.map((campus) => campus.id) }) }),
+    // Rights from an earlier membership do not come back.
+    ...account.missing.map((campus) => db.prepare(`INSERT INTO campus_memberships(campus_id,person_id,role,finance,admin_areas,active) VALUES(?1,?2,'member',0,'',1)
+      ON CONFLICT(campus_id,person_id) DO UPDATE SET role='member',finance=0,admin_areas='',active=1,updated_at=datetime('now') WHERE campus_memberships.active=0`)
+      .bind(campus.id, account.id)),
+    ...applications(db, primary, open, account.id),
+    ...closeCases(db, primary, open, actor, 'approved', 'campus_added', account.id),
+  ];
+}
+
 const CLOSED = {
   decline: ['rejected', 'declined', 'declined'], sign_up_again: ['dismissed', 'sign_up_again', 'again'], close: ['dismissed', 'has_account', null],
 } as const;
@@ -451,6 +495,7 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
   try {
     if (decision === 'same_person') { personId = view.profiles[0].id; await db.batch(await samePerson(db, loaded, input)); }
     else if (decision === 'new_account') { personId = primary.reserved_person_id; await db.batch(await newAccount(db, loaded, input)); }
+    else if (decision === 'add_campus') { personId = view.account!.id; await db.batch(addCampus(db, loaded, input)); }
     else {
       const [state, resolution] = CLOSED[decision];
       await db.batch([
@@ -464,8 +509,8 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
     return refusalAfter(db, input, decision, error);
   }
   return { status: 'done', personId, to: primary.address, campusSlug: primary.campus_slug,
-    notice: decision === 'same_person' || decision === 'new_account' ? 'ready' : CLOSED[decision][2],
-    lang: decision === 'same_person' ? view.profiles[0].lang : null };
+    notice: decision === 'same_person' || decision === 'new_account' || decision === 'add_campus' ? 'ready' : CLOSED[decision][2],
+    lang: decision === 'same_person' ? view.profiles[0].lang : decision === 'add_campus' ? view.account!.lang : null };
 }
 
 /** Nothing was stored. Says what is in the way now, which another decision or change may have added meanwhile. */

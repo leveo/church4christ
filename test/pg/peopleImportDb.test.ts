@@ -563,7 +563,7 @@ describe.skipIf(!hasPg)('people import persistence (Postgres)', () => {
 
     expect(preflightCalls).toHaveLength(3);
     expect(preflightCalls.map((call) => call.values.length)).toEqual([0, 0, 0]);
-    expect(writeCalls).toHaveLength(1_100);
+    expect(writeCalls).toHaveLength(1_102);
     expect(personCalls).toHaveLength(200);
     expect(contactCalls).toHaveLength(200);
     expect(contactLinkCalls).toHaveLength(200);

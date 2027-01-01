@@ -8,6 +8,7 @@ import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { beginTeamApplicationIntent, completeTeamApplicationIntent, createNewcomerObservationIntent } from '../../src/lib/identityBusinessIntent';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
+import { deliverIdentityRecoveryNotifications } from '../../src/lib/identityRecoveryOutbox';
 import { commitPeopleImport, preflightPeopleImport, PeopleImportConflictError } from '../../src/lib/peopleImportDb';
 import { parsePeopleImport, PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
 import {
@@ -186,8 +187,37 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const email = address('account-elsewhere'); const other = await campus();
       const account = await signUp(email, 'Max Muster', other); const caseId = await review(email);
       const id = account.status === 'authenticated' ? account.personId : 0;
-      expect((await getSignupReview(db, { caseId, campusId: 1 }))!.account).toEqual({ id, name: '', inCampus: false });
-      expect((await getSignupReview(db, { caseId, campusId: null }))!.account).toEqual({ id, name: 'Max Muster', inCampus: false });
+      expect((await getSignupReview(db, { caseId, campusId: 1 }))!.account).toMatchObject({ id, name: '', missing: [{ id: 1 }] });
+      expect((await getSignupReview(db, { caseId, campusId: null }))!.account).toMatchObject({ id, name: 'Max Muster', missing: [{ id: 1 }] });
+    });
+
+    it('makes an account of another campus an ordinary member where the person signed up', async () => {
+      const email = address('add-campus'); const other = await campus(); const third = await campus();
+      const account = await signUp(email, 'Max Muster', other); const id = account.status === 'authenticated' ? account.personId : 0;
+      // Rights of an earlier membership must not come back.
+      await run("INSERT INTO campus_memberships(campus_id,person_id,role,finance,admin_areas,active) VALUES(1,?1,'editor',1,'newcomers',0)", id);
+      const elsewhere = await review(email, 'Max Muster', third);
+      expect(await decide(elsewhere, 'add_campus', { campusId: third })).toEqual({ status: 'refused', reason: 'other_campus' });
+      const caseId = await review(email);
+      expect(await signsIn(email)).toBeNull();
+      const view = (await getSignupReview(db, { caseId, campusId: null }))!;
+      expect(view.account!.missing.map((item) => item.id).sort((a, b) => a - b)).toEqual([1, third]);
+      expect(Object.keys(view.decisions)).toEqual(['add_campus', 'close']);
+      const results = await Promise.all([decide(view.caseId, 'add_campus'), decide(view.caseId, 'add_campus')]);
+      expect(results.filter((result) => result.status === 'done')).toMatchObject([{ personId: id, notice: 'ready' }]);
+      expect(results).toContainEqual({ status: 'refused', reason: 'already_decided' });
+      for (const place of [1, third]) expect(await row('SELECT role,finance,admin_areas,active FROM campus_memberships WHERE campus_id=?1 AND person_id=?2', place, id))
+        .toEqual({ role: 'member', finance: 0, admin_areas: '', active: 1 });
+      expect(await signsIn(email)).toBe(id); expect(await signsIn(email, third)).toBe(id);
+      expect(await audits('signup_review_campus_added', id)).toBe(1); expect(await caseOf(view.caseId)).toEqual({ state: 'approved', resolution: 'campus_added' });
+    });
+
+    it('adds no campus when the account is switched off after the check', async () => {
+      const email = address('add-campus-late'); const account = await signUp(email, 'Max Muster', await campus()); const id = account.status === 'authenticated' ? account.personId : 0;
+      const caseId = await review(email);
+      expect(await decide(caseId, 'add_campus', { through: between(() => run('UPDATE people SET active=0 WHERE id=?1', id)) })).toMatchObject({ status: 'refused' });
+      expect(await value('SELECT count(*) n FROM campus_memberships WHERE person_id=?1 AND campus_id=1', id)).toBe(0);
+      expect(await caseOf(caseId)).toMatchObject({ state: 'open' });
     });
 
     it('has one row for each address and shows a campus only its own requests', async () => {
@@ -212,7 +242,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     });
   });
 
-  describe('a person from a visitor card', () => {
+  describe('a profile with a newcomer card', () => {
     async function card(email: string) {
       const saved = await createNewcomerObservationIntent(db, vars, { campusId: 1, intentId: crypto.randomUUID(), backend, intake: { name: 'Maria Muster', email,
         phone: '+14155550' + String(next()).slice(-3), locale: 'en', visitDate: '2026-12-27', serviceTypeId: null, contactConsent: true, answers: [] } });
@@ -314,6 +344,50 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const caseId = await review(extra);
       expect(await decide(caseId, 'same_person')).toEqual({ status: 'refused', reason: 'verified_address' });
       expect(await decide(caseId, 'new_account')).toEqual({ status: 'refused', reason: 'verified_address' });
+    });
+
+    it('says that the owner of a confirmed address cannot sign in now', async () => {
+      for (const [column, set, reason] of [['active', 0, 'inactive_owner'], ['deleted_at', '2026-01-01 00:00:00', 'deleted_owner']] as const) {
+        const email = address('owner-off'); const account = await signUp(email); const id = account.status === 'authenticated' ? account.personId : 0;
+        await run(`UPDATE people SET ${column}=?1 WHERE id=?2`, set, id); const caseId = await review(email);
+        for (const decision of ['same_person', 'new_account'] as const) expect(await decide(caseId, decision)).toEqual({ status: 'refused', reason });
+        expect((await getSignupReview(db, { caseId, campusId: null }))!.decisions).toEqual({ same_person: [reason], new_account: [reason], decline: [] });
+      }
+    });
+
+    it('does not count a deleted team, group or ministry as a leadership', async () => {
+      const email = address('led-before'); const id = await person(email); const caseId = await review(email);
+      for (const kind of ['team leader', 'group leader', 'ministry leader']) await leads[kind](id);
+      expect(await decide(caseId, 'same_person')).toEqual({ status: 'refused', reason: 'leadership' });
+      await run("UPDATE teams SET deleted_at='2026-01-01 00:00:00' WHERE id IN (SELECT team_id FROM team_members WHERE person_id=?1)", id);
+      await run("UPDATE groups SET deleted_at='2026-01-01 00:00:00' WHERE id IN (SELECT group_id FROM group_members WHERE person_id=?1)", id);
+      await run("UPDATE ministries SET deleted_at='2026-01-01 00:00:00' WHERE leader_person_id=?1", id);
+      expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done', personId: id });
+    });
+
+    it('says what to do when more than ten profiles use the address', async () => {
+      const email = address('many'); const point = await upsertContactPoint(db, { kind: 'email', value: email }); const ids: number[] = [];
+      for (let i = 0; i < 11; i++) { ids.push(await person(address('many-other')));
+        await ensureActivePersonContactLink(db, { personId: ids[i], contactPointId: point.id, kind: 'email', source: 'test' }); }
+      const caseId = await review(email); expect(await decide(caseId, 'new_account')).toEqual({ status: 'refused', reason: 'too_many_profiles' });
+      await run("UPDATE person_contact_links SET ended_at=datetime('now') WHERE person_id=?1", ids[0]);
+      expect(await decide(caseId, 'new_account')).toMatchObject({ status: 'done' });
+    });
+
+    it('says that an address of a finished recovery cannot be used again', async () => {
+      const email = address('recovered'); const recovery = await reserve(email); const time = Math.floor(Date.parse('2036-01-02T00:03:00Z') / 1000);
+      await deliverIdentityRecoveryNotifications(db, { ...vars, EMAIL_DEV_LOG: '1' }, { caseId: recovery, now: '2036-01-01 00:02:30' });
+      const completed = await approveIdentityRecovery(db, vars, { campusId: 1, caseId: recovery, actorPersonId: await administrator(), now: '2036-01-02 00:03:00',
+        assurance: { ...recent, authTime: time, stepUpTime: time } });
+      if (completed.status !== 'completed') throw new Error(completed.status);
+      // The account moves to another address, and somebody else has this one now.
+      await run('DELETE FROM verified_contact_owners WHERE person_id=?1', completed.personId);
+      await run("UPDATE person_contact_links SET ended_at=datetime('now') WHERE person_id=?1", completed.personId);
+      await run('UPDATE people SET email=?1 WHERE id=?2', address('moved-on'), completed.personId);
+      const caseId = await review(email);
+      expect(await decide(caseId, 'same_person').then((result) => result.status)).toBe('refused');
+      expect(await decide(caseId, 'new_account')).toEqual({ status: 'refused', reason: 'address_recovered' });
+      expect(await decide(caseId, 'decline')).toMatchObject({ status: 'done' });
     });
 
     it('is refused when a second profile gets the address after the check', async () => {
@@ -421,7 +495,8 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     it('only closes a request when the address has an account by now', async () => {
       const email = address('has-account'); const id = await person(email); const caseId = await review(email);
       await run('UPDATE people SET email=?1 WHERE id=?2', address('corrected'), id); const account = await signUp(email);
-      expect(await getSignupReview(db, { caseId, campusId: null })).toMatchObject({ decisions: { close: [] }, account: { inCampus: true } });
+      expect(await getSignupReview(db, { caseId, campusId: null })).toMatchObject({ decisions: { close: [] }, account: { missing: [] } });
+      expect(await decide(caseId, 'add_campus')).toEqual({ status: 'refused', reason: 'not_offered' });
       expect(await decide(caseId, 'close')).toMatchObject({ status: 'done', notice: null }); expect(await caseOf(caseId)).toEqual({ state: 'dismissed', resolution: 'has_account' });
       expect(await signsIn(email)).toBe(account.status === 'authenticated' ? account.personId : -1);
     });
