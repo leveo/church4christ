@@ -119,22 +119,6 @@ as follows:
   primary. If household name, address, or phone is repeated on several rows for the same
   key, the non-empty values must agree.
 
-#### Imported people and sign-in
-
-An imported person cannot sign in, whether `active` is `true` or `false`. The same is true for a person whom staff
-add under **People**. The profile holds an email address that nobody has confirmed, and families often share one.
-
-- **Sign-in** sends nothing to such an address. **Account recovery** can send a code, but the page then says only that
-  the request was received. It does not open the profile.
-- **Sign-up** with the same address sends a code. After the code, the page says that the church needs to review the request,
-  because the address belongs to a profile. Staff have no page yet to finish that review.
-- **Sign-up with another address works.** It creates a separate account. The
-  church then has two profiles for this person: the imported one with its household and history, and the new one, which
-  can sign in. Use the new one for tasks that need a sign-in, such as serving. The two cannot be merged yet, because
-  a merge needs two profiles that can both sign in.
-
-Do not delete the imported profile to free its address: a deleted profile keeps it.
-
 This is deliberately a **create-only** operation. It does not update or merge people,
 revive soft-deleted people, change an existing person's email, attach rows to an existing
 household, grant admin/team privileges, or send email. An imported email conflicts whether
@@ -188,6 +172,85 @@ update, or revive People, does not attach to an existing household, and does not
 imported person beyond the safe `member` application role. Existing-email conflicts block the
 operation; same-name household warnings require explicit acknowledgement and still create a
 separate household. Commit is one atomic write and sends no email.
+
+#### Imported people and sign-in
+
+An imported person cannot sign in, whether `active` is `true` or `false`. The same is true for a person whom staff
+add under **People**. The profile holds an email address that nobody has confirmed, and families often share one.
+
+- **Sign-in** sends nothing to such an address. **Account recovery** can send a code, but the page then says only that
+  the request was received. It does not open the profile.
+- **Sign-up** with the same address sends a code. After the code, the page says that an email with the next step will follow.
+  A super administrator then decides under [Sign-ups to check](#sign-ups-to-check). This is how an imported person gets access to
+  their profile.
+- **Sign-up with another address works.** It creates a separate account. The
+  church then has two profiles for this person: the imported one with its household and history, and the new one, which
+  can sign in. The two cannot be merged yet, because a merge needs two profiles that can both sign in. So ask people to sign up with
+  the address that the church has.
+
+Do not delete the imported profile to free its address: a deleted profile keeps it.
+
+#### Sign-ups to check
+
+**People → Sign-ups to check** lists people who confirmed an email address that the church already knows: a profile uses it or
+used it before, or a household or a Planning Center record has it. Only super administrators see the page, and a decision needs
+a confirmation of their own email address in the last ten minutes. Several requests from one address are one row and get one
+decision. Event registrations and gifts are not in the list, because they do not ask for an account.
+
+Ask the person first, for example by phone. The same name or address proves nothing: families share addresses, and old
+addresses are given to new people. When a family shares an address, whoever reads that mailbox also sees the event registrations
+that were made with it after the account confirmed the address.
+
+The page shows what each profile holds. Look at these points before you choose **Same person**, because it cannot be taken back:
+
+- **Inactive.** Staff switched this profile off. Find out why first: the decision makes it active again, and the person can
+  sign in. A profile that was only made from a visitor card or a group is not marked.
+- **Manages the household.** The person can change the other members and sees the gifts of the whole household.
+- **Follow-up tasks.** The person sees their own tasks under **My follow-up tasks**, also completed ones, with the names of the
+  people they are about and the notes.
+- **No birthday is stored.** Make sure that this is an adult.
+
+If the profile is switched off, or its membership ends, while the page is open, nothing is stored and the page asks you to check again.
+
+| Decision | What happens |
+| --- | --- |
+| **Same person** | The person can sign in and sees everything in the profile: household, children, gifts and registrations. The confirmed address becomes the address of the profile; another address stays on it as a contact. An ended membership in the campus of the request becomes active again. This decision cannot be taken back. |
+| **Different person: new account** | The person gets a new, empty account. The profile keeps everything else but loses the address, and shows a placeholder address that no email reaches. |
+| **Decline** | No account is made. The email asks the person to use their own address or to contact the church office. |
+| **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has the link to sign up. |
+| **Add the campus to the account** | Offered when the address has an account, but not in the campus where the person signed up. The account becomes an ordinary member there, without any rights, also when an earlier membership there was made inactive. Not possible while the person still leads something or has an open follow-up task there, or while the profile has rights and the campus is the main campus: remove them first. Without this decision only **Decline** is left. |
+| **Close** | Offered when the address has an account by now that works in this campus. No email is sent. |
+
+After the first two decisions and after **Add the campus to the account**, volunteer applications that came with the newest name go to their teams.
+
+**Requests from several campuses.** Under **All campuses** one decision closes the requests of all campuses. The person can then
+sign in in every campus that was asked for with the newest name. A request with another name adds no campus.
+
+**Not possible now.** The page says why, and what to do:
+
+- **Same person** needs exactly one profile that is not deleted or merged. A profile with admin or finance rights, or whose
+  person leads something, must lose that role first; give it again afterwards. Deleted teams and groups do not count.
+  Rights can also belong to a membership in another campus, even an ended one: remove those under **Campus management**.
+- **Same person** also needs every open follow-up task of the profile to be given to somebody else first, under **Workflows** of
+  its campus. Completed tasks and templates with this person as default assignee are only shown.
+- **Same person** and **Different person** are refused when the profile has a confirmed email address or an open account
+  recovery. A confirmed address means that the owner can sign in with it. If that profile is not active, set it to
+  active when it is the same person. If it was deleted, neither it nor the address can be used again: decline.
+- **Same person** is refused for a child: the household role is **Child**, or the birthday is less than 18 years ago. A
+  parent who uses the address gets a new account.
+- An address that an account recovery has reserved stays reserved until the recovery ends. After a successful recovery no
+  other account can have it: decline, and ask for another address.
+- After a large change, for example an import, the page can say that the directory is still being prepared. A profile with the
+  address could then be missing, so no decision is offered. Reload the page; each time it gets further.
+- When more than ten profiles use the address, decline and ask for another address.
+- A profile or an account of another campus is decided under **All campuses**.
+
+**Putting an address back.** Open the decision under **Recently decided**. This works while nothing belongs to the new account
+(an event registration that only has the same address does not count):
+it is closed, and the earlier profile has its address again. Later the address stays with the new account.
+
+Every decision is in the identity audit history, with the numbers of the profile and the address but not the address itself.
+For **Same person** it also keeps whether the profile was active and could sign in before.
 
 ### Portable CSV exports for admins
 

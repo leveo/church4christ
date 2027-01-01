@@ -349,11 +349,11 @@ export function pageCampusCases() {
       '/en/profile/3', '/en/serve/matrix/1', '/en/serve/plans', '/en/serve/plans/1', '/en/serve/teams', '/en/serve/teams/1', '/attendance/o/1'];
     // A page that does not open is named here, so that none is left out unnoticed: giving on
     // D1, print sheets (nothing to save) of an event without them, and pages that need a running
-    // course connection, merge or recovery. The middleware treats their forms like all others.
+    // course connection, merge, recovery or sign-up to check. The middleware treats their forms like all others.
     const closed = new Set([
       // test/e2e/learning-setup.clean.e2e.test.ts opens these with a running connection.
       '/admin/learning/canvas/courses', '/admin/learning/google/courses', '/admin/learning/participants',
-      '/admin/people/identity/merge/1', '/admin/people/identity/recovery/1',
+      '/admin/people/identity/merge/1', '/admin/people/identity/recovery/1', '/admin/people/identity/signups/1',
       ...['door-signs', 'group-list', 'room-list', 'table-cards', 'table-list'].map((sheet) => `/admin/registration/1/${sheet}`),
       ...(postgres ? [] : ['/admin/stripe-events']),
     ]);

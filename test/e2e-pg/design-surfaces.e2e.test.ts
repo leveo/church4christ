@@ -168,7 +168,7 @@ describe('PostgreSQL design surfaces: administration', () => {
     '/admin/teams', '/admin/service-types', '/admin/testimonies', '/admin/prayer-wall',
     '/admin/bulletins', '/admin/sermons', '/admin/prayer-sheets',
     '/admin/events', '/admin/announcements', '/admin/pages',
-    '/admin/people/identity/merge', '/admin/people/identity/recovery', '/admin/people/identity/planning-center',
+    '/admin/people/identity/merge', '/admin/people/identity/recovery', '/admin/people/identity/signups', '/admin/people/identity/planning-center',
   ])('%s renders its complete page body', async (path) => {
     await rendered(path, 'admin');
   });

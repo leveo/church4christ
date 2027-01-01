@@ -10,8 +10,20 @@ than published to npm.
 
 ## [Unreleased]
 
+### Added
+
+- **Sign-ups to check.** When a person confirms an email address that a profile, a household or a Planning Center record already
+  has, a super administrator now decides under **People → Sign-ups to check**: the same person, a different person with a new
+  account, or decline. An account of another campus can be added to the campus where the person signed up. The page shows
+  what each profile holds, says why a decision is not possible and what to do then, and the person gets an email. An address
+  given to a different person can be put back while the new account is empty. Decisions need
+  a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
+  waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
+
 ### Fixed
 
+- **Adding a person whose address an account recovery has reserved** now shows the same message as for another address that is
+  in use, instead of an error page. The people import names the row. A recovery that has ended no longer holds the address.
 - **Guests can register with an address that the church already has.** When staff had added or imported the
   person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
   right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,

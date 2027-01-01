@@ -7,10 +7,15 @@ type IdentifierRow = { id: number; identifier: string; display_value?: string };
 const PAGE_SIZE = 5_000;
 
 // An address is in use when a person, a household or an account has it, or had it: a link counts also when it has
-// ended. A sign-up that was not finished stores the address too, but gives it to nobody.
+// ended. An account recovery with a first approval reserves its new address, and the database refuses any other link
+// to it. A sign-up that was not finished stores the address too, but gives it to nobody.
 const CONTACT_IN_USE = `(EXISTS (SELECT 1 FROM person_contact_links l WHERE l.contact_point_id=c.id)
     OR EXISTS (SELECT 1 FROM household_contact_links h WHERE h.contact_point_id=c.id)
-    OR EXISTS (SELECT 1 FROM verified_contact_owners o WHERE o.contact_point_id=c.id))`;
+    OR EXISTS (SELECT 1 FROM verified_contact_owners o WHERE o.contact_point_id=c.id)
+    OR EXISTS (SELECT 1 FROM identity_recovery_holds r JOIN identity_recovery_cases a ON a.id=r.case_id
+      WHERE r.reachable_contact_point_id=c.id AND (a.state='approved' OR (a.state='open' AND a.expires_at>datetime('now')))))`;
+/** What the database raises for a link to an address that a recovery has just reserved, after the checks above. */
+export const ADDRESS_RESERVED = 'identity_recovery_reachable_person_link_conflict';
 
 /**
  * Stores the address of a person that staff add. It leaves an address that nobody uses as it is. For one in use,

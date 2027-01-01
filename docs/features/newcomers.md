@@ -95,5 +95,3 @@ Opening profiles and creating visitors needs People access. Staff with the Newco
 administrator to do these steps; they can still link a listed person, assign the card and follow up.
 
 No email is sent and no task is created automatically when a card arrives. Staff find it in the queue.
-
-An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
