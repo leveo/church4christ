@@ -55,8 +55,9 @@ const PEOPLE_LIST = '/people/v2/people?include=emails,phone_numbers';
 const PERSON_PREFIX = '/people/v2/people/';
 const PERSON_SUFFIX = '?include=emails,phone_numbers';
 const MAX_CURSOR_LENGTH = 2048;
-// As many people one by one in a pass as a list page has.
-const PLANNING_CENTER_PERSON_BATCH_SIZE = 25;
+// Each of them needs a request, two when the person is gone. With the list, the mergers and the organization checks
+// a pass stays at about 24 for one connection; Workers Free allows 50, shared with the other hourly jobs.
+const PLANNING_CENTER_PERSON_BATCH_SIZE = 10;
 const PLANNING_CENTER_MISSING_BATCH_SIZE = 100;
 
 /** The cursor that asks for these people one by one: `/people/v2/people/1,2,3?include=…`. */
@@ -270,6 +271,31 @@ async function countDeletions(db: AppDb, connectionId: number, providerPersonId:
     .bind(connectionId, providerPersonId).first<number>('n') ?? 0);
 }
 
+/**
+ * The church person this record was linked to last, for a record that has no link now. It also looks at earlier
+ * connections of the same organization; what the newest connection knows counts. Within a connection an existing link
+ * is newest, then the question with the highest case id, unless a deletion came after that question was closed.
+ * `question` is the state of that question, and null when the link ended without one.
+ */
+async function earlierLink(db: AppDb, input: { connectionId: number; organizationId: string; providerPersonId: string }): Promise<{ connectionId: number; personId: number; question: string | null } | null> {
+  const row = await db.prepare(`WITH facts AS (
+      SELECT m.connection_id,m.person_id,'matched' AS kind,0 AS case_id FROM planning_center_person_mappings m
+        WHERE m.provider_person_id=?3 AND m.match_state='matched' AND m.connection_id IN (SELECT id FROM planning_center_connections WHERE organization_id=?2)
+      UNION ALL
+      SELECT e.connection_id,CAST(SUBSTR(e.external_event_id,8) AS INTEGER),e.evidence_kind,COALESCE(e.review_case_id,0) FROM planning_center_external_evidence e
+        WHERE e.provider_person_id=?3 AND e.evidence_kind IN ('person_changed','person_deleted') AND e.connection_id IN (SELECT id FROM planning_center_connections WHERE organization_id=?2)
+    )
+    SELECT f.connection_id,COALESCE(r.canonical_person_id,p.id) AS person_id,k.state FROM facts f
+      JOIN planning_center_connections c ON c.id=f.connection_id
+      JOIN people p ON p.id=f.person_id
+      LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
+      LEFT JOIN identity_resolution_cases k ON k.id=f.case_id AND f.kind='person_changed'
+    ORDER BY CASE WHEN c.id=?1 THEN 0 ELSE 1 END,c.created_at DESC,c.id DESC,CASE f.kind WHEN 'matched' THEN 0 ELSE 1 END,
+      f.case_id DESC,CASE f.kind WHEN 'person_deleted' THEN 0 ELSE 1 END LIMIT 1`)
+    .bind(input.connectionId, input.organizationId, input.providerPersonId).first<{ connection_id: number; person_id: number; state: string | null }>();
+  return row && { connectionId: row.connection_id, personId: row.person_id, question: row.state };
+}
+
 /** A case for two church people; nothing is merged. `once` does not ask again about an event that was already decided. */
 async function openReviewCase(db: AppDb, input: { connectionId: number; people: readonly [number, number]; externalEventId: string; once?: boolean }): Promise<number | null> {
   const personA = Math.min(...input.people); const personB = Math.max(...input.people);
@@ -322,22 +348,25 @@ async function syncPerson(db: AppDb, env: PlanningCenterCredentialEnv, input: { 
   const phoneOwner = await campusScopedOwner(db, input.campusId, normalizedPhone ? await findVerifiedContactOwner(db, { kind: 'phone', value: normalizedPhone }) : null);
   const ownerConflict = emailOwner && phoneOwner && emailOwner.personId !== phoneOwner.personId;
   const linkedPersonId = prior?.match_state === 'matched' ? prior.person_id : null;
+  // Also after a deletion and in a new connection, until people decided that the two are different.
+  const before = linkedPersonId ? null : await earlierLink(db, { connectionId: input.connectionId, organizationId: input.organizationId, providerPersonId: input.row.id });
+  const earlier = before?.question === 'different_people' ? null : before;
+  // This connection already asked, and the record was not away since.
+  const asked = Boolean(earlier?.question) && earlier?.connectionId === input.connectionId && prior?.match_state !== 'deleted';
+  const expectedPersonId = linkedPersonId ?? (asked ? null : earlier?.personId ?? null);
   // The details now belong to somebody else here. The link is not moved: people compare the two first.
-  const otherOwner = linkedPersonId ? [emailOwner, phoneOwner].find((owner) => owner && owner.personId !== linkedPersonId) : null;
-  if (linkedPersonId && otherOwner) {
-    const reviewCaseId = await openReviewCase(db, { connectionId: input.connectionId, people: [linkedPersonId, otherOwner.personId], externalEventId: `person:${input.row.id}` });
+  const otherOwner = expectedPersonId ? [emailOwner, phoneOwner].find((owner) => owner && owner.personId !== expectedPersonId) : null;
+  if (expectedPersonId && otherOwner) {
+    const reviewCaseId = await openReviewCase(db, { connectionId: input.connectionId, people: [expectedPersonId, otherOwner.personId], externalEventId: `person:${input.row.id}` });
     await db.prepare(`INSERT INTO planning_center_external_evidence(evidence_id,connection_id,provider_person_id,external_event_id,evidence_kind,event_digest,review_case_id)
       VALUES(?1,?2,?3,?4,'person_changed',?5,?6) ON CONFLICT(evidence_id) DO NOTHING`).bind(await sha256Utf8(`planning-center-changed:v1\0${input.connectionId}\0${input.row.id}\0${reviewCaseId}`),
-      input.connectionId, input.row.id, `linked:${linkedPersonId}`, payloadDigest, reviewCaseId).run();
+      input.connectionId, input.row.id, `linked:${expectedPersonId}`, payloadDigest, reviewCaseId).run();
   }
-  // Until people decide, only the person who was linked before can be linked again, also after a deletion.
-  const undecided = prior && !linkedPersonId ? await db.prepare(`SELECT e.external_event_id,c.state FROM planning_center_external_evidence e
-    JOIN identity_resolution_cases c ON c.id=e.review_case_id WHERE e.connection_id=?1 AND e.provider_person_id=?2 AND e.evidence_kind='person_changed'
-      ORDER BY c.id DESC LIMIT 1`).bind(input.connectionId, input.row.id).first<{ external_event_id: string; state: string }>() : null;
-  const held = Boolean(otherOwner) || (!!undecided && undecided.state !== 'different_people' && undecided.external_event_id !== `linked:${emailOwner?.personId ?? phoneOwner?.personId}`);
+  // Until people decide, only the person who was linked before can be linked again.
+  const held = Boolean(otherOwner) || (!!earlier?.question && earlier.personId !== (emailOwner?.personId ?? phoneOwner?.personId));
   const personId = ownerConflict || held ? null : (emailOwner?.personId ?? phoneOwner?.personId ?? linkedPersonId);
   const matchState = ownerConflict || held ? 'review' : personId ? 'matched' : normalizedEmail || normalizedPhone ? 'review' : (prior?.match_state === 'review' ? 'review' : 'unmatched');
-  await db.prepare(`INSERT INTO planning_center_person_mappings(connection_id,provider_person_id,source_record_id,person_id,match_state,provider_updated_at)
+  const mapping = db.prepare(`INSERT INTO planning_center_person_mappings(connection_id,provider_person_id,source_record_id,person_id,match_state,provider_updated_at)
     VALUES(?1,?2,?3,?4,?5,?6)
     ON CONFLICT(connection_id,provider_person_id) DO UPDATE SET source_record_id=excluded.source_record_id,
       person_id=CASE WHEN excluded.match_state='review' THEN NULL WHEN planning_center_person_mappings.person_id IS NULL THEN excluded.person_id
@@ -345,13 +374,14 @@ async function syncPerson(db: AppDb, env: PlanningCenterCredentialEnv, input: { 
       match_state=CASE WHEN planning_center_person_mappings.person_id IS NOT NULL AND excluded.person_id IS NOT NULL
           AND planning_center_person_mappings.person_id<>excluded.person_id THEN 'review' ELSE excluded.match_state END,
       provider_updated_at=excluded.provider_updated_at,last_seen_at=datetime('now'),updated_at=CURRENT_TIMESTAMP`)
-    .bind(input.connectionId, input.row.id, source.sourceRecordId, personId, matchState, providerUpdatedAt).run();
+    .bind(input.connectionId, input.row.id, source.sourceRecordId, personId, matchState, providerUpdatedAt);
   const action = prior ? (prior.match_state === matchState && prior.person_id === personId ? 'unchanged' : 'updated') : 'created';
   // Going back to earlier content, and coming back after a deletion, are changes with their own receipt.
   const restored = prior?.match_state === 'deleted' ? await countDeletions(db, input.connectionId, input.row.id) : 0;
   const receiptId = await sha256Utf8(`planning-center-sync:v1\0${input.connectionId}\0${input.row.id}\0${payloadDigest}${source.version > 1 ? `\0version:${source.version}` : ''}${restored ? `\0restored:${restored}` : ''}`);
-  await db.prepare(`INSERT INTO planning_center_sync_receipts(receipt_id,connection_id,provider_person_id,source_record_id,source_version,source_digest,payload_digest,action)
-    VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(receipt_id) DO NOTHING`).bind(receiptId, input.connectionId, input.row.id, source.sourceRecordId, source.version, source.sourceDigest, payloadDigest, action).run();
+  // Together, so that an interrupted run cannot leave a link without its receipt.
+  await db.batch([mapping, db.prepare(`INSERT INTO planning_center_sync_receipts(receipt_id,connection_id,provider_person_id,source_record_id,source_version,source_digest,payload_digest,action)
+    VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(receipt_id) DO NOTHING`).bind(receiptId, input.connectionId, input.row.id, source.sourceRecordId, source.version, source.sourceDigest, payloadDigest, action)]);
   return matchState === 'review' ? 'review' : action;
 }
 
@@ -369,19 +399,25 @@ export async function syncPlanningCenterPeoplePage(db: AppDb, env: PlanningCente
 
 export async function markPlanningCenterPersonDeleted(db: AppDb, input: { connectionId: number; providerPersonId: string }): Promise<boolean> {
   if (!/^[0-9]{1,32}$/u.test(input.providerPersonId)) throw new Error('planning_center_provider_id_invalid');
-  const mapping = await db.prepare(`SELECT m.source_record_id,s.version AS source_version,s.source_digest,m.match_state FROM planning_center_person_mappings m
+  const mapping = await db.prepare(`SELECT m.source_record_id,s.version AS source_version,s.source_digest,m.match_state,m.person_id FROM planning_center_person_mappings m
     JOIN identity_source_records s ON s.id=m.source_record_id WHERE m.connection_id=?1 AND m.provider_person_id=?2`)
-    .bind(input.connectionId, input.providerPersonId).first<{ source_record_id: number; source_version: number; source_digest: string; match_state: string }>();
+    .bind(input.connectionId, input.providerPersonId).first<{ source_record_id: number; source_version: number; source_digest: string; match_state: string; person_id: number | null }>();
   if (!mapping || mapping.match_state === 'deleted') return false;
   const deletions = await countDeletions(db, input.connectionId, input.providerPersonId);
   const again = deletions ? `\0${deletions}` : '';
+  const digest = await sha256Utf8(`planning-center-deleted:v1\0${input.connectionId}\0${input.providerPersonId}`);
   await db.batch([
+    // Who it was, for the day the person comes back. The closed question is older than this, see earlierLink.
+    ...(mapping.person_id ? [db.prepare(`INSERT INTO planning_center_external_evidence(evidence_id,connection_id,provider_person_id,external_event_id,evidence_kind,event_digest,review_case_id)
+      VALUES(?1,?2,?3,?4,'person_deleted',?5,(SELECT MAX(c.id) FROM planning_center_external_evidence e JOIN identity_resolution_cases c ON c.id=e.review_case_id
+        WHERE e.connection_id=?2 AND e.provider_person_id=?3 AND e.evidence_kind='person_changed' AND c.state<>'open')) ON CONFLICT(evidence_id) DO NOTHING`)
+      .bind(await sha256Utf8(`planning-center-delete-evidence:v1\0${input.connectionId}\0${input.providerPersonId}${again}`), input.connectionId, input.providerPersonId, `linked:${mapping.person_id}`, digest)] : []),
     db.prepare(`UPDATE planning_center_person_mappings SET person_id=NULL,match_state='deleted',updated_at=CURRENT_TIMESTAMP WHERE connection_id=?1 AND provider_person_id=?2`)
       .bind(input.connectionId, input.providerPersonId),
     db.prepare(`INSERT INTO planning_center_sync_receipts(receipt_id,connection_id,provider_person_id,source_record_id,source_version,source_digest,payload_digest,action)
       VALUES(?1,?2,?3,?4,?5,?6,?7,'deleted') ON CONFLICT(receipt_id) DO NOTHING`)
       .bind(await sha256Utf8(`planning-center-delete-receipt:v1\0${input.connectionId}\0${input.providerPersonId}${again}`), input.connectionId, input.providerPersonId, mapping.source_record_id,
-        mapping.source_version, mapping.source_digest, await sha256Utf8(`planning-center-deleted:v1\0${input.connectionId}\0${input.providerPersonId}`)),
+        mapping.source_version, mapping.source_digest, digest),
   ]);
   return true;
 }

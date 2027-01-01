@@ -299,6 +299,101 @@ export function planningCenterWeek(db: AppDb) {
     });
   });
 
+  describe('coming back', () => {
+    const start = async () => {
+      const church = await connect(); const pco = new Provider(String(church));
+      const [first, second] = [await churchPerson(church, `a${church}@example.test`), await churchPerson(church, `b${church}@example.test`)];
+      const as = (letter: string) => pco.set('83', { email: `${letter}${church}@example.test` });
+      const away = async (connection = church) => { pco.people.delete('83'); await event(connection, '83'); await hour(connection); expect(await link(connection, '83')).toEqual({ person_id: null, match_state: 'deleted' }); };
+      const decide = () => db.prepare("UPDATE identity_resolution_cases SET state='different_people',version=version+1 WHERE campus_id=?1 AND state='open'").bind(church).run();
+      as('a'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: first, match_state: 'matched' });
+      return { church, pco, first, second, as, away, decide };
+    };
+    /** The connection is disabled and made again for the same organization. */
+    const again = async (church: number) => {
+      const id = next += 1;
+      await db.prepare("UPDATE planning_center_connections SET state='disabled',created_at='2020-01-01 00:00:00' WHERE id=?1").bind(church).run();
+      await db.prepare("INSERT INTO planning_center_connections(id,campus_id,base_url,organization_id,state) VALUES(?1,?2,?3,?4,'active')").bind(id, church, BASE, String(church)).run();
+      return id;
+    };
+
+    it('links the same person again, and asks before it links somebody else', async () => {
+      const { church, first, second, as, away, decide } = await start();
+      const before = await churchRecords();
+      await away(); as('a'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: first, match_state: 'matched' });
+      expect(await cases(church)).toEqual([]);
+      await away(); as('b'); await hour(church); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: null, match_state: 'review' });
+      expect(await cases(church)).toEqual([pair(first, second)]);
+      await decide(); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: second, match_state: 'matched' });
+      // The decision was about that change. After the next deletion the question is a new one.
+      await away(); as('a'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: null, match_state: 'review' });
+      expect(await cases(church)).toEqual([{ ...pair(first, second), state: 'different_people' }, pair(first, second)]);
+      expect(await churchRecords()).toEqual(before);
+    });
+
+    it('asks also when the details of somebody else come only later', async () => {
+      const { church, first, second, as, away } = await start();
+      await away(); as('nobody'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: null, match_state: 'review' });
+      expect(await cases(church)).toEqual([]);
+      as('b'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: null, match_state: 'review' });
+      expect(await cases(church)).toEqual([pair(first, second)]);
+    });
+
+    it('does not use an old decision again', async () => {
+      const { church, first, second, as, away, decide } = await start();
+      as('b'); await hour(church); await decide();
+      as('a'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: first, match_state: 'matched' });
+      await away(); as('b'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: null, match_state: 'review' });
+      expect((await cases(church)).at(-1)).toEqual(pair(first, second));
+    });
+
+    it('follows a person who was merged here meanwhile', async () => {
+      const { church, first, second, as, away } = await start();
+      await away();
+      await db.prepare('INSERT INTO person_merge_redirects(loser_person_id,canonical_person_id) VALUES(?1,?2)').bind(first, second).run();
+      as('b'); await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: second, match_state: 'matched' });
+      expect(await cases(church)).toEqual([]);
+    });
+
+    it.each(['linked', 'deleted', 'undecided'] as const)('remembers a %s record in a connection that was made again', async (state) => {
+      const { church, first, second, as, away } = await start();
+      if (state === 'deleted') await away();
+      as('b'); if (state === 'undecided') await hour(church);
+      const connection = await again(church);
+      await hour(connection);
+      expect(await link(connection, '83')).toEqual({ person_id: null, match_state: 'review' });
+      expect(await cases(church)).toEqual([pair(first, second)]);
+      as('a'); await hour(connection);
+      expect(await link(connection, '83')).toEqual({ person_id: first, match_state: 'matched' });
+    });
+
+    it('writes the link and its receipt together', async () => {
+      const { church, first, as, away } = await start(); vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await away(); as('a');
+      const cut = new Proxy(db, { get(target, key) {
+        if (key === 'prepare') return (sql: string) => { if (/INSERT INTO planning_center_sync_receipts[^]*\?8/u.test(sql)) throw new Error('made-up interruption'); return target.prepare(sql); };
+        const member = Reflect.get(target, key) as unknown;
+        return typeof member === 'function' ? member.bind(target) : member;
+      } });
+      await enqueuePlanningCenterSyncJob(db, { connectionId: church, stream: 'people' });
+      await runPlanningCenterSyncPass(credentials, cut);
+      expect(await link(church, '83')).toEqual({ person_id: null, match_state: 'deleted' });
+      await hour(church);
+      expect(await link(church, '83')).toEqual({ person_id: first, match_state: 'matched' });
+      expect(await receipts(church, '83')).toEqual(['created', 'deleted', 'updated']);
+    });
+  });
+
   describe('trouble', () => {
     it('deletes nobody and reads nobody in with a token of another organization', async () => {
       const church = await connect(); const pco = new Provider(String(church)); vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -364,6 +459,7 @@ export function planningCenterWeek(db: AppDb) {
       const listed = () => pco.requests.filter((path) => /\/people\?/u.test(path)).length;
       await hour(church);
       expect(listed()).toBe(1);
+      expect(pco.requests.filter((path) => /\/people\/[0-9]+\?/u.test(path))).toHaveLength(10);
       await hour(church); await hour(church);
       expect(listed()).toBe(3);
       expect(await states(church)).toEqual({ review: 59, unmatched: 1 });
@@ -407,7 +503,7 @@ export function planningCenterWeek(db: AppDb) {
       expect(await failPlanningCenterSyncJob(db, { lease, code: 'timeout' })).toBe(true);
       expect(queued(await job(church))).toEqual(waiting);
       expect(queued({ cursor: (await job(church))!.pending_cursor })).toEqual(whileRunning);
-      for (let count = 0; count < 5; count += 1) await hour(church);
+      for (let count = 0; count < 10; count += 1) await hour(church);
       const asked = pco.requests.flatMap((path) => /\/people\/([0-9]+)\?/u.exec(path)?.[1] ?? []);
       expect(new Set(asked)).toEqual(new Set([...waiting, ...whileRunning]));
       expect(asked).toHaveLength(waiting.length + whileRunning.length);
