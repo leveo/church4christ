@@ -1946,6 +1946,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "portal.events.title": "イベント",
   "portal.events.mine": "マイ申し込み",
   "portal.events.mineEmpty": "まだイベントに申し込んでいません。",
+  "portal.events.mineMissing": "見当たらない申し込みがありますか？専用リンクが載ったメールがあれば、いちばん新しいリンクから引き続き開けます。教会の事務所から新しいリンクを送ることもできます。",
   "portal.events.registrationOff": "このサイトではイベント申込が有効になっていないため、ここに表示できる申し込みはありません。",
   "portal.events.status.pending": "承認待ち",
   "portal.events.status.confirmed": "確定",

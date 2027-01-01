@@ -12,6 +12,13 @@ than published to npm.
 
 ### Fixed
 
+- **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
+  the personal calendar and its feed, and the event prayers go by the linked person. A registration
+  without a linked person, such as one that staff entered, is shown to the account that had its address when it was made. A
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
+  Whoever signed up several people keeps access to all of them, and the
+  private links in emails work as before. Operator impact: no database migration and no setting; see the
+  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
 - **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
   or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
   queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no

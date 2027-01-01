@@ -16,6 +16,7 @@ import { registerIdentitySource } from '../../src/lib/identityGateway';
 import type { IdentitySource } from '../../src/lib/identitySourceRegistry';
 import { commitPeopleImport, PeopleImportConflictError } from '../../src/lib/peopleImportDb';
 import { parsePeopleImport, PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
+import { findRegistrationForPerson } from '../../src/lib/regManage';
 
 const vars = {
   IDENTITY_VERIFICATION_SECRET: 'signup-suite-verification-secret-at-least-thirty-two-characters',
@@ -192,6 +193,26 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
         expect(rejections[0]).toContain('identity_signup_review_required');
         expect(await accountsFor(email)).toBe(0);
       });
+
+    it('shows a registration without a person only from the time when the account got its address', async () => {
+      const first = address('owner'); const second = address('owner-new');
+      const event = await db.prepare("INSERT INTO reg_events(starts_at) VALUES('2036-06-01 10:00:00') RETURNING id").first<number>('id');
+      const hour = (offset: number) => new Date(Date.now() + offset * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+      const registration = async (email: string, createdAt: string) => Number(await db.prepare(`INSERT INTO registrations(event_id,name,email,status,submission_key,created_at)
+        VALUES(?1,'Maria Muster',?2,'confirmed',?3,?4) RETURNING id`).bind(event, email, crypto.randomUUID(), createdAt).first<number>('id'));
+      const account = await signUp(first);
+      const personId = account.status === 'authenticated' ? account.personId : 0;
+      const sees = async (id: number, email: string) => (await findRegistrationForPerson(db, id, personId, email)) !== null;
+      const before = await registration(first, hour(-1)); const after = await registration(first, hour(1));
+      const secondBefore = await registration(second, hour(-1)); const secondAfter = await registration(second, hour(1));
+      expect([await sees(before, first), await sees(after, first)]).toEqual([false, true]);
+      const at = 2_082_758_400;
+      const begun = await beginContactChange(db, vars, { campusId: 1, personId, newEmail: second, requestContext: context(), now,
+        recentStepUp: recentStepUpContext(personId, { schemaVersion: 2, sessionId: crypto.randomUUID(), authMethod: 'email_otp', authTime: at, stepUpTime: at }, at) });
+      expect(await completeContactChange(db, vars, { campusId: 1, personId, operationId: begun.public.operationId,
+        publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'changed' });
+      expect([await sees(after, second), await sees(secondBefore, second), await sees(secondAfter, second)]).toEqual([false, false, true]);
+    });
 
     it('keeps the rule of a contact change for a record without a person', async () => {
       const email = address('mover'); const account = await signUp(email); const target = address('new-address');

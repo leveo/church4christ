@@ -25,6 +25,7 @@ import { parseCondition, validateConditions, type Condition, type ConditionScope
 import { logisticsReleaseNeeded, releaseLogisticsStatements } from './regLogisticsRelease';
 import { isUniqueViolation } from './dbErrors';
 import { integerList } from './sqlIn';
+import { ownRegistrationSql } from './regOwner';
 
 export type { RegPhase } from './regPhase';
 
@@ -236,9 +237,8 @@ export async function getPublicEvent(
 }
 
 // A signed-in member's own registrations, for the /my portal (events page +
-// dashboard card). Matched by person_id OR the account's email (case-insensitive
-// - a registration made before the account was linked, or under a typo'd email,
-// still surfaces), seat-holding and waitlist rows only (cancelled / declined are
+// dashboard card). Matched by the rule in regOwner.ts (their person_id, or the
+// account's confirmed email on a later registration without a person), seat-holding and waitlist rows only (cancelled / declined are
 // hidden), newest event first. This is the portal-facing sibling of
 // groupRegDb.listRegistrationActivityForPerson, which serves the profile/admin
 // activity feed (person_id only, includes cancelled, created_at order); the two
@@ -276,7 +276,7 @@ export async function listRegistrationsForPerson(
        FROM registrations r
        JOIN reg_events e ON e.id = r.event_id
        ${joins}
-       WHERE (r.person_id = ?1 OR LOWER(r.email) = LOWER(?2))
+       WHERE ${ownRegistrationSql('r', '?1', '?2')}
          AND r.status IN ('pending','review','confirmed','waitlist')
          AND e.is_template = 0
        ORDER BY e.starts_at DESC`,
