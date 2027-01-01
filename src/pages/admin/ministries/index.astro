@@ -27,8 +27,8 @@ import { getStats, getNeedsAttention, type Scope } from '../../../lib/adminOverv
 import { getTeamAvailability } from '../../../lib/planDb';
 import {
   applicationsForStaff,
-  checkApplication,
-  decideApplication,
+  applicationTeam,
+  reviewApplication,
   getTeamCandidate,
   listActivePeople,
   countPendingApplicationsForTeams,
@@ -105,19 +105,15 @@ if (Astro.request.method === 'POST') {
   if (action === 'approveApp' || action === 'rejectApp') {
     const appId = idOf(fd.get('application_id'));
     if (appId) {
-      const appRow = await db.prepare(`SELECT team_id FROM team_applications WHERE id = ?`).bind(appId).first<{ team_id: number }>();
-      if (appRow && (await leadsTeam(appRow.team_id))) {
+      const teamId = await applicationTeam(db, appId);
+      if (teamId !== null && (await leadsTeam(teamId))) {
         const approve = action === 'approveApp';
-        const check = await checkApplication(db, Astro.locals.rawDb, {
-          applicationId: appId, teamId: appRow.team_id, approve, anyAge: canAdmin,
+        const outcome = await reviewApplication(db, Astro.locals.rawDb, {
+          applicationId: appId, teamId, approve, anyAge: canAdmin, confirmed: fd.get('confirm') === '1', decider: user,
         });
-        if (check === 'staff' || check === 'inactive') return to('applications', `&err=${check}`);
-        if (typeof check === 'object' && fd.get('confirm') !== '1') {
-          young = { name: check.young, form: fd, tab: 'applications' };
-        } else {
-          const decided = await decideApplication(db, appId, approve, user, appRow.team_id);
-          if (decided) await sendApplicationResult(vars, db, appId, approve);
-        }
+        if (outcome === 'staff' || outcome === 'inactive') return to('applications', `&err=${outcome}`);
+        if (typeof outcome === 'object') young = { name: outcome.young, form: fd, tab: 'applications' };
+        if (outcome === 'decided') await sendApplicationResult(vars, db, appId, approve);
       }
     }
     if (!young) return to('applications');
@@ -198,12 +194,13 @@ if (Astro.request.method === 'POST') {
     // The person who is named here joins the first team as its leader.
     if (input.leader_person_id !== null) {
       const leader = await getTeamCandidate(Astro.locals.rawDb, { campusId: newCampusId }, input.leader_person_id);
-      if (!leader && input.leader_person_id !== user.id) return to('new', '&err=leader');
+      if (!leader) return to('new', '&err=leader');
       if (leader?.young && !canAdmin) return to('new', '&err=serving');
       if (leader?.young && fd.get('confirm') !== '1') young = { name: leader.display_name, form: fd, tab: 'new' };
     }
     if (!young) {
-      await createMinistryFromWizard(db, input);
+      const made = await createMinistryFromWizard(db, { ...input, leader_any_age: canAdmin && fd.get('confirm') === '1' });
+      if (made === null) return to('new', '&err=leader'); // the leader changed meanwhile
       return to('new', '&created=' + encodeURIComponent(name_en || name_zh || Object.values(extraNames)[0] || ''));
     }
   }

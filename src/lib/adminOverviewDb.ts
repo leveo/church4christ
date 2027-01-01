@@ -5,6 +5,7 @@
 // hrefs are locale-prefixed serve routes, and testimonies use the shared status.
 import type { AppDb } from './appDb';
 import { i18nJoin, type Locale } from './db';
+import { countPendingApplicationsForTeams, listAllTeamIds } from './teamDb';
 import type { SessionUser } from './types';
 
 export type Scope = 'admin' | 'leader';
@@ -23,6 +24,10 @@ function leaderTeamFilter(user: SessionUser): { clause: string; binds: number[] 
   return { clause: `teams.id IN (${placeholders})`, binds: user.leaderTeamIds };
 }
 
+/** Pending applications in the scope, as many as the Applications tab lists. */
+const pendingCount = async (db: AppDb, scope: Scope, user: SessionUser): Promise<{ n: number }> =>
+  ({ n: await countPendingApplicationsForTeams(db, scope === 'admin' ? await listAllTeamIds(db) : user.leaderTeamIds) });
+
 /** Four headline counts for the Overview cards, scoped by role. */
 export async function getStats(db: AppDb, scope: Scope, user: SessionUser, fromDate: string): Promise<StatCard[]> {
   if (scope === 'admin') {
@@ -30,7 +35,7 @@ export async function getStats(db: AppDb, scope: Scope, user: SessionUser, fromD
       db.prepare(`SELECT COUNT(*) AS n FROM people WHERE active = 1 AND deleted_at IS NULL`).first<{ n: number }>(),
       db.prepare(`SELECT COUNT(*) AS n FROM ministries WHERE deleted_at IS NULL`).first<{ n: number }>(),
       db.prepare(`SELECT COUNT(*) AS n FROM plans WHERE plan_date >= ? AND deleted_at IS NULL`).bind(fromDate).first<{ n: number }>(),
-      db.prepare(`SELECT COUNT(*) AS n FROM team_applications WHERE status = 'P'`).first<{ n: number }>(),
+      pendingCount(db, scope, user),
     ]);
     return [
       { value: people?.n ?? 0, key: 'people' },
@@ -47,11 +52,7 @@ export async function getStats(db: AppDb, scope: Scope, user: SessionUser, fromD
        JOIN teams ON teams.id = team_members.team_id AND teams.deleted_at IS NULL
        WHERE ${clause}`,
     ).bind(...binds).first<{ n: number }>(),
-    db.prepare(
-      `SELECT COUNT(*) AS n FROM team_applications
-       JOIN teams ON teams.id = team_applications.team_id
-       WHERE team_applications.status = 'P' AND ${clause}`,
-    ).bind(...binds).first<{ n: number }>(),
+    pendingCount(db, scope, user),
     db.prepare(
       `SELECT COUNT(DISTINCT plans.id) AS n FROM plans
        JOIN plan_positions ON plan_positions.plan_id = plans.id
@@ -109,11 +110,7 @@ export async function getNeedsAttention(
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
 
   const [apps, testi, understaffed, stale] = await Promise.all([
-    db.prepare(
-      `SELECT COUNT(*) AS n FROM team_applications
-       JOIN teams ON teams.id = team_applications.team_id
-       WHERE team_applications.status = 'P' AND ${clause}`,
-    ).bind(...binds).first<{ n: number }>(),
+    pendingCount(db, scope, user),
     scope === 'admin'
       ? db.prepare(`SELECT COUNT(*) AS n FROM testimonies WHERE status = 'P' AND deleted_at IS NULL`).first<{ n: number }>()
       : Promise.resolve(null),
@@ -139,7 +136,7 @@ export async function getNeedsAttention(
          GROUP BY plans.id, plans.plan_date, st_l.name, st_d.name
        ) plan_gaps
        WHERE gap > 0
-       ORDER BY plan_date LIMIT 3`,
+       ORDER BY plan_date, id LIMIT 3`,
     ).bind(fromDate, toDate, ...binds).all<{ id: number; plan_date: string; service_name: string; gap: number }>(),
     db.prepare(
       `SELECT people.display_name AS name, plans.plan_date AS plan_date, COALESCE(pos_l.name, pos_d.name) AS position_name
@@ -153,7 +150,7 @@ export async function getNeedsAttention(
          AND roster_assignments.notified_at IS NOT NULL
          AND roster_assignments.notified_at < datetime('now', '-3 days')
          AND ${clause}
-       ORDER BY roster_assignments.notified_at LIMIT 3`,
+       ORDER BY roster_assignments.notified_at, roster_assignments.id LIMIT 3`,
     ).bind(fromDate, ...binds).all<{ name: string; plan_date: string; position_name: string }>(),
   ]);
 
@@ -198,7 +195,7 @@ export interface ServeReportRow {
   last_served: string | null;
 }
 
-/** Per-person serving tallies since `fromDate`, busiest first. Admin-only. */
+/** Per-person serving tallies since `fromDate`, busiest first, then by name. Admin-only. */
 export async function listServeReport(db: AppDb, fromDate: string, today: string): Promise<ServeReportRow[]> {
   const { results } = await db
     .prepare(
@@ -212,7 +209,7 @@ export async function listServeReport(db: AppDb, fromDate: string, today: string
        JOIN plans ON plans.id = ra.plan_id AND plans.deleted_at IS NULL AND plans.plan_date >= ?1
        WHERE people.deleted_at IS NULL
        GROUP BY people.id, people.display_name, people.email
-       ORDER BY confirmed DESC, upcoming DESC`,
+       ORDER BY confirmed DESC, upcoming DESC, people.display_name, people.id`,
     )
     .bind(fromDate, today)
     .all<ServeReportRow>();

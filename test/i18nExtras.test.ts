@@ -33,7 +33,7 @@ describe('ministries', () => {
   });
 
   it('stores, lists, updates, and clears extra-language names', async () => {
-    const id = await createMinistryFromWizard(env.DB, input({ extra: { names: { es: 'Hospitalidad' }, intros: { es: 'Bienvenidos.' } } }));
+    const id = (await createMinistryFromWizard(env.DB, input({ extra: { names: { es: 'Hospitalidad' }, intros: { es: 'Bienvenidos.' } } })))!;
     let row = (await listMinistryEditRows(env.DB)).find((r) => r.id === id)!;
     expect(row.extra.es).toEqual({ name: 'Hospitalidad', intro: 'Bienvenidos.' });
     expect(row.name_en).toBe('Hospitality');

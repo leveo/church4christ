@@ -295,6 +295,81 @@ describe('assigning to a date', () => {
     }
   });
 
+  it('needs Serve access or leading the team for every change', async () => {
+    const pia = 'staff who lead only this team';
+    await run(`INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (1, 1, ${ADA}, 0)`,
+      `INSERT INTO roster_assignments (id, plan_id, position_id, person_id, status) VALUES (8300, ${PLAN}, 1, 803, 'U')`);
+    const change = async () => [await fromPlan(pia, ADA), await fromMatrix(pia, ADA),
+      await post(`/en/serve/plans/${PLAN}`, '_action=setNeed&position_id=1&needed=8', await as(pia)),
+      await post(`/en/serve/plans/${PLAN}`, '_action=removeAssignment&assignment_id=8300', await as(pia))].map((res) => res.status);
+    await run('UPDATE team_members SET is_leader = 0 WHERE person_id = 801');
+    try {
+      expect(await change()).toEqual([403, 403, 403, 403]);
+      expect([await onDate(ADA), await onDate(803), await count(`SELECT needed AS n FROM plan_positions WHERE plan_id = ${PLAN}`)]).toEqual([0, 1, 9]);
+    } finally {
+      await run('UPDATE team_members SET is_leader = 1 WHERE person_id = 801');
+    }
+    expect(await change()).toEqual([303, 200, 303, 303]);
+    await run(`UPDATE plan_positions SET needed = 9 WHERE plan_id = ${PLAN}`);
+  });
+
+  it('keeps somebody whose campus membership ended for those who manage the team', async () => {
+    const MARK = 'not in this campus now';
+    await run(`INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (1, 1, ${ADA}, 0)`,
+      `INSERT INTO roster_assignments (id, plan_id, position_id, person_id, status) VALUES (8301, ${PLAN}, 1, ${ADA}, 'C')`,
+      `INSERT INTO team_applications (id, team_id, person_id) VALUES (8302, 1, ${ADA})`,
+      `UPDATE campus_memberships SET active = 0 WHERE person_id = ${ADA}`);
+    try {
+      for (const login of ['leader', 'staff with Serve', 'super administrator, all campuses', 'member'] as const) {
+        for (const path of [`/en/serve/plans/${PLAN}`, `/en/serve/matrix/1?from=${DATE}`, '/en/serve/teams/1']) {
+          const body = await (await get(path, await as(login))).text();
+          expect([body.includes('Ada Adult'), body.includes(MARK)], `${login} ${path}`).toEqual(login === 'member' ? [false, false] : [true, true]);
+          expect(body).not.toContain('ada.adult@example.test');
+        }
+      }
+      const tab = await (await get('/admin/ministries?tab=applications', await as('leader'))).text();
+      const listed = tab.match(/The serving staff decide on this application/g)?.length;
+      expect([tab.includes('Ada Adult'), listed]).toEqual([true, 1]);
+      expect((await post(`/en/serve/plans/${PLAN}`, '_action=removeAssignment&assignment_id=8301', await as('leader'))).status).toBe(303);
+      expect(await onDate(ADA)).toBe(0);
+      expect((await post('/en/serve/teams/1', `_action=removeMember&person_id=${ADA}`, await as('leader'))).status).toBe(303);
+      expect(await isMember(ADA)).toBe(0);
+    } finally {
+      await run(`UPDATE campus_memberships SET active = 1 WHERE person_id = ${ADA} AND campus_id = 1`);
+    }
+  });
+
+  it('uses the campus of the plan under All campuses', async () => {
+    const all = await as('super administrator, all campuses');
+    const north = await as('leader in the north');
+    await run(`INSERT INTO service_types (id, campus_id) VALUES (${NORTH_TEAM}, 2)`,
+      `INSERT INTO service_type_i18n (service_type_id, campus_id, locale, name) VALUES (${NORTH_TEAM}, 2, 'en', 'North service')`,
+      `INSERT INTO positions (id, campus_id, team_id) VALUES (${NORTH_TEAM}, 2, ${NORTH_TEAM})`,
+      `INSERT INTO position_i18n (position_id, campus_id, locale, name) VALUES (${NORTH_TEAM}, 2, 'en', 'North position')`,
+      `INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (${NORTH_TEAM}, 2, ${NORA}, 0)`);
+    try {
+      const plan = where(await post('/en/serve/plans', `_action=create&service_type_id=${NORTH_TEAM}&plan_date=${DATE}`, all))!;
+      const id = plan.split('/').pop();
+      const offered = await (await get(plan, all)).text();
+      expect([offered.includes('North position'), offered.includes('Worship Leader')]).toEqual([true, false]);
+      expect((await post(plan, `_action=setNeed&position_id=${NORTH_TEAM}&needed=2&open_signup=on`, all)).status).toBe(303);
+      expect((await post(plan, `_action=assign&position_id=${NORTH_TEAM}&person_id=${NORA}`, all)).status).toBe(303);
+      expect((await post(`/en/serve/matrix/${NORTH_TEAM}?from=${DATE}`, `_action=assign&plan_id=${id}&position_id=${NORTH_TEAM}&person_id=804`, all)).status).toBe(303);
+      for (const path of [plan, `/en/serve/matrix/${NORTH_TEAM}?from=${DATE}`]) {
+        const body = await (await get(path, north)).text();
+        for (const name of ['Nora North', 'Nils North']) expect(body).toContain(name);
+      }
+      for (const table of ['plan_positions', 'roster_assignments']) {
+        expect(await count(`SELECT COUNT(*) AS n FROM ${table} WHERE plan_id = ${id} AND campus_id = 2`)).toBe(table === 'plan_positions' ? 1 : 2);
+      }
+    } finally {
+      const plans = `(SELECT id FROM plans WHERE service_type_id = ${NORTH_TEAM})`;
+      await run(`DELETE FROM tokens WHERE assignment_id IN (SELECT id FROM roster_assignments WHERE plan_id IN ${plans})`,
+        `DELETE FROM roster_assignments WHERE plan_id IN ${plans}`, `DELETE FROM plan_positions WHERE plan_id IN ${plans}`,
+        `DELETE FROM plans WHERE service_type_id = ${NORTH_TEAM}`);
+    }
+  });
+
   it('keeps the dates of somebody who is not in the team', async () => {
     const date = () => withDb((db) => db.prepare(`SELECT id, status, deleted_at FROM roster_assignments WHERE plan_id = ${PLAN} AND person_id = ${OLGA}`)
       .first<{ id: number; status: string; deleted_at: string | null }>());

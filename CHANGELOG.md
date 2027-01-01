@@ -31,6 +31,10 @@ than published to npm.
   one person receives up to three a day; the page keeps the chosen team. Each person who joins or leaves a team gets an entry in the
   audit history, in the campus of the team. People are assigned to a date from the active members of the team in its campus, on the
   matrix and on the page of a plan; the page gives the reason when nobody was assigned, and dates that people already have stay.
+  Schedules are changed by staff with the Serve grant and by the leaders of the team. With several campuses, service dates, needed
+  positions, assignments and team members belong to the campus of their schedule or team, also while All campuses is selected. People
+  whose campus membership has ended stay listed for those who manage the team, with a note and a button to remove them. The number of
+  pending applications agrees with the list, and the serving report lists people with equal numbers by name.
   Cancelling the question about a young leader of a new ministry keeps what was typed. The new texts were translated with AI help. Operator impact: no database migration and no new
   setting. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker

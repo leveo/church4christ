@@ -552,6 +552,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.teams.remove': 'Buang',
   'serve.teams.confirmRemove': 'Buang ahli ini daripada pasukan?',
   'serve.teams.notAdded': 'Tiada sesiapa ditambahkan. Hanya orang dalam senarai boleh ditambahkan ke pasukan ini.',
+  'serve.teams.notInCampus': 'kini bukan di kampus ini',
   'serve.teams.staffDecide': 'Kakitangan pelayanan akan membuat keputusan tentang permohonan ini.',
   'serve.teams.cannotJoin': 'Permohonan ini tidak diluluskan. Akaun orang ini tidak aktif, atau orang ini bukan daripada kampus pasukan ini.',
   'serve.young.confirm': 'Menurut rekod, {name} berumur bawah 18 tahun. Ikuti peraturan perlindungan kanak-kanak gereja anda sebelum meneruskan.',

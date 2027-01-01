@@ -103,7 +103,10 @@ describe('planDb engine', () => {
 
   describe('canEditPosition', () => {
     it('admits admins, team leaders (own team only), and rejects plain members', async () => {
-      expect(await canEditPosition(env.DB, asUser(9, { admin: true }), 1)).toBe(true);
+      expect(await canEditPosition(env.DB, { ...asUser(9, { admin: true }), isSuperAdmin: true }, 1)).toBe(true);
+      expect(await canEditPosition(env.DB, { ...asUser(9, { admin: true }), adminAreas: ['serve'] }, 1)).toBe(true);
+      expect(await canEditPosition(env.DB, { ...asUser(9, { admin: true }), adminAreas: ['people'] }, 1)).toBe(false);
+      expect(await canEditPosition(env.DB, { ...asUser(9, { admin: true, leader: [1] }), adminAreas: ['people'] }, 1)).toBe(true);
       expect(await canEditPosition(env.DB, asUser(1, { member: [1], leader: [1] }), 1)).toBe(true); // pos1 → team1
       expect(await canEditPosition(env.DB, asUser(1, { member: [1], leader: [1] }), 3)).toBe(false); // pos3 → team2
       expect(await canEditPosition(env.DB, asUser(2, { member: [1] }), 1)).toBe(false); // member, not leader
@@ -341,7 +344,7 @@ describe('planDb engine', () => {
         ['Pianist', 1, 0],
       ]);
       expect(plan?.positions[0].assignees).toEqual([
-        { assignment_id: expect.any(Number), person_id: 2, person_name: 'Vol A', status: 'U', decline_reason: null, is_signup: 0 },
+        { assignment_id: expect.any(Number), person_id: 2, person_name: 'Vol A', status: 'U', decline_reason: null, is_signup: 0, left_campus: 0 },
       ]);
       expect(plan?.positions[1].assignees).toEqual([]);
     });
@@ -365,7 +368,7 @@ describe('planDb engine', () => {
         id: 1, title: '同心服事', series: '彼此相爱', display_title: null, display_series: null,
       });
       expect(english?.positions[0].assignees).toEqual([
-        { assignment_id: assignmentId, person_id: 2, person_name: '王明', status: 'D', decline_reason: '照顾家人', is_signup: 0 },
+        { assignment_id: assignmentId, person_id: 2, person_name: '王明', status: 'D', decline_reason: '照顾家人', is_signup: 0, left_campus: 0 },
       ]);
       expect(await getPlan(env.DB, 1, 'zh')).toMatchObject({
         id: 1, title: '同心服事', series: '彼此相爱', display_title: '同心服事', display_series: '彼此相爱',

@@ -14,12 +14,13 @@
 // the target team (via SessionUser.leaderTeamIds or planDb.canEditPosition)
 // before invoking a mutation here.
 import { adultBirthday, adultSql } from './adultRule';
+import { inCampus, unscopedDatabase } from './campusScope';
 import type { AppDb, AppStatement, SnapshotBackend } from './appDb';
 import { i18nJoin, type Locale } from './db';
 import { todayInTz, CHURCH_TZ } from './dates';
 import type { SupportedLocale } from './locales';
 import { loadExtraI18n, saveExtraI18n, type ExtraTexts } from './i18nExtras';
-import { listPlans, type PlanListRow } from './planDb';
+import { leftCampus, listPlans, type PlanListRow } from './planDb';
 import { compareText, integerList, queryInChunks } from './sqlIn';
 
 const TZ = CHURCH_TZ;
@@ -306,24 +307,28 @@ export async function createTeam(db: AppDb, args: CreateTeamArgs): Promise<numbe
 export interface TeamMemberRow {
   person_id: number;
   display_name: string;
+  /** Null for somebody who does not belong to the campus now. */
   email: string | null;
   is_leader: number;
+  /** 1 when the person does not belong to the campus of the team now. Only for those who manage the team. */
+  left_campus: number;
 }
 
-/** A team's roster (leaders first), excluding soft-deleted people. */
+/** A team's roster (leaders first), excluding soft-deleted people. Whoever is in the team is listed, whatever campus the row names. */
 export async function listTeamMembers(db: AppDb, teamId: number): Promise<TeamMemberRow[]> {
-  const { results } = await db
+  const { results } = await unscopedDatabase(db)
     .prepare(
-      `SELECT team_members.person_id AS person_id, people.display_name AS display_name,
-              people.email AS email, team_members.is_leader AS is_leader
-       FROM team_members
-       JOIN people ON people.id = team_members.person_id AND people.deleted_at IS NULL
-       WHERE team_members.team_id = ?
-       ORDER BY team_members.is_leader DESC, people.display_name`,
+      `SELECT own.person_id AS person_id, people.display_name AS display_name, people.email AS email,
+              own.is_leader AS is_leader, ${leftCampus('own.person_id', 'tm.campus_id')} AS left_campus
+       FROM team_members own
+       JOIN teams tm ON tm.id = own.team_id${inCampus(db, 'tm.campus_id')}
+       JOIN people ON people.id = own.person_id AND people.deleted_at IS NULL
+       WHERE own.team_id = ?
+       ORDER BY own.is_leader DESC, people.display_name, people.id`,
     )
     .bind(teamId)
     .all<TeamMemberRow>();
-  return results;
+  return results.map((row) => ({ ...row, email: Number(row.left_campus) ? null : row.email }));
 }
 
 /** The team and the change, for an entry in the audit history. */
@@ -331,59 +336,95 @@ const auditDetail = (teamId: number): string => JSON.stringify({ teamId });
 
 /** Two changes of one team at the same moment wait for each other here, so each is recorded once. */
 const lockTeam = (db: AppDb, teamId: number): AppStatement =>
-  db.prepare('UPDATE teams SET sort = sort WHERE id = ?').bind(teamId);
+  unscopedDatabase(db).prepare(`UPDATE teams SET sort = sort WHERE id = ?${inCampus(db, 'campus_id')}`).bind(teamId);
+
+/** PostgreSQL: the profile and its campuses stay as they are until the change is saved. D1 runs one change at a time. */
+const lockPerson = (db: AppDb, personId: number): AppStatement[] => (db.supportsRowLocks
+  ? [
+      unscopedDatabase(db).prepare('SELECT id FROM people WHERE id = ? FOR SHARE').bind(personId),
+      unscopedDatabase(db).prepare('SELECT campus_id FROM campus_memberships WHERE person_id = ? FOR SHARE').bind(personId),
+    ]
+  : []);
+
+/**
+ * SQL for the write itself: the person can join the team, by the same rule as getTeamCandidate().
+ * `anyAge` when staff with full serving rights have confirmed somebody under 18.
+ */
+const canJoin = (person: string, team: string, anyAge: boolean): string => `EXISTS (SELECT 1 FROM people p
+           JOIN teams jt ON jt.id = ${team} AND jt.deleted_at IS NULL
+           JOIN campus_memberships cm ON cm.person_id = p.id AND cm.campus_id = jt.campus_id AND cm.active = 1
+           WHERE p.id = ${person} AND p.deleted_at IS NULL AND p.active = 1${anyAge ? '' : ` AND ${adultSql('p', `'${adultBirthday()}'`)}`})`;
 
 /**
  * The statements that add a person to a team, with an entry in the audit history when they were
- * not in it. Both rows get the campus of the team, also under All campuses. With an
- * application, both depend on its approval.
+ * not in it. Both rows get the campus of the team, also under All campuses, and both check the
+ * person again. With an application, both depend on its approval. The last one changes a row when
+ * the person is in the team now.
  */
 export function addMemberStatements(
   db: AppDb,
-  input: { teamId: number; personId: number; actorId: number | null; leader?: boolean; applicationId?: number },
+  input: { teamId: number; personId: number; actorId: number | null; leader?: boolean; applicationId?: number; anyAge?: boolean },
 ): AppStatement[] {
   // An application is approved in the statement before these.
   const approved = input.applicationId === undefined ? '' : ` AND EXISTS (
     SELECT 1 FROM team_applications ta WHERE ta.id = ${integerList([input.applicationId])} AND ta.status = 'A')`;
   const leader = input.leader ? 1 : 0;
+  const all = unscopedDatabase(db);
+  const here = inCampus(db, 'tm.campus_id');
+  const anyAge = input.anyAge ?? false;
   return [
+    ...lockPerson(db, input.personId),
     lockTeam(db, input.teamId),
-    db
+    all
       .prepare(
         `INSERT INTO identity_audit_events (campus_id, event_type, actor_person_id, subject_person_id, metadata_json)
          SELECT tm.campus_id, 'team_member_added', CAST(?1 AS INTEGER), CAST(?2 AS INTEGER), CAST(?3 AS TEXT) FROM teams tm
-         WHERE tm.id = ?4 AND tm.deleted_at IS NULL${approved}
+         WHERE tm.id = ?4 AND tm.deleted_at IS NULL${here}${approved} AND ${canJoin('?2', '?4', anyAge)}
            AND NOT EXISTS (SELECT 1 FROM team_members own WHERE own.team_id = ?4 AND own.person_id = ?2)`,
       )
       .bind(input.actorId, input.personId, auditDetail(input.teamId), input.teamId),
-    db
+    all
       .prepare(
         `INSERT INTO team_members (campus_id, team_id, person_id, is_leader)
          SELECT tm.campus_id, tm.id, CAST(?1 AS INTEGER), ${leader} FROM teams tm
-         WHERE tm.id = ?2 AND tm.deleted_at IS NULL${approved}
-         ON CONFLICT(team_id, person_id) DO ${input.leader ? 'UPDATE SET is_leader = 1' : 'NOTHING'}`,
+         WHERE tm.id = ?2 AND tm.deleted_at IS NULL${here}${approved} AND ${canJoin('?1', '?2', anyAge)}
+         ON CONFLICT(team_id, person_id) DO UPDATE SET campus_id = excluded.campus_id${input.leader ? ', is_leader = 1' : ''}`,
       )
       .bind(input.personId, input.teamId),
   ];
 }
 
-/** Idempotent add: somebody who is in the team already stays as they are. */
-export async function addTeamMember(db: AppDb, teamId: number, personId: number, actorId: number | null): Promise<void> {
-  await db.batch(addMemberStatements(db, { teamId, personId, actorId }));
+/** Runs addMemberStatements(); false when the person cannot join the team (any more). */
+export async function addMember(db: AppDb, input: Parameters<typeof addMemberStatements>[1]): Promise<boolean> {
+  const results = await db.batch(addMemberStatements(db, input));
+  return results[results.length - 1].meta.changes > 0;
 }
+
+/** Idempotent add: somebody who is in the team already stays as they are. False when they cannot join the team. */
+export async function addTeamMember(
+  db: AppDb, teamId: number, personId: number, actorId: number | null, anyAge = false,
+): Promise<boolean> {
+  return addMember(db, { teamId, personId, actorId, anyAge });
+}
+
+/** Limits a change of team_members to teams of the campus of `db`. */
+const ofTeam = (db: AppDb): string =>
+  ` AND EXISTS (SELECT 1 FROM teams tm WHERE tm.id = team_members.team_id${inCampus(db, 'tm.campus_id')})`;
 
 /** Remove a membership row (team_members has no soft-delete column), with an entry in the audit history. */
 export async function removeTeamMember(db: AppDb, teamId: number, personId: number, actorId: number): Promise<void> {
+  const all = unscopedDatabase(db);
   await db.batch([
     lockTeam(db, teamId),
-    db
+    all
       .prepare(
         `INSERT INTO identity_audit_events (campus_id, event_type, actor_person_id, subject_person_id, metadata_json)
-         SELECT own.campus_id, 'team_member_removed', CAST(?1 AS INTEGER), own.person_id, CAST(?2 AS TEXT)
-         FROM team_members own WHERE own.team_id = ?3 AND own.person_id = ?4`,
+         SELECT tm.campus_id, 'team_member_removed', CAST(?1 AS INTEGER), own.person_id, CAST(?2 AS TEXT)
+         FROM team_members own JOIN teams tm ON tm.id = own.team_id${inCampus(db, 'tm.campus_id')}
+         WHERE own.team_id = ?3 AND own.person_id = ?4`,
       )
       .bind(actorId, auditDetail(teamId), teamId, personId),
-    db.prepare(`DELETE FROM team_members WHERE team_id = ? AND person_id = ?`).bind(teamId, personId),
+    all.prepare(`DELETE FROM team_members WHERE team_id = ? AND person_id = ?${ofTeam(db)}`).bind(teamId, personId),
   ]);
 }
 
@@ -437,8 +478,8 @@ export async function getTeamCandidate(
 }
 
 export async function setTeamLeader(db: AppDb, teamId: number, personId: number, isLeader: boolean): Promise<void> {
-  await db
-    .prepare(`UPDATE team_members SET is_leader = ? WHERE team_id = ? AND person_id = ?`)
+  await unscopedDatabase(db)
+    .prepare(`UPDATE team_members SET is_leader = ? WHERE team_id = ? AND person_id = ?${ofTeam(db)}`)
     .bind(isLeader ? 1 : 0, teamId, personId)
     .run();
 }
@@ -488,6 +529,7 @@ export interface ApplicationRow {
   id: number;
   person_id: number;
   person_name: string;
+  /** Null for an applicant who does not belong to the campus now. */
   person_email: string | null;
   team_id: number;
   team_name: string;
@@ -499,6 +541,11 @@ export interface ApplicationRow {
   has_gifts: number;
 }
 
+/** The same applications for the list and for its number. */
+const pendingApplications = (db: AppDb): string => `FROM team_applications ta
+       JOIN people ON people.id = ta.person_id AND people.deleted_at IS NULL
+       JOIN teams tm ON tm.id = ta.team_id${inCampus(db, 'tm.campus_id')}`;
+
 /** Pending applications for the given teams (localized team/position names, gift
  *  badge flag), oldest first. */
 export async function listPendingApplicationsForTeams(
@@ -509,17 +556,15 @@ export async function listPendingApplicationsForTeams(
   if (teamIds.length === 0) return [];
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
   const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], locale);
-  return queryInChunks(teamIds, (marks, chunk) => db
+  return queryInChunks(teamIds, (marks, chunk) => unscopedDatabase(db)
     .prepare(
       `SELECT ta.id AS id, ta.person_id AS person_id, people.display_name AS person_name,
-              people.email AS person_email, ta.team_id AS team_id,
+              CASE WHEN ${leftCampus('ta.person_id', 'tm.campus_id')} = 1 THEN NULL ELSE people.email END AS person_email, ta.team_id AS team_id,
               COALESCE(tm_l.name, tm_d.name) AS team_name,
               COALESCE(pos_l.name, pos_d.name) AS position_name,
               ta.message AS message, ta.status AS status, ta.created_at AS created_at,
               EXISTS(SELECT 1 FROM gift_results gr WHERE gr.person_id = ta.person_id) AS has_gifts
-       FROM team_applications ta
-       JOIN people ON people.id = ta.person_id AND people.deleted_at IS NULL
-       JOIN teams tm ON tm.id = ta.team_id
+       ${pendingApplications(db)}
        ${tmJ.joins}
        LEFT JOIN positions pos ON pos.id = ta.position_id
        ${posJ.joins}
@@ -552,15 +597,15 @@ export async function applicationsForStaff(rawDb: AppDb, applications: readonly 
   return new Set(rows.map((row) => Number(row.id)));
 }
 
-/** Number of pending applications for the given teams (the console's badge). */
+/** Number of pending applications for the given teams: as many as listPendingApplicationsForTeams() returns. */
 export async function countPendingApplicationsForTeams(db: AppDb, teamIds: number[]): Promise<number> {
   const counts = await queryInChunks(teamIds, (marks, chunk) =>
-    db
-      .prepare(`SELECT COUNT(*) AS n FROM team_applications WHERE status = 'P' AND team_id IN (${marks})`)
+    unscopedDatabase(db)
+      .prepare(`SELECT COUNT(*) AS n ${pendingApplications(db)} WHERE ta.status = 'P' AND ta.team_id IN (${marks})`)
       .bind(...chunk)
       .all<{ n: number }>(),
   );
-  return counts.reduce((sum, row) => sum + row.n, 0);
+  return counts.reduce((sum, row) => sum + Number(row.n), 0);
 }
 
 export interface PersonApplicationRow {
@@ -640,8 +685,9 @@ export async function createApplication(
  * caller is authorized for) so a leader can't decide another team's application
  * by posting its id. The status flip (guarded by `status = 'P'` so a
  * double-submit can't double-process) and the approve-path membership insert
- * run in one batch. Returns the application's person/team, or null when it was
- * not pending / not on the expected team.
+ * run in one batch; an approval checks the applicant again there (`anyAge` as in
+ * canJoin). Returns the application's person/team, or null when it was not pending,
+ * not on the expected team, or the applicant cannot join.
  */
 export async function decideApplication(
   db: AppDb,
@@ -649,31 +695,33 @@ export async function decideApplication(
   approve: boolean,
   decider: { id: number; email: string },
   expectedTeamId?: number,
+  anyAge = false,
 ): Promise<{ person_id: number; team_id: number } | null> {
-  const row = await db
+  const all = unscopedDatabase(db);
+  const row = await all
     .prepare(
-      `SELECT person_id, team_id FROM team_applications
-       WHERE id = ?1 AND status = 'P'${expectedTeamId != null ? ' AND team_id = ?2' : ''}`,
+      `SELECT ta.person_id AS person_id, ta.team_id AS team_id ${pendingApplications(db)}
+       WHERE ta.id = ?1 AND ta.status = 'P'${expectedTeamId != null ? ' AND ta.team_id = ?2' : ''}`,
     )
     .bind(...(expectedTeamId != null ? [applicationId, expectedTeamId] : [applicationId]))
     .first<{ person_id: number; team_id: number }>();
   if (!row) return null;
 
-  const statements = [
-    db
-      .prepare(
-        `UPDATE team_applications SET status = ?1, decided_by = ?2, decided_at = datetime('now')
-         WHERE id = ?3 AND status = 'P'`,
-      )
-      .bind(approve ? 'A' : 'R', decider.email, applicationId),
-  ];
+  const statements = approve ? lockPerson(db, row.person_id) : [];
+  const decision = statements.length;
+  statements.push(all
+    .prepare(
+      `UPDATE team_applications SET status = ?1, decided_by = ?2, decided_at = datetime('now')
+       WHERE id = ?3 AND status = 'P'${approve ? ` AND ${canJoin('team_applications.person_id', 'team_applications.team_id', anyAge)}` : ''}`,
+    )
+    .bind(approve ? 'A' : 'R', decider.email, applicationId));
   if (approve) {
     statements.push(...addMemberStatements(db, {
-      teamId: row.team_id, personId: row.person_id, actorId: decider.id, applicationId,
+      teamId: row.team_id, personId: row.person_id, actorId: decider.id, applicationId, anyAge,
     }));
   }
-  await db.batch(statements);
-  return row;
+  const results = await db.batch(statements);
+  return results[decision].meta.changes > 0 ? row : null;
 }
 
 /**
@@ -687,8 +735,8 @@ export async function checkApplication(
   input: { applicationId: number; teamId: number; approve: boolean; anyAge: boolean },
 ): Promise<'ok' | 'staff' | 'inactive' | { young: string }> {
   if (input.anyAge && !input.approve) return 'ok';
-  const personId = await db
-    .prepare(`SELECT person_id FROM team_applications WHERE id = ?1 AND team_id = ?2 AND status = 'P'`)
+  const personId = await rawDb
+    .prepare(`SELECT ta.person_id AS person_id ${pendingApplications(db)} WHERE ta.id = ?1 AND ta.team_id = ?2 AND ta.status = 'P'`)
     .bind(input.applicationId, input.teamId)
     .first<number>('person_id');
   if (personId === null) return 'ok'; // decided meanwhile; decideApplication does nothing
@@ -696,6 +744,34 @@ export async function checkApplication(
   if (!input.anyAge) return person?.young === 0 ? 'ok' : 'staff';
   if (!person) return 'inactive';
   return person.young ? { young: person.display_name } : 'ok';
+}
+
+/**
+ * Checks an application and decides it. The write checks the applicant once more; when they changed
+ * in between, the answer is the one of a new check. 'decided' also means that there is a result to
+ * send; 'ok' that somebody else has decided already.
+ */
+export async function reviewApplication(
+  db: AppDb,
+  rawDb: AppDb,
+  input: { applicationId: number; teamId: number; approve: boolean; anyAge: boolean; confirmed: boolean; decider: { id: number; email: string } },
+): Promise<'decided' | 'ok' | 'staff' | 'inactive' | { young: string }> {
+  for (let attempt = 0; ; attempt++) {
+    const check = await checkApplication(db, rawDb, input);
+    if (typeof check === 'object' ? !input.confirmed : check !== 'ok') return check;
+    const anyAge = input.anyAge && input.confirmed;
+    if (await decideApplication(db, input.applicationId, input.approve, input.decider, input.teamId, anyAge)) return 'decided';
+    if (attempt > 0) return 'ok';
+  }
+}
+
+/** The team of a pending application in the campus of `db`, or null. */
+export async function applicationTeam(db: AppDb, applicationId: number): Promise<number | null> {
+  const teamId = await unscopedDatabase(db)
+    .prepare(`SELECT ta.team_id AS team_id ${pendingApplications(db)} WHERE ta.id = ? AND ta.status = 'P'`)
+    .bind(applicationId)
+    .first<number>('team_id');
+  return teamId === null ? null : Number(teamId);
 }
 
 /**
@@ -797,6 +873,8 @@ export interface MatrixAssignmentRow {
   person_id: number;
   person_name: string;
   status: 'U' | 'C' | 'D';
+  /** 1 when the person does not belong to the campus of the plan now. Only for those who manage the team. */
+  left_campus: number;
 }
 
 export interface MatrixData {
@@ -825,12 +903,13 @@ export async function getMatrix(
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
   const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], locale);
 
+  const all = unscopedDatabase(db); // the plans were found above; the rest follows from their ids
   const [{ results: needs }, { results: rows }, { results: assignments }] = await Promise.all([
-    db
+    all
       .prepare(`SELECT plan_id, position_id, needed, open_signup FROM plan_positions WHERE plan_id IN (${placeholders})`)
       .bind(...ids)
       .all<MatrixNeedRow>(),
-    db
+    all
       .prepare(
         `SELECT position_id, position_name, team_id, team_name
          FROM (
@@ -840,7 +919,7 @@ export async function getMatrix(
            FROM plan_positions pp
            JOIN positions pos ON pos.id = pp.position_id AND pos.deleted_at IS NULL
            ${posJ.joins}
-           JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL
+           JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL${inCampus(db, 'tm.campus_id')}
            ${tmJ.joins}
            WHERE pp.plan_id IN (${placeholders})
          ) matrix_rows
@@ -848,11 +927,13 @@ export async function getMatrix(
       )
       .bind(...ids)
       .all<MatrixRow>(),
-    db
+    all
       .prepare(
         `SELECT ra.id AS id, ra.plan_id AS plan_id, ra.position_id AS position_id,
-                ra.person_id AS person_id, people.display_name AS person_name, ra.status AS status
+                ra.person_id AS person_id, people.display_name AS person_name, ra.status AS status,
+                ${leftCampus('ra.person_id', 'plans.campus_id')} AS left_campus
          FROM roster_assignments ra
+         JOIN plans ON plans.id = ra.plan_id
          JOIN people ON people.id = ra.person_id
          WHERE ra.plan_id IN (${placeholders}) AND ra.deleted_at IS NULL
          ORDER BY ra.id`,

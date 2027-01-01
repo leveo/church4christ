@@ -584,6 +584,7 @@ export default {
   'serve.teams.remove': 'Remove',
   'serve.teams.confirmRemove': 'Remove this member from the team?',
   'serve.teams.notAdded': 'Nobody was added. Only people in the list can be added to this team.',
+  'serve.teams.notInCampus': 'not in this campus now',
   'serve.teams.staffDecide': 'The serving staff decide on this application.',
   'serve.teams.cannotJoin': 'This application was not approved. The person’s account is inactive, or they do not belong to the campus of this team.',
   'serve.young.confirm': 'The records list {name} as under 18. Follow your church’s child protection rules before you continue.',

@@ -552,6 +552,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.teams.remove': '제거',
   'serve.teams.confirmRemove': '이 구성원을 팀에서 제거할까요?',
   'serve.teams.notAdded': '아무도 추가되지 않았어요. 목록에 있는 사람만 이 팀에 추가할 수 있어요.',
+  'serve.teams.notInCampus': '현재 이 캠퍼스 소속이 아님',
   'serve.teams.staffDecide': '이 신청은 봉사 담당 스태프가 결정해요.',
   'serve.teams.cannotJoin': '이 신청은 승인되지 않았어요. 이 사람의 계정이 비활성 상태이거나 이 팀의 캠퍼스에 속해 있지 않아요.',
   'serve.young.confirm': '기록에 따르면 {name} 님은 18세 미만이에요. 계속하기 전에 교회의 아동 보호 규정을 따라 주세요.',

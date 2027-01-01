@@ -11,7 +11,7 @@
 // adapted to church-cms's i18n companion tables (no name/category columns on
 // teams; localized names in *_i18n) and slug-keyed ministries.
 import type { AppDb } from './appDb';
-import { addMemberStatements } from './teamDb';
+import { addMember } from './teamDb';
 import { i18nJoin, type Locale } from './db';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
 import { ensureWeeklyPlans, setPlanPosition } from './planDb';
@@ -405,6 +405,8 @@ export interface MinistryWizardInput {
   intro_en: string | null;
   intro_zh: string | null;
   leader_person_id: number | null;
+  /** Staff with full serving rights have confirmed a leader under 18. */
+  leader_any_age?: boolean;
   /** Who creates the ministry, for the audit history. */
   actor_person_id?: number;
   meeting_time: string | null;
@@ -438,7 +440,8 @@ async function uniqueSlug(db: AppDb, base: string): Promise<string> {
  * Create a ministry plus its first team, positions, the named leader's team
  * membership, and — only for a weekly frequency (Sun/Sat) with autoGenerate — a
  * matching service type and 8 weeks of plans with the position needs applied.
- * Returns the new ministry id.
+ * Returns the new ministry id, or null, with nothing created, when the named leader
+ * cannot join the team (any more).
  *
  * D1 has no cross-statement transaction here, so the inserts run SEQUENTIALLY; a
  * mid-way failure can leave a partial ministry, which an admin can clean up. This
@@ -448,7 +451,7 @@ export async function createMinistryFromWizard(
   db: AppDb,
   input: MinistryWizardInput,
   now: Date = new Date(),
-): Promise<number> {
+): Promise<number | null> {
   const enName = anyName(input.name_en, input.name_zh, input.extra?.names);
   const slug = await uniqueSlug(db, slugify(enName));
 
@@ -461,26 +464,30 @@ export async function createMinistryFromWizard(
     .bind(slug, input.category, input.icon || '📋', input.leader_person_id, input.meeting_time)
     .first<{ id: number }>();
   const ministryId = ministry!.id;
-
-  await upsertI18n(db, 'ministry_i18n', 'ministry_id', ministryId, 'en', { name: enName, intro: input.intro_en ?? '' });
-  if (input.name_zh) await upsertI18n(db, 'ministry_i18n', 'ministry_id', ministryId, 'zh', { name: input.name_zh, intro: input.intro_zh ?? '' });
-  await saveExtraMinistryText(db, ministryId, input.extra);
-
   const team = await db
     .prepare(`INSERT INTO teams (ministry_id, sort) VALUES (?1, 0) RETURNING id`)
     .bind(ministryId)
     .first<{ id: number }>();
   const teamId = team!.id;
+
+  // The ministry's named leader becomes a team leader automatically. First of all, so that there
+  // is little to take back when they cannot join.
+  if (input.leader_person_id && !(await addMember(db, {
+    teamId, personId: input.leader_person_id, actorId: input.actor_person_id ?? null, leader: true, anyAge: input.leader_any_age,
+  }))) {
+    await db.batch([
+      db.prepare('DELETE FROM teams WHERE id = ?').bind(teamId),
+      db.prepare('DELETE FROM ministries WHERE id = ?').bind(ministryId),
+    ]);
+    return null;
+  }
+
+  await upsertI18n(db, 'ministry_i18n', 'ministry_id', ministryId, 'en', { name: enName, intro: input.intro_en ?? '' });
+  if (input.name_zh) await upsertI18n(db, 'ministry_i18n', 'ministry_id', ministryId, 'zh', { name: input.name_zh, intro: input.intro_zh ?? '' });
+  await saveExtraMinistryText(db, ministryId, input.extra);
   await upsertI18n(db, 'team_i18n', 'team_id', teamId, 'en', { name: enName });
   if (input.name_zh) await upsertI18n(db, 'team_i18n', 'team_id', teamId, 'zh', { name: input.name_zh });
   await saveExtraI18n(db, 'team_i18n', 'team_id', teamId, extraNameTexts(input.extra?.names), 'name');
-
-  // The ministry's named leader becomes a team leader automatically.
-  if (input.leader_person_id) {
-    await db.batch(addMemberStatements(db, {
-      teamId, personId: input.leader_person_id, actorId: input.actor_person_id ?? null, leader: true,
-    }));
-  }
 
   const positionIds: number[] = [];
   for (let i = 0; i < input.positions.length; i++) {

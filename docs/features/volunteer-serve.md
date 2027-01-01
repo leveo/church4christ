@@ -37,8 +37,16 @@ day or has a blockout, and the leader can still go ahead if they mean to.
 
 **Who can be assigned.** On the matrix and on the page of a plan, everybody who schedules assigns active members of the team
 who belong to its campus, young helpers in the team included. Somebody who helps once, such as a guest musician, needs
-a profile in the campus and is added to the team first (see **Who can be added** below). Volunteers claim open slots by the same rule. When nobody was assigned, the page gives the reason and no email is sent.
-Dates that a person already has stay when they leave the team: they can still be seen, confirmed, declined and removed.
+a profile in the campus and is added to the team first (see **Who can be added** below). Volunteers claim open slots by the same
+rule. When nobody was assigned, the page gives the reason and no email is sent. Schedules are changed by staff with the Serve grant and by
+the leaders of the team. Dates that a person already has stay when they leave the team: they can still be seen, confirmed, declined and removed.
+
+**When somebody leaves the campus.** People who are in a team or on a date, and whose membership in the campus has ended, stay in the
+list of those who manage the team, with the note *not in this campus now* and without contact details. They keep their place until
+somebody removes them on the page of the plan or of the team.
+
+**With several campuses.** A schedule, its positions and the people on it belong to one campus. This also holds while **All campuses**
+is selected. The [upgrade notes](../upgrade.md#serving-teams) explain how to check entries that were made earlier.
 
 ![The scheduling matrix](../images/serve/matrix.png)
 

@@ -554,6 +554,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.teams.remove': 'हटाएँ',
   'serve.teams.confirmRemove': 'क्या इस सदस्य को दल से हटाना है?',
   'serve.teams.notAdded': 'किसी को नहीं जोड़ा गया। इस दल में केवल सूची के लोग जोड़े जा सकते हैं।',
+  'serve.teams.notInCampus': 'अभी इस शाखा में नहीं',
   'serve.teams.staffDecide': 'इस आवेदन पर सेवा का प्रबंध करने वाला सेवक-दल निर्णय लेता है।',
   'serve.teams.cannotJoin': 'यह आवेदन स्वीकृत नहीं हुआ। इस व्यक्ति का खाता निष्क्रिय है, या वे इस दल की शाखा के नहीं हैं।',
   'serve.young.confirm': 'अभिलेख के अनुसार {name} की उम्र 18 वर्ष से कम है। आगे बढ़ने से पहले अपनी कलीसिया के बाल सुरक्षा नियमों का पालन करें।',

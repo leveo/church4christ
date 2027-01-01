@@ -38,16 +38,17 @@ export function defineServingSlotCases(label: string, getDb: () => AppDb): void 
   const assignment = async (planId: number, personId: number) => (await getDb()
     .prepare('SELECT id FROM roster_assignments WHERE plan_id=?1 AND person_id=?2').bind(planId, personId).first<number>('id'))!;
   /** Another request finishes after this one has read the slot and before it writes. */
-  const beforeWrite = (db: AppDb, other: () => Promise<unknown>): AppDb => {
+  const beforeWrite = (other: () => Promise<unknown>): AppDb => {
+    const db = getDb();
     let done = false;
-    return {
+    return scopeDatabase({
       supportsRowLocks: db.supportsRowLocks,
       prepare: (sql) => db.prepare(sql),
       batch: async (statements) => {
         if (!done) { done = true; await other(); }
         return db.batch(statements);
       },
-    };
+    }, 1);
   };
   const full = { ok: false, reason: 'full' };
 
@@ -68,7 +69,7 @@ export function defineServingSlotCases(label: string, getDb: () => AppDb): void 
       const { people: [first, second], assign, claim, respond, holders, db } = await slot(1, 2);
       await assign(first);
       await respond(first, 'decline');
-      expect(await respond(first, 'accept', beforeWrite(db, () => claim(second)))).toEqual(full);
+      expect(await respond(first, 'accept', beforeWrite(() => claim(second)))).toEqual(full);
       expect(await holders()).toEqual([[second, 'C']]);
     });
 
@@ -89,13 +90,13 @@ export function defineServingSlotCases(label: string, getDb: () => AppDb): void 
 
     it('does not assign a person to a place that was taken meanwhile', async () => {
       const { people: [first, second], assign, claim, holders, db } = await slot(1, 2);
-      expect(await assign(first, beforeWrite(db, () => claim(second)))).toBe('full');
+      expect(await assign(first, beforeWrite(() => claim(second)))).toBe('full');
       expect(await holders()).toEqual([[second, 'C']]);
     });
 
     it('keeps the confirmation of a person who is assigned at the same moment', async () => {
       const { people: [first], assign, claim, holders, db } = await slot(2, 1);
-      expect(await assign(first, beforeWrite(db, () => claim(first)))).toBe('duplicate');
+      expect(await assign(first, beforeWrite(() => claim(first)))).toBe('duplicate');
       expect(await holders()).toEqual([[first, 'C']]);
     });
 
@@ -111,7 +112,7 @@ export function defineServingSlotCases(label: string, getDb: () => AppDb): void 
 
     it('does not give a place to a volunteer when sign-up closes meanwhile', async () => {
       const { people: [first], claim, holders, place, db } = await slot(1, 1);
-      const closing = beforeWrite(db, () => setPlanPosition(db, place.planId, place.positionId, 1, false));
+      const closing = beforeWrite(() => setPlanPosition(db, place.planId, place.positionId, 1, false));
       expect(await claim(first, closing)).not.toBe('ok');
       expect(await holders()).toEqual([]);
     });
@@ -171,7 +172,7 @@ export function defineServingSlotCases(label: string, getDb: () => AppDb): void 
 
     it('refuses somebody who leaves the team meanwhile', async () => {
       const { people: [first, second], assign, claim, holders, db } = await slot(2, 2);
-      const leaving = (person: number) => beforeWrite(db, () => run('DELETE FROM team_members WHERE person_id=?1', person));
+      const leaving = (person: number) => beforeWrite(() => run('DELETE FROM team_members WHERE person_id=?1', person));
       expect(await assign(first, leaving(first))).toBe('not_member');
       expect(await claim(second, leaving(second))).toBe('not_member');
       expect(await holders()).toEqual([]);

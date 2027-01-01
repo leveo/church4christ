@@ -552,6 +552,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.teams.remove": "Quitar",
   "serve.teams.confirmRemove": "¿Quitar a este miembro del equipo?",
   "serve.teams.notAdded": "No se añadió a nadie. Solo se puede añadir a este equipo a las personas de la lista.",
+  "serve.teams.notInCampus": "actualmente no pertenece a esta sede",
   "serve.teams.staffDecide": "El personal encargado del servicio decide sobre esta solicitud.",
   "serve.teams.cannotJoin": "Esta solicitud no se aprobó. La cuenta de la persona está inactiva o la persona no pertenece a la sede de este equipo.",
   "serve.young.confirm": "Según los registros, {name} es menor de 18 años. Sigue las normas de protección de menores de tu iglesia antes de continuar.",

@@ -184,9 +184,9 @@ const weekdayOf = (d: string) => weekdayShort(d, locale);
                           <li>
                             <p class="text-sm font-semibold">{r.position_name}</p>
                             <div class="mt-1 flex flex-wrap gap-1.5">
-                              {cell.map((a) => (
+                              {cell.filter((a) => canEdit || !Number(a.left_campus)).map((a) => (
                                 <span class={`inline-block rounded-full border px-3 py-1 text-sm font-semibold ${statusStyles[a.status]}`}>
-                                  {a.person_name} <span class="opacity-80">· {t(locale, `serve.status.${a.status}`)}</span>
+                                  {a.person_name} <span class="opacity-80">· {t(locale, `serve.status.${a.status}`)}</span>{Number(a.left_campus) === 1 && <> ({t(locale, 'serve.teams.notInCampus')})</>}
                                 </span>
                               ))}
                               {Array.from({ length: Math.max(0, slotsLeft) }).map(() => (
@@ -264,12 +264,12 @@ const weekdayOf = (d: string) => weekdayShort(d, locale);
                             return (
                               <td class="px-3 py-2">
                                 <div class="flex flex-col gap-1">
-                                  {cell.map((a) => (
+                                  {cell.filter((a) => canEdit || !Number(a.left_campus)).map((a) => (
                                     <span
                                       class={`inline-block w-fit rounded-full border px-2 py-0.5 text-xs font-semibold ${statusStyles[a.status]}`}
                                       title={t(locale, `serve.status.${a.status}`)}
                                     >
-                                      {a.person_name} <span class="sr-only">{t(locale, `serve.status.${a.status}`)}</span><span aria-hidden="true" class="opacity-70">{a.status}</span>
+                                      {a.person_name} <span class="sr-only">{t(locale, `serve.status.${a.status}`)}</span><span aria-hidden="true" class="opacity-70">{a.status}</span>{Number(a.left_campus) === 1 && <> ({t(locale, 'serve.teams.notInCampus')})</>}
                                     </span>
                                   ))}
                                   {Array.from({ length: Math.max(0, slotsLeft) }).map(() => (

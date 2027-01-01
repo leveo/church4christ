@@ -582,6 +582,7 @@ export default {
   'serve.teams.remove': '移除',
   'serve.teams.confirmRemove': '确定将这位成员移出团队吗？',
   'serve.teams.notAdded': '没有添加任何人。只能把名单中的人添加到这个团队。',
+  'serve.teams.notInCampus': '目前不属于该堂点',
   'serve.teams.staffDecide': '此申请由负责服事的同工决定。',
   'serve.teams.cannotJoin': '此申请未获批准。此人的帐号已停用，或不属于该团队所在的堂点。',
   'serve.young.confirm': '记录显示 {name} 未满 18 岁。继续之前，请遵守教会的儿童保护规定。',

@@ -1589,6 +1589,9 @@ See [who can be added](features/volunteer-serve.md#how-your-team-uses-it).
 Only active members of the team who belong to its campus can be assigned to a date, whoever assigns them. Dates that people already
 have stay, also for somebody who is not in the team. Add a person who helps once to the team before you assign them.
 
+Somebody whose membership in the campus has ended stays in the lists of those who manage the team or the plan, with the note
+*not in this campus now* and a button to remove them. Schedules are changed by staff with the Serve grant and by the leaders of the team.
+
 **What to do once.** Open **Volunteer console → Applications** as staff with the Serve grant. Applications that wait for these staff come first.
 Make sure that somebody in each campus has the Serve grant, and tell team leaders whom to ask about young helpers.
 
@@ -1607,3 +1610,52 @@ ORDER BY e.id DESC LIMIT 100;
 ```
 
 `metadata_json` holds the number of the team. The times are in UTC.
+
+**Campus of older entries.** Only for churches with more than one campus. New service dates, needed positions, assignments and team
+members always belong to the campus of their schedule or team. Entries that were made earlier while **All campuses** was selected can
+name the main campus instead. This query only reads (D1 and PostgreSQL). No rows means that there is nothing to do:
+
+```sql
+-- list-campus-differences
+SELECT 'service date' AS entry, p.id AS plan_id, CAST(NULL AS INTEGER) AS team_id, CAST(NULL AS INTEGER) AS position_id,
+       CAST(NULL AS INTEGER) AS person_id, p.campus_id AS stored_campus, st.campus_id AS expected_campus
+FROM plans p JOIN service_types st ON st.id = p.service_type_id
+WHERE p.campus_id <> st.campus_id
+UNION ALL
+SELECT 'needed position', pp.plan_id, pos.team_id, pp.position_id, NULL, pp.campus_id, p.campus_id
+FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id JOIN positions pos ON pos.id = pp.position_id
+WHERE pp.campus_id <> p.campus_id
+UNION ALL
+SELECT 'assignment', ra.plan_id, pos.team_id, ra.position_id, ra.person_id, ra.campus_id, p.campus_id
+FROM roster_assignments ra JOIN plans p ON p.id = ra.plan_id JOIN positions pos ON pos.id = ra.position_id
+WHERE ra.campus_id <> p.campus_id
+UNION ALL
+SELECT 'team member', NULL, own.team_id, NULL, own.person_id, own.campus_id, tm.campus_id
+FROM team_members own JOIN teams tm ON tm.id = own.team_id
+WHERE own.campus_id <> tm.campus_id
+UNION ALL
+SELECT 'team of another campus', p.id, pos.team_id, pp.position_id, NULL, tm.campus_id, p.campus_id
+FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id
+WHERE tm.campus_id <> p.campus_id
+ORDER BY 1, 2, 3, 4, 5;
+```
+
+Team members from this list are shown on the page of their team and can be removed there, and assignments on the page of their plan.
+To correct all entries, make a [backup](deploy.md) first, keep the result of the query, and run these statements in this order. They
+change only the campus of the listed entries, and running them again changes nothing:
+
+```sql
+-- correct-campus-differences
+UPDATE plans SET campus_id = (SELECT st.campus_id FROM service_types st WHERE st.id = plans.service_type_id)
+WHERE campus_id <> (SELECT st.campus_id FROM service_types st WHERE st.id = plans.service_type_id);
+UPDATE plan_positions SET campus_id = (SELECT p.campus_id FROM plans p WHERE p.id = plan_positions.plan_id)
+WHERE campus_id <> (SELECT p.campus_id FROM plans p WHERE p.id = plan_positions.plan_id);
+UPDATE roster_assignments SET campus_id = (SELECT p.campus_id FROM plans p WHERE p.id = roster_assignments.plan_id)
+WHERE campus_id <> (SELECT p.campus_id FROM plans p WHERE p.id = roster_assignments.plan_id);
+UPDATE team_members SET campus_id = (SELECT tm.campus_id FROM teams tm WHERE tm.id = team_members.team_id)
+WHERE campus_id <> (SELECT tm.campus_id FROM teams tm WHERE tm.id = team_members.team_id);
+```
+
+Then run the first query again. Only entries of the kind `team of another campus` can be left: a position on a schedule of a different
+campus. Open that plan with **All campuses** selected, remove the people there, and schedule them on a plan of their own campus.
+Also look at the upcoming plans in the list, because a position can have more people than it needs.
