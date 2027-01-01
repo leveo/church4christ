@@ -463,7 +463,7 @@ request into chunks; the importer intentionally never makes partial commits.
 
 D1 currently allows 1,000 queries per Worker invocation on the Free plan and 10,000 by default on Workers Paid,
 and counts one atomic batch as a single query. The largest accepted CSV (200 people in 100
-households) is one batch of 1,100 statements. Its preflight reads every stored email and household
+households) is one batch of 1,100 statements on D1, and of 1,500 on PostgreSQL. Its preflight reads every stored email and household
 name in pages of 5,000, so the number of queries follows the size of the directory and not the
 size of the file: with 20,000 people and 8,000 households, a preview uses 12 queries and a commit 25.
 The Free plan also limits a request to 10 ms of CPU time, which a full file or an export of a large
@@ -701,7 +701,7 @@ The User-Agent must identify the application and include a contact URL or email,
 example `Church CMS (https://church.example/contact)`. The webhook secret must contain
 at least 16 non-space characters. After setting the secrets, a
 super-admin with a recent email step-up configures an active campus and numeric
-organization ID at **Admin → People → Identity → Planning Center**. The application
+organization ID at **Admin → People → Planning Center**. The application
 performs an authoritative `GET /people/v2` Organization check before creating or
 resuming a connection, so a PAT/org/campus mismatch fails closed; connections can be
 paused there without exposing credentials. An organization is pinned to one current
