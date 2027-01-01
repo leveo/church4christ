@@ -448,13 +448,67 @@ export function serveResponseCases() {
         const left = await post('/signout', '', headers);
         expect([left.status, left.headers.get('set-cookie')]).toEqual([303, expect.stringMatching(new RegExp(`${SESSION_COOKIE}=;.*Max-Age=0`, 'i'))]);
         if (person === NOAH) {
-          expect(left.headers.get('set-cookie')).toContain(`${CAMPUS_COOKIE}=deleted`); // for the next person here
+          // A campus that was refused gives way to the person's own, a selected one stays.
+          if (campus === 'main') keepsCampus(left);
+          else expect(left.headers.get('set-cookie')).toContain(`${CAMPUS_COOKIE}=main;`);
           // The old session has ended everywhere, and then the link opens.
           expect(await rows(`SELECT session_epoch FROM people WHERE id = ${NOAH}`)).toEqual([[1]]);
           expect((await get(own('/en/signin'), { ...headers, ...HTML })).status).toBe(200);
           await run(`UPDATE people SET session_epoch = 0 WHERE id = ${NOAH}`);
         }
       }
+    });
+
+    it.each([null, 'refuse'])('a remembered campus without access: every page says so and offers the ways out, choice %s', async (value) => {
+      await choose(value);
+      for (const campus of ['response-hill', 'all', 'gone']) {
+        const headers = { ...await browser(NOAH, campus), ...HTML };
+        for (const path of ['/en/', '/en/my', '/en/signin', '/en/recover', '/admin']) {
+          for (const res of [await get(path, headers), await post(path, 'action=begin', headers)]) {
+            expect([path, res.status, res.headers.get('cache-control'), res.headers.get('set-cookie')]).toEqual([path, 403, 'no-store', null]);
+            const html = await text(res);
+            for (const shown of [t('en', 'campusRefused.title'), t('en', 'campusRefused.body'), 'action="/signout"', 'name="campus" value="main"']) expect(html).toContain(shown);
+            for (const hidden of ['Response Hill', 'response-hill', 'Noah', 'noah.main@']) expect(html).not.toContain(hidden);
+          }
+        }
+        const plain = await get('/api/register/manage', await browser(NOAH, campus));
+        expect([plain.status, await plain.text()]).toEqual([403, 'Forbidden']);
+      }
+      // The page for a person without any open campus offers to sign out only.
+      const none = await text(await get('/en/', { ...await browser(NINA, null), ...HTML }));
+      expect([none.includes('action="/signout"'), none.includes('action="/campus/switch"')]).toEqual([true, false]);
+      // Only what the campus refuses: a page for staff keeps its answer.
+      const staff = await text(await get('/admin/campuses', { ...await browser(NOAH, 'main'), ...HTML }));
+      expect(staff).not.toContain(t('en', 'campusRefused.title'));
+    });
+
+    it('after signing out, the sign-in email is sent in the campus of the person', async () => {
+      // Mark has a verified address. For this test he belongs only to the hill campus.
+      await run(
+        `INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (${HILL}, 5, 1) ON CONFLICT (campus_id, person_id) DO UPDATE SET active = 1`,
+        'UPDATE campus_memberships SET active = 0 WHERE campus_id = 1 AND person_id = 5',
+      );
+      const mails = async () => Number((await rows(`SELECT COUNT(*) AS n FROM email_log WHERE kind = 'identitySignin' AND to_email = '${EMAILS[5]}'`))[0][0]);
+      try {
+        for (const campus of ['response-hill', 'main', 'gone']) { // selected, and refused to him
+          const before = await mails();
+          await run('DELETE FROM identity_rate_limits');
+          const left = await post('/signout', '', await browser(5, campus));
+          expect(left.status).toBe(303);
+          await run('UPDATE people SET session_epoch = 0 WHERE id = 5');
+          const set = new RegExp(`${CAMPUS_COOKIE}=([^;]*)`).exec(left.headers.get('set-cookie') ?? '');
+          expect(set?.[1] ?? 'kept').toBe(campus === 'response-hill' ? 'kept' : 'response-hill');
+          const asked = await post('/en/signin', new URLSearchParams({ email: EMAILS[5] }).toString(), { cookie: `${CAMPUS_COOKIE}=${set?.[1] ?? campus}`, 'CF-Connecting-IP': '203.0.113.98' });
+          expect(await text(asked)).toContain(t('en', 'signin.sentTitle'));
+          await vi.waitFor(async () => expect(await mails()).toBe(before + 1), { timeout: 5_000, interval: 50 });
+        }
+      } finally {
+        await run('UPDATE campus_memberships SET active = 1 WHERE campus_id = 1 AND person_id = 5');
+      }
+      // All campuses needs a sign-in, so it is forgotten.
+      const left = await post('/signout', '', await browser(1, 'all'));
+      await run('UPDATE people SET session_epoch = 0 WHERE id = 1');
+      expect(left.headers.get('set-cookie')).toContain(`${CAMPUS_COOKIE}=deleted`);
     });
 
     it('a super administrator chooses for the whole church, whichever campus is selected', async () => {
@@ -520,15 +574,15 @@ export function serveResponseCases() {
     });
 
     it('says it in every language', async () => {
-      for (const key of ['serve.plans.needNumber', 'serve.plans.needNotSaved', 'campusLink.title', 'campusLink.body', 'campusLink.signOut', 'campusLink.own', 'admin.campuses.linksTitle', 'admin.campuses.linksIntro', 'admin.campuses.linksQuestion', 'admin.campuses.links.open', 'admin.campuses.links.refuse', 'admin.campuses.linksAlways', 'admin.campuses.linksSave']) {
+      for (const key of ['serve.plans.needNumber', 'serve.plans.needNotSaved', 'campusLink.title', 'campusLink.body', 'campusLink.signOut', 'campusLink.own', 'campusRefused.title', 'campusRefused.body', 'campusRefused.signOut', 'admin.campuses.linksTitle', 'admin.campuses.linksIntro', 'admin.campuses.linksQuestion', 'admin.campuses.links.open', 'admin.campuses.links.refuse', 'admin.campuses.linksAlways', 'admin.campuses.linksSave']) {
         const seen = new Set<string>();
         for (const lang of SUPPORTED_LOCALES) {
           await loadDict(lang);
           seen.add(t(lang, key));
           if (lang !== 'en') expect([lang, t(lang, key)]).not.toEqual([lang, t('en', key)]);
         }
-        // The two kinds of Portuguese may share a sentence.
-        expect(seen.size).toBeGreaterThanOrEqual(SUPPORTED_LOCALES.length - 1);
+        // The two kinds of Portuguese, and Indonesian and Malay, may share a sentence.
+        expect(seen.size).toBeGreaterThanOrEqual(SUPPORTED_LOCALES.length - 2);
       }
     });
   });

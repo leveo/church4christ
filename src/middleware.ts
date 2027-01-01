@@ -46,7 +46,7 @@ import {
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
-import { getCampusLinkRule, refusedLink } from './lib/campusLinkRule';
+import { getCampusLinkRule, refusedCampus } from './lib/campusLinkRule';
 import { isCampusExit, signedOutCampus, withCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
@@ -399,13 +399,17 @@ const handleRequest = (async (context, next) => {
     // A link in an email works in every browser. Where the remembered campus or the signed-in
     // person would be refused, it opens as for somebody signed out. The cookies stay as they are.
     // A church can choose to refuse the links that name their campus; that page says how to go on.
+    const refused = async (who: SessionPerson, texts: 'campusLink' | 'campusRefused'): Promise<Response> => {
+      const own = await listCampusesForUser(db, who.id, who.isSuperAdmin);
+      const language = locale ? context.locals.locale : who.lang ?? context.locals.locale;
+      return finish(refusedCampus(context.request, language, own.filter(({ active }) => active === 1), texts));
+    };
     const signedOut = campusContext ? null : signedOutCampus(rest, linkedCampus);
     if (signedOut) {
       campusContext = await resolveCampusContext(db, signedOut.slug, null);
       if (campusContext) {
         if (person && !signedOut.always && await getCampusLinkRule(db) === 'refuse') {
-          const language = locale ? context.locals.locale : person.lang ?? context.locals.locale;
-          return finish(refusedLink(context.request, language, await listCampusesForUser(db, person.id, false)));
+          return await refused(person, 'campusLink');
         }
         person = null;
         context.locals.assurance = null;
@@ -463,6 +467,8 @@ const handleRequest = (async (context, next) => {
       if (outdated) return await campusChanged();
     }
     if (!campusContext) {
+      // Without a campus in the address the next page would be refused too, so offer the ways out.
+      if (person && linkedCampus === null) return await refused(person, 'campusRefused');
       return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
     }
     if (person) {

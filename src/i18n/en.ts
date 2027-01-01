@@ -2200,6 +2200,9 @@ export default {
   'campusLink.body': 'The account that is signed in here does not belong to the campus of this link. Nothing was changed.',
   'campusLink.signOut': 'To use the link, sign out and then open it again.',
   'campusLink.own': 'Or go on in a campus of this account:',
+  'campusRefused.title': 'This page was not opened',
+  'campusRefused.body': 'The account that is signed in here has no access to the selected campus. Nothing was changed.',
+  'campusRefused.signOut': 'To use another account, sign out first.',
 
   'auth.email.subject': 'Your sign-in link for {site}',
   'auth.email.body': 'Click the link below to sign in. It expires in {minutes} minutes and can be used once. If you didn’t request this, you can ignore this email.',

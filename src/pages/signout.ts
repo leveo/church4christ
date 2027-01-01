@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { CAMPUS_COOKIE } from '../lib/campusDb';
+import { CAMPUS_COOKIE, rememberCampus } from '../lib/campusDb';
 import { clearSessionCookie } from '../lib/session';
 import { pathWithoutLocale, type Locale } from '../lib/locales';
 import { userLocale } from '../lib/localeSettings';
@@ -32,8 +32,13 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
   }
   // A referrer without a language (an admin page, or none sent): the person's, else the site default.
   const locale = localeFromReferer(request.headers.get('referer')) ?? userLocale(locals.user?.lang, locals.locales);
-  // The next person to sign in on this computer may not belong to the campus chosen here.
-  cookies.delete(CAMPUS_COOKIE, { path: '/' });
+  // The selected campus stays: a sign-in email is sent only to members of the campus of the request.
+  // One that was refused to this person gives way to their own, and All campuses needs a sign-in.
+  const remembered = cookies.get(CAMPUS_COOKIE)?.value;
+  if (remembered && remembered !== locals.campus?.slug) {
+    if (locals.user && locals.campus) rememberCampus(cookies, locals.campus.slug, request.url);
+    else cookies.delete(CAMPUS_COOKIE, { path: '/' });
+  }
   return new Response(null, {
     status: 303,
     headers: {

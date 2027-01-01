@@ -111,9 +111,10 @@ than published to npm.
   about a declined date is recorded in the campus of the team. New invitations to serve, results of applications, notices to team leaders, notices
   of Service Planning and the campaign link of pledge confirmations name their campus. After sign-up, the next page opens in the campus
   of the sign-up, and the links between the sign-in, sign-up and account recovery pages keep it, also when a link to another page leads to
-  the sign-in page first. Signing out forgets the selected campus. Sign-in, sign-up and account recovery links, private registration links and calendar
+  the sign-in page first. Sign-in, sign-up and account recovery links, private registration links and calendar
   addresses are no longer refused when the person who is signed in does not belong to their campus, unless the church chooses so.
-  Signing out and choosing another campus now work while the browser remembers a campus that the person may not open. Operator impact: no database migration.
+  When the browser remembers a campus that the person who is signed in may not open, the page that refuses now offers to sign out or to go on
+  in one of the person's own campuses, and both work. Operator impact: no database migration.
   Volunteers whose link did not work may not have answered: look for unconfirmed dates of the other campuses, and assign
   the person again or ask them to sign in and answer under **My Schedule**.
 - **Saving on two serving pages.** The page of a plan says so when the needed number of people was not saved; an empty field no longer

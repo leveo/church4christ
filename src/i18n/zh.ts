@@ -2196,6 +2196,9 @@ export default {
   'campusLink.body': '这里登录的账户不属于这个链接所在的堂点。没有做任何更改。',
   'campusLink.signOut': '要使用这个链接，请先退出，然后重新打开它。',
   'campusLink.own': '或者在这个账户所属的堂点继续：',
+  'campusRefused.title': '这个页面没有打开',
+  'campusRefused.body': '这里登录的账户无权进入当前选择的堂点。没有做任何更改。',
+  'campusRefused.signOut': '要使用其他账户，请先退出。',
 
   'auth.email.subject': '你在 {site} 的登录链接',
   'auth.email.body': '请点击下方链接登录。链接将在 {minutes} 分钟后失效，且仅可使用一次。如果这不是你本人的操作，可忽略此邮件。',
