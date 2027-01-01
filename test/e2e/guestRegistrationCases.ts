@@ -11,6 +11,7 @@ import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import upgradeGuide from '../../docs/upgrade.md?raw';
+import { ownAddress } from '../support/addressOwner';
 import { get, ORIGIN, post, send } from './helpers';
 
 const vars = env as unknown as Record<string, string>;
@@ -375,6 +376,91 @@ export function guestRegistrationCases(postgres: boolean) {
       expect(await visitor.enter(code)).toBe(`/en/register/${eventId}?error=sold_out`);
       expect(await visitor.page(`/en/register/${eventId}?error=sold_out`)).not.toContain('This event is full.');
       expect(await registrations(eventId)).toHaveLength(1);
+    });
+
+    describe('My events, the calendar and the event prayers', () => {
+      const PRAYER = 'A request for the registered people';
+      /** The known person signs in with an address confirmed at this time, relative to the registration. */
+      const givesAccount = async (id: number, email: string, eventId: number, when: 'before' | 'after') => {
+        const [{ made }] = await all<{ made: string }>('SELECT created_at AS made FROM registrations WHERE event_id = ?1', eventId);
+        const since = new Date(Date.parse(`${made.slice(0, 19).replace(' ', 'T')}Z`) + (when === 'after' ? 1000 : -1000)).toISOString().slice(0, 19).replace('T', ' ');
+        await run("UPDATE people SET active = 1, identity_state = 'active', auth_disabled_at = NULL, provisional_source = NULL WHERE id = ?1", id);
+        await withDb((db) => ownAddress(db, id, email, since));
+      };
+      const joins = (id: number, campus: number) => run("INSERT INTO campus_memberships (campus_id, person_id, role, active) VALUES (?1, ?2, 'member', 1) ON CONFLICT (campus_id, person_id) DO UPDATE SET active = 1", campus, id);
+      /** What an account reaches through a registration for this event, in the selected campus. */
+      async function reaches(id: number, email: string, eventId: number, campus: string) {
+        const [registration] = await registrations(eventId);
+        const [{ starts_at: starts }] = await all<{ starts_at: string }>('SELECT starts_at FROM reg_events WHERE id = ?1', eventId);
+        const as = { cookie: `${(await session(id, email)).cookie}; ${CAMPUS_COOKIE}=${campus}` };
+        const read = async (path: string) => { const page = await get(path, as); expect(page.status).toBe(200); return page.text(); };
+        const title = `Guest Night ${eventId}`;
+        const prayed = await post('/en/my/prayer', form([['tab', 'events'], ['_action', 'post'], ['scope', 'event'], ['reg_event_id', String(eventId)], ['body', `New request ${id}`]]), as);
+        return {
+          list: (await read('/en/my/events')).includes(`/en/my/events/${registration.id}"`),
+          page: (await get(`/en/my/events/${registration.id}`, as)).status === 200,
+          home: (await read('/en/my')).includes(title),
+          calendar: (await read(`/en/my/calendar?month=${starts.slice(0, 7)}`)).includes(title),
+          prayers: (await read('/en/my/prayer?tab=events')).includes(`${PRAYER} ${eventId}`),
+          choice: (await read('/en/my/prayer')).includes(`<option value="${eventId}"`),
+          prayed: (prayed.headers.get('location') ?? '').includes('ok=posted'),
+        };
+      }
+      const each = (value: boolean) => ({ list: value, page: value, home: value, calendar: value, prayers: value, choice: value, prayed: value });
+      const eventWithPrayer = async (campus: number) => {
+        const eventId = await newEvent({ campus });
+        await run('UPDATE reg_event_i18n SET title = ?2 WHERE event_id = ?1', eventId, `Guest Night ${eventId}`);
+        await run("INSERT INTO prayer_items (author_person_id, scope, reg_event_id, body, status, campus_id) VALUES (1, 'event', ?1, ?2, 'approved', ?3)", eventId, `${PRAYER} ${eventId}`, campus);
+        return eventId;
+      };
+      const register = async (eventId: number, email: string, campus: string) => {
+        const visitor = new Visitor();
+        const location = await visitor.enter(await codeOf(await visitor.begin(eventId, { email, campus, family: ['Kid One'] })));
+        expect(location).toMatch(MANAGE);
+        return { visitor, location };
+      };
+      const worksByLink = async (location: string, campus: string) => {
+        const manage = (action: string) => post(`/api/register/manage?campus=${campus}`, JSON.stringify({ token: tokenOf(location), locale: 'en', action }), { 'content-type': 'application/json' });
+        const view = await manage('view'); expect(view.status).toBe(200); expect(await view.text()).toContain('Kid One');
+        expect((await manage('cancel_all')).status).toBe(200);
+      };
+
+      it.each([['main', 1], ['north', 7]] as const)('show nothing to the known person who gets an account later, and the private link works (%s)', async (slug, campus) => {
+        await northCampus();
+        const email = address('later'); const id = await staffAdds(email); await joins(id, campus);
+        const eventId = await eventWithPrayer(campus);
+        const { location } = await register(eventId, email, slug);
+        expect(await registrations(eventId)).toMatchObject([{ person_id: null, party_size: 2, status: 'confirmed' }]);
+        await givesAccount(id, email, eventId, 'after');
+        expect(await reaches(id, email, eventId, slug)).toEqual(each(false));
+        await worksByLink(location, slug);
+        expect(await registrations(eventId)).toMatchObject([{ person_id: null, status: 'cancelled' }]);
+      });
+
+      it('show nothing to the people of a household that has the address', async () => {
+        const email = address('family'); const own = address('member'); const id = await makesAccount(own);
+        await householdAddress(email); await run("INSERT INTO household_members (household_id, person_id, display_name) SELECT id, ?1, 'Abe Account' FROM households WHERE name = 'Shared Home' ORDER BY id DESC LIMIT 1", id);
+        const eventId = await eventWithPrayer(1); await register(eventId, email, 'main');
+        expect(await reaches(id, own, eventId, 'main')).toEqual(each(false));
+      });
+
+      it('show it to an account that had confirmed the address before, once it can sign in again', async () => {
+        const email = address('again'); const id = await makesAccount(email); await deactivate(id);
+        const eventId = await eventWithPrayer(1); await register(eventId, email, 'main');
+        expect(await registrations(eventId)).toMatchObject([{ person_id: null }]);
+        await joins(id, 1); await givesAccount(id, email, eventId, 'before');
+        expect(await reaches(id, email, eventId, 'main')).toEqual(each(true));
+      });
+
+      it('show a new account its own registration in another campus, and keep the prayer there', async () => {
+        await northCampus();
+        const email = address('newnorth'); const eventId = await eventWithPrayer(7); const { visitor, location } = await register(eventId, email, 'north');
+        expect(sessionOf(visitor)).toBe(true); const id = await person(email);
+        expect(await registrations(eventId)).toMatchObject([{ person_id: id }]);
+        expect(await reaches(id, email, eventId, 'north')).toEqual(each(true));
+        expect(await all('SELECT campus_id FROM prayer_items WHERE author_person_id = ?1', id)).toEqual([{ campus_id: 7 }]);
+        await worksByLink(location, 'north');
+      });
     });
 
     describe('hint for staff', () => {

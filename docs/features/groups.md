@@ -40,7 +40,8 @@ over.
 
 **Setting up a group (site admin).** Groups are created from **Admin → Groups**: a name, a
 description, and public or private. From the group's page the site admin searches people and
-assigns one or more **group admins**. That is the whole setup — everything after this point is
+assigns one or more **group admins**. On a site with several campuses, a group belongs to one campus: while **All campuses** is
+selected, the page asks for the campus first. That is the whole setup — everything after this point is
 the group admin's job.
 
 ![The admin Groups page: create a group, set it public or private, and assign group admins](../images/admin/groups.png)

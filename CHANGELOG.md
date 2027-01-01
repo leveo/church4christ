@@ -22,6 +22,13 @@ than published to npm.
   campus, so staff of another campus did not see them and the private link did not open.
   Operator impact: no database migration. Earlier tries were not stored; the
   [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
+- **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
+  the personal calendar and its feed, and the event prayers go by the linked person. A registration
+  without a linked person, such as one that staff entered, is shown to the account that had its address when it was made. A
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
+  Whoever signed up several people keeps access to all of them, and the
+  private links in emails work as before. Operator impact: no database migration and no setting; see the
+  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
 - **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
   or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
   queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
@@ -34,6 +41,19 @@ than published to npm.
   Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
+  **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
+  was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave
+  out campuses where the feature is switched off. Operator impact: no database migration. Churches with several campuses should
+  check older groups; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new texts of this and the next entry were
+  translated with AI help in the ten languages other than English and Chinese.
+- **Prayers in the member portal appear in the right campus.** A prayer for a group or a registration event that is posted under
+  **All campuses** is stored in the campus of that group or event. For a prayer for the whole church the form asks for the campus, unless only one is
+  active. People who may see a prayer now see it, with the name of its author, also when the author is not an active member of that campus, as is
+  usual for super administrators; older prayers that were missing for this reason appear too. Authors see their private prayers whichever campus
+  is selected. An event admin added under **All campuses** is stored in the campus of the event. Operator impact: no database
+  migration. Look through the waiting prayers after the upgrade. Churches with several campuses should also check older prayers and event admins; the
+  [upgrade notes](docs/upgrade.md#new-groups-and-prayers) have a query and a correction for both.
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
   invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
   all twelve languages. Operator impact: none.

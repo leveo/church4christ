@@ -37,6 +37,7 @@ import {
 import { visibleQuestionIds, type ConditionQuestion } from './regConditions';
 import { eventPhase, type RegPhase } from './regPhase';
 import { logisticsReleaseNeeded, releaseLogisticsStatements } from './regLogisticsRelease';
+import { ownRegistrationSql } from './regOwner';
 import { assignmentsForAttendees, type AttendeeAssignments } from './regLogistics';
 
 // ── Submission validation ────────────────────────────────────────────────────
@@ -266,7 +267,7 @@ export async function findRegistrationByToken(db: AppDb, token: unknown): Promis
 }
 
 /** The registration `id` when it belongs to the signed-in person - the same rule as
- *  listRegistrationsForPerson (person_id, or the account email case-insensitively) -
+ *  listRegistrationsForPerson (ownRegistrationSql) -
  *  in any status (a cancelled one stays viewable), else null. */
 export async function findRegistrationForPerson(
   db: AppDb,
@@ -277,7 +278,7 @@ export async function findRegistrationForPerson(
   const row = await db
     .prepare(
       `SELECT id, event_id, locale FROM registrations
-       WHERE id = ?1 AND (person_id = ?2 OR LOWER(email) = LOWER(?3))`,
+       WHERE id = ?1 AND ${ownRegistrationSql('registrations', '?2', '?3')}`,
     )
     .bind(id, personId, email)
     .first<RegistrationRef>();

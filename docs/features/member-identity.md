@@ -30,7 +30,8 @@ name are the same person.
    profile or a household, also to a deleted one or in the past, or to a Planning Center
    record, the request goes to review. Earlier gifts and registrations stay unattached: each
    needs its own proof, and an account that is newer than the record is not one. **My events**
-   lists registrations with the confirmed address of the account, as before. If the name and
+   lists such a registration only if the account had its address when it was made; see
+   [changes by the registrant](registration.md#changes-by-the-registrant). If the name and
    email index is not up to date, the page asks for the same code again.
    A guest who registers for a free event with such an address still gets the place: the registration is stored without a person,
    and the review case is closed as `guest_registration`, because nobody asked for an account. See

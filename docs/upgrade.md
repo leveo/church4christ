@@ -1259,7 +1259,7 @@ entry with the attendance history and remove the other one on the group's page. 
 
 **What the correction does not move.** A group created while **All campuses** was selected belongs to the main campus, with all its
 records, and no query can tell that it was meant for another.
-This is still so in 1.9.3: select the campus before you create a group. A registration event created on a group's page under **All campuses**
+This is so up to 1.9.3; later versions [ask for the campus first](#new-groups-and-prayers). A registration event created on a group's page under **All campuses**
 stays in the main campus too, and one of another campus that was linked there stays in its own. The group does not show either. This
 query lists them:
 
@@ -1627,3 +1627,123 @@ ORDER BY kind, id;
 
 If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
 Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
+
+### New groups and prayers
+
+**Who should check.** Churches with several campuses that use Groups, Registration or the prayers of the member portal (**My Portal → Prayer**), if a super administrator worked while **All campuses** was
+selected. Churches that always had one campus have nothing to correct. Every church that uses these prayers and ended
+campus memberships or merged profiles should look through the **Pending** tab, because older prayers of these people are shown again (see below). There is no database migration, and the upgrade changes no
+existing record.
+
+**What changes.** While **All campuses** is selected and more than one campus is active, **Admin → Groups** asks for one campus
+before a new group is entered. Before, the group was stored in the main campus. A group that exists is edited in its own campus, as before.
+The campus buttons there, and on the other staff pages that ask for a campus, leave out campuses where the feature is switched off.
+
+Prayers in the member portal:
+
+- A prayer for a group or a registration event is stored in the campus of that group or event. Before, one posted under **All campuses**
+  was stored in the main campus, so people in another campus did not see it.
+- A prayer for the whole church belongs to one campus. Under **All campuses** the form asks for it when several campuses are active; if
+  only one is active, that one is used. Before, it always went to the main campus, even to a closed one.
+- A prayer is shown in its campus also when its author is not, or no longer, an active member there. Before, such a prayer was missing from the
+  lists, and from the waiting list. **This also brings back older ones**, with the name of the author, to those who may
+  see them: approved prayers in the lists, and waiting ones for the leaders. Look through the **Pending** tab after the upgrade.
+- Authors see and can delete their private prayers whichever campus is selected. Nobody else sees them, as before.
+
+An event admin added under **All campuses** is stored in the campus of the event. Before, the entry was stored in the main campus, and
+the person could not see or approve the prayers of the event in its own campus.
+
+**Groups that were meant for another campus.** Select the main campus and look through **Admin → Groups**; no query can tell which
+ones were meant for another. If such a group has no members, join requests, events, files or prayers yet, select the
+right campus, create it there again, and delete the old one. Otherwise keep it: it works in the main campus. No page can move a
+group with its members.
+
+**Prayers.** This query finds the ones stored in another campus than their group or event. It only reads (D1 and PostgreSQL):
+
+```sql
+-- find-prayers
+SELECT p.id, p.scope, p.group_id, p.reg_event_id AS event_id, p.status, p.created_at, p.campus_id AS stored_campus,
+  COALESCE(g.campus_id, e.campus_id) AS right_campus
+FROM prayer_items p LEFT JOIN groups g ON g.id = p.group_id LEFT JOIN reg_events e ON e.id = p.reg_event_id
+WHERE p.campus_id <> COALESCE(g.campus_id, e.campus_id) AND p.deleted_at IS NULL
+ORDER BY p.id;
+```
+
+If it returns nothing, no prayer needs the correction. Otherwise [make a backup](#2-back-up-before-staging-and-production), install the upgrade and
+run the correction. Approved prayers then appear for the people of the group or event, and waiting ones for its leaders. Running it again
+changes nothing:
+
+```sql
+-- correct-prayers
+UPDATE prayer_items SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = prayer_items.reg_event_id)
+WHERE reg_event_id IS NOT NULL AND campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = prayer_items.reg_event_id);
+UPDATE prayer_items SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id)
+WHERE group_id IS NOT NULL AND campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id);
+```
+
+No query can tell for which campus an older prayer for the whole church was meant. If one is missing in a campus, select that campus and
+post it again.
+
+**Event admins.** This query lists the entries stored in another campus than their event. It only reads (D1 and PostgreSQL):
+
+```sql
+-- find-event-admins
+SELECT a.id, a.reg_event_id AS event_id, a.person_id, p.display_name AS name, a.campus_id AS stored_campus, e.campus_id AS right_campus
+FROM event_admins a JOIN reg_events e ON e.id = a.reg_event_id JOIN people p ON p.id = a.person_id
+WHERE a.campus_id <> e.campus_id
+ORDER BY a.id;
+```
+
+If it returns nothing, no entry needs the correction. Otherwise read the list first: after the correction these people can read and approve the prayers of the event in
+its campus. Remove anybody who should not on the page of the event under **All campuses**. Then make a backup, install the upgrade and
+run the correction. Running it again changes nothing:
+
+```sql
+-- correct-event-admins
+UPDATE event_admins SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = event_admins.reg_event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = event_admins.reg_event_id);
+```
+
+Only a super administrator can select a campus without belonging to it. Any other event admin must also be an active member of the campus of
+the event; add them under **Admin → Campuses**.
+
+### Registrations under My events
+
+**Who should read this.** Churches that use Registration with the Member Portal. There is no database migration, no setting,
+and the upgrade changes no record.
+
+**What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
+
+- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked.
+- A registration without a linked person is shown to a member if the account has had its address, confirmed and
+  without a break, since before the registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
+  of this kind.
+- A declined registration no longer counts for the event prayers.
+
+Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.
+For accounts from before version 1.2.0 the site does not know since when they had their address. It uses the time of the upgrade to
+1.2.0, so registrations without a linked person from before that upgrade are not listed.
+This concerns Supabase only: Registration runs on D1 since version 1.7.0.
+
+**What to tell them.** The newest private link from the emails of the registration still works. Registrations from before version 1.7.0, and
+those that staff entered without sending a confirmation, have no link yet. Staff can send a new link with **Resend confirmation** in the
+registration's detail panel, if the registration is confirmed, on the waitlist, or waiting for approval. It goes to the address on the
+registration. Before staff correct an old address or send the link, they should check that the person who asks is really the one who
+registered: whoever has the link can open the registration. Correcting the address does not always bring the registration back under **My events**: it is
+listed only if the account already had the new address when the registration was made. A note under **My events** tells members about the link and the church office.
+
+**See how many it concerns** (D1 and PostgreSQL). This query only reads. It lists registrations without a linked person that have
+the address of an active profile but are not listed for it:
+
+```sql
+-- find-member-registrations
+SELECT r.id AS registration_id, r.event_id, r.status, r.created_at, p.id AS person_id
+FROM registrations r JOIN people p ON LOWER(p.email) = LOWER(r.email) AND p.active = 1 AND p.deleted_at IS NULL
+WHERE r.person_id IS NULL AND r.status IN ('pending', 'review', 'confirmed', 'waitlist')
+  AND NOT EXISTS (SELECT 1 FROM verified_contact_owners o
+    JOIN contact_points c ON c.id = o.contact_point_id AND c.kind = 'email'
+    WHERE o.person_id = p.id AND c.normalized_value = LOWER(r.email) AND o.verified_at <= r.created_at)
+ORDER BY r.created_at, r.id;
+```
+
+It also finds profiles that cannot sign in, such as imported people. For them nothing changes.

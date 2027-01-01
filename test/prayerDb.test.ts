@@ -11,6 +11,7 @@
 // PG DDL is covered by the pg e2e suite.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ownAddress } from './support/addressOwner';
 import * as prayer from '../src/lib/prayerDb';
 import {
   addEventAdmin,
@@ -115,6 +116,9 @@ async function reset(): Promise<void> {
     env.DB.prepare('DELETE FROM reg_events'),
     env.DB.prepare('DELETE FROM group_members'),
     env.DB.prepare('DELETE FROM groups'),
+    env.DB.prepare('DELETE FROM verified_contact_owners'),
+    env.DB.prepare('DELETE FROM person_contact_links'),
+    env.DB.prepare('DELETE FROM contact_points'),
     env.DB.prepare('DELETE FROM people'),
   ]);
   const rows = [1, 2, 3, 4, 5, 6].map((id) =>
@@ -215,9 +219,34 @@ describe('postPrayerItem', () => {
 
   it('event: a registrant matched by email (no person_id link) may post', async () => {
     await seedEvent(20, 'Retreat');
+    await ownAddress(env.DB, 4, 'p4@example.com', '2026-01-01 00:00:00');
     await register(20, null, 'P4@EXAMPLE.COM'); // anonymous, case-different email
     const id = await postPrayerItem(env.DB, { authorPersonId: 4, authorEmail: 'p4@example.com', scope: 'event', regEventId: 20, body: 'via email' });
     expect(await statusOf(id)).toBe('pending');
+  });
+
+  it('event: a registration linked to somebody else gives no access through its address', async () => {
+    await seedEvent(20, 'Retreat');
+    await register(20, 3, 'p4@example.com');
+    await insertPrayer({ author: 3, scope: 'event', event_id: 20, status: 'approved' });
+    await expect(
+      postPrayerItem(env.DB, { authorPersonId: 4, authorEmail: 'p4@example.com', scope: 'event', regEventId: 20, body: 'nope' }),
+    ).rejects.toThrow('not_eligible');
+    expect(await listEventPrayersForPerson(env.DB, 4, 'p4@example.com', 'en')).toEqual([]);
+    expect(await listEventPrayersForPerson(env.DB, 3, 'p3@example.com', 'en')).toHaveLength(1);
+  });
+
+  it('event: a registration without a person counts only for a confirmed address, a declined one never', async () => {
+    await seedEvent(20, 'Retreat');
+    await insertPrayer({ author: 1, scope: 'event', event_id: 20, status: 'approved' });
+    await register(20, null, 'p4@example.com');
+    await register(20, 3, 'p3@example.com', 'declined');
+    for (const [personId, email] of [[4, 'p4@example.com'], [3, 'p3@example.com']] as const) {
+      await expect(
+        postPrayerItem(env.DB, { authorPersonId: personId, authorEmail: email, scope: 'event', regEventId: 20, body: 'nope' }),
+      ).rejects.toThrow('not_eligible');
+      expect(await listEventPrayersForPerson(env.DB, personId, email, 'en')).toEqual([]);
+    }
   });
 
   it('event: an event admin (not registered) may post', async () => {
@@ -341,6 +370,7 @@ describe('listEventPrayersForPerson', () => {
 
   it('matches a registrant by case-insensitive email with no person_id link', async () => {
     await seedEvent(20, 'Retreat');
+    await ownAddress(env.DB, 4, 'p4@example.com', '2026-01-01 00:00:00');
     await register(20, null, 'P4@EXAMPLE.COM');
     await insertPrayer({ author: 4, scope: 'event', event_id: 20, status: 'approved' });
     const mine = await listEventPrayersForPerson(env.DB, 4, 'p4@example.com', 'en');

@@ -333,7 +333,23 @@ If the last person is removed, the registration is cancelled. People cannot add 
 this page. A new person needs a new sign-up. Turn off **Allow self-service changes** if you
 want to handle all changes yourself.
 
-Signed-in members can do the same from **My events**.
+Signed-in members can do the same from **My events**. A registration that is linked to a person
+belongs to that person only, also when its contact address is the address of another account: only
+that person finds it under **My events** and in the calendar, and can use the event prayers through it. Whoever signed
+up several people keeps all of them.
+
+A registration without a linked person, such as one that staff entered, is shown to a member only if the
+account has the same address and has had it, confirmed and without a break, since before the registration was made. For accounts from before version 1.2.0
+the site knows this only from its upgrade to 1.2.0 on. In all other cases, for example after a change
+of address or when the account is newer than the registration, the newest private link from its emails
+still opens it. A registration that staff entered without sending a confirmation has no link yet. Your team can send a new link with **Resend confirmation** in the registration's
+detail panel, as long as the registration is confirmed, on the waitlist, or waiting for approval.
+The email goes to the address on the registration. Before you correct an old address or send the link,
+check that the person who asks is really the one who registered: whoever has the link can open the registration.
+
+Correcting the address does not always bring the registration back under **My events**. A registration
+without a linked person is listed only if the account already had the new address, confirmed and without a break, when the
+registration was made. A linked one stays with its person. A short note under **My events** tells members about the link.
 
 **Paid sign-ups are not refunded automatically.** The page tells people to contact the church
 office. Staff with the payment operations permission can refund from the registration's
@@ -631,7 +647,9 @@ available on D1 too, once Registration is enabled. A person who is an event admi
 merged away into another person in the identity merge tool. The tool reports it as a conflict.
 
 Event admins are separate from the roles in **Access to this event**. An event admin approves
-prayer requests for the event. It does not open the event's roster or check-in desk.
+prayer requests for the event. It does not open the event's roster or check-in desk. With several campuses, an event
+admin belongs to the campus of the event, also when added under **All campuses**. To work there, the person must be an active member of that campus
+(**Admin → Campuses**) or a super administrator.
 
 ### Rooms, tables, and small groups
 
