@@ -21,7 +21,7 @@ export function withCampus(address: string, campus: string | null): string {
 /** The code in the address decides everything, also the campus (paths without the language). */
 const CODE_LINK = /^\/(?:respond|recovery-veto)\/[^/]+\/?$/;
 /** Open to everybody, and the address names the campus. */
-const NAMED_LINK = /^\/(?:auth\/[^/]+|cal\/[^/]+|register\/qr\/[^/]+\/[^/]+|(?:api\/)?register\/manage|signin|signup|serve\/apply|pledge\/[^/]+)\/?$/;
+const NAMED_LINK = /^\/(?:auth\/[^/]+|cal\/[^/]+|register\/qr\/[^/]+\/[^/]+|(?:api\/)?register\/manage|signin|signup|recover|serve\/apply|pledge\/[^/]+)\/?$/;
 
 /**
  * For a link that needs no session: the campus with which to open it signed out when the browser's

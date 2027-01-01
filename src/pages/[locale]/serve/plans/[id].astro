@@ -75,7 +75,7 @@ if (Astro.request.method === 'POST') {
     const positionId = idOf(fd.get('position_id'));
     if (!positionId || !(await canEditPosition(db, user, positionId))) return new Response(null, { status: 403 });
     const typed = String(fd.get('needed') ?? '').trim();
-    const needed = /^-?\d{1,4}$/.test(typed) ? Number(typed) : null;
+    const needed = /^\d{1,4}$/.test(typed) ? Number(typed) : null;
     if (needed !== null && (await setPlanPosition(db, planId, positionId, needed, fd.get('open_signup') !== null))) return back();
     flashKey = needed === null ? 'serve.plans.needNumber' : 'serve.plans.needNotSaved';
   }

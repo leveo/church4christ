@@ -14,11 +14,11 @@ describe('links in emails and their campus', () => {
       expect(signedOutCampus(path, null)).toEqual({ slug: null });
       expect(signedOutCampus(path, 'north')).toEqual({ slug: null });
     }
-    for (const path of ['/auth/abc', '/cal/abc.ics', '/register/qr/1/A.png', '/register/manage', '/api/register/manage', '/signin', '/signup', '/serve/apply', '/pledge/roof']) {
+    for (const path of ['/auth/abc', '/cal/abc.ics', '/register/qr/1/A.png', '/register/manage', '/api/register/manage', '/signin', '/signup', '/recover', '/recover/', '/serve/apply', '/pledge/roof']) {
       expect(signedOutCampus(path, 'north')).toEqual({ slug: 'north' });
       expect(signedOutCampus(path, null)).toBeNull();
     }
-    for (const path of ['/', '/my', '/admin', '/respond', '/attendance/o/1', '/serve/plans/1', '/serve/apply/x', '/register/1', '/api/register/submit', '/kiosk/abc', '/give']) {
+    for (const path of ['/', '/my', '/admin', '/respond', '/attendance/o/1', '/serve/plans/1', '/serve/apply/x', '/register/1', '/api/register/submit', '/kiosk/abc', '/give', '/recover/x', '/recovery', '/recover-veto', '/x/recover']) {
       expect(signedOutCampus(path, 'north')).toBeNull();
       expect(signedOutCampus(path, null)).toBeNull();
     }

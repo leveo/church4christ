@@ -222,6 +222,7 @@ interface ApplicationDetail {
   team_id: number;
   team_name: string;
   team_campus_id: number;
+  team_campus_active: number;
 }
 
 async function getApplicationDetail(db: AppDb, applicationId: number): Promise<ApplicationDetail | null> {
@@ -230,7 +231,8 @@ async function getApplicationDetail(db: AppDb, applicationId: number): Promise<A
     .prepare(
       `SELECT ta.person_id AS person_id, people.display_name AS applicant_name,
               people.email AS applicant_email, people.lang AS applicant_lang,
-              tm.id AS team_id, COALESCE(tm_l.name, tm_d.name) AS team_name, tm.campus_id AS team_campus_id
+              tm.id AS team_id, COALESCE(tm_l.name, tm_d.name) AS team_name, tm.campus_id AS team_campus_id,
+              (SELECT active FROM campuses WHERE id = tm.campus_id) AS team_campus_active
        FROM team_applications ta
        JOIN people ON people.id = ta.person_id
        JOIN teams tm ON tm.id = ta.team_id
@@ -438,7 +440,9 @@ export async function sendApplicationResult(
     const a = await getApplicationDetail(db, applicationId);
     if (!a?.applicant_email) return;
     const { langs, only } = await resolveLang(db, a.applicant_lang);
-    const link = withCampus(`${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/my`, await linkCampus(db, a.team_campus_id));
+    // A closed campus opens for nobody; without it the page opens in the applicant's own campus.
+    const campus = Number(a.team_campus_active) === 1 ? await linkCampus(db, a.team_campus_id) : null;
+    const link = withCampus(`${env.APP_ORIGIN ?? ''}/${only ?? 'en'}/my`, campus);
     const built = bilingualEmail({
       subjectKey: approved ? 'email.appApprovedSubject' : 'email.appRejectedSubject',
       bodyKey: approved ? 'email.appApprovedBody' : 'email.appRejectedBody',

@@ -5,7 +5,7 @@ import { env } from 'cloudflare:test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { createRespondToken } from '../../src/lib/auth';
-import { beginSignin } from '../../src/lib/identityAccount';
+import { beginSignin, beginSignup } from '../../src/lib/identityAccount';
 import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { loadDict, t } from '../../src/lib/i18n';
@@ -213,6 +213,15 @@ export function serveResponseCases() {
       const result = await mailed((db) => sendApplicationResult(MAIL, db, Number(application), false));
       expect(result).toBe(own('/zh/my')); // Mark reads Chinese
       expect(await text(await get(result, await browser(5, 'main')))).toContain('Hill Ushers');
+      // The page of a closed campus opens for nobody, so the link leaves it out.
+      await run(`UPDATE campuses SET active = 0 WHERE id = ${HILL}`);
+      try {
+        const closed = await mailed((db) => sendApplicationResult(MAIL, db, Number(application), false));
+        expect(closed).toBe('/zh/my');
+        expect((await get(closed, await browser(5, null))).status).toBe(200);
+      } finally {
+        await run(`UPDATE campuses SET active = 1 WHERE id = ${HILL}`);
+      }
       const refused = await post(team, '_action=addMember&person_id=999999', headers);
       expect([refused.status, refused.headers.get('location')]).toEqual([303, own(`/en/serve/teams/${ID}?added=0`)]);
     });
@@ -257,6 +266,48 @@ export function serveResponseCases() {
       expect(signedIn.headers.get('set-cookie')).toContain(`${SESSION_COOKIE}=`);
     });
 
+    it.each([
+      ['signed out, another campus selected', null, 'main'],
+      ['signed out, no campus selected', null, null],
+      ['somebody else is signed in', 3, null],
+    ] as const)('sign-up ends on a page of its campus: %s', async (name, person, campus) => {
+      const email = `new.member.${name.length}@example.test`;
+      const begun = await withDb((db) => beginSignup(db, env as never, {
+        campusId: HILL, email, displayName: 'New Member', source: 'web', requestContext: identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': '203.0.113.97' }), `sign-up-${name.length}`),
+      }));
+      const form = new URLSearchParams({ action: 'verify', operation_id: begun.public.operationId, public_id: begun.delivery.publicId, code: begun.delivery.code });
+      const done = await post(own('/en/signup'), form.toString(), await browser(person, campus));
+      keepsCampus(done);
+      expect([done.status, done.headers.get('location')]).toEqual([303, own('/en/my/opportunities')]);
+      const session = new RegExp(`${SESSION_COOKIE}=[^;]+`).exec(done.headers.get('set-cookie') ?? '')![0];
+      const cookie = [session, campus && `${CAMPUS_COOKIE}=${campus}`].filter(Boolean).join('; ');
+      const landed = await get(own('/en/my/opportunities'), { cookie });
+      await landed.text();
+      expect(landed.status).toBe(200);
+    });
+
+    it('the links between sign-in, sign-up and account recovery keep the campus', async () => {
+      const links = async (path: string, headers = {}) => [...(await text(await get(path, headers))).matchAll(/href="(\/en\/(?:signin|signup|recover)[^"]*)" class="font-semibold/g)].map(([, href]) => href);
+      const away = await browser(null, 'main');
+      expect(await links(own('/en/signin'), away)).toEqual([own('/en/signup'), own('/en/recover')]);
+      expect(await links(own('/en/signup'), away)).toEqual([own('/en/signin')]);
+      expect(await links('/en/signin', away)).toEqual(['/en/signup', '/en/recover']);
+      const other = await browser(3, null);
+      expect(await links(own('/en/signin'), other)).toEqual([own('/en/signup'), own('/en/recover')]);
+      for (const headers of [away, other]) {
+        const recovery = new URLSearchParams({ action: 'begin', account_email: 'nobody@example.test', reachable_email: `reach.${headers === away ? 'a' : 'b'}@example.test` });
+        const started = await post(own('/en/recover'), recovery.toString(), headers);
+        keepsCampus(started);
+        expect([started.status, (await text(started)).includes('name="code"')]).toEqual([200, true]);
+      }
+      expect(await rows(`SELECT DISTINCT campus_id FROM identity_account_operations WHERE kind = 'recovery'`)).toEqual([[HILL]]);
+      for (const path of ['/en/recover/x', '/en/recovery', '/en/settings/security']) {
+        const res = await get(own(path), other);
+        await res.text();
+        expect([path, res.status]).toEqual([path, 403]);
+      }
+    });
+
     it('a member without access applies like somebody who is signed out', async () => {
       const form = new URLSearchParams({ action: 'begin', intent_id: crypto.randomUUID(), team_id: String(ID), name: 'New Helper', email: 'new.helper@example.test' });
       const res = await post(own('/en/serve/apply'), form.toString(), await browser(3, null));
@@ -272,7 +323,7 @@ export function serveResponseCases() {
         await res.text();
         return [path, res.status];
       }));
-      const named = [`/auth/${code}`, '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/pledge/hill-roof'].map(own);
+      const named = [`/auth/${code}`, '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/recover', '/en/pledge/hill-roof'].map(own);
       const coded = ['/attendance/unknown', '/en/recovery-veto/unknown', '/respond/unknown'];
       const signedOut = await statuses(null, null, [...named, ...coded]);
       for (const [, status] of signedOut) expect([200, 404]).toContain(status);
@@ -292,7 +343,7 @@ export function serveResponseCases() {
       const needed = () => rows(`SELECT position_id, needed FROM plan_positions WHERE plan_id = ${ID} ORDER BY position_id`);
       const admin = await browser(1, 'all');
       const before = await needed();
-      for (const value of ['', 'two', '1.5', '3000000000']) {
+      for (const value of ['', 'two', '1.5', '-5', '3000000000']) {
         const res = await post(plan, `_action=setNeed&position_id=${ID}&needed=${value}`, admin);
         expect(res.status).toBe(200);
         expect(await text(res)).toContain(t('en', 'serve.plans.needNumber'));
