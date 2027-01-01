@@ -539,6 +539,7 @@ export default {
   'serve.plans.claimNotMember': '只有该团队的成员才能认领这个岗位。',
   'serve.plans.slotFull': '该岗位人数已满。',
   'serve.plans.duplicate': 'TA 已被安排在这个岗位。',
+  'serve.plans.assignNotMember': '没有安排任何人。只有帐号已启用、并属于该团队所在堂点的团队成员，才能被安排到某个日期。',
   'serve.plans.conflicts': '{name} 的服事时间有冲突：',
   'serve.plans.conflictBlockout': '不可服事日',
   'serve.plans.conflictDouble': '当天已有服事：{detail}',

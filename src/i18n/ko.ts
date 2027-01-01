@@ -511,6 +511,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.plans.claimNotMember': '이 팀의 구성원만 자리를 신청할 수 있어요.',
   'serve.plans.slotFull': '해당 자리는 이미 모두 찼어요.',
   'serve.plans.duplicate': '이미 이 자리에 배정되어 있어요.',
+  'serve.plans.assignNotMember': '아무도 배정되지 않았어요. 이 팀의 캠퍼스에 속한 활성 구성원만 날짜에 배정할 수 있어요.',
   'serve.plans.conflicts': '{name} 님의 일정이 겹쳐요:',
   'serve.plans.conflictBlockout': '불가능한 날짜',
   'serve.plans.conflictDouble': '그날 이미 봉사 중: {detail}',

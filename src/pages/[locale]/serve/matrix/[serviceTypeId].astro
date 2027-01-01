@@ -11,13 +11,13 @@ import { ministryCopy } from '../../../../i18n/designMinistry';
 // Every assign POST re-checks canEditPosition server-side (403 otherwise). A
 // conflicted assign needs the richer plan-page UI, so it 303-redirects to
 // /serve/plans/[id]?cperson=&cposition= where the leader can review the
-// conflicts and force without re-picking; a full/duplicate result flashes here.
+// conflicts and force without re-picking; any other refusal flashes here.
 import { env } from 'cloudflare:workers';
 import Base from '../../../../layouts/Base.astro';
 import { localePath, parseLocale } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
-import { assignPerson, canEditPosition } from '../../../../lib/planDb';
-import { getMatrix, listServiceTypes, listTeamMembers } from '../../../../lib/teamDb';
+import { assignPerson, canEditPosition, listAssignable } from '../../../../lib/planDb';
+import { getMatrix, listServiceTypes } from '../../../../lib/teamDb';
 import { addDays, formatDateWithWeekday, weekdayShort, isValidDateStr, todayInTz } from '../../../../lib/dates';
 import { sendSchedulingRequest } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
@@ -62,7 +62,8 @@ if (Astro.request.method === 'POST') {
       if (row) await sendSchedulingRequest(env as unknown as EmailEnv, db, row.id);
       return Astro.redirect(`${Astro.url.pathname}${Astro.url.search}`, 303);
     }
-    if (result === 'full') flashKey = 'serve.plans.slotFull';
+    if (result === 'not_member') flashKey = 'serve.plans.assignNotMember';
+    else if (result === 'full') flashKey = 'serve.plans.slotFull';
     else if (result === 'duplicate') flashKey = 'serve.plans.duplicate';
     else {
       return Astro.redirect(
@@ -86,7 +87,7 @@ const cellAssignments = (planId: number, positionId: number) =>
 const teams = [...new Map(rows.map((r) => [r.team_id, r.team_name])).entries()];
 const editableTeamIds = teams.map(([id]) => id).filter((id) => hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(id));
 const membersByTeam = new Map(
-  await Promise.all(editableTeamIds.map(async (id) => [id, await listTeamMembers(db, id)] as const)),
+  await Promise.all(editableTeamIds.map(async (id) => [id, await listAssignable(db, id)] as const)),
 );
 
 const statusStyles = {

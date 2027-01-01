@@ -35,6 +35,11 @@ one axis and positions across the other, so a leader can fill an entire month at
 Click a cell to assign someone; the site warns if that person is already booked elsewhere that
 day or has a blockout, and the leader can still go ahead if they mean to.
 
+**Who can be assigned.** On the matrix and on the page of a plan, everybody who schedules assigns active members of the team
+who belong to its campus, young helpers in the team included. Somebody who helps once, such as a guest musician, needs
+a profile in the campus and is added to the team first (see **Who can be added** below). Volunteers claim open slots by the same rule. When nobody was assigned, the page gives the reason and no email is sent.
+Dates that a person already has stay when they leave the team: they can still be seen, confirmed, declined and removed.
+
 ![The scheduling matrix](../images/serve/matrix.png)
 
 **One plan at a time.** Each plan also has its own page showing every position, who is on it,
@@ -89,6 +94,7 @@ added, invited and approved by staff with full serving rights (the Serve grant, 
 them to confirm first. Your church follows its own child protection rules for young helpers. "Under 18" means a birthday less than 18
 years ago or the child role in a household; somebody with neither counts as an adult. People who are already in a team stay in it.
 The same holds for the person who becomes the leader of a new ministry, because they join its first team.
+Cancelling the question there brings the form back with what was typed.
 
 **Applications for the serving staff.** Some applications are decided by staff with full serving rights. The leader sees a note
 about it. Staff find these applications first on the **Applications** tab of the volunteer console, with their number.
@@ -131,7 +137,7 @@ and two swimlanes for what leaders do and what volunteers do.
 ## For developers
 
 - **Structure & scheduling:** `src/lib/ministryDb.ts` (ministries/teams, the new-ministry
-  wizard), `src/lib/teamDb.ts`, `src/lib/teamInvite.ts` (invitations), and `src/lib/planDb.ts` (`ensureWeeklyPlans`, `assignPerson`,
+  wizard), `src/lib/teamDb.ts`, `src/lib/teamInvite.ts` (invitations), and `src/lib/planDb.ts` (`ensureWeeklyPlans`, `assignPerson`, `canBeAssigned`,
   `getConflicts`, `claimOpenSlot`, `respondToAssignment`, `getTeamAvailability`). Pages live
   under `src/pages/[locale]/serve/` (`plans`, `matrix`, `teams`, `apply`, `gifts`) and the
   admin console tabs in `src/components/admin/`.

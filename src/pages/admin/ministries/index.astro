@@ -94,6 +94,7 @@ const newCampusId = campusIdForDatabase(db) ?? 1; // the campus of a new ministr
 let flashKey: string | null = null;
 let errKey: string | null = null;
 let young: { name: string; form: FormData; tab: string } | null = null; // staff confirm this choice first
+let typed: FormData | undefined; // the new ministry, when that confirmation was cancelled
 
 if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
@@ -163,7 +164,9 @@ if (Astro.request.method === 'POST') {
     if (!errKey) return to('ministries');
   }
 
-  if (action === 'createMinistry') {
+  if (action === 'createMinistry' && fd.get('confirm') === '0') {
+    typed = fd;
+  } else if (action === 'createMinistry') {
     const name_en = String(fd.get('name_en') ?? '').trim();
     const name_zh = String(fd.get('name_zh') ?? '').trim();
     const extraNames = extraLocaleTextsFromForm(fd, 'name');
@@ -243,13 +246,15 @@ if (Astro.request.method === 'POST') {
     return to('email', `&tpl=${key}&test=${sent ? 'sent' : 'failed'}`);
   }
 
-  if (!errKey && !young) return to(url.searchParams.get('tab') ?? 'overview');
+  if (!errKey && !young && !typed) return to(url.searchParams.get('tab') ?? 'overview');
 }
 
 // ── GET: resolve tab + load its data ──
 let tab = url.searchParams.get('tab') ?? 'overview';
 if (tab === 'email' && !canAdmin) tab = 'overview';
 if (young) tab = young.tab;
+if (typed) tab = 'new';
+if (typed) url.searchParams.delete('err'); // a message about an earlier attempt
 if (url.searchParams.get('flash') === 'templateSaved') flashKey = 'admin.form.saved';
 if (url.searchParams.get('err') === 'needName') errKey = 'admin.console.wiz.needName';
 if (url.searchParams.get('err') === 'staff') errKey = 'serve.teams.staffDecide';
@@ -356,13 +361,13 @@ const copy = ministryCopy(lang);
 
   <div class="mw-console-content mt-6">
     {flashKey && <p class="mb-5 rounded-md border border-success bg-success-soft px-4 py-2 text-sm text-success">{t(lang, flashKey)}</p>}
-    {young && <YoungHelperConfirm locale={lang} name={young.name} form={young.form} cancelHref={`/admin/ministries?tab=${young.tab}${scopeQ}`} />}
+    {young && <YoungHelperConfirm locale={lang} name={young.name} form={young.form} cancelHref={young.tab === 'new' ? undefined : `/admin/ministries?tab=${young.tab}${scopeQ}`} />}
     {!young && errKey && <p class="mb-5 rounded-md border border-danger bg-danger-soft px-4 py-2 text-sm text-danger">{t(lang, errKey)}</p>}
 
     {tab === 'overview' && overviewData && <OverviewTab lang={lang} scope={scope} stats={overviewData.stats} attention={overviewData.attention} sent={overviewData.sent} />}
     {tab === 'applications' && appsData && <ApplicationsTab lang={lang} applications={appsData.applications} staffOnly={appsData.staffOnly} canDecideAll={canAdmin} />}
     {tab === 'ministries' && ministriesData && <MinistriesTab lang={lang} title={ministriesData.title} ministries={ministriesData.ministries} editRows={ministriesData.editRows} categories={ministriesData.categories} leaders={ministriesData.leaders} />}
-    {tab === 'new' && newData && !young && <NewMinistryTab lang={lang} categories={newData.categories} leaders={newData.leaders} published={newData.published} publishedName={newData.publishedName} />}
+    {tab === 'new' && newData && !young && <NewMinistryTab lang={lang} categories={newData.categories} leaders={newData.leaders} published={newData.published} publishedName={newData.publishedName} typed={typed} />}
     {tab === 'email' && emailData && <EmailTab lang={lang} rules={emailData.rules} templates={emailData.templates} selectedKey={emailData.selectedKey} log={emailData.log} testResult={emailData.testResult} />}
     {tab === 'availability' && availData && <AvailabilityTab lang={lang} teams={availData.teams} selectedTeamId={availData.selectedTeamId} selectedTeamName={availData.selectedTeamName} availability={availData.availability} scope={scope} />}
   </div>

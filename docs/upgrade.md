@@ -1586,6 +1586,9 @@ Cards that already use it keep it. The campus number itself no longer has any ef
 and approved by staff with the Serve grant or a super administrator, after a confirmation. People who are already in a team stay in it.
 See [who can be added](features/volunteer-serve.md#how-your-team-uses-it).
 
+Only active members of the team who belong to its campus can be assigned to a date, whoever assigns them. Dates that people already
+have stay, also for somebody who is not in the team. Add a person who helps once to the team before you assign them.
+
 **What to do once.** Open **Volunteer console → Applications** as staff with the Serve grant. Applications that wait for these staff come first.
 Make sure that somebody in each campus has the Serve grant, and tell team leaders whom to ask about young helpers.
 

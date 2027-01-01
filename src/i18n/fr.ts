@@ -512,6 +512,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimNotMember": "Seuls les membres de cette équipe peuvent prendre ce créneau.",
   "serve.plans.slotFull": "Ce poste est déjà pourvu.",
   "serve.plans.duplicate": "Cette personne est déjà affectée à ce poste.",
+  "serve.plans.assignNotMember": "Personne n’a été affecté. Seuls les membres actifs de cette équipe qui appartiennent à son site peuvent être affectés à une date.",
   "serve.plans.conflicts": "{name} a des conflits de planning :",
   "serve.plans.conflictBlockout": "Date d'indisponibilité",
   "serve.plans.conflictDouble": "Déjà de service ce jour-là : {detail}",

@@ -511,6 +511,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimNotMember": "Somente membros desta equipe podem assumir a vaga.",
   "serve.plans.slotFull": "Essa posição já está preenchida.",
   "serve.plans.duplicate": "Essa pessoa já está escalada para esta posição.",
+  "serve.plans.assignNotMember": "Ninguém foi escalado. Só é possível escalar para uma data os membros ativos desta equipe que pertencem ao campus dela.",
   "serve.plans.conflicts": "{name} tem conflitos de escala:",
   "serve.plans.conflictBlockout": "Data indisponível",
   "serve.plans.conflictDouble": "Já serve nesse dia: {detail}",

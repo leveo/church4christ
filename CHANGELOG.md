@@ -29,7 +29,9 @@ than published to npm.
   only they decide first in the volunteer console. On a person's profile, a leader can invite the people whom the page of their team
   suggests. When no invitation was sent, the page gives the reason. A leader can send 30 invitations in an hour and staff 300, and
   one person receives up to three a day; the page keeps the chosen team. Each person who joins or leaves a team gets an entry in the
-  audit history, in the campus of the team. The new texts were translated with AI help. Operator impact: no database migration and no new
+  audit history, in the campus of the team. People are assigned to a date from the active members of the team in its campus, on the
+  matrix and on the page of a plan; the page gives the reason when nobody was assigned, and dates that people already have stay.
+  Cancelling the question about a young leader of a new ministry keeps what was typed. The new texts were translated with AI help. Operator impact: no database migration and no new
   setting. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
   invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In

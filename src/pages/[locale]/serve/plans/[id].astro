@@ -22,17 +22,19 @@ import { localePath, parseLocale } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
 import {
   assignPerson,
+  canBeAssigned,
   canEditPosition,
   claimOpenSlot,
   getAssignmentPositionId,
   getConflicts,
   getPlan,
+  listAssignable,
   removeAssignment,
   setPlanPosition,
   type Conflict,
 } from '../../../../lib/planDb';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
-import { listServiceTypes, listTeamMembers, listTeamPositions, listTeamSummaries } from '../../../../lib/teamDb';
+import { listServiceTypes, listTeamPositions, listTeamSummaries } from '../../../../lib/teamDb';
 import { formatDate } from '../../../../lib/dates';
 import { sendSchedulingRequest } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
@@ -89,7 +91,8 @@ if (Astro.request.method === 'POST') {
       if (row) await sendSchedulingRequest(env as unknown as EmailEnv, db, row.id);
       return back();
     }
-    if (result === 'full') flashKey = 'serve.plans.slotFull';
+    if (result === 'not_member') flashKey = 'serve.plans.assignNotMember';
+    else if (result === 'full') flashKey = 'serve.plans.slotFull';
     else if (result === 'duplicate') flashKey = 'serve.plans.duplicate';
     else conflictFor = { positionId, personId, conflicts: await getConflicts(db, personId, planId) };
   }
@@ -123,7 +126,7 @@ if (Astro.request.method === 'POST') {
 if (!conflictFor && Astro.request.method === 'GET') {
   const cPerson = idOf(Astro.url.searchParams.get('cperson'));
   const cPosition = idOf(Astro.url.searchParams.get('cposition'));
-  if (cPerson && cPosition && (await canEditPosition(db, user, cPosition))) {
+  if (cPerson && cPosition && (await canEditPosition(db, user, cPosition)) && (await canBeAssigned(db, cPosition, cPerson))) {
     const conflicts = await getConflicts(db, cPerson, planId);
     if (conflicts.length) conflictFor = { positionId: cPosition, personId: cPerson, conflicts };
   }
@@ -140,7 +143,7 @@ const serviceTime =
 const allTeams = await listTeamSummaries(db, locale);
 const editableTeams = allTeams.filter((tm) => hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(tm.id));
 const membersByTeam = new Map(
-  await Promise.all(editableTeams.map(async (tm) => [tm.id, await listTeamMembers(db, tm.id)] as const)),
+  await Promise.all(editableTeams.map(async (tm) => [tm.id, await listAssignable(db, tm.id)] as const)),
 );
 
 const inPlan = new Set(plan.positions.map((pp) => pp.position_id));

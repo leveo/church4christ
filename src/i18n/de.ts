@@ -511,6 +511,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.plans.claimNotMember': 'Nur Mitglieder dieses Teams können den Platz übernehmen.',
   'serve.plans.slotFull': 'Diese Position ist bereits besetzt.',
   'serve.plans.duplicate': 'Die Person ist dieser Position bereits zugeteilt.',
+  'serve.plans.assignNotMember': 'Es wurde niemand eingeteilt. Nur aktive Mitglieder dieses Teams, die zu seinem Standort gehören, können für ein Datum eingeteilt werden.',
   'serve.plans.conflicts': '{name} hat Terminkonflikte:',
   'serve.plans.conflictBlockout': 'Gesperrter Termin',
   'serve.plans.conflictDouble': 'Dient an diesem Tag bereits: {detail}',

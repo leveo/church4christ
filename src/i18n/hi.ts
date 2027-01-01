@@ -513,6 +513,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.plans.claimNotMember': 'केवल इस दल के सदस्य ही यह स्थान ले सकते हैं।',
   'serve.plans.slotFull': 'वह पद पहले ही भर चुका है।',
   'serve.plans.duplicate': 'वे पहले से इसी पद पर नियुक्त हैं।',
+  'serve.plans.assignNotMember': 'किसी को नियुक्त नहीं किया गया। किसी तारीख पर केवल इस दल के सक्रिय सदस्य नियुक्त किए जा सकते हैं, जो इस दल की शाखा के हों।',
   'serve.plans.conflicts': '{name} के कार्यक्रम में टकराव हैं:',
   'serve.plans.conflictBlockout': 'अनुपलब्ध तिथि',
   'serve.plans.conflictDouble': 'उस दिन पहले से सेवा में: {detail}',

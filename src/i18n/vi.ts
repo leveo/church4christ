@@ -510,6 +510,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimNotMember": "Chỉ thành viên của đội này mới có thể nhận vị trí.",
   "serve.plans.slotFull": "Vị trí đó đã đủ người.",
   "serve.plans.duplicate": "Họ đã được phân công vào vị trí này.",
+  "serve.plans.assignNotMember": "Không có ai được phân công. Chỉ những thành viên đang hoạt động của đội này và thuộc cơ sở của đội mới có thể được phân công vào một ngày.",
   "serve.plans.conflicts": "{name} có xung đột lịch:",
   "serve.plans.conflictBlockout": "Ngày không thể hầu việc",
   "serve.plans.conflictDouble": "Đã hầu việc vào ngày đó: {detail}",

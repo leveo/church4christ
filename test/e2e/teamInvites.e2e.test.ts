@@ -214,6 +214,22 @@ describe('a new ministry', () => {
     const ask = await (await post('/admin/ministries?tab=new', form(YUNA), who)).text();
     expect(ask).toContain(YOUNG_TEXT);
     expect(ask).toContain('name="name_en" value="Invite Ministry"');
+    // "Cancel" sends the form back, and the page fills it in again.
+    expect(ask).toContain('name="confirm" value="0"');
+    expect(ask).not.toContain('type="hidden" name="confirm"');
+    const back = await post('/admin/ministries?tab=new&err=needName', form(YUNA, '&confirm=0&name_zh=%E9%82%80%E8%AF%B7&icon=%E2%98%95&intro_en=Typed+intro&meeting_time=09%3A15'
+      + '&pos_name_en=Host&pos_name_zh=&pos_needed=4&pos_open=1&pos_name_en=Driver&pos_name_zh=%E5%8F%B8%E6%9C%BA&pos_needed=2&pos_open=0'), who);
+    expect(back.status).toBe(200);
+    const filled = await back.text();
+    expect(filled).not.toContain(YOUNG_TEXT);
+    expect(filled).not.toContain('border-danger bg-danger-soft');
+    const field = (name: string) => [...filled.matchAll(new RegExp(`<input[^>]*name="${name}"[^>]*>`, 'g'))].map(([tag]) => /value="([^"]*)"/.exec(tag)?.[1] ?? '');
+    expect([field('name_en'), field('name_zh'), field('icon'), field('meeting_time')]).toEqual([['Invite Ministry'], ['邀请'], ['☕'], ['09:15']]);
+    expect([field('pos_name_en'), field('pos_name_zh'), field('pos_needed'), field('pos_open')]).toEqual([['Host', 'Driver'], ['', '司机'], ['4', '2'], ['1', '0']]);
+    expect(filled).toContain('Typed intro</textarea>');
+    for (const value of ['care', 'irregular', YUNA]) expect(filled).toMatch(new RegExp(`<option value="${value}" selected`));
+    expect(filled).not.toMatch(/name="auto_generate"[^>]*checked/);
+    expect(filled.match(/<input[^>]*data-open-check[^>]*>/g)!.map((tag) => / checked/.test(tag))).toEqual([true, false]);
     expect(where(await post('/admin/ministries?tab=new', form(OTTO), who))).toContain('err=leader');
     expect(await made()).toBe(0);
     expect(where(await post('/admin/ministries?tab=new', form(YUNA, '&confirm=1'), who))).toContain('created=');
@@ -233,6 +249,69 @@ describe('a new ministry', () => {
       await run('UPDATE people SET birthday = NULL WHERE id = 3');
     }
     expect(await create()).toContain('created=');
+  });
+});
+
+describe('assigning to a date', () => {
+  const PLAN = 830;
+  const DATE = '2031-03-02';
+  const SAID = 'Nobody was assigned. Only active members of this team';
+  const fromPlan = async (login: Login, person: number, extra = '') =>
+    post(`/en/serve/plans/${PLAN}`, `_action=assign&position_id=1&person_id=${person}${extra}`, await as(login));
+  const fromMatrix = async (login: Login, person: number) =>
+    post(`/en/serve/matrix/1?from=${DATE}`, `_action=assign&plan_id=${PLAN}&position_id=1&person_id=${person}`, await as(login));
+  const onDate = (person: number) => count(`SELECT COUNT(*) AS n FROM roster_assignments WHERE plan_id = ${PLAN} AND person_id = ${person} AND deleted_at IS NULL`);
+  const asked = (person: number) => count(`SELECT COUNT(*) AS n FROM email_log WHERE kind = 'request' AND to_email = (SELECT email FROM people WHERE id = ${person})`);
+
+  beforeAll(() => run(`INSERT INTO plans (id, service_type_id, plan_date) VALUES (${PLAN}, 1, '${DATE}')`,
+    `INSERT INTO plan_positions (plan_id, position_id, needed) VALUES (${PLAN}, 1, 9)`,
+    `INSERT INTO blockout_dates (person_id, start_date, end_date, reason) VALUES (${OLGA}, '${DATE}', '${DATE}', 'Family trip')`));
+  beforeEach(() => run(`DELETE FROM tokens WHERE assignment_id IN (SELECT id FROM roster_assignments WHERE plan_id = ${PLAN})`,
+    `DELETE FROM roster_assignments WHERE plan_id = ${PLAN}`));
+  afterAll(() => run(`DELETE FROM tokens WHERE assignment_id IN (SELECT id FROM roster_assignments WHERE plan_id = ${PLAN})`,
+    `DELETE FROM roster_assignments WHERE plan_id = ${PLAN}`, `DELETE FROM plan_positions WHERE plan_id = ${PLAN}`,
+    `DELETE FROM plans WHERE id = ${PLAN}`, `DELETE FROM blockout_dates WHERE person_id = ${OLGA}`));
+
+  it.each([...LEADERS, ...SERVING])('%s: active members of the team in its campus, of any age', async (login) => {
+    // Olga is not in the team, Otto is switched off, Nora is only in the north.
+    await run(`INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (1, 1, ${OTTO}, 0), (1, 1, ${NORA}, 0), (1, 1, ${YUNA}, 0), (1, 1, ${ADA}, 0)`);
+    for (const [person, name] of [[OLGA, 'Olga Other'], [OTTO, 'Otto Off'], [NORA, 'Nora North']] as const) {
+      const before = await asked(person);
+      for (const res of [await fromPlan(login, person), await fromPlan(login, person, '&force=1'), await fromMatrix(login, person)]) {
+        expect(res.status).toBe(200);
+        const body = await res.text();
+        expect(body).toContain(SAID);
+        for (const hidden of [name, '@example.test', 'Family trip', 'Assign anyway', `<option value="${person}"`]) expect(body, name).not.toContain(hidden);
+      }
+      expect([await onDate(person), await asked(person)]).toEqual([0, before]);
+    }
+    const opened = await (await get(`/en/serve/plans/${PLAN}?cperson=${OLGA}&cposition=1`, await as(login))).text();
+    expect((await get(`/en/serve/plans/${PLAN}?cperson=${OLGA}&cposition=9999999999`, await as(login))).status).toBe(200);
+    for (const hidden of ['Family trip', `#${OLGA}`, 'Assign anyway']) expect(opened).not.toContain(hidden);
+    for (const [person, assign] of [[YUNA, fromPlan], [ADA, fromMatrix]] as const) {
+      const before = await asked(person);
+      expect((await assign(login, person)).status).toBe(303);
+      expect([await onDate(person), await asked(person)]).toEqual([1, before + 1]);
+    }
+  });
+
+  it('keeps the dates of somebody who is not in the team', async () => {
+    const date = () => withDb((db) => db.prepare(`SELECT id, status, deleted_at FROM roster_assignments WHERE plan_id = ${PLAN} AND person_id = ${OLGA}`)
+      .first<{ id: number; status: string; deleted_at: string | null }>());
+    await run(`INSERT INTO roster_assignments (plan_id, position_id, person_id, status) VALUES (${PLAN}, 1, ${OLGA}, 'U')`);
+    const { id } = (await date())!;
+    const olga = { cookie: `${SESSION_COOKIE}=${await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET, { id: OLGA, email: 'olga.other@example.test', sessionEpoch: 0 })}` };
+    for (const path of [`/en/serve/plans/${PLAN}`, `/en/serve/matrix/1?from=${DATE}`]) expect(await (await get(path, await as('leader'))).text()).toContain('Olga Other');
+    for (const path of ['/en/my', '/en/my/serving']) {
+      await run(`UPDATE roster_assignments SET status = 'U' WHERE id = ${id}`);
+      expect(await (await get(path, olga)).text()).toContain(`name="assignment_id" value="${id}"`);
+      for (const [action, status] of [['accept', 'C'], ['decline', 'D'], ['accept', 'C']]) {
+        expect((await post(path, `_action=${action}&assignment_id=${id}`, olga)).status).toBe(303);
+        expect((await date())!.status).toBe(status);
+      }
+    }
+    expect((await post(`/en/serve/plans/${PLAN}`, `_action=removeAssignment&assignment_id=${id}`, await as('leader'))).status).toBe(303);
+    expect((await date())!.deleted_at).not.toBeNull();
   });
 });
 

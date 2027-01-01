@@ -511,6 +511,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.plans.claimNotMember": "このチームのメンバーのみ、この枠に申し込めます。",
   "serve.plans.slotFull": "その役割はすでに満員です。",
   "serve.plans.duplicate": "この方は、すでにこの役割に割り当てられています。",
+  "serve.plans.assignNotMember": "誰も割り当てられませんでした。日程に割り当てられるのは、このチームの有効なメンバーで、チームのキャンパスに所属する人だけです。",
   "serve.plans.conflicts": "{name}さんには、スケジュールの重複があります:",
   "serve.plans.conflictBlockout": "奉仕できない日",
   "serve.plans.conflictDouble": "その日はすでに奉仕予定があります:{detail}",

@@ -21,13 +21,15 @@ import { queryInChunks } from './sqlIn';
 import type { SessionUser } from './types';
 
 const TZ = CHURCH_TZ;
+/** PostgreSQL refuses to compare a number above its integer range. */
+const MAX_ID = 2_147_483_647;
 
 export interface Conflict {
   kind: 'blockout' | 'double';
   detail: string; // blockout reason/time, or the conflicting service — position label
 }
 
-export type AssignResult = 'ok' | 'full' | 'conflicts' | 'duplicate';
+export type AssignResult = 'ok' | 'not_member' | 'full' | 'conflicts' | 'duplicate';
 export type ClaimResult = 'ok' | 'not_member' | 'closed' | 'full' | 'taken' | 'conflict';
 
 export interface AssignArgs {
@@ -56,6 +58,7 @@ export interface CreatePlanArgs {
 /** True when the user may edit scheduling for this position's team. */
 export async function canEditPosition(db: AppDb, user: SessionUser, positionId: number): Promise<boolean> {
   if (user.isAdmin) return true;
+  if (positionId > MAX_ID) return false;
   const row = await db
     .prepare(`SELECT team_id FROM positions WHERE id = ? AND deleted_at IS NULL`)
     .bind(positionId)
@@ -234,6 +237,7 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
 
 /**
  * Leader-driven assignment: creates/revives an Unconfirmed request. Returns
+ * 'not_member' when the person cannot be assigned (see canBeAssigned), also with `force`;
  * 'duplicate' when the person is already actively assigned to this slot; 'full'
  * when the position's `needed` cap (counting non-declined assignees) is reached;
  * 'conflicts' when getConflicts is non-empty and `force` is not set (conflicts
@@ -248,6 +252,8 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
     .bind(planId)
     .first<{ id: number }>();
   if (!plan) return 'full';
+  // Checked first, so the answer does not depend on the slot.
+  if (!(await canBeAssigned(db, positionId, personId))) return 'not_member';
 
   // Already actively assigned to this exact slot → duplicate. A declined or
   // soft-deleted row is not a duplicate; it gets revived below.
@@ -282,7 +288,7 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
       `INSERT INTO roster_assignments (plan_id, position_id, person_id, status, assigned_by)
        SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'U', CAST(?4 AS TEXT)
        FROM plan_positions pp
-       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${TAKEN} < pp.needed
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${IN_TEAM} AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET status = 'U', decline_reason = NULL, responded_at = NULL, notified_at = NULL,
                      is_signup = 0, assigned_by = excluded.assigned_by, deleted_at = NULL
@@ -290,7 +296,47 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
     )
     .bind(planId, positionId, personId, String(assignedBy)));
   if (written) return 'ok';
+  if (!(await canBeAssigned(db, positionId, personId))) return 'not_member';
   return (await holdsSlot(db, args)) ? 'duplicate' : 'full';
+}
+
+/** The person is in the team of the position, active, and in the campus of the team. */
+const inTeam = (position: string, person: string) => `EXISTS (SELECT 1 FROM positions own
+              JOIN teams tm ON tm.id = own.team_id AND tm.deleted_at IS NULL
+              JOIN team_members mine ON mine.team_id = tm.id AND mine.person_id = ${person}
+              JOIN people p ON p.id = mine.person_id AND p.active = 1 AND p.deleted_at IS NULL
+              JOIN campus_memberships cm ON cm.person_id = p.id AND cm.campus_id = tm.campus_id AND cm.active = 1
+              WHERE own.id = ${position} AND own.deleted_at IS NULL)`;
+const IN_TEAM = inTeam('?2', '?3');
+
+/**
+ * Who can be put on a date: an active member of the position's team, in the team's campus. The
+ * same for everybody who assigns, without an age limit. Only for new assignments: those that
+ * exist stay, also after the person left the team.
+ */
+export async function canBeAssigned(db: AppDb, positionId: number, personId: number): Promise<boolean> {
+  if (Math.max(positionId, personId) > MAX_ID) return false;
+  return (await db
+    .prepare(`SELECT 1 AS yes WHERE ${inTeam('?1', '?2')}`)
+    .bind(positionId, personId)
+    .first()) !== null;
+}
+
+/** The members of a team who can be put on a date, for the lists on the pages. */
+export async function listAssignable(db: AppDb, teamId: number): Promise<{ person_id: number; display_name: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id AS person_id, p.display_name AS display_name
+       FROM teams tm
+       JOIN team_members mine ON mine.team_id = tm.id
+       JOIN people p ON p.id = mine.person_id AND p.active = 1 AND p.deleted_at IS NULL
+       JOIN campus_memberships cm ON cm.person_id = p.id AND cm.campus_id = tm.campus_id AND cm.active = 1
+       WHERE tm.id = ? AND tm.deleted_at IS NULL
+       ORDER BY mine.is_leader DESC, p.display_name`,
+    )
+    .bind(teamId)
+    .all<{ person_id: number; display_name: string }>();
+  return results;
 }
 
 /** The people who hold the slot of the plan `?1` and the position `?2`. */
@@ -327,7 +373,7 @@ async function holdsSlot(db: AppDb, slot: { planId: number; positionId: number; 
 /**
  * Volunteer-driven claim of an open slot: creates a Confirmed self-signup.
  * Guards (re-derived server-side): the person must be a member of the position's
- * team ('not_member'); the slot must exist and be open_signup ('closed'); the
+ * team, active and in its campus ('not_member'); the slot must exist and be open_signup ('closed'); the
  * person must not already hold it ('taken'); it must not be full ('full'); and
  * getConflicts must be empty — claims NEVER force ('conflict'). On success the
  * row is status 'C', is_signup 1.
@@ -338,7 +384,7 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
   const state = await db
     .prepare(
       `SELECT pos.team_id AS team_id, pp.needed AS needed, pp.open_signup AS open_signup,
-              (SELECT COUNT(*) FROM team_members WHERE team_id = pos.team_id AND person_id = ?3) AS is_member,
+              CASE WHEN ${IN_TEAM} THEN 1 ELSE 0 END AS is_member,
               (SELECT COUNT(*) FROM roster_assignments
                WHERE plan_id = ?1 AND position_id = ?2 AND status != 'D' AND deleted_at IS NULL) AS taken,
               (SELECT COUNT(*) FROM roster_assignments
@@ -351,7 +397,7 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
     .bind(planId, positionId, personId)
     .first<{ team_id: number; needed: number; open_signup: number; is_member: number; taken: number; mine: number }>();
   if (!state) return 'closed';
-  if (state.is_member === 0) return 'not_member';
+  if (Number(state.is_member) === 0) return 'not_member';
   if (state.open_signup !== 1) return 'closed';
   if (state.mine > 0) return 'taken';
   if (state.taken >= state.needed) return 'full';
@@ -365,7 +411,7 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
        SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'C', 1, CAST(?4 AS TEXT), datetime('now')
        FROM plan_positions pp
        WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND pp.open_signup = 1
-         AND ${TAKEN} < pp.needed
+         AND ${IN_TEAM} AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET status = 'C', is_signup = 1, decline_reason = NULL,
                      responded_at = datetime('now'), deleted_at = NULL`,
@@ -373,6 +419,7 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
     // assigned_by is text, person_id a number: PostgreSQL gives each parameter one type.
     .bind(planId, positionId, personId, String(personId)));
   if (claimed) return 'ok';
+  if (!(await canBeAssigned(db, positionId, personId))) return 'not_member';
   return (await holdsSlot(db, args)) ? 'taken' : 'full';
 }
 

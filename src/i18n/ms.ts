@@ -511,6 +511,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.plans.claimNotMember': 'Hanya ahli pasukan ini boleh menuntut slot tersebut.',
   'serve.plans.slotFull': 'Jawatan itu sudah penuh.',
   'serve.plans.duplicate': 'Mereka sudah ditugaskan ke jawatan ini.',
+  'serve.plans.assignNotMember': 'Tiada sesiapa ditugaskan. Hanya ahli aktif pasukan ini daripada kampus pasukan ini boleh ditugaskan pada sesuatu tarikh.',
   'serve.plans.conflicts': '{name} mempunyai percanggahan jadual:',
   'serve.plans.conflictBlockout': 'Tarikh tidak boleh melayani',
   'serve.plans.conflictDouble': 'Sudah melayani pada hari itu: {detail}',

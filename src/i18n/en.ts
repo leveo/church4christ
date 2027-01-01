@@ -541,6 +541,7 @@ export default {
   'serve.plans.claimNotMember': 'Only members of this team can claim the slot.',
   'serve.plans.slotFull': 'That position is already full.',
   'serve.plans.duplicate': 'They are already assigned to this position.',
+  'serve.plans.assignNotMember': 'Nobody was assigned. Only active members of this team who belong to its campus can be assigned to a date.',
   'serve.plans.conflicts': '{name} has scheduling conflicts:',
   'serve.plans.conflictBlockout': 'Blocked-out date',
   'serve.plans.conflictDouble': 'Already serving that day: {detail}',
