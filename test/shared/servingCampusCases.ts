@@ -7,13 +7,14 @@ import { listServeReport } from '../../src/lib/adminOverviewDb';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { createMinistryFromWizard, type MinistryWizardInput } from '../../src/lib/ministryDb';
+import { CampusRequiredError } from '../../src/lib/staffCampus';
 import {
   assignPerson, claimOpenSlot, createPlan, ensureWeeklyPlans, getAssignmentPositionId, getPlan, getTeamAvailability, listAssignable, listOpenSlotsForPerson,
   removeAssignment, setPlanPosition,
 } from '../../src/lib/planDb';
 import {
-  addTeamMember, countPendingApplicationsForTeams, decideApplication, getMatrix, listPendingApplicationsForTeams, listPlanFills, listTeamMembers,
-  removeTeamMember, reviewApplication, setTeamLeader,
+  addTeamMember, createTeam, countPendingApplicationsForTeams, decideApplication, getMatrix, listPendingApplicationsForTeams, listPlanFills, listTeamMembers,
+  removeTeamMember, reviewApplication, saveServiceType, setTeamLeader,
 } from '../../src/lib/teamDb';
 
 const YOUNG = `${new Date().getUTCFullYear() - 10}-01-02`;
@@ -119,6 +120,32 @@ export function servingCampusCases(getDb: () => AppDb) {
       expect(await assign(campus(2), id + 1, lead, id)).toBe('ok');
     });
 
+    it('is that of the service type when an older date names another one', async () => {
+      const { id, people: [, second, third] } = await team(2, 3, 3);
+      const south = await team(1, 2);
+      await run(`UPDATE plans SET campus_id = 1 WHERE id = ${id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${id}`);
+      await setPlanPosition(getDb(), id, id, 5, true);
+      expect(await rows(`SELECT needed, campus_id FROM plan_positions WHERE plan_id = ${id}`)).toEqual([{ needed: 5, campus_id: 1 }]);
+      expect((await listOpenSlotsForPerson(getDb(), third, 'en')).map((s) => s.plan_id)).toEqual([id]);
+      expect(await assign(getDb(), id, second)).toBe('ok');
+      expect(await claimOpenSlot(getDb(), { planId: id, positionId: id, personId: third })).toBe('ok');
+      for (const see of [onPlan, inMatrix]) expect(await see(getDb(), id)).toEqual([[second, 0], [third, 0]]);
+      expect((await getTeamAvailability(getDb(), id, 'en')).rows.map((row) => row.cells.map((cell) => cell.state)))
+        .toEqual([['available'], ['scheduled'], ['scheduled']]);
+      // A team of the campus that the date names does not fit, also when that campus is selected.
+      await run(`INSERT INTO plan_positions (plan_id, position_id, needed, open_signup) VALUES (${id}, ${south.id}, 2, 1)`);
+      for (const db of [getDb(), campus(1)]) {
+        await setPlanPosition(db, id, south.id, 7, true);
+        expect(await assign(db, id, south.people[1], south.id)).toBe('not_member');
+        expect(await claimOpenSlot(db, { planId: id, positionId: south.id, personId: south.people[1] })).toBe('not_member');
+      }
+      expect(await rows(`SELECT needed FROM plan_positions WHERE plan_id = ${id} AND position_id = ${south.id}`)).toEqual([{ needed: 2 }]);
+      // Nor do people of the service type while the other campus is selected.
+      await run(`DELETE FROM roster_assignments WHERE plan_id = ${id}`);
+      expect(await assign(campus(1), id, second, id)).toBe('not_member');
+      expect(await rows(`SELECT id FROM roster_assignments WHERE plan_id = ${id}`)).toEqual([]);
+    });
+
     it('a service type of another campus gets no plan', async () => {
       const { id } = await team(2, 1);
       const before = await rows(`SELECT id, title FROM plans WHERE service_type_id = ${id}`);
@@ -159,6 +186,77 @@ export function servingCampusCases(getDb: () => AppDb) {
     });
   });
 
+  describe('new teams, ministries and service types', () => {
+    const wizard = (name: string, leader: number | null): MinistryWizardInput => ({
+      name_en: name, name_zh: '新', category: 'care', icon: '', intro_en: null, intro_zh: null, leader_person_id: leader, actor_person_id: leader ?? undefined,
+      meeting_time: null, positions: [{ name_en: 'Host', name_zh: '', needed: 2, open: true }], frequency: 'sun', autoGenerate: true,
+    });
+    const service = (name: string, extra: Record<string, string> = {}) =>
+      ({ nameEn: name, nameZh: null, extraNames: extra, startTime: null, endTime: null, sort: 0 });
+    const counts = () => rows(`SELECT (SELECT COUNT(*) FROM ministries) AS a, (SELECT COUNT(*) FROM teams) AS b, (SELECT COUNT(*) FROM service_types) AS c,
+      (SELECT COUNT(*) FROM team_i18n) AS d, (SELECT COUNT(*) FROM service_type_i18n) AS e`);
+
+    it('a team takes the campus of its ministry', async () => {
+      const ministry = next += 100;
+      const leader = ministry + 1;
+      await addPerson(leader, 2);
+      await run(`INSERT INTO ministries (id, campus_id, slug, category, icon) VALUES (${ministry}, 2, 'own-${ministry}', 'care', '')`);
+      for (const db of [getDb(), campus(2)]) {
+        const id = (await createTeam(db, { ministryId: ministry, nameEn: 'Own', extraNames: { es: 'Propio' } }))!;
+        expect(await rows(`SELECT campus_id FROM teams WHERE id = ${id}`)).toEqual([{ campus_id: 2 }]);
+        expect(await rows(`SELECT campus_id, locale FROM team_i18n WHERE team_id = ${id} ORDER BY locale`)).toEqual([{ campus_id: 2, locale: 'en' }, { campus_id: 2, locale: 'es' }]);
+        expect(await addTeamMember(getDb(), id, leader, leader)).toBe(true);
+      }
+      const before = await counts();
+      expect(await createTeam(campus(1), { ministryId: ministry, nameEn: 'Other' })).toBeNull();
+      expect(await createTeam(getDb(), { ministryId: 3_000_000_000, nameEn: 'Other' })).toBeNull();
+      expect(await counts()).toEqual(before);
+    });
+
+    it('everything else needs a campus first, and nothing is stored without one', async () => {
+      const before = await counts();
+      await expect(createTeam(getDb(), { ministryId: null, nameEn: 'None' })).rejects.toThrow(CampusRequiredError);
+      await expect(saveServiceType(getDb(), null, service('None'))).rejects.toThrow(CampusRequiredError);
+      await expect(createMinistryFromWizard(getDb(), wizard('None', null))).rejects.toThrow(CampusRequiredError);
+      expect(await counts()).toEqual(before);
+      const team = await createTeam(campus(2), { ministryId: null, nameEn: 'North only' });
+      expect(await rows(`SELECT campus_id FROM teams WHERE id = ${team}`)).toEqual([{ campus_id: 2 }]);
+    });
+
+    it('a service type is edited in its own campus', async () => {
+      const id = await saveServiceType(campus(2), null, service('Evening'));
+      await saveServiceType(getDb(), id, service('Late', { es: 'Tarde' }));
+      const names = () => rows(`SELECT campus_id, locale, name FROM service_type_i18n WHERE service_type_id = ${id} ORDER BY locale`);
+      const saved = [{ campus_id: 2, locale: 'en', name: 'Late' }, { campus_id: 2, locale: 'es', name: 'Tarde' }];
+      expect(await names()).toEqual(saved);
+      await saveServiceType(campus(1), id, service('Wrong'));
+      expect(await names()).toEqual(saved);
+    });
+
+    it('a ministry and its dates are complete in the chosen campus, and two campuses can use one name', async () => {
+      const leader = (next += 100) + 1;
+      await addPerson(leader, 2);
+      const name = `Twin ${next}`;
+      const south = (await createMinistryFromWizard(campus(1), wizard(name, null)))!;
+      const north = (await createMinistryFromWizard(campus(2), wizard(name, leader)))!;
+      for (const [id, at] of [[south, 1], [north, 2]]) {
+        const found = await rows(`SELECT DISTINCT mi.campus_id AS a, mn.campus_id AS b, tm.campus_id AS c, tn.campus_id AS d, pos.campus_id AS e, pn.campus_id AS f,
+            pp.campus_id AS g, p.campus_id AS h, st.campus_id AS i, sn.campus_id AS j FROM ministries mi JOIN ministry_i18n mn ON mn.ministry_id = mi.id
+          JOIN teams tm ON tm.ministry_id = mi.id JOIN team_i18n tn ON tn.team_id = tm.id JOIN positions pos ON pos.team_id = tm.id JOIN position_i18n pn ON pn.position_id = pos.id
+          JOIN plan_positions pp ON pp.position_id = pos.id JOIN plans p ON p.id = pp.plan_id JOIN service_types st ON st.id = p.service_type_id
+          JOIN service_type_i18n sn ON sn.service_type_id = st.id WHERE mi.id = ${id}`);
+        expect(found).toEqual([{ a: at, b: at, c: at, d: at, e: at, f: at, g: at, h: at, i: at, j: at }]);
+      }
+      const slots = await listOpenSlotsForPerson(getDb(), leader, 'en');
+      expect(slots).toHaveLength(8);
+      expect(await claimOpenSlot(getDb(), { planId: slots[0].plan_id, positionId: slots[0].position_id, personId: leader })).toBe('ok');
+      // Dates that are generated later take over the position.
+      const type = await one(`SELECT service_type_id AS n FROM plans WHERE id = ${slots[0].plan_id}`);
+      await ensureWeeklyPlans(getDb(), type, 0, DAY(20), new Date(`${DAY(6)}T12:00:00Z`));
+      expect(await one(`SELECT COUNT(*) AS n FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id WHERE p.service_type_id = ${type} AND p.plan_date >= '${DAY(1)}'`)).toBe(2);
+    });
+  });
+
   describe('somebody whose campus membership ended', () => {
     it('stays on the plan, and can be removed', async () => {
       const { id, people: [, left, other] } = await team(1, 3);
@@ -173,6 +271,18 @@ export function servingCampusCases(getDb: () => AppDb) {
       expect(await onPlan(campus(1), id)).toEqual([]);
       expect((await listOpenSlotsForPerson(campus(1), other, 'en')).map((s) => s.plan_id)).toEqual([id]);
       expect(await assign(campus(1), id, other)).toBe('ok');
+    });
+
+    it('shows nothing about when they can serve', async () => {
+      const { id, people: [lead, left] } = await team(1, 2, 2);
+      await run(...[lead, left].map((person) => `INSERT INTO blockout_dates (person_id, start_date, end_date, reason) VALUES (${person}, '${DAY(1)}', '${DAY(9)}', 'Reason ${person}')`),
+        leave(left));
+      const cells = async (db: AppDb) => (await getTeamAvailability(db, id, 'en')).rows.map((row) => row.cells);
+      for (const db of [campus(1), getDb()]) {
+        expect(await cells(db)).toEqual([[{ state: 'blocked', label: `Reason ${lead}` }], [{ state: 'none', label: '' }]]);
+      }
+      await run(`INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (${id}, ${id}, ${left})`);
+      expect((await cells(campus(1)))[1]).toEqual([{ state: 'scheduled', label: `Position ${id}` }]);
     });
 
     it('stays in the team without an address, is offered no place, and can be removed', async () => {
@@ -323,38 +433,137 @@ export function servingCampusCases(getDb: () => AppDb) {
       expect(await badge()).toEqual([1]);
     });
 
-    it('the queries of the upgrade notes find and correct them', async () => {
+    describe('the statements of the upgrade notes', () => {
       const block = (name: string) => new RegExp(`-- ${name}\\s([^\\x60]+)\\x60`).exec(guide)![1].split(';').map((sql) => sql.trim()).filter(Boolean);
-      const [list] = block('list-campus-differences');
-      const { id, people: [lead, second] } = await team(2, 2, 2);
-      const south = await team(1, 1);
-      const found = async () => (await rows(list)).filter((row) => [id, south.id].includes(Number(row.team_id)) || [id, south.id].includes(Number(row.plan_id)))
-        .map((row) => [row.entry, row.person_id === null ? null : Number(row.person_id), Number(row.stored_campus), Number(row.expected_campus)]);
-      expect(await found()).toEqual([]);
-      await run(`UPDATE plans SET campus_id = 1 WHERE id = ${id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${id}`,
-        `INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (${id}, ${id}, ${second})`,
-        `UPDATE team_members SET campus_id = 1 WHERE person_id = ${lead}`,
-        `INSERT INTO plan_positions (plan_id, position_id, needed) VALUES (${south.id}, ${id}, 1)`);
-      expect((await found()).map(([entry]) => entry)).toEqual(['service date', 'team member', 'team of another campus']);
-      // Before the correction too, a position of the right campus stays when nobody is assigned yet.
-      const [remove] = block('remove-positions-of-other-campuses');
-      const early = await team(2, 1);
-      await run(`UPDATE plans SET campus_id = 1 WHERE id = ${early.id}`, remove.replace('WHERE', `WHERE plan_id = ${early.id} AND`));
-      expect(await one(`SELECT COUNT(*) AS n FROM plan_positions WHERE plan_id = ${early.id}`)).toBe(1);
-      for (let i = 0; i < 2; i++) for (const sql of block('correct-campus-differences')) await run(sql);
-      expect(await found()).toEqual([['team of another campus', null, 2, 1]]);
-      expect(await onPlan(campus(2), id)).toEqual([[second, 0]]);
-      expect(await one(`SELECT COUNT(*) AS n FROM team_members WHERE campus_id = 2 AND team_id = ${id}`)).toBe(2);
-      // Once the plan is right, an assignment alone is found too.
-      await run(`UPDATE roster_assignments SET campus_id = 1 WHERE plan_id = ${id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${id}`);
-      expect((await found()).map(([entry]) => entry)).toEqual(['assignment', 'needed position', 'team of another campus']);
-      // A position of another campus stays while it has people.
-      for (const sql of block('correct-campus-differences')) await run(sql);
-      await run(`INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (${south.id}, ${id}, ${second})`, remove);
-      expect(await found()).toHaveLength(1);
-      await run(`UPDATE roster_assignments SET deleted_at = '2036-01-01 00:00:00' WHERE plan_id = ${south.id}`, remove);
-      expect(await found()).toEqual([]);
-      expect(await rows(`SELECT plan_id FROM plan_positions WHERE plan_id IN (${id}, ${south.id}) ORDER BY plan_id`)).toEqual([{ plan_id: id }, { plan_id: south.id }]);
+      const twice = async (statements: string[]) => { for (let i = 0; i < 2; i++) await run(...statements); };
+      const move = (ministry: number, to: number, sql: string[]) => sql.map((text) => text
+        .replace(/SET campus_id = 2\b/, `SET campus_id = ${to}`).replace(/<> 2\b/g, `<> ${to}`).replace(/\b12\b/g, String(ministry)));
+      const remove = (plan: number, position: number) => block('remove-position-of-another-campus')
+        .map((sql) => sql.replace(/\b56\b/, String(plan)).replace(/\b78\b/, String(position)));
+      const needs = () => rows('SELECT plan_id, position_id, needed, open_signup FROM plan_positions ORDER BY plan_id, position_id');
+      const all = async (name: string, ids: number[]) => (await rows(block(name)[0]))
+        .filter((row) => ids.includes(Number(row.team_id)) || ids.includes(Number(row.plan_id)))
+        .map((row) => [row.entry, row.person_id === null ? null : Number(row.person_id), Number(row.stored_campus), Number(row.expected_campus ?? row.other_campus)]);
+      const teams = (...ids: number[]) => all('list-team-campus-differences', ids);
+      const dates = (...ids: number[]) => all('list-campus-differences', ids);
+      const types = async (ministry: number) => (await rows(move(ministry, 2, block('list-ministry-service-types'))[0]))
+        .map((row) => [row.service_type_id, row.bulletins, row.sermons, row.attendance, row.checkin_links, row.newcomer_cards, row.other_teams].map(Number));
+      /** A ministry with a team, as an earlier version stored it: in campus `stored`, with people of campus 2. */
+      async function ministry(stored: number, service: number, needed = 3) {
+        const made = await team(2, 2, needed);
+        await run(`INSERT INTO ministries (id, campus_id, slug, category, icon) VALUES (${made.id}, ${stored}, 'moved-${made.id}', 'care', '')`,
+          `INSERT INTO ministry_i18n (ministry_id, campus_id, locale, name) VALUES (${made.id}, ${stored}, 'en', 'Moved ${made.id}')`,
+          `UPDATE teams SET campus_id = 1, ministry_id = ${made.id} WHERE id = ${made.id}`, `UPDATE team_i18n SET campus_id = 1 WHERE team_id = ${made.id}`,
+          `UPDATE positions SET campus_id = 1 WHERE id = ${made.id}`, `UPDATE position_i18n SET campus_id = 1 WHERE position_id = ${made.id}`,
+          `UPDATE team_members SET campus_id = 1 WHERE team_id = ${made.id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${made.id}`,
+          `UPDATE plans SET campus_id = 1 WHERE id = ${made.id}`, `UPDATE service_types SET campus_id = ${service} WHERE id = ${made.id}`,
+          `UPDATE service_type_i18n SET campus_id = ${service} WHERE service_type_id = ${made.id}`);
+        return made;
+      }
+      const campuses = (id: number) => rows(`SELECT mi.campus_id AS a, mn.campus_id AS b, tm.campus_id AS c, tn.campus_id AS d, pos.campus_id AS e, pn.campus_id AS f,
+          pp.campus_id AS g, p.campus_id AS h, st.campus_id AS i, sn.campus_id AS j, (SELECT MIN(own.campus_id) FROM team_members own WHERE own.team_id = tm.id) AS k
+        FROM ministries mi JOIN ministry_i18n mn ON mn.ministry_id = mi.id JOIN teams tm ON tm.ministry_id = mi.id JOIN team_i18n tn ON tn.team_id = tm.id
+        JOIN positions pos ON pos.team_id = tm.id JOIN position_i18n pn ON pn.position_id = pos.id JOIN plan_positions pp ON pp.position_id = pos.id
+        JOIN plans p ON p.id = pp.plan_id JOIN service_types st ON st.id = p.service_type_id JOIN service_type_i18n sn ON sn.service_type_id = st.id WHERE mi.id = ${id}`);
+      const NORTH = [{ a: 2, b: 2, c: 2, d: 2, e: 2, f: 2, g: 2, h: 2, i: 2, j: 2, k: 2 }];
+      const moveAndCorrect = (id: number) => twice([...move(id, 2, block('move-ministry-to-campus')), ...block('correct-campus-differences')]);
+
+      it('return nothing for entries in the right campus, and correct dates and members', async () => {
+        const { id, people: [lead, second] } = await team(2, 2, 2);
+        const south = await team(1, 1);
+        expect([await teams(id, south.id), await dates(id, south.id)]).toEqual([[], []]);
+        await run(`UPDATE plans SET campus_id = 1 WHERE id = ${id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${id}`,
+          `INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (${id}, ${id}, ${second})`,
+          `UPDATE team_members SET campus_id = 1 WHERE person_id = ${lead}`);
+        expect((await dates(id)).map(([entry]) => entry)).toEqual(['service date', 'team member']);
+        const before = await needs();
+        await run(...remove(id, id)); // also before the correction, a position of the right campus stays
+        await twice(block('correct-campus-differences'));
+        expect(await dates(id, south.id)).toEqual([]);
+        expect(await needs()).toEqual(before);
+        expect(await onPlan(campus(2), id)).toEqual([[second, 0]]);
+        // Once the plan is right, an assignment alone is found too.
+        await run(`UPDATE roster_assignments SET campus_id = 1 WHERE plan_id = ${id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${id}`);
+        expect((await dates(id)).map(([entry]) => entry)).toEqual(['assignment', 'needed position']);
+        await run(...block('correct-campus-differences'));
+      });
+
+      it.each([
+        ['ministry, team and service type', 1, 1],
+        ['ministry and team', 1, 2],
+        ['team', 2, 2],
+      ])('find and move what was stored in the wrong campus: %s', async (_name, stored, service) => {
+        const { id, people: [lead, second] } = await ministry(stored, service);
+        const other = await ministry(1, 1); // another ministry stays as it is
+        const untouched = await campuses(other.id);
+        expect(await assign(getDb(), id, second)).toBe('not_member');
+        expect((await teams(id)).filter(([entry]) => entry === 'member outside the campus')).toEqual([lead, second].map((person) => ['member outside the campus', person, 1, 2]));
+        expect((await teams(id)).some(([entry]) => entry === 'team')).toBe(stored === 2);
+        expect(await types(id)).toEqual(service === 1 ? [[id, 0, 0, 0, 0, 0, 0]] : []);
+        const before = await needs();
+        await run(...remove(id, id));
+        expect(await needs()).toEqual(before);
+        await moveAndCorrect(id);
+        expect(await campuses(id)).toEqual(NORTH);
+        expect([await teams(id), await dates(id), await types(id)]).toEqual([[], [], []]);
+        expect((await campuses(other.id)).map(({ g, h, i, k, ...rest }) => rest)).toEqual(untouched.map(({ g, h, i, k, ...rest }) => rest));
+        await run(...remove(id, id));
+        expect(await needs()).toEqual(before);
+        expect(await addTeamMember(campus(2), id, lead, lead)).toBe(true);
+        expect(await assign(campus(2), id, second)).toBe('ok');
+      });
+
+      it('say when a service type stays, and leave it', async () => {
+        const { id } = await ministry(1, 1);
+        const shared = await ministry(1, 1);
+        const SOUTH = Number((await campuses(shared.id))[0].i);
+        await run(`INSERT INTO bulletins (service_type_id, bulletin_date) VALUES (${id}, '${DAY(4)}')`,
+          `INSERT INTO plan_positions (plan_id, position_id, needed) VALUES (${shared.id}, ${id}, 1)`);
+        expect(await types(id)).toEqual([[id, 1, 0, 0, 0, 0, 0], [shared.id, 0, 0, 0, 0, 0, 1]]);
+        const before = await needs();
+        await moveAndCorrect(id);
+        const service = (type: number) => one(`SELECT campus_id AS n FROM service_types WHERE id = ${type}`);
+        expect([await service(id), await service(shared.id)]).toEqual([1, SOUTH]);
+        // The second ministry takes the shared service type with it.
+        await moveAndCorrect(shared.id);
+        expect([await service(id), await service(shared.id)]).toEqual([1, 2]);
+        expect(await needs()).toEqual(before);
+      });
+
+      it('remove one position that does not belong on a date, and only without people', async () => {
+        const south = await team(1, 2, 2);
+        const north = await team(2, 2, 2);
+        await run(`INSERT INTO plan_positions (plan_id, position_id, needed, open_signup) VALUES (${south.id}, ${north.id}, 1, 1)`,
+          `INSERT INTO roster_assignments (plan_id, position_id, person_id, status) VALUES (${south.id}, ${north.id}, ${north.people[1]}, 'D')`);
+        expect(await dates(south.id)).toEqual([['team of another campus', null, 2, 1]]);
+        const before = await needs();
+        const delta = async () => before.length - (await needs()).length;
+        const sql = remove(south.id, north.id);
+        await run(...sql); // somebody who declined counts as well
+        expect(await delta()).toBe(0);
+        await run(`UPDATE roster_assignments SET deleted_at = '2036-01-01 00:00:00' WHERE plan_id = ${south.id}`, leave(north.people[1]), ...sql);
+        expect(await delta()).toBe(0); // the first query lists the team
+        await run(`UPDATE campus_memberships SET active = 1 WHERE person_id = ${north.people[1]}`, ...remove(south.id, south.id), ...remove(north.id, north.id));
+        expect(await delta()).toBe(0); // positions in their own campus
+        await twice(sql);
+        expect(await delta()).toBe(1);
+        expect(await dates(south.id)).toEqual([]);
+      });
+
+      it('list assignments without a position, and planning events of another campus', async () => {
+        const { id, people: [, second] } = await team(2, 2, 2);
+        await run(`INSERT INTO planning_events (id, campus_id, event_date, start_time, plan_id) VALUES (${id}, 2, '${DAY(4)}', '10:00', ${id})`,
+          `INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id) VALUES (2, ${id}, ${id}, ${second})`);
+        const found = async () => [
+          (await rows(block('list-planning-differences')[0])).filter((row) => Number(row.plan_id) === id).map((row) => [Number(row.stored_campus), Number(row.plan_campus)]),
+          (await rows(block('list-assignments-without-position')[0])).filter((row) => Number(row.plan_id) === id).map((row) => Number(row.person_id)),
+        ];
+        expect(await found()).toEqual([[], []]);
+        await run(`UPDATE planning_events SET campus_id = 1 WHERE id = ${id}`, `DELETE FROM plan_positions WHERE plan_id = ${id}`);
+        expect(await found()).toEqual([[[1, 2]], [second]]);
+        await setPlanPosition(campus(2), id, id, 1, false);
+        expect(await onPlan(campus(2), id)).toEqual([[second, 0]]);
+      });
     });
   });
 

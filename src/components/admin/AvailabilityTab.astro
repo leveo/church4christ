@@ -46,9 +46,9 @@ const cellCls = { scheduled: badgeScheduled, available: badgeActive, blocked: ba
             {row.cells.map((c, i) => (
               <li class="flex items-center justify-between gap-3 py-2 text-sm">
                 <span class="text-ink-muted">{formatDateWithWeekday(availability.plans[i].plan_date, lang, true)}</span>
-                <span class={`${badge} ${cellCls[c.state]}`}>
+                {c.state === 'none' ? <span class="text-ink-subtle">—</span> : <span class={`${badge} ${cellCls[c.state]}`}>
                   {c.state === 'scheduled' ? c.label : c.state === 'blocked' ? t(lang, 'admin.console.availBlocked') : t(lang, 'admin.console.availFree')}
-                </span>
+                </span>}
               </li>
             ))}
           </ul>
@@ -73,9 +73,9 @@ const cellCls = { scheduled: badgeScheduled, available: badgeActive, blocked: ba
               </td>
               {row.cells.map((c) => (
                 <td class="px-2 py-2.5 text-center">
-                  <span title={c.label} class={`${badge} ${cellCls[c.state]}`}>
+                  {c.state === 'none' ? <span class="text-ink-subtle">—</span> : <span title={c.label} class={`${badge} ${cellCls[c.state]}`}>
                     {c.state === 'scheduled' ? c.label : c.state === 'blocked' ? t(lang, 'admin.console.availBlocked') : t(lang, 'admin.console.availFree')}
-                  </span>
+                  </span>}
                 </td>
               ))}
             </tr>

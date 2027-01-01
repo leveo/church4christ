@@ -4,6 +4,7 @@
 //
 // Campus: a plan, its needs and its assignments belong together by their ids. Writes give a new row the
 // campus of the plan, and plan pages read and count by plan, so a row with another campus is not missed.
+// Which teams fit a plan follows from its service type, because an older plan can name another campus.
 //
 // Authorization invariant: every write that touches a position re-derives the
 // team from position_id server-side (canEditPosition) — never trust form-posted
@@ -180,7 +181,8 @@ export async function setPlanPosition(
        SELECT plans.campus_id, plans.id, pos.id, CAST(?3 AS INTEGER), CAST(?4 AS INTEGER)
        FROM plans
        JOIN positions pos ON pos.id = ?2 AND pos.deleted_at IS NULL
-       JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL AND tm.campus_id = plans.campus_id
+       JOIN service_types fit ON fit.id = plans.service_type_id
+       JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL AND tm.campus_id = fit.campus_id${inCampus(db, 'tm.campus_id')}
        WHERE plans.id = ?1 AND plans.deleted_at IS NULL${inCampus(db, 'plans.campus_id')}
        ON CONFLICT(plan_id, position_id) DO UPDATE SET campus_id = excluded.campus_id,
          needed = excluded.needed, open_signup = excluded.open_signup`,
@@ -311,7 +313,7 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
        SELECT plans.campus_id, pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'U', CAST(?4 AS TEXT)
        FROM plan_positions pp
        JOIN plans ON plans.id = pp.plan_id AND plans.deleted_at IS NULL
-       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${IN_TEAM} AND ${TAKEN} < pp.needed
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${slotInTeam(db)} AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET campus_id = excluded.campus_id, status = 'U', decline_reason = NULL, responded_at = NULL, notified_at = NULL,
                      is_signup = 0, assigned_by = excluded.assigned_by, deleted_at = NULL
@@ -325,16 +327,17 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
 
 /**
  * The person is in the team of the position, active, and in the campus of the team, which is the
- * campus of the plan. Needs the unscoped database.
+ * campus of the service type: an older plan can name another campus. For the unscoped database.
  */
-const inTeam = (plan: string, position: string, person: string) => `EXISTS (SELECT 1 FROM positions own
-              JOIN teams tm ON tm.id = own.team_id AND tm.deleted_at IS NULL
-              JOIN plans fit ON fit.id = ${plan} AND fit.campus_id = tm.campus_id
+const inTeam = (db: AppDb, plan: string, position: string, person: string) => `EXISTS (SELECT 1 FROM positions own
+              JOIN teams tm ON tm.id = own.team_id AND tm.deleted_at IS NULL${inCampus(db, 'tm.campus_id')}
+              JOIN plans date ON date.id = ${plan}
+              JOIN service_types fit ON fit.id = date.service_type_id AND fit.campus_id = tm.campus_id
               JOIN team_members mine ON mine.team_id = tm.id AND mine.person_id = ${person}
               JOIN people p ON p.id = mine.person_id AND p.active = 1 AND p.deleted_at IS NULL
               JOIN campus_memberships cm ON cm.person_id = p.id AND cm.campus_id = tm.campus_id AND cm.active = 1
               WHERE own.id = ${position} AND own.deleted_at IS NULL)`;
-const IN_TEAM = inTeam('?1', '?2', '?3');
+const slotInTeam = (db: AppDb) => inTeam(db, '?1', '?2', '?3');
 
 /**
  * Who can be put on a date: an active member of the position's team, in the campus of the plan. The
@@ -344,7 +347,7 @@ const IN_TEAM = inTeam('?1', '?2', '?3');
 export async function canBeAssigned(db: AppDb, planId: number, positionId: number, personId: number): Promise<boolean> {
   if (Math.max(planId, positionId, personId) > MAX_ID) return false;
   return (await unscopedDatabase(db)
-    .prepare(`SELECT 1 AS yes FROM plans WHERE plans.id = ?1${inCampus(db, 'plans.campus_id')} AND ${IN_TEAM}`)
+    .prepare(`SELECT 1 AS yes FROM plans WHERE plans.id = ?1${inCampus(db, 'plans.campus_id')} AND ${slotInTeam(db)}`)
     .bind(planId, positionId, personId)
     .first()) !== null;
 }
@@ -416,7 +419,7 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
   const state = await all
     .prepare(
       `SELECT pos.team_id AS team_id, pp.needed AS needed, pp.open_signup AS open_signup,
-              CASE WHEN ${IN_TEAM} THEN 1 ELSE 0 END AS is_member,
+              CASE WHEN ${slotInTeam(db)} THEN 1 ELSE 0 END AS is_member,
               (SELECT COUNT(*) FROM roster_assignments
                WHERE plan_id = ?1 AND position_id = ?2 AND status != 'D' AND deleted_at IS NULL) AS taken,
               (SELECT COUNT(*) FROM roster_assignments
@@ -444,7 +447,7 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
        FROM plan_positions pp
        JOIN plans ON plans.id = pp.plan_id AND plans.deleted_at IS NULL
        WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND pp.open_signup = 1
-         AND ${IN_TEAM} AND ${TAKEN} < pp.needed
+         AND ${slotInTeam(db)} AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET campus_id = excluded.campus_id, status = 'C', is_signup = 1, decline_reason = NULL,
                      responded_at = datetime('now'), deleted_at = NULL`,
@@ -525,7 +528,7 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
        JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL
        ${tmJ.joins}
        WHERE pp.open_signup = 1 AND plans.plan_date >= ?1${inCampus(db, 'plans.campus_id')}
-         AND ${inTeam('plans.id', 'pos.id', '?2')}
+         AND ${inTeam(db, 'plans.id', 'pos.id', '?2')}
          AND (SELECT COUNT(*) FROM roster_assignments ra
               WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                 AND ra.status != 'D' AND ra.deleted_at IS NULL) < pp.needed
@@ -553,7 +556,8 @@ export interface AvailPlan {
 }
 
 export interface AvailCell {
-  state: 'scheduled' | 'available' | 'blocked';
+  /** 'none' for somebody who does not belong to the campus now: nothing about when they can serve. */
+  state: 'scheduled' | 'available' | 'blocked' | 'none';
   label: string; // scheduled position name, or blockout time/reason
 }
 
@@ -581,8 +585,9 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
        JOIN plan_positions ON plan_positions.plan_id = plans.id
        JOIN positions ON positions.id = plan_positions.position_id
          AND positions.team_id = ?1 AND positions.deleted_at IS NULL
-       JOIN teams ON teams.id = positions.team_id AND teams.campus_id = plans.campus_id${inCampus(db, 'teams.campus_id')}
-       WHERE plans.plan_date >= ?2 AND plans.deleted_at IS NULL
+       JOIN service_types fit ON fit.id = plans.service_type_id
+       JOIN teams ON teams.id = positions.team_id AND teams.campus_id = fit.campus_id${inCampus(db, 'teams.campus_id')}
+       WHERE plans.plan_date >= ?2 AND plans.deleted_at IS NULL${inCampus(db, 'plans.campus_id')}
        ORDER BY plans.plan_date LIMIT 4`,
     )
     .bind(teamId, fromDate)
@@ -604,6 +609,7 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
 
   const planIds = plans.map((p) => p.id);
   const memberIds = members.map((m) => m.person_id);
+  const hereIds = members.filter((m) => !Number(m.left_campus)).map((m) => m.person_id);
   const planPh = planIds.map(() => '?').join(',');
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
 
@@ -621,7 +627,7 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
         .bind(...planIds, ...chunk)
         .all<{ plan_id: number; person_id: number; position_name: string }>(),
     ),
-    queryInChunks(memberIds, (marks, chunk) =>
+    queryInChunks(hereIds, (marks, chunk) =>
       db
         .prepare(
           `SELECT person_id, start_date, end_date, start_time, end_time, reason
@@ -639,6 +645,7 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
     cells: plans.map((p): AvailCell => {
       const sched = assignments.find((a) => a.plan_id === p.id && a.person_id === m.person_id);
       if (sched) return { state: 'scheduled', label: sched.position_name };
+      if (Number(m.left_campus)) return { state: 'none', label: '' };
       const blocked = blockouts.find(
         (b) => b.person_id === m.person_id && b.start_date <= p.plan_date && b.end_date >= p.plan_date,
       );
@@ -740,9 +747,10 @@ export async function getPlan(db: AppDb, id: number, locale: Locale): Promise<Pl
     .prepare(
       `SELECT ra.id AS assignment_id, ra.position_id, ra.person_id,
               people.display_name AS person_name, ra.status, ra.decline_reason, ra.is_signup,
-              ${leftCampus('ra.person_id', 'plans.campus_id')} AS left_campus
+              ${leftCampus('ra.person_id', 'fit.campus_id')} AS left_campus
        FROM roster_assignments ra
        JOIN plans ON plans.id = ra.plan_id
+       JOIN service_types fit ON fit.id = plans.service_type_id
        JOIN people ON people.id = ra.person_id
        WHERE ra.plan_id = ? AND ra.deleted_at IS NULL
        ORDER BY ra.id`,

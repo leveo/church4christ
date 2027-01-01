@@ -134,9 +134,9 @@ describe('teamDb', () => {
     });
 
     it('createTeam writes i18n names (zh optional → en fallback)', async () => {
-      const id = await createTeam(env.DB, { ministryId: 2, nameEn: 'Stream Team' });
+      const id = (await createTeam(env.DB, { ministryId: 2, nameEn: 'Stream Team' }))!;
       expect((await getTeam(env.DB, id, 'zh'))!.name).toBe('Stream Team');
-      const id2 = await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', nameZh: '招待' });
+      const id2 = (await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', nameZh: '招待' }))!;
       expect((await getTeam(env.DB, id2, 'zh'))!.name).toBe('招待');
       expect((await getTeam(env.DB, id2, 'en'))!.ministry_name).toBeNull();
     });

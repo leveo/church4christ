@@ -11,6 +11,8 @@
 // adapted to church-cms's i18n companion tables (no name/category columns on
 // teams; localized names in *_i18n) and slug-keyed ministries.
 import type { AppDb } from './appDb';
+import { unscopedDatabase } from './campusScope';
+import { staffCampusDb } from './staffCampus';
 import { addMember } from './teamDb';
 import { i18nJoin, type Locale } from './db';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
@@ -425,12 +427,12 @@ function slugify(name: string): string {
     .slice(0, 40);
 }
 
-/** A slug not yet taken (appends -2, -3, … on collision). */
+/** A slug not yet taken in any campus (appends -2, -3, … on collision). */
 async function uniqueSlug(db: AppDb, base: string): Promise<string> {
   const root = base || 'ministry';
   let candidate = root;
   for (let n = 2; ; n++) {
-    const hit = await db.prepare(`SELECT 1 AS x FROM ministries WHERE slug = ?`).bind(candidate).first<{ x: number }>();
+    const hit = await unscopedDatabase(db).prepare(`SELECT 1 AS x FROM ministries WHERE slug = ?`).bind(candidate).first<{ x: number }>();
     if (!hit) return candidate;
     candidate = `${root}-${n}`;
   }
@@ -441,7 +443,8 @@ async function uniqueSlug(db: AppDb, base: string): Promise<string> {
  * membership, and — only for a weekly frequency (Sun/Sat) with autoGenerate — a
  * matching service type and 8 weeks of plans with the position needs applied.
  * Returns the new ministry id, or null, with nothing created, when the named leader
- * cannot join the team (any more).
+ * cannot join the team (any more). Everything belongs to one campus: All campuses needs a
+ * campus first (CampusRequiredError).
  *
  * D1 has no cross-statement transaction here, so the inserts run SEQUENTIALLY; a
  * mid-way failure can leave a partial ministry, which an admin can clean up. This
@@ -452,6 +455,7 @@ export async function createMinistryFromWizard(
   input: MinistryWizardInput,
   now: Date = new Date(),
 ): Promise<number | null> {
+  db = await staffCampusDb(db);
   const enName = anyName(input.name_en, input.name_zh, input.extra?.names);
   const slug = await uniqueSlug(db, slugify(enName));
 

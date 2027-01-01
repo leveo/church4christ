@@ -65,7 +65,7 @@ describe('ministries', () => {
 
 describe('teams, service types, and custom pages', () => {
   it('creates a team with extra-language names', async () => {
-    const id = await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', extraNames: { pt: 'Recepcionistas', ko: '' } });
+    const id = (await createTeam(env.DB, { ministryId: null, nameEn: 'Ushers', extraNames: { pt: 'Recepcionistas', ko: '' } }))!;
     const map = await loadExtraI18n(env.DB, 'team_i18n', 'team_id', ['name']);
     expect(map.get(String(id))).toEqual({ pt: { name: 'Recepcionistas' } });
   });

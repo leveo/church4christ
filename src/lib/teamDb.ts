@@ -14,13 +14,14 @@
 // the target team (via SessionUser.leaderTeamIds or planDb.canEditPosition)
 // before invoking a mutation here.
 import { adultBirthday, adultSql } from './adultRule';
-import { inCampus, unscopedDatabase } from './campusScope';
+import { campusIdForDatabase, inCampus, scopeDatabase, unscopedDatabase } from './campusScope';
 import type { AppDb, AppStatement, SnapshotBackend } from './appDb';
 import { i18nJoin, type Locale } from './db';
 import { todayInTz, CHURCH_TZ } from './dates';
 import type { SupportedLocale } from './locales';
 import { loadExtraI18n, saveExtraI18n, type ExtraTexts } from './i18nExtras';
 import { leftCampus, listPlans, type PlanListRow } from './planDb';
+import { recordCampusDb, staffCampusDb } from './staffCampus';
 import { compareText, integerList, queryInChunks } from './sqlIn';
 
 const TZ = CHURCH_TZ;
@@ -94,14 +95,19 @@ async function upsertServiceTypeI18n(db: AppDb, id: number, locale: Locale, name
     .run();
 }
 
-/** Create (id null) or update a service type + its i18n names. Returns the id. */
+/**
+ * Create (id null) or update a service type + its i18n names. Returns the id. Under All campuses, one that
+ * exists keeps its campus, and a new one needs a campus first (CampusRequiredError).
+ */
 export async function saveServiceType(db: AppDb, id: number | null, input: ServiceTypeInput): Promise<number> {
+  db = id ? await recordCampusDb(db, 'service_types', id) : await staffCampusDb(db);
   let stId = id;
   if (stId) {
-    await db
+    const saved = await db
       .prepare(`UPDATE service_types SET start_time = ?1, end_time = ?2, sort = ?3, deleted_at = NULL WHERE id = ?4`)
       .bind(input.startTime, input.endTime, input.sort, stId)
       .run();
+    if (saved.meta.changes === 0) return stId; // not in the selected campus
   } else {
     const row = await db
       .prepare(`INSERT INTO service_types (start_time, end_time, sort) VALUES (?1, ?2, ?3) RETURNING id`)
@@ -250,6 +256,7 @@ export interface MinistryOption {
   id: number;
   name: string;
   category: string;
+  campus_id: number;
 }
 
 /** Active ministries as select options (id + localized name), in sort order. */
@@ -257,7 +264,8 @@ export async function listMinistryOptions(db: AppDb, locale: Locale): Promise<Mi
   const minJ = i18nJoin('ministry_i18n', 'min', 'ministry_id', ['name'], locale);
   const { results } = await db
     .prepare(
-      `SELECT min.id AS id, COALESCE(min_l.name, min_d.name) AS name, min.category AS category
+      `SELECT min.id AS id, COALESCE(min_l.name, min_d.name) AS name, min.category AS category,
+              min.campus_id AS campus_id
        FROM ministries min
        ${minJ.joins}
        WHERE min.active = 1 AND min.deleted_at IS NULL
@@ -276,9 +284,22 @@ export interface CreateTeamArgs {
   sort?: number;
 }
 
-/** Create a team + its i18n names (en required; zh only when provided). Returns the id. */
-export async function createTeam(db: AppDb, args: CreateTeamArgs): Promise<number> {
+/**
+ * Create a team + its i18n names (en required; zh only when provided), in the campus of its
+ * ministry. Without a ministry, All campuses needs a campus first (CampusRequiredError). Returns
+ * the id, or null when the ministry is not among those of `db`.
+ */
+export async function createTeam(db: AppDb, args: CreateTeamArgs): Promise<number | null> {
   const { ministryId, nameEn, nameZh = null, sort = 0 } = args;
+  if (ministryId === null) db = await staffCampusDb(db);
+  else {
+    const campusId = ministryId > 2_147_483_647 ? null : await db
+      .prepare('SELECT campus_id FROM ministries WHERE id = ? AND deleted_at IS NULL')
+      .bind(ministryId)
+      .first<number>('campus_id');
+    if (campusId === null) return null;
+    if (campusIdForDatabase(db) === null) db = scopeDatabase(db, Number(campusId));
+  }
   const created = await db
     .prepare(`INSERT INTO teams (ministry_id, sort) VALUES (?, ?) RETURNING id`)
     .bind(ministryId, sort)
@@ -338,13 +359,17 @@ const auditDetail = (teamId: number): string => JSON.stringify({ teamId });
 const lockTeam = (db: AppDb, teamId: number): AppStatement =>
   unscopedDatabase(db).prepare(`UPDATE teams SET sort = sort WHERE id = ?${inCampus(db, 'campus_id')}`).bind(teamId);
 
-/** PostgreSQL: the profile and its campuses stay as they are until the change is saved. D1 runs one change at a time. */
+/**
+ * The first statements of a change in a team. D1 runs one change at a time. On PostgreSQL the
+ * change waits here for others of the same person, and the next statements see what those saved.
+ * An UPDATE locks its row first and then, in a trigger, the number of the person; so this does the
+ * same with the profile. Whoever changes a campus membership takes that second lock too.
+ */
 const lockPerson = (db: AppDb, personId: number): AppStatement[] => (db.supportsRowLocks
   ? [
-      // First the lock that the triggers on these tables take, so that everybody waits in the same order.
+      unscopedDatabase(db).prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+      unscopedDatabase(db).prepare('SELECT id FROM people WHERE id = ? FOR KEY SHARE').bind(personId),
       unscopedDatabase(db).prepare('SELECT pg_advisory_xact_lock(CAST(? AS BIGINT))').bind(personId),
-      unscopedDatabase(db).prepare('SELECT id FROM people WHERE id = ? FOR SHARE').bind(personId),
-      unscopedDatabase(db).prepare('SELECT campus_id FROM campus_memberships WHERE person_id = ? FOR SHARE').bind(personId),
     ]
   : []);
 
@@ -482,10 +507,9 @@ export async function getTeamCandidate(
 
 /** Only an active person who belongs to the campus of the team becomes its leader. */
 export async function setTeamLeader(db: AppDb, teamId: number, personId: number, isLeader: boolean): Promise<void> {
-  await unscopedDatabase(db)
+  await db.batch([...lockPerson(db, personId), unscopedDatabase(db)
     .prepare(`UPDATE team_members SET is_leader = ? WHERE team_id = ? AND person_id = ?${ofTeam(db)}${isLeader ? ` AND ${canJoin('team_members.person_id', 'team_members.team_id', true)}` : ''}`)
-    .bind(isLeader ? 1 : 0, teamId, personId)
-    .run();
+    .bind(isLeader ? 1 : 0, teamId, personId)]);
 }
 
 export interface PositionRow {
@@ -711,7 +735,8 @@ export async function decideApplication(
     .first<{ person_id: number; team_id: number }>();
   if (!row) return null;
 
-  const statements = approve ? lockPerson(db, row.person_id) : [];
+  // The team too, so that an application is not approved for a team that is archived at the same moment.
+  const statements = approve ? [...lockPerson(db, row.person_id), lockTeam(db, row.team_id)] : [];
   const decision = statements.length;
   statements.push(all
     .prepare(
@@ -935,9 +960,10 @@ export async function getMatrix(
       .prepare(
         `SELECT ra.id AS id, ra.plan_id AS plan_id, ra.position_id AS position_id,
                 ra.person_id AS person_id, people.display_name AS person_name, ra.status AS status,
-                ${leftCampus('ra.person_id', 'plans.campus_id')} AS left_campus
+                ${leftCampus('ra.person_id', 'fit.campus_id')} AS left_campus
          FROM roster_assignments ra
          JOIN plans ON plans.id = ra.plan_id
+         JOIN service_types fit ON fit.id = plans.service_type_id
          JOIN people ON people.id = ra.person_id
          WHERE ra.plan_id IN (${placeholders}) AND ra.deleted_at IS NULL
          ORDER BY ra.id`,

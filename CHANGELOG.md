@@ -62,11 +62,13 @@ than published to npm.
   audit history, in the campus of the team. People are assigned to a date from the active members of the team in its campus, on the
   matrix and on the page of a plan; the page gives the reason when nobody was assigned, and dates that people already have stay.
   Schedules are changed by staff with the Serve grant and by the leaders of the team. With several campuses, service dates, needed
-  positions, assignments and team members belong to the campus of their schedule or team, also while All campuses is selected. People
-  whose campus membership has ended stay listed for those who manage the team, with a note and a button to remove them. The number of
-  pending applications agrees with the list, and the serving report lists people with equal numbers by name.
+  positions, assignments and team members belong to the campus of their schedule or team, also while All campuses is selected.
+  A new team belongs to the campus of its ministry; the pages ask for a campus before a team without a ministry, a new ministry or a new
+  service type is created, and keep what was typed. People whose campus membership has ended stay listed for those who manage the team,
+  with a note and without contact details or blockout dates, and can be removed. The number of pending applications agrees with the list, and the serving report lists people with equal numbers by name.
   Cancelling the question about a young leader of a new ministry keeps what was typed. The new texts were translated with AI help.
-  Operator impact: no database migration and no new setting. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
+  Operator impact: no database migration and no new setting. Churches with several campuses should check older teams and dates with the queries
+  in the upgrade notes. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
 - **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
   **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
   was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave

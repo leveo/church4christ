@@ -238,7 +238,7 @@ describe('a new ministry', () => {
   });
 
   it('lists the people of its campus, and an adult leader can create one', async () => {
-    const list = await (await get('/admin/ministries?tab=new', await as('super administrator, all campuses'))).text();
+    const list = await (await get('/admin/ministries?tab=new', await as('staff with Serve'))).text();
     expect(list).toContain(`<option value="${ADA}"`);
     expect(list).not.toContain(`<option value="${NORA}"`);
     const create = async () => where(await post('/admin/ministries?tab=new', '_action=createMinistry&name_en=Leader+Ministry&category=care&frequency=irregular&confirm=1', await as('leader')));

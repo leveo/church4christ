@@ -42,11 +42,13 @@ rule. When nobody was assigned, the page gives the reason and no email is sent. 
 the leaders of the team. Dates that a person already has stay when they leave the team: they can still be seen, confirmed, declined and removed.
 
 **When somebody leaves the campus.** People who are in a team or on a date, and whose membership in the campus has ended, stay in the
-list of those who manage the team, with the note *not in this campus now* and without contact details. They keep their place until
+list of those who manage the team, with the note *not in this campus now* and without contact details or blockout dates. They keep their place until
 somebody removes them on the page of the plan or of the team.
 
 **With several campuses.** A schedule, its positions and the people on it belong to one campus. This also holds while **All campuses**
-is selected. The [upgrade notes](../upgrade.md#serving-teams) explain how to check entries that were made earlier.
+is selected. A new team belongs to the campus of its ministry. While **All campuses** is selected, the pages ask for a campus before you
+create a team without a ministry, a new ministry or a new service type. Nothing is saved without one, and the page keeps what you typed.
+The [upgrade notes](../upgrade.md#serving-teams) explain how to check entries that were made earlier.
 
 ![The scheduling matrix](../images/serve/matrix.png)
 

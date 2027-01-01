@@ -141,7 +141,7 @@ const serviceTime =
 // Teams the viewer may edit: admins every team, leaders their own — this drives
 // the assign pickers, the needs editors, and the add-position form (teams the
 // user leads that aren't on this plan yet can still add needs).
-const campusDb = await recordCampusDb(db, 'plans', planId); // only teams of the campus of the plan fit
+const campusDb = await recordCampusDb(db, 'service_types', plan.service_type_id); // only teams of its campus fit
 const allTeams = await listTeamSummaries(campusDb, locale);
 const editableTeams = allTeams.filter((tm) => hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(tm.id));
 const membersByTeam = new Map(
