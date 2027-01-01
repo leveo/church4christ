@@ -1111,7 +1111,43 @@ with the normal migrate command, even if they already ran a later number.
   authorized again for v1.9.1 must then be authorized once more, and Google Classroom connections only if you want
   the email suggestions. Back up the database before you upgrade, and prefer a fix in this version to going back.
 
-## Unreleased changes after 1.9.2
+## Upgrading 1.9.2 to 1.9.3
+
+**Every church should update soon.** Sign-up, group and newcomer records work better, and several pages show fewer
+contact details.
+
+Version 1.9.3 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
+the minimum. On a day without a children's program:
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+2. **If you use Giving,** let queued annual statements finish first; see
+   [Giving](#giving-pledges-and-mission-trips-under-all-campuses).
+3. **Get the 1.9.3 source** and run `npm ci`.
+4. **Apply the migration before you deploy.** First check that the command will reach the right database, as in
+   [section 4](#4-apply-the-reviewed-production-upgrade). It applies every file your database does not have yet, in the
+   right order:
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0060_signup_email_guard.sql`. Check that the command lists it:
+     the setup doctor does not notice a missing migration on D1.
+   - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
+     `0054_signup_email_guard.sql`.
+5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site,
+   then run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are left.
+   The update is fine if it lists no errors and no warnings.
+6. **Reload** every open staff page.
+7. **Try it:** sign up with an email address that the church does not have yet.
+8. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows).
+9. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
+   **Invite to serve** for suggested volunteers.
+10. **Only with several campuses:** check and correct the records of
+    [groups](#members-and-events-of-groups-in-another-campus) and of
+    [giving, pledges and mission trips](#giving-pledges-and-mission-trips-under-all-campuses).
+11. **Only on Supabase:** read the [corrected backup advice](#backup-and-restore-advice-on-supabase) once.
+
+**Going back to 1.9.2.** Deploy the 1.9.2 code and leave the migration in place. Nothing is lost, and records that you corrected
+stay corrected. The older code stores new records under **All campuses** in the main campus again, and new people may
+get the review message again.
+
+From a version older than 1.9.2, also read the section for each version after yours.
 
 ### Members and events of groups in another campus
 
@@ -1412,7 +1448,8 @@ in its campus, choose a fund, and save.
 
 **What changes.** A sign-up no longer waits for a check that nobody can finish. A new account is compared by its confirmed
 email address only. An address that belongs to a profile, a household or a Planning Center record still goes to review, also
-when the profile is deleted or the address was used in the past. For an address with an account, the code signs the person in.
+when the profile is deleted or the address was used in the past. If the address belongs to an active account in the
+same campus, the code signs the person in. A deactivated account, or one that belongs only to another campus, goes to review.
 
 **People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
 household or Planning Center record has the address. Their old request stays in the database and needs no action.

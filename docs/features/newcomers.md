@@ -11,7 +11,8 @@ without gaining People or console-wide admin access. Only super admins can chang
 fields, and options. Disabling the capability returns 404 for its public and admin routes.
 
 The public form requires explicit contact consent, uses a generic success response, and
-never creates or changes a People record. Staff entry records the consent choice that staff
+never changes an existing People record. For contact details that nobody in the church has yet, it
+creates a new inactive profile, which cannot sign in. Staff entry records the consent choice that staff
 actually received. Answers and notes are rendered as text, not HTML.
 
 ## Rate limiting

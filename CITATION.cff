@@ -12,7 +12,7 @@ authors:
 repository-code: "https://github.com/EquipWorks/church4christ"
 url: "https://church4christ.org"
 license: GPL-3.0-only
-version: 1.9.2
+version: 1.9.3
 date-released: "2026-12-31"
 keywords:
   - church management software
