@@ -12,7 +12,7 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Portugal)</a> · <b>Português (Brasil)</b> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
 <p align="center">
-  <a href="https://church4christ.org/pt-BR/"><b>Site</b></a> ·
+  <a href="https://church4christ.org/pt/"><b>Site</b></a> ·
   <a href="https://demo.church4christ.org">Demonstração ao vivo</a> ·
   <a href="docs/setup.md">Guia de instalação</a> ·
   <a href="https://equipworks.org">EquipWorks</a>

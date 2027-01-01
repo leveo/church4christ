@@ -3043,7 +3043,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.children.pickup.on": "Registar a recolha",
   "admin.children.pickup.onHint": "As famílias recebem um código de recolha, e a saída de cada criança é feita com esse código ou pela equipa.",
   "admin.children.pickup.off": "Apenas check-in",
-  "admin.children.pickup.offHint": "O quiosque regista apenas quem fez o check-in. Não há código para procurar a criança nem saída. Este site não verifica quem vem buscar a criança: a sua igreja entrega as crianças à sua maneira.",
+  "admin.children.pickup.offHint": "O quiosque regista apenas quem fez o check-in. Não há código de recolha nem registo de saída. Este site não verifica quem vem buscar a criança: a sua igreja entrega as crianças à sua maneira.",
   "admin.children.pickup.codes": "Códigos de recolha entregues e ainda não usados: {count}. Se continuar, o quiosque já não os aceitará. Durante pelo menos 12 horas após o check-in, o separador Hoje mostra esses códigos para a equipa verificar pessoalmente.",
   "admin.children.pickup.confirm": "Parar de registar a recolha",
   "admin.children.kiosk.heading": "Link do quiosque",

@@ -26,7 +26,8 @@ than published to npm.
   European Portuguese, the 13th interface language. Churches that offer Portuguese keep their Brazilian texts and settings: a migration moves
   everything that was saved, and old `/pt/` addresses, private links, sign-in links and open forms still arrive. European
   Portuguese is off until an administrator turns it on. It is an AI-assisted first version and needs a native speaker's review.
-  In Brazilian Portuguese a church location is now an "unidade". Lists of languages, such as the one in the
+  In Brazilian Portuguese a church location is now an "unidade", Learning is "Cursos", a prayer sheet is a "lista de pedidos de
+  oração", a donor is a "doador", and the pickup code is the "código para buscar a criança". Lists of languages, such as the one in the
   profile, now show each language's own name. Operator impact: apply D1 migration `0061_pt_br_locale.sql` or Supabase migration
   `0055_pt_br_locale.sql`, **deploy right after it**, and do not edit content in between. In import files `pt` now means European
   Portuguese. See the [upgrade notes](docs/upgrade.md#portuguese-becomes-two-languages).
