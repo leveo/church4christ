@@ -2,7 +2,7 @@
 // a person, nobody is signed in, and staff see that it may be somebody they know. Through the pages of the built
 // site, on D1 (test/e2e) and PostgreSQL (test/e2e-pg). Made-up data.
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
@@ -71,13 +71,14 @@ class Visitor {
   async submit(path: string, body: string) { return this.request(path, body); }
 
   /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
-  async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string }): Promise<string> {
+  async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string; fields?: Array<[string, string]> }): Promise<string> {
     const path = `/en/register/${eventId}`;
     if (guest.campus) this.cookies.set(CAMPUS_COOKIE, guest.campus);
     const review = await (await this.submit(path, form([
       ...hidden(await this.page(path), path).filter(([name]) => name !== 'step' && !name.startsWith('person_id_')),
       ['step', 'review'], ['name', guest.name ?? 'Typed Name'], ['email', guest.email],
       ...(guest.ticket ? [['ticket_0', String(guest.ticket)] as [string, string]] : []),
+      ...(guest.fields ?? []),
       ...(guest.family ?? []).map((name, index) => [`person_name_${index + 1}`, name] as [string, string]),
     ]))).text();
     const fields = hidden(review, '/api/identity/continuation/start').filter(([name]) => name !== 'step');
@@ -177,6 +178,12 @@ async function hint(eventId: number, as: { cookie: string }, suffix = ''): Promi
   const html = /<div class="text-xs text-ink-muted" data-known-address[\s\S]*?<\/div>/.exec(await response.text())?.[0];
   return html ? { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() } : null;
 }
+
+/** A known guest of a paid event is sent to the office; anybody else waits while the place is taken. */
+const PAID_ANSWERS: Record<string, (eventId: number, reason: string) => string[]> = {
+  'a known': () => ['/en/identity/continue?error=office'],
+  'an unknown': (eventId, reason) => ['/en/identity/continue?error=waiting', `/en/register/${eventId}?error=${reason}`],
+};
 
 export function guestRegistrationCases(postgres: boolean) {
   describe('guest registration with an address the church knows', { timeout: 30_000 }, () => {
@@ -374,6 +381,108 @@ export function guestRegistrationCases(postgres: boolean) {
       for (const campus of ['north', 'all']) {
         const shown = await hint(eventId, await superAdmin(), `?campus=${campus}`);
         expect(shown?.text ?? null).toBe(who === 'a known' ? `${HINT} Household: North Home` : null);
+      }
+    });
+
+    // Up to 1.9.3, guests of an event of another campus were stored under the main campus. They still hold their places.
+    describe.each(['a known', 'an unknown'])('counts the earlier registrations of an event of another campus: %s guest', (who) => {
+      beforeEach(northCampus);
+      const email = async () => { const to = address('later'); if (who === 'a known') await staffAdds(to); return to; };
+      let old: number[] = [];
+      const earlier = async (eventId: number, guest: { status?: string; people?: number; ticket?: number } = {}) => {
+        const key = crypto.randomUUID(); const people = guest.people ?? 1;
+        await run(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, submission_key, party_size, campus_id, created_at)
+          VALUES (?1, 'Earlier Guest', 'earlier@example.test', ?2, 0, 'usd', ?3, ?4, 1, '2026-01-01 00:00:00')`, eventId, guest.status ?? 'confirmed', key, people);
+        const [{ id }] = await all<{ id: number }>('SELECT id FROM registrations WHERE submission_key = ?1', key);
+        for (let sort = 0; sort < people; sort++) await run("INSERT INTO reg_attendees (registration_id, sort, name, ticket_type_id, campus_id) VALUES (?1, ?2, 'Earlier Guest', ?3, 1)", id, sort, guest.ticket ?? null);
+        old.push(Number(id));
+      };
+      beforeEach(() => { old = []; });
+      const later = async (eventId: number) => (await registrations(eventId)).filter((row) => !old.includes(Number(row.id)));
+      const start = async (eventId: number, guest: { family?: string[]; ticket?: number; fields?: Array<[string, string]> } = {}) => {
+        const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email: await email(), campus: 'north', ...guest })); return { visitor, code };
+      };
+      const campuses = async (eventId: number) => {
+        const ids = (await later(eventId)).map((row) => Number(row.id)).join(); const found: Record<string, number[]> = {};
+        const people = `SELECT id FROM reg_attendees WHERE registration_id IN (${ids})`;
+        for (const [table, where] of [['registrations', `id IN (${ids})`], ['reg_attendees', `registration_id IN (${ids})`], ['reg_answers', `registration_id IN (${ids})`], ['reg_attendee_answers', `attendee_id IN (${people})`],
+          ...(postgres ? [['church_private.stripe_checkout_requests', `registration_id IN (${ids})`]] : [])]) {
+          found[table] = (await all<{ campus_id: number }>(`SELECT campus_id FROM ${table} WHERE ${where}`)).map((row) => Number(row.campus_id));
+        }
+        return found;
+      };
+      const tickets = async (eventId: number, price: number) => {
+        const [small, large] = [eventId * 10, eventId * 10 + 1];
+        for (const [id, label, capacity] of [[small, 'Small', 1], [large, 'Large', null]] as const) {
+          await run('INSERT INTO reg_ticket_types (id, event_id, price_cents, capacity, sort, active, campus_id) VALUES (?1, ?2, ?3, ?4, 0, 1, 7)', id, eventId, price, capacity);
+          await run("INSERT INTO reg_ticket_type_i18n (ticket_type_id, locale, label, campus_id) VALUES (?1, 'en', ?2, 7)", id, label);
+        }
+        return { small, large };
+      };
+      const FULL = (eventId: number, reason = 'full') => `/en/register/${eventId}?error=${reason}`;
+
+      it('refuses the next guest when the event is full, and a group that does not fit', async () => {
+        const single = await newEvent({ campus: 7, capacity: 1 }); const one = await start(single); await earlier(single);
+        expect(await one.visitor.enter(one.code)).toBe(FULL(single)); expect(await later(single)).toEqual([]);
+        const group = await newEvent({ campus: 7, capacity: 3 }); const two = await start(group, { family: ['Kid One'] }); await earlier(group, { people: 2 });
+        expect(await two.visitor.enter(two.code)).toBe(FULL(group, 'not_enough')); expect(await later(group)).toEqual([]);
+      });
+
+      it('puts the next guest on the waiting list, behind the people who wait', async () => {
+        const eventId = await newEvent({ campus: 7, capacity: 1, waitlist: true }); const next = await start(eventId);
+        await earlier(eventId); await earlier(eventId, { status: 'waitlist' });
+        expect(await next.visitor.enter(next.code)).toMatch(MANAGE);
+        expect(await later(eventId)).toMatchObject([{ status: 'waitlist' }]);
+        expect(await campuses(eventId)).toMatchObject({ registrations: [7], reg_attendees: [7] });
+      });
+
+      it('keeps the limit of a ticket type', async () => {
+        const eventId = await newEvent({ campus: 7, capacity: 10 }); const { small, large } = await tickets(eventId, 0);
+        const next = await start(eventId, { ticket: small }); await earlier(eventId, { ticket: small });
+        expect(await next.visitor.enter(next.code)).toBe(FULL(eventId, 'sold_out')); expect(await later(eventId)).toEqual([]);
+        const other = await start(eventId, { ticket: large }); expect(await other.visitor.enter(other.code)).toMatch(MANAGE);
+        expect(await campuses(eventId)).toMatchObject({ registrations: [7], reg_attendees: [7] });
+      });
+
+      it('gives the last place to one of two guests at once, and once to the same code', async () => {
+        const eventId = await newEvent({ campus: 7, capacity: 2 }); await earlier(eventId);
+        for (const [id, scope] of [[eventId * 10 + 1, 'registration'], [eventId * 10 + 2, 'attendee']] as const) {
+          await run("INSERT INTO reg_questions (id, event_id, sort, type, required, scope, campus_id) VALUES (?1, ?2, 1, 'text', 1, ?3, 7)", id, eventId, scope);
+          await run("INSERT INTO reg_question_i18n (question_id, locale, label, campus_id) VALUES (?1, 'en', 'Question', 7)", id);
+        }
+        const fields: Array<[string, string]> = [[String(eventId * 10 + 1), 'By bus'], [`pq_0_${eventId * 10 + 2}`, 'No nuts']];
+        const [one, two] = [await start(eventId, { fields }), await start(eventId, { fields })]; const again = [new Visitor(one.visitor), new Visitor(two.visitor)];
+        const places = await Promise.all([one.visitor.enter(one.code), two.visitor.enter(two.code)]);
+        expect(places.filter((place) => MANAGE.test(place)), places.join()).toHaveLength(1); expect(places).toContain(FULL(eventId));
+        const winner = places[0] === FULL(eventId) ? 1 : 0;
+        expect(await again[winner].enter([one.code, two.code][winner])).toContain('/en/register/done?ok=1');
+        expect(await later(eventId)).toHaveLength(1);
+        expect(await campuses(eventId)).toMatchObject({ registrations: [7], reg_attendees: [7], reg_answers: [7], reg_attendee_answers: [7] });
+      });
+
+      if (postgres) {
+        it('keeps the limits of a paid event', async () => {
+          // Stands in for Stripe: nothing leaves this computer.
+          const sent: string[] = [];
+          vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
+            expect(String(url)).toBe('https://api.stripe.com/v1/checkout/sessions'); const id = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`; sent.push(id);
+            return Response.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
+          });
+          try {
+            const single = await newEvent({ campus: 7, capacity: 1, price: 1500 }); const typed = await newEvent({ campus: 7, capacity: 10 }); const { small } = await tickets(typed, 1500);
+            for (const [eventId, ticket, reason] of [[single, undefined, 'full'], [typed, small, 'sold_out']] as const) {
+              const next = await start(eventId, { ticket }); await earlier(eventId, { ticket });
+              expect(PAID_ANSWERS[who](eventId, reason)).toContain(await next.visitor.enter(next.code));
+              expect(await later(eventId), reason).toEqual([]);
+            }
+            expect(sent).toEqual([]);
+            const last = await newEvent({ campus: 7, capacity: 2, price: 1500 }); await earlier(last);
+            const both = [await start(last), await start(last)];
+            await Promise.all(both.map((one) => one.visitor.enter(one.code)));
+            const stored = await later(last); expect(stored).toHaveLength(who === 'a known' ? 0 : 1);
+            if (stored.length) expect(await campuses(last)).toMatchObject({ registrations: [7], reg_attendees: [7], 'church_private.stripe_checkout_requests': [7] });
+          } finally { vi.unstubAllGlobals(); }
+        });
       }
     });
 

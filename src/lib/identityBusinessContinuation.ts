@@ -27,7 +27,6 @@ import {
   type CreatedRegistration, type RegAttendeeInput, type RegEvent, type RegQuestion, type RegStatus,
 } from './regDb';
 import { demandOf, shortfall } from './regAdminCore';
-import { scopeDatabase } from './campusScope';
 import { visibleQuestionIds, type ConditionQuestion } from './regConditions';
 import { sha256Utf8 } from './stripeWebhookInbox';
 import { checkoutParamsTotal, newCheckoutRequestId, parseCheckoutRequestId } from './stripeCheckoutRequests';
@@ -897,7 +896,7 @@ async function completeGuestRegistration(
   const manage = await generateManageToken();
   try {
     const created = readRegistrationInsert(await db.batch([
-      ...registrationInsertStatements(scopeDatabase(db, intent.campus_id), {
+      ...registrationInsertStatements(db, { inEventCampus: true,
         id: registrationId, eventId: child.event_id, personId: null, name: intent.typed_name, email: intent.normalized_email,
         status: 'confirmed', amountCents: 0, currency: child.currency, submissionKey, allowWaitlist: true, answers,
         guard: { now: current, currency: child.currency },
@@ -979,8 +978,9 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
         // free, same currency). When the event is full and has no waitlist nothing
         // is inserted, and the foreign key on registration_id below aborts the
         // whole batch (counter included) - handled in the catch.
-        // Scoped, so that the rows belong to the campus of the event.
-        ...registrationInsertStatements(scopeDatabase(db, intent.campus_id), {
+        // Not scoped: the limits count every registration of the event, also those that up to 1.9.3 were stored under
+        // the main campus. The new rows still get the campus of the event.
+        ...registrationInsertStatements(db, { inEventCampus: true,
           id: registrationId, eventId: child.event_id, personId: auth.personId,
           name: owner.display_name, email: owner.email, status: 'confirmed',
           amountCents: 0, currency: child.currency, submissionKey: `continuation:${input.intentId}`,
@@ -1013,7 +1013,7 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
     // A ticket-typed event bills one line per type at the prices the database holds now.
     const tickets = typedAmount === null ? undefined
       : (await listTicketTypes(db, child.locale, child.event_id, { activeOnly: true })).map((type) => ({ ticketTypeId: type.id, unitAmountCents: type.price_cents, label: type.label }));
-    resolution = await resolveRegistrationCheckoutRequest(scopeDatabase(db, intent.campus_id), { requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
+    resolution = await resolveRegistrationCheckoutRequest(db, { inEventCampus: true, requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
       name: owner.display_name, email: owner.email, amountCents: child.amount_cents, currency: child.currency,
       answers, ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee, index) => ({
         name: attendee.name, personId: index === 0 ? auth.personId : null,

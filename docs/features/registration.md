@@ -204,9 +204,11 @@ A guest without an account confirms the email address with a one-time code befor
 then depends on the address:
 
 - **The church does not have it yet.** The guest gets an account and is signed in.
-- **It belongs to an account that can sign in.** The guest is signed in to that account.
+- **It belongs to an account that can sign in and is an active member of the campus of the event.** The guest is signed in to that
+  account.
 - **The church has it in another way**, for example because staff added or imported the person, from a visitor card, for a
-  household, or for a profile that is deactivated. The registration is stored with the name that was typed. The guest is
+  household, for a profile that is deactivated, or for an account that is not an active member of the campus of the event. The
+  registration is stored with the name that was typed. The guest is
   not signed in, gets no account, and is not linked to anybody. The confirmation email and its private link work as
   usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
 
