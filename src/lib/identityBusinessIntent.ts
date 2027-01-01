@@ -384,7 +384,11 @@ export async function createNewcomerObservationIntent(db: AppDb, env: BusinessEn
       campusId: input.campusId, source: 'newcomer', sourceRecordKey: input.intentId,
       expectedVersion: source.version, sourceDigest: source.sourceDigest,
     });
-  } catch {
+  } catch (error) {
+    // Contact details that need a check are an ordinary outcome; anything else is a fault.
+    if (!(error instanceof Error && error.message === 'identity_source_provisional_contact_review_required')) {
+      logNewcomerIdentityFailure(error);
+    }
     try { await db.batch([
       db.prepare("UPDATE identity_source_records SET state='review',updated_at=datetime('now') WHERE id=?1 AND state='unlinked' AND provisional_person_id IS NULL")
         .bind(source.sourceRecordId),
@@ -434,6 +438,12 @@ export async function createNewcomerObservationIntent(db: AppDb, env: BusinessEn
     createdProvisional: provisional.created };
 }
 
+/** One line for the operator. Only our own codes are written: a database message can contain contact details. */
+function logNewcomerIdentityFailure(error: unknown): void {
+  const code = error instanceof Error && /^identity_[a-z_]+$/.test(error.message) ? error.message : 'unexpected_error';
+  console.error(`newcomer card: identity step failed (${code})`);
+}
+
 /** Whether the card with this id is stored in the campus. */
 export async function newcomerCardStored(db: AppDb, campusId: number, id: string): Promise<boolean> {
   return await scopeDatabase(db, campusId).prepare('SELECT id FROM newcomer_submissions WHERE id=?1')
@@ -452,7 +462,7 @@ export async function storeNewcomerCard(
   if (await stored()) return;
   try {
     if ((await createNewcomerObservationIntent(db, env, input)).status === 'consumed') return;
-  } catch { /* the card itself matters more than its link */ }
+  } catch (error) { logNewcomerIdentityFailure(error); } // the card itself matters more than its link
   if (await stored()) return;
   try {
     await createNewcomerSubmission(scopeDatabase(db, input.campusId), null, 'public', input.intake, {

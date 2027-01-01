@@ -1099,16 +1099,15 @@ export async function findNewcomerDuplicateHints(
             OR (CAST(? AS TEXT) IS NOT NULL AND submission.phone=?))
       ) hints
       ORDER BY kind_order,record_id
-      LIMIT 26
+      LIMIT ${NEWCOMER_DB_LIMITS.duplicateHints}
     `).bind(
       ...binds,
       ...binds,
       inputRow.excludeSubmissionId, inputRow.excludeSubmissionId,
       ...binds,
     ).all<unknown>();
-    const rows = resultRows(result, 26);
-    if (rows.length > NEWCOMER_DB_LIMITS.duplicateHints) throw new NewcomerLimitError();
-    const decoded = rows.map((value) => {
+    // A contact can have any number of cards. People come first, so cards are left out before people.
+    const decoded = resultRows(result, NEWCOMER_DB_LIMITS.duplicateHints).map((value) => {
       const row = plainRow(value, ['kind_order', 'kind', 'record_id', 'status_id']);
       const order = row ? integer(row.kind_order) : null;
       const recordId = row && typeof row.record_id === 'string' ? row.record_id : null;

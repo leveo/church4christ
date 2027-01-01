@@ -28,9 +28,13 @@ link to a person, and staff decide; see [Staff workflow](#staff-workflow).
 
 **Phone numbers** can be typed as at home. The site adds the default country calling code of the
 installation from the [text message settings](../sms.md), which also applies when text messages are
-off. It is 1 (US and Canada) until you change it, so **churches elsewhere should set it**. When the
-number does not clearly fit that country, or the site does not know how numbers are written there, the
-form asks for `+` and the country code.
+off. It is 1 (US and Canada) until you change it, so **churches elsewhere should set it**. The form names
+this code next to the field. When the number does not fit that country, or the site does not know how
+numbers are written there, the form asks for `+` and the country code. It asks the same for a number with
+a country code that contains a slash, and with the codes 39, 52, 55, 57 and 91 for a number written in groups of three,
+three and four, as in North America. A number of another country can still look like one of yours;
+it is then stored with the code named next to the field, so visitors with a number from another country should
+start it with `+`.
 
 ## Several campuses
 
@@ -68,7 +72,7 @@ A card can be assigned to people who belong to the campus of the card: super adm
 Newcomers grant there.
 Phone-only records remain in the handoff workflow.
 
-A card marked **Not linked** belongs to nobody in People yet. Assigning, notes, status and
+A card marked **Not linked** is not connected to a person in People yet; the person may already have a profile. Assigning, notes, status and
 follow-up work as for any card. To link it, open the card and look under **Possible matches**:
 
 - **A person is listed:** open the profile, check that it is the same person, then choose **Link
@@ -85,7 +89,7 @@ follow-up work as for any card. To link it, open the card and look under **Possi
 - **Nobody is found in People:** choose **Create visitor in People**. The button needs an email address on
   the card, and it is not shown when the address belongs to a listed profile, also a deleted one. If no
   profile is created, the address may already be in use, often by a profile that is not listed; a super admin
-can check that.
+  can check that.
 
 Opening profiles and creating visitors needs People access. Staff with the Newcomers grant alone ask an
 administrator to do these steps; they can still link a listed person, assign the card and follow up.

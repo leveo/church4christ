@@ -3147,6 +3147,7 @@ export default {
   'newcomers.phone': '电话',
   'newcomers.contactHelp': '请提供电子邮箱或电话号码。',
   'newcomers.errName': '姓名过长，或包含无法使用的字符。',
+  'newcomers.phoneCode': '如果没有填写国家代码，号码会加上 +{code} 保存。',
   'newcomers.errPhone': '请检查号码，或以 + 和国家代码开头，例如 +1 202 555 0147。',
   'newcomers.public.fixErrors': '资料尚未提交。请修正标出的栏位。',
   'newcomers.public.notReceived': '我们没有收到您的资料。请等十分钟后再提交一次。',

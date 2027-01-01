@@ -50,6 +50,7 @@ const sentBefore = async (campusId: number, intentId: string) => {
   return stored();
 };
 if (!available) Astro.response.status = 503;
+const countryCode = available ? await defaultCountryCode(Astro.locals.rawDb) : '';
 if (Astro.request.method === 'POST' && available) {
   const secret = identityVars.NEWCOMER_RATE_LIMIT_SECRET!;
   const campusId = campus!.id;
@@ -61,13 +62,15 @@ if (Astro.request.method === 'POST' && available) {
     const answers: Array<{ fieldId: number; value: string | boolean }> = [];
     for (const field of definition.fields) {
       const value = form[fieldName(field.id)];
-      if (field.type === 'checkbox') answers.push({ fieldId: field.id, value: value === 'true' });
-      else if (value !== undefined && value !== '') answers.push({ fieldId: field.id, value });
+      if (field.type === 'checkbox') {
+        // A required box that was not sent was added after the page was opened, so it is asked, not stored as "no".
+        if (value === 'true' || !field.required) answers.push({ fieldId: field.id, value: value === 'true' });
+      } else if (value !== undefined && value !== '') answers.push({ fieldId: field.id, value });
     }
     const phone = form.phone?.trim() ?? '';
     const parsed = validateNewcomerIntake('public', {
       name: form.name ?? '', email: form.email?.trim() ?? '',
-      phone: phone && internationalPhone(phone, await defaultCountryCode(Astro.locals.rawDb)), locale,
+      phone: phone && internationalPhone(phone, countryCode), locale,
       visitDate: form.visit_date ?? '',
       serviceTypeId: /^\d+$/.test(form.service_type_id ?? '') ? Number(form.service_type_id) : null,
       contactConsent: form.contact_consent === 'true', answers,
@@ -107,7 +110,10 @@ if (Astro.request.method === 'POST' && available) {
 // Kept while the visitor corrects the form, so sending it twice still stores one card.
 const cardToken = form.card || crypto.randomUUID();
 const value = (name: string) => form[name] ?? '';
-const invalid = (name: string) => (messages[name] ? { 'aria-invalid': 'true' as const, 'aria-describedby': `${name}-err` } : {});
+const invalid = (name: string, hint = '') => ({
+  'aria-invalid': messages[name] ? 'true' as const : undefined,
+  'aria-describedby': [hint, messages[name] && `${name}-err`].filter(Boolean).join(' ') || undefined,
+});
 const today = todayInTz();
 ---
 
@@ -135,7 +141,7 @@ const today = todayInTz();
           </div>
           <div><label class="block"><span class={lab}>{t(locale, 'newcomers.name')}</span><input class={tin} name="name" value={value('name')} required autocomplete="name" {...invalid('name')} /></label>{messages.name && <p id="name-err" class={errorText}>{t(locale, messages.name)}</p>}</div>
           <div><label class="block"><span class={lab}>{t(locale, 'newcomers.email')}</span><input class={tin} type="email" name="email" value={value('email')} autocomplete="email" {...invalid('email')} /></label>{messages.email && <p id="email-err" class={errorText}>{t(locale, messages.email)}</p>}</div>
-          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.phone')}</span><input class={tin} type="tel" name="phone" value={value('phone')} autocomplete="tel" {...invalid('phone')} /></label>{messages.phone && <p id="phone-err" class={errorText}>{t(locale, messages.phone)}</p>}</div>
+          <div><label class="block"><span class={lab}>{t(locale, 'newcomers.phone')}</span><input class={tin} type="tel" name="phone" value={value('phone')} autocomplete="tel" {...invalid('phone', countryCode && 'phone-code')} /></label>{countryCode && <p id="phone-code" class="mt-1 text-sm text-ink-muted">{t(locale, 'newcomers.phoneCode', { code: countryCode })}</p>}{messages.phone && <p id="phone-err" class={errorText}>{t(locale, messages.phone)}</p>}</div>
           <p class="text-sm text-ink-muted">{t(locale, 'newcomers.contactHelp')}</p>
           <div><label class="block"><span class={lab}>{t(locale, 'newcomers.visitDate')}</span><input class={tin} type="date" name="visit_date" value={value('visit_date') || today} required {...invalid('visit_date')} /></label>{messages.visit_date && <p id="visit_date-err" class={errorText}>{t(locale, messages.visit_date)}</p>}</div>
           <div><label class="block"><span class={lab}>{t(locale, 'newcomers.service')}</span><select class={tin} name="service_type_id" {...invalid('service_type_id')}><option value="">{t(locale, 'newcomers.none')}</option>{definition.activeServiceTypeIds.map((id) => <option value={id} selected={value('service_type_id') === String(id)}>{id}</option>)}</select></label>{messages.service_type_id && <p id="service_type_id-err" class={errorText}>{t(locale, messages.service_type_id)}</p>}</div>

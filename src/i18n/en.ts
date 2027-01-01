@@ -3152,6 +3152,7 @@ export default {
   'newcomers.phone': 'Phone',
   'newcomers.contactHelp': 'Please provide an email address or phone number.',
   'newcomers.errName': 'This name is too long or contains characters that cannot be used.',
+  'newcomers.phoneCode': 'Without a country code, the number is stored with +{code}.',
   'newcomers.errPhone': 'Check the number, or start it with + and the country code, for example +1 202 555 0147.',
   'newcomers.public.fixErrors': 'Your card was not sent yet. Please correct the marked fields.',
   'newcomers.public.notReceived': 'Your card was not received. Please wait ten minutes and send it again.',

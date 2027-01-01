@@ -3002,6 +3002,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "newcomers.phone": "Teléfono",
   "newcomers.contactHelp": "Indica un correo electrónico o un número de teléfono.",
   "newcomers.errName": "Este nombre es demasiado largo o contiene caracteres que no se pueden usar.",
+  "newcomers.phoneCode": "Sin código de país, el número se guarda con +{code}.",
   "newcomers.errPhone": "Revisa el número o escríbelo con + y el código de país delante, por ejemplo +1 202 555 0147.",
   "newcomers.public.fixErrors": "Tu tarjeta aún no se ha enviado. Corrige los campos marcados.",
   "newcomers.public.notReceived": "No recibimos tu tarjeta. Espera diez minutos y envíala otra vez.",

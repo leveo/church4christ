@@ -97,7 +97,10 @@ export function newcomerCardCases() {
       const linked = await post(`/admin/newcomers/${card.id}`, `action=link&version=0&operation_id=${crypto.randomUUID()}&person_id=${MEMBER}`, await staff());
       expect(linked.headers.get('location')).toContain('saved=1');
       expect(Number((await known()).linked_person_id)).toBe(MEMBER);
-      expect(await (await get(`/admin/newcomers/${card.id}`, await staff())).text()).not.toContain(NOT_LINKED);
+      const after = await (await get(`/admin/newcomers/${card.id}`, await staff())).text();
+      expect(after).not.toContain(NOT_LINKED);
+      expect(after).toContain(`#${MEMBER}`);
+      expect([detail, after].map((body) => body.includes('value="link"'))).toEqual([true, false]);
     });
 
     it('is stored again for a second visit, and the visitor reads the same text', async () => {
@@ -157,6 +160,39 @@ export function newcomerCardCases() {
         for (const [name, value] of Object.entries({ name: 'Robin Guest', ...values })) if (value) expect(body).toContain(`value="${value}"`);
       }
       expect(await cards()).toEqual([]);
+    });
+
+    it('names the country code that a phone number without one gets', async () => {
+      const hint = 'Without a country code, the number is stored with +1.';
+      for (const body of [await (await get('/en/new-here')).text(), await (await get('/admin/newcomers/new', await staff('main'))).text()]) {
+        expect(body).toContain(hint);
+        expect(body).toContain('aria-describedby="phone-code"');
+      }
+      expect(await (await send({ phone: '+1 202 555 0147/2' })).text()).toContain('aria-describedby="phone-code phone-err"');
+      expect(await cards()).toEqual([]);
+    });
+
+    it('asks a required question that was added while the form was open', async () => {
+      const { action, card } = await opened('/en/new-here');
+      for (const [id, required] of [[96, 1], [97, 0]]) {
+        await run("INSERT INTO newcomer_fields (id, campus_id, key, type, required, active, sort, fixed) VALUES (?1, 1, ?2, 'checkbox', ?3, 1, 50, 0)", id, `late_${id}`, required);
+        await run("INSERT INTO newcomer_field_i18n (field_id, campus_id, locale, label) VALUES (?1, 1, 'en', ?2), (?1, 1, 'zh', ?2)", id, `Late question ${id}`);
+      }
+      try {
+        const asked = await send({ email: 'late.question@example.test', card }, action);
+        expect(asked.status).toBe(400);
+        const body = await asked.text();
+        expect(body).toContain('Late question 96');
+        expect(/<p id="answer_96-err"[^>]*>([^<]*)/.exec(body)?.[1]).toContain('This field is required.');
+        expect(body).not.toContain('id="answer_97-err"');
+        expect(await cards()).toEqual([]);
+        await thanks(await send({ email: 'late.question@example.test', card, answer_96: 'true' }, action));
+        const answers = await withDb(async (db) => (await db.prepare('SELECT field_id, value FROM newcomer_answers ORDER BY field_id').all<{ field_id: number; value: string }>()).results);
+        expect(answers.map((row) => [Number(row.field_id), row.value])).toEqual([[96, 'true'], [97, 'false']]);
+      } finally {
+        await run('DELETE FROM newcomer_submissions');
+        for (const table of ['newcomer_field_i18n WHERE field_id', 'newcomer_fields WHERE id']) await run(`DELETE FROM ${table} IN (96, 97)`);
+      }
     });
 
     it('never says that a card was received when the limit, an unreadable form or a fault kept it out', async () => {

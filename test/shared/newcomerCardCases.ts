@@ -1,6 +1,6 @@
 // A newcomer card is stored once in the campus of the visit, also when its contact details need
 // a check, and every campus uses the same statuses and fields. D1 and PostgreSQL. Made-up data.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import type { DbBackend } from '../../src/lib/dbProvider';
@@ -98,6 +98,43 @@ export function newcomerCardCases(open: () => AppDb, backend: DbBackend, guide: 
       expect(hints.map((hint) => hint.kind)).toEqual(['submission_open']);
       const visitor = await createNewcomerVisitor(main(), campusAdmin, { submissionId: later.id, expectedVersion: 0, operationId: crypto.randomUUID() });
       expect((await queue(main())).find((row) => row.id === later.id)?.linkedPersonId).toBe(visitor.personId);
+    });
+
+    it('show the person and the first cards when a contact has many', async () => {
+      const email = `person${MEMBER}@example.test`;
+      for (let n = 0; n < 27; n++) {
+        await createNewcomerSubmission(main(), staff, 'staff', intake({ email }), { backend, operationId: crypto.randomUUID() });
+      }
+      const ids = (await cards()).map((row) => row.id).sort();
+      expect(ids).toHaveLength(27);
+      const hints = await findNewcomerDuplicateHints(main(), staff, { email, phone: null, excludeSubmissionId: ids[0] });
+      expect(hints[0]).toEqual({ kind: 'person_live', id: MEMBER });
+      expect(hints.slice(1).map((hint) => hint.id)).toEqual(ids.slice(1, 25));
+    });
+
+    it('are stored without a link, with one log line and no personal data, when the identity part fails', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await storeNewcomerCard(open(), {}, { campusId: 1, intentId: crypto.randomUUID(), backend, intake: intake() });
+        expect(log.mock.calls).toEqual([['newcomer card: identity step failed (identity_source_key_secret_invalid)']]);
+        log.mockClear();
+        await store(intake({ email: `person${MEMBER}@example.test` })); // needs a check, which is no fault
+        const broken = (target: AppDb, part: string): AppDb => ({
+          prepare: (sql) => {
+            if (sql.includes(part)) throw new Error('fault for robin.guest@example.test');
+            return target.prepare(sql);
+          },
+          batch: (statements) => target.batch(statements),
+        });
+        expect(log).not.toHaveBeenCalled();
+        for (const part of ['FROM identity_source_key_config', 'INSERT INTO contact_points']) {
+          await storeNewcomerCard(broken(open(), part), VARS, { campusId: 1, intentId: crypto.randomUUID(), backend, intake: intake() });
+        }
+        expect(log.mock.calls).toEqual([
+          ['newcomer card: identity step failed (unexpected_error)'], ['newcomer card: identity step failed (identity_contact_write_failed)'],
+        ]);
+      } finally { log.mockRestore(); }
+      expect((await cards()).map((row) => row.linked_person_id)).toEqual([null, null, null, null]);
     });
 
     it('are stored once when the same card arrives twice at the same time', async () => {

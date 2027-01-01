@@ -12,7 +12,8 @@ const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 /**
  * Numbers as people write them at home, for each country calling code. The groups follow the code, and a
  * leading 0 (06 in Hungary, 8 in Russia) outside them is only dialled inside the country. Lengths are the
- * real ones, so a missing digit or the prefix of another country is asked about, never guessed.
+ * real ones, so a missing digit or the prefix of another country is asked about. A number of another
+ * country can still have the form of a national one; the page therefore names the code that is added.
  */
 const NATIONAL: Record<string, RegExp> = {
   '7': /^8([3489]\d{9})$|^(9\d{9})$/,
@@ -111,8 +112,13 @@ export function internationalPhone(raw: string, countryCode: string): string {
   const text = raw.normalize('NFKC').replace(DIRECTION_MARKS, '').trim();
   const notCertain = text.replaceAll('+', '') || raw;
   if (!/^\+?[\d ()\-./]+$/.test(text)) return notCertain;
-  if (text.startsWith('+')) return withoutHomeZero(text.replaceAll('/', ' ')) || notCertain;
   const digits = text.replace(/\D/g, '');
+  // In a complete number, what follows a slash can be an extension or a second number.
+  if (text.includes('/') && /^\D*00|^\+/.test(text)) return notCertain;
+  if (text.startsWith('+')) {
+    if (digits.startsWith('1') && digits.length !== 11) return notCertain;
+    return withoutHomeZero(text) || notCertain;
+  }
   if (digits.startsWith('00')) {
     if (!EXIT_00.has(countryCode) || !/^\D*00/.test(text)) return notCertain;
     const abroad = digits.slice(2);
@@ -128,15 +134,21 @@ export function internationalPhone(raw: string, countryCode: string): string {
     const ten = national.replace(/\D/g, '');
     return NANP.test(ten) ? `+1${ten}` : notCertain;
   }
-  // Three, three and four digits is how North America writes a number, not Brazil or India.
-  if ((countryCode === '55' || countryCode === '91') && !digits.startsWith('0') && THREE_THREE_FOUR.test(text)) return notCertain;
+  // Three, three and four digits is how North America writes a number, and here it would also fit a national one.
+  if (['39', '52', '55', '57', '91'].includes(countryCode) && !digits.startsWith('0') && THREE_THREE_FOUR.test(text)) return notCertain;
   const match = Object.hasOwn(NATIONAL, countryCode) ? NATIONAL[countryCode].exec(digits) : null;
   return match ? `+${countryCode}${match[1] ?? match[2]}` : notCertain;
 }
 
-/** The installation's country calling code; empty when it cannot be read, so that nothing is guessed. */
+/**
+ * The country calling code that is added to a national number. Empty when it cannot be read, or when the
+ * site does not know how numbers are written there, so that the form names a code only when it adds one.
+ */
 export async function defaultCountryCode(db: AppDb): Promise<string> {
-  try { return (await getSmsSettings(db)).countryCode; } catch { return ''; }
+  try {
+    const { countryCode } = await getSmsSettings(db);
+    return countryCode === '1' || Object.hasOwn(NATIONAL, countryCode) ? countryCode : '';
+  } catch { return ''; }
 }
 
 /** The translation key of the message for each form field; empty when no field explains the failure. */

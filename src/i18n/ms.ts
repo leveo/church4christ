@@ -3002,6 +3002,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'newcomers.phone': 'Telefon',
   'newcomers.contactHelp': 'Sila berikan alamat e-mel atau nombor telefon.',
   'newcomers.errName': 'Nama ini terlalu panjang atau mengandungi aksara yang tidak boleh digunakan.',
+  'newcomers.phoneCode': 'Tanpa kod negara, nombor disimpan dengan +{code}.',
   'newcomers.errPhone': 'Semak nombor itu, atau mulakan dengan + dan kod negara, contohnya +1 202 555 0147.',
   'newcomers.public.fixErrors': 'Kad anda belum dihantar. Sila betulkan medan yang ditandakan.',
   'newcomers.public.notReceived': 'Kad anda tidak diterima. Sila tunggu sepuluh minit dan hantar sekali lagi.',
