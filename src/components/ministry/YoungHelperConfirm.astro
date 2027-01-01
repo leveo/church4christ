@@ -1,6 +1,6 @@
 ---
 // Shown to staff with full serving rights before somebody under 18 is added, invited or approved.
-// Sends the same form again with `confirm`. Never shows the birthday or the age.
+// Takes the focus, so it is in view on a long page too. Sends the same form again with `confirm`. Never shows the birthday or the age.
 import { t } from '../../lib/i18n';
 import type { Locale } from '../../lib/locales';
 import { btn, btnSecondary } from '../../lib/adminUi';
@@ -16,7 +16,7 @@ const { locale, name, form, cancelHref } = Astro.props;
 const fields = [...form.entries()].filter((entry): entry is [string, string] =>
   typeof entry[1] === 'string' && entry[0] !== 'confirm');
 ---
-<form method="post" data-confirm-young role="alert" class="mt-4 rounded-md border border-warn bg-warn-soft p-4">
+<form method="post" data-confirm-young role="alert" tabindex="-1" autofocus class="mt-4 rounded-md border border-warn bg-warn-soft p-4">
   {fields.map(([key, value]) => <input type="hidden" name={key} value={value} />)}
   <input type="hidden" name="confirm" value="1" />
   <p class="text-sm text-ink">{t(locale, 'serve.young.confirm', { name })}</p>

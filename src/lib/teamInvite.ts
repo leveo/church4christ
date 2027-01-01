@@ -5,13 +5,18 @@ import { scopeDatabase } from './campusScope';
 import type { EmailEnv } from './email';
 import { sendServeInvite } from './notify';
 import { takeTry } from './pickupLimit';
+import { hasAreaAccess } from './adminAreas';
+import type { SessionUser } from './types';
 import { getTeamCandidate, listPotentialVolunteers } from './teamDb';
 
 /** Invitations that one team leader can send in an hour, over all teams. */
 export const LEADER_INVITES = 30;
 
-/** The same for staff: one every twelve seconds for a whole hour, more than one service needs. */
+/** The same for staff who manage serving or people: one every twelve seconds for a whole hour, more than one service needs. */
 export const STAFF_INVITES = 300;
+
+/** Whether the number for staff applies. */
+export const manyInvites = (user: SessionUser): boolean => hasAreaAccess(user, 'serve') || hasAreaAccess(user, 'people');
 
 /** Invitations that one person receives in a day, from everybody together. */
 export const RECIPIENT_INVITES = 3;
@@ -82,6 +87,7 @@ export async function inviteToServe(
   rawDb: AppDb,
   input: {
     campusId: number | null; teamId: number; personId: number; sender: { id: number; email: string };
+    /** From `manyInvites`, so that every page counts a person in the same way. */
     staff: boolean; anyAge: boolean; suggestedOnly: boolean; confirmed: boolean;
     backend: SnapshotBackend; now?: string;
   },

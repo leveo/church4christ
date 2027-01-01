@@ -186,6 +186,16 @@ export function teamInviteCases(open: () => AppDb, backend: SnapshotBackend) {
       expect(await invite(3_000_000_000, serving)).toBe('not-here');
     });
 
+    it('does not count an invitation that the mail service could not send', async () => {
+      const silent = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const failing = { APP_ORIGIN: 'https://church.example' }; // no sender address
+      for (let i = 0; i <= RECIPIENT_INVITES; i++) {
+        expect(await inviteToServe(failing, open(), { ...base, personId: P.adult })).toBe('0');
+      }
+      silent.mockRestore();
+      expect(await invite(P.adult)).toBe('1');
+    });
+
     it('knows only teams of the selected campus', async () => {
       for (const who of [leader, serving, people]) {
         expect(await invite(P.adult, { ...who, campusId: 2 })).toBe(who === leader ? 'not-listed' : 'not-here');

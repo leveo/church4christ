@@ -164,7 +164,7 @@ describe('contact details for each reason, in two campuses', () => {
   ));
   afterAll(() => run(...clean));
 
-  it('shows an applicant and an assigned person to the leader, in the campus of the team', async () => {
+  it('shows an applicant and an assigned person to the leader, in the campus of the team, until the role ends', async () => {
     const leader = await as('leader of this team');
     expect(await shown(leader, 'main')).toEqual([]);
     await run(...links(1, 1, 860));
@@ -175,17 +175,14 @@ describe('contact details for each reason, in two campuses', () => {
     await run('DELETE FROM team_applications WHERE campus_id = 1 AND person_id = 86');
     expect(await shown(leader, 'north')).toEqual(['applicant', 'assigned']);
     expect(await shown(leader, 'main')).toEqual(['assigned']);
-  });
 
-  it('ends for a former leader in the same session', async () => {
-    const who = await as('leader of this team');
-    const cookie = `${who.cookie}; c4c_campus=north`;
-    expect(await shown(who, 'north')).toEqual(['applicant', 'assigned']);
+    // The role in the north ends during the session.
+    const cookie = `${leader.cookie}; c4c_campus=north`;
     await run('UPDATE team_members SET is_leader = 0 WHERE team_id = 86 AND person_id = 3');
     expect((await get('/en/profile/87', { cookie })).status).toBe(403);
     expect((await post('/en/profile/87', '_action=invite&team_id=86', { cookie })).status).toBe(403);
     // Still a leader in the main campus, and there only for the people of that team.
-    expect(await shown(who, 'main')).toEqual(['assigned']);
+    expect(await shown(leader, 'main')).toEqual(['assigned']);
   });
 });
 

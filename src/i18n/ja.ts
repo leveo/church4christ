@@ -1400,7 +1400,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "invite.selectTeam": "チームを選択",
   "invite.send": "招待を送信",
   "invite.sent": "招待を送信しました。",
-  "invite.failed": "招待を送信できませんでした。この人のメールアドレスが登録されていないか、アカウントが無効です。",
+  "invite.failed": "招待は送信されませんでした。この人のメールアドレスが登録されていないか、現在メールを送信できません。",
   "invite.button": "奉仕に招待",
   "invite.member": "招待は送信されませんでした。この人はすでにチームにいます。",
   "invite.notListed": "招待は送信されませんでした。現在、チームのページの候補にこの人は含まれていません。",

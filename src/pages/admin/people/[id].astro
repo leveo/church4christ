@@ -61,7 +61,7 @@ import {
 } from '../../../lib/teamDb';
 import { campusIdForDatabase } from '../../../lib/campusScope';
 import YoungHelperConfirm from '../../../components/ministry/YoungHelperConfirm.astro';
-import { INVITE_MESSAGES, inviteOutcome, inviteToServe } from '../../../lib/teamInvite';
+import { INVITE_MESSAGES, inviteOutcome, inviteToServe, manyInvites } from '../../../lib/teamInvite';
 import { type EmailEnv } from '../../../lib/email';
 import { LOCALES, localePath, type Locale } from '../../../lib/locales';
 import { paymentOperationsEnabled } from '../../../lib/modules';
@@ -294,7 +294,7 @@ if (Astro.request.method === 'POST') {
       // ?invited= says what happened, and the chosen team stays chosen.
       const teamId = idOf(fd.get('team_id')) ?? 0;
       const outcome = await inviteToServe(env as unknown as EmailEnv, Astro.locals.rawDb, {
-        campusId: campusIdForDatabase(db), teamId, personId: id, sender: user, staff: true, anyAge: hasAreaAccess(user, 'serve'), suggestedOnly: false,
+        campusId: campusIdForDatabase(db), teamId, personId: id, sender: user, staff: manyInvites(user), anyAge: hasAreaAccess(user, 'serve'), suggestedOnly: false,
         confirmed: fd.get('confirm') === '1', backend: Astro.locals.dbBackend,
       });
       if (typeof outcome === 'string') {

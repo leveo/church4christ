@@ -36,7 +36,7 @@ import {
   type PotentialVolunteer,
   type TeamCandidate,
 } from '../../../../lib/teamDb';
-import { INVITE_MESSAGES, inviteOutcome, inviteToServe } from '../../../../lib/teamInvite';
+import { INVITE_MESSAGES, inviteOutcome, inviteToServe, manyInvites } from '../../../../lib/teamInvite';
 import { sendApplicationResult } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
 import { btn, btnSecondary, noticeErr, noticeOk, tin } from '../../../../lib/adminUi';
@@ -128,7 +128,7 @@ if (Astro.request.method === 'POST') {
     // Outreach invite for THIS team, only to somebody the page suggests. canEdit already
     // guarantees the actor is an admin or a leader of this team. ?invited= says what happened.
     const outcome = await inviteToServe(env as unknown as EmailEnv, rawDb, {
-      campusId: campusIdForDatabase(db), teamId, personId: idOf(fd.get('person_id')) ?? 0, sender: user, staff: anyAge, anyAge,
+      campusId: campusIdForDatabase(db), teamId, personId: idOf(fd.get('person_id')) ?? 0, sender: user, staff: manyInvites(user), anyAge,
       suggestedOnly: true, confirmed: fd.get('confirm') === '1', backend: Astro.locals.dbBackend,
     });
     if (typeof outcome === 'string') {

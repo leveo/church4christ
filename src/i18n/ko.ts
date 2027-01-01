@@ -1400,7 +1400,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'invite.selectTeam': '팀 선택',
   'invite.send': '초대 보내기',
   'invite.sent': '초대를 보냈어요.',
-  'invite.failed': '초대를 보내지 못했어요. 이 사람의 이메일이 등록되어 있지 않거나 계정이 비활성 상태예요.',
+  'invite.failed': '초대를 보내지 않았어요. 이 사람의 이메일이 등록되어 있지 않거나 지금 이메일을 보낼 수 없어요.',
   'invite.button': '봉사 초대',
   'invite.member': '초대를 보내지 않았어요. 이 사람은 이미 팀에 있어요.',
   'invite.notListed': '초대를 보내지 않았어요. 지금은 팀 페이지의 추천 목록에 이 사람이 없어요.',

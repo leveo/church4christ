@@ -1401,7 +1401,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "invite.selectTeam": "Pilih tim",
   "invite.send": "Kirim undangan",
   "invite.sent": "Undangan terkirim.",
-  "invite.failed": "Undangan tidak dapat dikirim karena orang ini tidak memiliki email atau akunnya tidak aktif.",
+  "invite.failed": "Undangan tidak dikirim. Orang ini tidak memiliki email yang tercatat, atau email sedang tidak dapat dikirim.",
   "invite.button": "Undang untuk melayani",
   "invite.member": "Undangan tidak dikirim. Orang ini sudah ada di tim.",
   "invite.notListed": "Undangan tidak dikirim. Halaman tim saat ini tidak menyarankan orang ini.",

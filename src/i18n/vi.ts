@@ -1399,7 +1399,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "invite.selectTeam": "Chọn một đội",
   "invite.send": "Gửi lời mời",
   "invite.sent": "Đã gửi lời mời.",
-  "invite.failed": "Không thể gửi lời mời. Người này chưa có email hoặc tài khoản không hoạt động.",
+  "invite.failed": "Không có lời mời nào được gửi. Người này chưa có email, hoặc hiện không thể gửi email.",
   "invite.button": "Mời hầu việc",
   "invite.member": "Không có lời mời nào được gửi. Người này đã ở trong đội.",
   "invite.notListed": "Không có lời mời nào được gửi. Trang của đội hiện không gợi ý người này.",

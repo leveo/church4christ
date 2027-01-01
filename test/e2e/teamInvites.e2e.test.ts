@@ -33,7 +33,7 @@ const NORA = 814; // only in the north, suggested
 const OLGA = 815; // adult, not suggested
 const NORTH_TEAM = 820;
 const YOUNG_TEXT = 'as under 18';
-const BIRTHDAY = '2015-06-07';
+const BIRTHDAY = `${new Date().getUTCFullYear() - 10}-06-07`;
 
 async function as(login: Login): Promise<Record<string, string>> {
   const [id, email, campus] = LOGINS[login];
@@ -315,6 +315,14 @@ describe('inviting', () => {
         `UPDATE campus_memberships SET active = 0 WHERE person_id = ${NORA} AND campus_id = 1`,
         `DELETE FROM campus_memberships WHERE person_id = ${OLGA} AND campus_id = 2`);
     }
+  });
+
+  it('gives staff with People the same number on the team page and the page of a person', async () => {
+    const login = 'staff who lead only this team';
+    expect(where(await fromTeam(login, ADA))).toBe('/en/serve/teams/1?invited=1');
+    await run(`UPDATE newcomer_rate_limits SET attempts = 32 WHERE bucket_hash IN (SELECT bucket_hash FROM newcomer_rate_limits WHERE window_start <> '${new Date().toISOString().slice(0, 10)} 00:00:00')`);
+    expect(where(await fromTeam(login, ADA))).toBe('/en/serve/teams/1?invited=1');
+    expect(where(await post(`/admin/people/${ADA}`, 'action=invite&team_id=1', await as(login)))).toContain('invited=1&');
   });
 
   it('asks a sender to wait and keeps the chosen team', async () => {

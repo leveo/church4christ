@@ -93,7 +93,7 @@ The same holds for the person who becomes the leader of a new ministry, because 
 **Applications for the serving staff.** Some applications are decided by staff with full serving rights. The leader sees a note
 about it. Staff find these applications first on the **Applications** tab of the volunteer console, with their number.
 
-**How many invitations.** A team leader can send 30 invitations in an hour, and staff 300, which is more than a whole service needs. One
+**How many invitations.** A team leader can send 30 invitations in an hour, and staff with the Serve or People grant 300, which is more than a whole service needs. One
 person receives up to three invitations a day (UTC), from everybody together. When a number is reached, the page says how long to wait and keeps
 the chosen team.
 

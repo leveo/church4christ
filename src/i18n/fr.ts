@@ -1401,7 +1401,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "invite.selectTeam": "Choisir une équipe",
   "invite.send": "Envoyer l'invitation",
   "invite.sent": "Invitation envoyée.",
-  "invite.failed": "L'invitation n'a pas pu être envoyée : cette personne n'a pas d'e-mail enregistré ou son compte est inactif.",
+  "invite.failed": "Aucune invitation n’a été envoyée. Cette personne n’a pas d’e-mail enregistré, ou l’e-mail n’a pas pu être envoyé pour le moment.",
   "invite.button": "Inviter à servir",
   "invite.member": "Aucune invitation n’a été envoyée. Cette personne est déjà dans l’équipe.",
   "invite.notListed": "Aucune invitation n’a été envoyée. La page de l’équipe ne suggère pas cette personne en ce moment.",

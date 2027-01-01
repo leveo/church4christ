@@ -1467,7 +1467,7 @@ export default {
   'invite.selectTeam': '选择团队',
   'invite.send': '发送邀请',
   'invite.sent': '邀请已发送。',
-  'invite.failed': '邀请未能发送——此人未登记邮箱，或帐号已停用。',
+  'invite.failed': '邀请未发送。此人未登记邮箱，或邮件目前无法发出。',
   'invite.button': '邀请服事',
   'invite.member': '邀请未发送。此人已在团队中。',
   'invite.notListed': '邀请未发送。团队页面目前没有推荐此人。',

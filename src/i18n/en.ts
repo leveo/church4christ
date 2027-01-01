@@ -1469,7 +1469,7 @@ export default {
   'invite.selectTeam': 'Choose a team',
   'invite.send': 'Send invitation',
   'invite.sent': 'Invitation sent.',
-  'invite.failed': 'Could not send the invitation — this person has no email on file or their account is inactive.',
+  'invite.failed': 'No invitation was sent. This person has no email on file, or the email could not be sent just now.',
   'invite.button': 'Invite to serve',
   'invite.member': 'No invitation was sent. This person is already in the team.',
   'invite.notListed': 'No invitation was sent. The team’s page does not suggest this person now.',

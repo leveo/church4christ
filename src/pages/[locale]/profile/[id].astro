@@ -24,7 +24,7 @@ import {
   listPersonTeams,
 } from '../../../lib/myDb';
 import { leaderMayContact, listTeamSummaries, type TeamSummary } from '../../../lib/teamDb';
-import { INVITE_MESSAGES, inviteOutcome, inviteToServe, suggestedToLeader } from '../../../lib/teamInvite';
+import { INVITE_MESSAGES, inviteOutcome, inviteToServe, manyInvites, suggestedToLeader } from '../../../lib/teamInvite';
 import { type EmailEnv } from '../../../lib/email';
 import { MINISTRY_CATEGORIES } from '../../../lib/ministryMeta';
 import { giftLabel } from '../../../lib/giftQuiz';
@@ -72,7 +72,7 @@ if (Astro.request.method === 'POST') {
     if (!hasAreaAccess(user, 'serve') && !user.leaderTeamIds.includes(teamId)) return new Response(null, { status: 403 });
     // ?invited= says what happened, and the chosen team stays chosen.
     const outcome = await inviteToServe(env as unknown as EmailEnv, rawDb, {
-      campusId: campusIdForDatabase(db), teamId, personId, sender: user, staff: serveStaff, anyAge: serveStaff, suggestedOnly: !serveStaff,
+      campusId: campusIdForDatabase(db), teamId, personId, sender: user, staff: manyInvites(user), anyAge: serveStaff, suggestedOnly: !serveStaff,
       confirmed: fd.get('confirm') === '1', backend: Astro.locals.dbBackend,
     });
     if (typeof outcome === 'string') {
