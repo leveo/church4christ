@@ -79,9 +79,15 @@ async function scaffold(opts: { endsAt?: string; startsOn?: string } = {}): Prom
   return { groupId: g!.id, occId: occ!.id };
 }
 
+/** Person 3 leads the group: an attendance link works only for a current leader. */
+async function lead(groupId: number): Promise<void> {
+  await env.DB.prepare(`INSERT INTO group_members (group_id, person_id, display_name, is_admin) VALUES (?1, 3, 'Group Admin', 1)`).bind(groupId).run();
+}
+
 describe('attendance tokens', () => {
   it('mints, verifies (multi-use), and stamps used_at on first use', async () => {
-    const { occId } = await scaffold();
+    const { groupId, occId } = await scaffold();
+    await lead(groupId);
     const raw = await createAttendanceToken(env.DB, occId, 3);
 
     const first = await verifyAttendanceToken(env.DB, raw);
@@ -94,13 +100,15 @@ describe('attendance tokens', () => {
   });
 
   it('rejects a tampered token', async () => {
-    const { occId } = await scaffold();
+    const { groupId, occId } = await scaffold();
+    await lead(groupId);
     await createAttendanceToken(env.DB, occId, 3);
     expect(await verifyAttendanceToken(env.DB, 'not-a-real-token')).toBeNull();
   });
 
   it('rejects an expired token (past expires_at)', async () => {
-    const { occId } = await scaffold();
+    const { groupId, occId } = await scaffold();
+    await lead(groupId);
     // Insert a token whose hash we know, with an expiry in the past.
     const raw = 'expired-raw-token';
     const hash = await sha256Hex(raw);
