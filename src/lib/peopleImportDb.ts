@@ -1,5 +1,6 @@
 import type { AppDb, AppStatement } from './appDb';
-import { emailIdentityCollisionMask } from './identityCollision';
+import { newIdentityPersonCanonicalKeyStatement } from './identityCanonical';
+import { emailIdentityCollisionMask, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
 import { normalizeEmail } from './identityNormalize';
 import type { DbBackend } from './dbProvider';
 import {
@@ -252,11 +253,10 @@ function personInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
   );
 }
 
-function contactPointInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
-  const email = normalizeEmail(person.email);
-  if (email === null) throw new PeopleImportPersistenceError();
-  return db.prepare(`INSERT INTO contact_points(kind,normalized_value,display_value)
-    VALUES('email',?1,?2)`).bind(email, person.email.trim());
+function importedContact(person: PeopleImportPerson): { normalized: string; display: string } {
+  const normalized = normalizeEmail(person.email);
+  if (normalized === null) throw new PeopleImportPersistenceError();
+  return { normalized, display: person.email.trim() };
 }
 
 function notificationContactLinkInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
@@ -269,10 +269,20 @@ function notificationContactLinkInsert(db: AppDb, person: PeopleImportPerson): A
     WHERE p.email=?1`).bind(email);
 }
 
+function canonicalKeyUpdate(db: AppDb, person: PeopleImportPerson): AppStatement {
+  const email = normalizeEmail(person.email);
+  if (email === null) throw new PeopleImportPersistenceError();
+  return newIdentityPersonCanonicalKeyStatement(db, { email, displayName: person.displayName });
+}
+
 function personStatements(db: AppDb, person: PeopleImportPerson): AppStatement[] {
-  // A plain contact-point insert is an atomic race guard: a canonical contact
-  // appearing after preflight aborts the whole batch instead of auto-linking.
-  return [contactPointInsert(db, person), personInsert(db, person), notificationContactLinkInsert(db, person)];
+  // The contact-point insert is an atomic race guard: a contact that somebody
+  // uses since preflight aborts the whole batch instead of auto-linking.
+  // The last statement completes the name and email index. Sign-up waits until
+  // it is up to date, so an import must not leave its rows to the next visitors.
+  const contact = importedContact(person);
+  return [staffContactPointStatement(db, contact), personInsert(db, person), ...staffContactRecheckStatements(db, contact),
+    notificationContactLinkInsert(db, person), canonicalKeyUpdate(db, person)];
 }
 
 function householdRole(person: PeopleImportPerson): 'adult' | 'child' {

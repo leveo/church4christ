@@ -83,6 +83,16 @@ than published to npm.
   explain how, and what to do about older ones.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+- **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
+  only. People who were told that the church needs to review their request can sign up again: they are let in, without
+  help from staff, unless a profile, a household, an account or a Planning Center record has the address. Earlier gifts and
+  registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
+  code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
+  card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
+  Operator impact: apply D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql` before deploying; see the
+  [upgrade notes](docs/upgrade.md#sign-up-and-people-the-church-already-knows).
+- **The import guide says what is true about sign-in.** An imported person cannot sign in, also when `active` is `true`. The guide now
+  explains [what the church can do](docs/features/people-households.md#imported-people-and-sign-in).
 
 ## [1.9.2] - 2026-12-31
 

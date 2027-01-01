@@ -549,12 +549,13 @@ describe.skipIf(!hasPg)('people import persistence (Postgres)', () => {
     });
 
     expect(trackingDb.batchCalls).toBe(1);
-    expect(trackingDb.lastBatchSize).toBe(900);
+    expect(trackingDb.lastBatchSize).toBe(1_100);
     const preflightCalls = trackingDb.prepared.filter((call) => call.operation === 'all');
     const writeCalls = trackingDb.prepared.filter((call) => call.operation === null);
     const personCalls = writeCalls.filter((call) => call.sql.startsWith('INSERT INTO people'));
     const contactCalls = writeCalls.filter((call) => call.sql.startsWith('INSERT INTO contact_points'));
     const contactLinkCalls = writeCalls.filter((call) => call.sql.startsWith('INSERT INTO person_contact_links'));
+    const indexCalls = writeCalls.filter((call) => call.sql.startsWith('UPDATE identity_person_canonical_keys'));
     const householdCalls = writeCalls.filter((call) => call.sql.startsWith('INSERT INTO households'));
     const membershipCalls = writeCalls.filter((call) => call.sql.startsWith('INSERT INTO household_members'));
     const primaryMembershipCalls = membershipCalls.filter((call) => call.sql.includes('currval('));
@@ -562,10 +563,11 @@ describe.skipIf(!hasPg)('people import persistence (Postgres)', () => {
 
     expect(preflightCalls).toHaveLength(3);
     expect(preflightCalls.map((call) => call.values.length)).toEqual([0, 0, 0]);
-    expect(writeCalls).toHaveLength(900);
+    expect(writeCalls).toHaveLength(1_100);
     expect(personCalls).toHaveLength(200);
     expect(contactCalls).toHaveLength(200);
     expect(contactLinkCalls).toHaveLength(200);
+    expect(indexCalls).toHaveLength(200);
     expect(householdCalls).toHaveLength(100);
     expect(primaryMembershipCalls).toHaveLength(100);
     expect(otherMembershipCalls).toHaveLength(100);

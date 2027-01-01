@@ -1440,3 +1440,29 @@ UPDATE mission_trip_photos SET campus_id = (SELECT t.campus_id FROM mission_trip
 
 A trip can also be linked to a fund of another campus. Its page then has no **Support this mission** button. Open the trip
 in its campus, choose a fund, and save.
+
+### Sign-up and people the church already knows
+
+**What to do.** Apply the migration **before** you deploy: D1 `migrations/0060_signup_email_guard.sql`
+(`npm run db:migrate:remote`), or Supabase `migrations-supabase/0054_signup_email_guard.sql`
+(`npm run db:migrate:supabase`). It replaces one trigger on D1 and one function on Supabase. It changes no table and no row.
+
+**What changes.** A sign-up no longer waits for a check that nobody can finish. A new account is compared by its confirmed
+email address only. An address that belongs to a profile, a household or a Planning Center record still goes to review, also
+when the profile is deleted or the address was used in the past. For an address with an account, the code signs the person in.
+
+**People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
+household or Planning Center record has the address. Their old request stays in the database and needs no action.
+People whom staff added or imported still cannot sign in with that address; see
+[Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
+An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+
+**The name and email index.** This release improves index maintenance. Nothing has to be done: the next sign-up brings the
+index up to date. If more than about 1,000 people are waiting, some
+sign-ups are asked for the same code again until it is ready.
+
+**If the code is deployed without the migration.** Sign-up stays safe, but some people are asked for the same code
+again and again. Apply the migration; a new deployment is not needed.
+
+**Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter
+comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created meanwhile stay valid.
