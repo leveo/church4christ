@@ -9,6 +9,8 @@ import {
   cancelRegistrationCheckoutRequest,
   checkoutParamsTotal,
   continueRegistrationCheckoutRequest,
+  isCheckoutRequestId,
+  isGuestRegistrationCheckoutRequest,
   parseCheckoutRequestId,
   resolveRegistrationCheckoutRequest,
   type CheckoutRequestResolution,
@@ -44,6 +46,7 @@ interface RegistrationSubmitDeps {
   sendConfirmation: typeof sendConfirmation;
   resolveRequest: typeof resolveRegistrationCheckoutRequest;
   continueRequest: typeof continueRegistrationCheckoutRequest;
+  isGuestRequest: typeof isGuestRegistrationCheckoutRequest;
   createCheckout: typeof createRegistrationCheckoutFromParams;
   attachRequest: typeof attachRegistrationCheckoutRequest;
   cancelRequest: typeof cancelRegistrationCheckoutRequest;
@@ -64,6 +67,7 @@ const defaultDeps: RegistrationSubmitDeps = {
   sendConfirmation,
   resolveRequest: resolveRegistrationCheckoutRequest,
   continueRequest: continueRegistrationCheckoutRequest,
+  isGuestRequest: isGuestRegistrationCheckoutRequest,
   createCheckout: createRegistrationCheckoutFromParams,
   attachRequest: attachRegistrationCheckoutRequest,
   cancelRequest: cancelRegistrationCheckoutRequest,
@@ -86,12 +90,6 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
 
     const eventId = Number(form.get('event_id'));
     if (!Number.isInteger(eventId) || eventId <= 0) return backToList(locale);
-    const user = locals.user;
-    if (!user) return redirect(`/${locale}/signin?next=${encodeURIComponent(`/${locale}/register/${eventId}`)}`);
-    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
-    const epoch = await deps.getSessionEpoch(locals.db, user.id);
-    if (!campusId || epoch === null || !Number.isSafeInteger(epoch) || epoch < 0) return back(locale, eventId, 'invalid');
-
     const processResolution = async (
       requestId: string,
       resolution: CheckoutRequestResolution,
@@ -136,6 +134,25 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
         return backWaiting(locale, eventId, requestId);
       }
     };
+
+    // Back from Stripe's page without an account: the guest returns to the stored payment. Nothing is attached to
+    // anybody, also when somebody is signed in on this device.
+    const continued = String(form.get('action') ?? '') === 'continue' ? form.get('checkoutRequestId') : null;
+    if (isCheckoutRequestId(continued) && canTakePayments(locals.dbBackend)) {
+      try {
+        if (await deps.isGuestRequest(locals.db, continued, eventId)) {
+          return await processResolution(continued, await deps.continueRequest(locals.db, continued, eventId));
+        }
+      } catch {
+        return backWaiting(locale, eventId, continued);
+      }
+    }
+
+    const user = locals.user;
+    if (!user) return redirect(`/${locale}/signin?next=${encodeURIComponent(`/${locale}/register/${eventId}`)}`);
+    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
+    const epoch = await deps.getSessionEpoch(locals.db, user.id);
+    if (!campusId || epoch === null || !Number.isSafeInteger(epoch) || epoch < 0) return back(locale, eventId, 'invalid');
 
     if (String(form.get('action') ?? '') === 'continue') {
       let requestId: string;

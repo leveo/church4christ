@@ -182,11 +182,13 @@ const caseOf = (intentId: string) => all(`SELECT c.state, c.resolution FROM iden
 function stubStripe() {
   const sessions: Array<Record<string, unknown> & { url: string; sent: Record<string, string> }> = [];
   const state = { sessions, keys: [] as string[], answer: 'ok' as 'ok' | 'none' | 'refused', paid };
-  const byKey = new Map<string, (typeof sessions)[number]>();
+  const byKey = new Map<string, (typeof sessions)[number]>(); const bodies = new Map<string, string>();
   vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url) !== 'https://api.stripe.com/v1/checkout/sessions') throw new Error(`unexpected request to ${String(url)}`);
     const key = new Headers(init?.headers).get('idempotency-key')!; state.keys.push(key);
     if (state.answer === 'none') throw new TypeError('network');
+    const text = String(init?.body); const earlier = bodies.get(key);
+    if (earlier !== undefined && earlier !== text) return Response.json({ error: { type: 'idempotency_error', message: 'other parameters' } }, { status: 400 });
     if (state.answer === 'refused') return Response.json({ error: { type: 'invalid_request_error', message: 'refused' } }, { status: 400 });
     let session = byKey.get(key);
     if (!session) {
@@ -197,7 +199,7 @@ function stubStripe() {
       session = { id, url: `https://checkout.stripe.com/c/pay/${id}`, object: 'checkout.session', mode: 'payment', livemode: false, status: 'open',
         payment_status: 'unpaid', payment_intent: null, amount_total: total, currency: sent['line_items[0][price_data][currency]'], customer: null,
         metadata: Object.fromEntries(Object.entries(sent).flatMap(([name, value]) => { const match = /^metadata\[(.+)\]$/.exec(name); return match ? [[match[1], value]] : []; })), sent };
-      byKey.set(key, session); sessions.push(session);
+      byKey.set(key, session); bodies.set(key, text); sessions.push(session);
     }
     return Response.json(session);
   });
@@ -724,6 +726,27 @@ export function guestRegistrationCases(postgres: boolean) {
           expect(stripe.sessions).toHaveLength(2);
         });
 
+        it('lets the guest go back from the page of Stripe and continue to the same payment', async () => {
+          const email = address('back'); await staffAdds(email); const stripe = stubStripe();
+          const eventId = await newEvent({ price: 1500, capacity: 1 }); const visitor = new Visitor(); const owners = await identities();
+          await visitor.enter(await codeOf(await visitor.begin(eventId, { email })));
+          const cancel = new URL(stripe.sessions[0].sent.cancel_url);
+          const fields = hidden(await visitor.page(cancel.pathname + cancel.search), '/api/register/submit');
+          const continued = await visitor.submit('/api/register/submit', form(fields));
+          expect(continued.headers.get('location')).toBe(stripe.sessions[0].url); expect(sessionOf(visitor)).toBe(false);
+          // Somebody else who is signed in on this device gets nothing attached.
+          const other = await post('/api/register/submit', form(fields), await superAdmin());
+          expect(other.headers.get('location')).toBe(stripe.sessions[0].url);
+          expect(await registrations(eventId)).toMatchObject([{ person_id: null, status: 'pending' }]);
+          expect(await identities()).toEqual(owners); expect(stripe.sessions).toHaveLength(1);
+          // An unknown request, another event, and the payment of somebody with an account still need a sign-in.
+          const wrong = (name: string, value: string) => visitor.submit('/api/register/submit', form(fields.map(([key, old]) => [key, key === name ? value : old])));
+          expect((await wrong('checkoutRequestId', crypto.randomUUID())).headers.get('location')).toContain('/en/signin');
+          expect((await wrong('event_id', String(await newEvent({ price: 1500 })))).headers.get('location')).toContain('/en/signin');
+          await run('UPDATE registrations SET person_id = 1 WHERE event_id = ?1', eventId);
+          expect((await wrong('locale', 'en')).headers.get('location')).toContain('/en/signin');
+        });
+
         it('finishes with the same code after Stripe did not answer', async () => {
           const email = address('offline'); await staffAdds(email); const stripe = stubStripe(); stripe.answer = 'none';
           const eventId = await newEvent({ price: 1500 }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
@@ -816,6 +839,9 @@ export function guestRegistrationCases(postgres: boolean) {
           expect(every).toContain('$7.00'); expect(every).toContain('$25.00');
           const table = only.slice(only.indexOf('<tbody>'), only.indexOf('</tbody>'));
           expect(table).toContain('Typed Name'); expect(table).toContain('$25.00'); expect(table).not.toContain('$7.00');
+          const csv = await (await get(`/admin/giving/export.csv?fund=${fundId}&donor=none`, await superAdmin())).text();
+          expect(only).toMatch(new RegExp(`/admin/giving/export\\.csv\\?fund=${fundId}&(amp;|#38;)?donor=none"`));
+          expect(csv).toContain('25.00'); expect(csv).not.toContain('7.00');
           expect(table).toContain(HINT); expect(table).toContain(`href="/admin/people/${id}"`);
           // Finance staff without access to People see the gift, but not the hint.
           await run("INSERT INTO people (id, display_name, email, role, finance) VALUES (9503, 'Finance Only', 'finance.only@example.test', 'member', 1) ON CONFLICT DO NOTHING");
@@ -832,6 +858,15 @@ export function guestRegistrationCases(postgres: boolean) {
           const places = await Promise.all([one.enter(code), two.enter(code)]);
           expect(places).toEqual([stripe.sessions[0].url, stripe.sessions[0].url]);
           expect(stripe.sessions).toHaveLength(1); expect(new Set(stripe.keys).size).toBe(1);
+        });
+
+        it('asks the donor to try again, not to start over, when the fund got another name between two tries', async () => {
+          const email = address('giftname'); await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          const one = new Visitor(); const { code } = await give(one, fundId, email); const two = new Visitor(one);
+          expect(await one.enter(code)).toBe(stripe.sessions[0].url);
+          await run("UPDATE fund_i18n SET name = 'Renamed' WHERE fund_id = ?1", fundId);
+          expect(await two.enter(code)).toBe('/en/identity/continue?error=waiting');
+          expect(stripe.sessions).toHaveLength(1);
         });
 
         it('says that the code was right when Stripe refuses or the fund was closed', async () => {

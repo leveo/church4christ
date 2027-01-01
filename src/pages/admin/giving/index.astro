@@ -139,6 +139,7 @@ const exportParams = new URLSearchParams();
 if (filterFundId !== undefined) exportParams.set('fund', String(filterFundId));
 if (from) exportParams.set('from', from);
 if (to) exportParams.set('to', to);
+if (withoutPerson) exportParams.set('donor', 'none');
 const exportQuery = exportParams.size ? `?${exportParams.toString()}` : '';
 const statusLabel = (status: string) => t(lang, `admin.giving.status${status.charAt(0).toUpperCase()}${status.slice(1)}`);
 const recorded = params.get('recorded') === '1';

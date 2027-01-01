@@ -190,6 +190,17 @@ export async function ownsRecoverableRegistrationCheckoutRequest(
   return row?.owns_waiting_seat === true || row?.owns_waiting_seat === 1;
 }
 
+/** A stored payment of a guest without an account: whoever holds its private request id may go back to the payment page. */
+export async function isGuestRegistrationCheckoutRequest(db: AppDb, requestId: string, eventId: number): Promise<boolean> {
+  return await db
+    .prepare(
+      `SELECT 1 AS found FROM church_private.stripe_checkout_requests q JOIN registrations r ON r.id = q.registration_id
+       WHERE q.request_id = ?1 AND r.event_id = ?2 AND r.person_id IS NULL`,
+    )
+    .bind(requestId, eventId)
+    .first() !== null;
+}
+
 export function registrationCheckoutIdempotencyKey(requestId: string): string {
   return `church4christ:registration:${parseCheckoutRequestId(requestId)}`;
 }

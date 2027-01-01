@@ -213,7 +213,7 @@ then depends on the address:
   usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
 
 This works for free and for paid events. For a paid event the guest goes on to Stripe, and the place is held as **Pending** until
-Stripe answers. If the event closed in the meantime or Stripe refuses the payment page, the page says that the code was right and asks the guest to
+Stripe answers. A guest who goes back from Stripe's page can continue to the same payment. If the event closed in the meantime or Stripe refuses the payment page, the page says that the code was right and asks the guest to
 contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
 
 If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is

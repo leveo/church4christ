@@ -310,9 +310,10 @@ export interface GiftExportRow {
  */
 export async function listGiftsForExport(
   db: AppDb,
-  filter: { from?: string; to?: string; fundId?: number },
+  filter: { from?: string; to?: string; fundId?: number; withoutPerson?: boolean },
 ): Promise<GiftExportRow[]> {
   const conditions: string[] = [];
+  if (filter.withoutPerson) conditions.push('g.person_id IS NULL');
   const binds: (string | number)[] = [];
   if (filter.fundId !== undefined) {
     conditions.push('g.fund_id = ?');

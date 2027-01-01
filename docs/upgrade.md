@@ -1553,7 +1553,7 @@ This part needs no database migration and no new setting.
 
 ### Guest registrations with a known address
 
-**Who should check.** Churches that use Registration. There is no database migration.
+**Who should check.** Churches that use Registration or Giving. There is no database migration.
 
 **What changes.** A guest who registered with an address that the church already had, for example from People, an import or a visitor
 card, was told that the right code was invalid, and nothing was stored. The registration is now stored
@@ -1585,7 +1585,7 @@ ORDER BY e.starts_at, e.id;
 
 If it returns nothing, you are done. For an event that is still to come, expect that some people believe they are registered: ask at
 the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
-turned away, so the number can include them. After the upgrade, the query also counts guests who were told that the event is full.
+turned away, so the number can include them. After the upgrade, the query also counts guests who were told that a free event is full.
 
 **Several campuses.** Registrations of guests who confirmed their address with a code were stored under the main campus, also for an
 event of another campus, so staff of that campus did not see them. New ones are stored under the campus of the event. This query only reads, and

@@ -61,8 +61,9 @@ guest is not signed in and gets no account. The gift is stored **without a perso
 - It is on **no annual statement**, like a check or cash gift recorded with a guest's name. The payment page at Stripe and the
   thank-you page tell this donor so, and name the church office for help.
 - In the ledger, choose **Donor → Without a person** to see these gifts, and check them before you send the annual statements.
-  Staff who may open **People** see **May be somebody you know** with the name; it is a hint, not proof. No page can
+  **Export CSV** then has only these gifts. Staff who may open **People** see **May be somebody you know** with the name; it is a hint, not proof. No page can
   give a stored gift to a person yet.
+- With Pledges on, staff see the gift counted towards a pledge with the same email address, as for every gift.
 
 ![The online giving form](../images/giving/give-form.png)
 

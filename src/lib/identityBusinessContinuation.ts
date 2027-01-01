@@ -667,7 +667,8 @@ async function completeGuestGift(db: AppDb, env: IdentityBusinessContinuationEnv
     FROM identity_giving_checkout_continuations c LEFT JOIN identity_account_operations op ON op.operation_id=?2 WHERE c.intent_id=?1`)
     .bind(intent.intent_id, intent.signup_operation_id)
     .first<{ fund_id: number; amount_cents: number; currency: string; locale: ContinuationLocale; checkout_request_id: string; typed_name: string | null }>();
-  const fund = child && await getFund(db, child.locale, child.fund_id);
+  let fund;
+  try { fund = child && await getFund(db, child.locale, child.fund_id); } catch { return { status: 'waiting' }; }
   if (!child || !fund || fund.active !== 1 || !child.typed_name || !intent.normalized_email) return { status: 'office' };
   try {
     const session = await createOneTimeCheckout(env, { amountCents: child.amount_cents, currency: child.currency, fundId: child.fund_id,
@@ -923,7 +924,7 @@ async function completeGuestCheckout(
     .bind(intent.event_id, submissionKey).first() !== null;
   let resolution: CheckoutRequestResolution;
   if (replay) {
-    resolution = await continueRegistrationCheckoutRequest(db, intent.checkout_request_id, intent.event_id);
+    try { resolution = await continueRegistrationCheckoutRequest(db, intent.checkout_request_id, intent.event_id); } catch { return { status: 'waiting' }; }
   } else {
     const checked = await checkedRegistration(db, intent.intent_id, now);
     if (!checked || !intent.typed_name || !intent.normalized_email) return { status: 'office' };
@@ -941,7 +942,8 @@ async function completeGuestCheckout(
       return { status: await missingPlaces(db, child.event_id, party, true) ?? 'waiting' };
     }
   }
-  await db.batch(guestStoredStatements(db, intent, submissionKey, nowUtc(now)));
+  // The place is held already. If this fails, the same code repeats it.
+  try { await db.batch(guestStoredStatements(db, intent, submissionKey, nowUtc(now))); } catch { return { status: 'waiting' }; }
   resolution = await continuePaidRegistrationCheckout(db, env, resolution, intent.event_id);
   // Stripe refused the payment or its page has expired, and the place was given back.
   if (resolution.kind === 'conflict' || resolution.kind === 'expired') return { status: 'office' };

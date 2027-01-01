@@ -74,6 +74,7 @@ function deps(overrides: Record<string, unknown> = {}) {
     createRegistration: vi.fn(async () => ({ id: 41, status: 'confirmed' as const, confirmationNo: 'R26-0001' })),
     resolveRequest: vi.fn(async () => ({ kind: 'create', registrationId: 41, requestId: REQUEST_ID, requestJson: savedJson })),
     continueRequest: vi.fn(async () => ({ kind: 'create', registrationId: 41, requestId: REQUEST_ID, requestJson: savedJson })),
+    isGuestRequest: vi.fn(async () => false),
     createCheckout: vi.fn(async () => ({
       id: 'cs_test_route',
       url: 'https://checkout.stripe.com/c/pay/cs_test_route',
