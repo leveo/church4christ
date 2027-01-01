@@ -102,14 +102,16 @@ describe('admin person editor (people module on)', () => {
 describe('leader outreach invites', () => {
   it('lets a leader invite a person to their own team (outreach email logged)', async () => {
     const leader = await sessionCookie(3, 'sarah.johnson@example.com');
-    const res = await post('/en/profile/5', '_action=invite&team_id=1', { cookie: leader });
+    // Joshua (10) is not in the worship team and showed interest in it.
+    await env.DB.prepare("INSERT INTO person_interests (person_id, category) VALUES (10, 'worship') ON CONFLICT DO NOTHING").run();
+    const res = await post('/en/profile/10', '_action=invite&team_id=1', { cookie: leader });
     expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe('/en/profile/5?invited=1');
+    expect(res.headers.get('location')).toBe('/en/profile/10?invited=1&team=1');
 
     const row = await env.DB
       .prepare(
         `SELECT COUNT(*) AS n FROM email_log
-         WHERE to_email = 'mark.liu@example.com' AND kind = 'outreach' AND status = 'devlog'`,
+         WHERE to_email = 'joshua.zhao@example.com' AND kind = 'outreach' AND status = 'devlog'`,
       )
       .first<{ n: number }>();
     expect(row?.n).toBe(1);
@@ -125,17 +127,17 @@ describe('leader outreach invites', () => {
     expect(await outreachCount()).toBe(before); // the guard runs before any send
   });
 
-  it('reports an unsendable invite honestly (?invited=0 + failure notice, no fake success)', async () => {
+  it('reports an unsendable invite honestly (reason in ?invited= + failure notice, no fake success)', async () => {
     const admin = await sessionCookie(1, 'admin@example.com');
-    // Person 9 (Esther) deactivated → sendServeInvite returns false.
+    // Person 9 (Esther) deactivated → nobody can invite them.
     await env.DB.prepare('UPDATE people SET active = 0 WHERE id = 9').run();
 
     const res = await post('/admin/people/9', 'action=invite&team_id=1', { cookie: admin });
     expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe('/admin/people/9?invited=0');
+    expect(res.headers.get('location')).toBe('/admin/people/9?invited=not-here&team=1#invite');
 
-    const body = await (await get('/admin/people/9?invited=0', { cookie: admin })).text();
-    expect(body).toContain('Could not send the invitation');
+    const body = await (await get('/admin/people/9?invited=not-here', { cookie: admin })).text();
+    expect(body).toContain('No invitation was sent. This person’s account is inactive');
     expect(body).not.toContain('Invitation sent.');
 
     const row = await env.DB

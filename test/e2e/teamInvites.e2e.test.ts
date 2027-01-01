@@ -1,0 +1,342 @@
+// Adding, inviting and approving people on the pages of a serving team, for each kind of
+// sign-in and for two campuses, against the built worker. test/e2e-pg runs the same file on
+// PostgreSQL. Made-up data. The audit history only grows, so the people stay in the database.
+import { env } from 'cloudflare:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AppDb } from '../../src/lib/appDb';
+import { openDb } from '../../src/lib/dbProvider';
+import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
+import { get, post } from './helpers';
+
+// Dev seed: Sarah leads team 1 (worship, Mark is in it) and Ben leads team 2.
+const LOGINS = {
+  leader: [3, 'sarah.johnson@example.com', ''],
+  'staff who lead only this team': [801, 'pia.people@example.test', ''],
+  'staff with Serve': [802, 'sven.serve@example.test', ''],
+  'super administrator': [1, 'admin@example.com', ''],
+  'super administrator, all campuses': [1, 'admin@example.com', 'all'],
+  member: [5, 'mark.liu@example.com', ''],
+  'leader of another team': [8, 'ben.wu@example.com', ''],
+  'former leader': [803, 'fred.former@example.test', ''],
+  'leader in the north': [804, 'nils.north@example.test', 'north'],
+} as const;
+type Login = keyof typeof LOGINS;
+const LEADERS: Login[] = ['leader', 'staff who lead only this team'];
+const SERVING: Login[] = ['staff with Serve', 'super administrator', 'super administrator, all campuses'];
+const NOBODY: Login[] = ['member', 'leader of another team', 'former leader', 'leader in the north'];
+
+const ADA = 810; // adult, suggested for worship
+const YUNA = 811; // under 18 by birthday, suggested
+const CORA = 812; // child of a household, suggested
+const OTTO = 813; // switched off, suggested
+const NORA = 814; // only in the north, suggested
+const OLGA = 815; // adult, not suggested
+const NORTH_TEAM = 820;
+const YOUNG_TEXT = 'as under 18';
+const BIRTHDAY = '2015-06-07';
+
+async function as(login: Login): Promise<Record<string, string>> {
+  const [id, email, campus] = LOGINS[login];
+  const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
+  return { cookie: `${SESSION_COOKIE}=${await mintSession(secret, { id, email, sessionEpoch: 0 })}${campus ? `; c4c_campus=${campus}` : ''}` };
+}
+async function withDb<T>(use: (db: AppDb) => Promise<T>): Promise<T> {
+  const { db, end } = openDb(env);
+  try {
+    return await use(db);
+  } finally {
+    await end();
+  }
+}
+const run = (...statements: string[]) => withDb(async (db) => {
+  for (const sql of statements) await db.prepare(sql).run();
+});
+const count = (sql: string) => withDb(async (db) => Number(await db.prepare(sql).first('n')));
+const isMember = (person: number, team = 1) => count(`SELECT COUNT(*) AS n FROM team_members WHERE team_id = ${team} AND person_id = ${person}`);
+const invited = (person: number) => count(`SELECT COUNT(*) AS n FROM email_log WHERE kind = 'outreach' AND to_email = (SELECT email FROM people WHERE id = ${person})`);
+const lastAudit = () => withDb((db) => db.prepare(`SELECT campus_id, event_type, actor_person_id, subject_person_id FROM identity_audit_events
+  WHERE event_type LIKE 'team_member_%' ORDER BY id DESC LIMIT 1`).first<Record<string, unknown>>());
+const where = (res: Response) => res.headers.get('location');
+
+beforeAll(() => run(
+  "INSERT INTO campuses (id, slug, name) VALUES (2, 'north', 'North') ON CONFLICT DO NOTHING",
+  `INSERT INTO people (id, first_name, last_name, display_name, email, role, admin_areas, birthday) VALUES
+    (801, 'Pia', 'People', 'Pia People', 'pia.people@example.test', 'admin', 'people', NULL),
+    (802, 'Sven', 'Serve', 'Sven Serve', 'sven.serve@example.test', 'admin', 'serve', NULL),
+    (803, 'Fred', 'Former', 'Fred Former', 'fred.former@example.test', 'member', '', NULL),
+    (804, 'Nils', 'North', 'Nils North', 'nils.north@example.test', 'member', '', NULL),
+    (${ADA}, 'Ada', 'Adult', 'Ada Adult', 'ada.adult@example.test', 'member', '', NULL),
+    (${YUNA}, 'Yuna', 'Young', 'Yuna Young', 'yuna.young@example.test', 'member', '', '${BIRTHDAY}'),
+    (${CORA}, 'Cora', 'Child', 'Cora Child', 'cora.child@example.test', 'member', '', NULL),
+    (${OTTO}, 'Otto', 'Off', 'Otto Off', 'otto.off@example.test', 'member', '', NULL),
+    (${NORA}, 'Nora', 'North', 'Nora North', 'nora.north@example.test', 'member', '', NULL),
+    (${OLGA}, 'Olga', 'Other', 'Olga Other', 'olga.other@example.test', 'member', '', NULL)`,
+  "INSERT INTO campus_memberships (campus_id, person_id, role, admin_areas, active) SELECT 1, id, role, admin_areas, 1 FROM people WHERE id BETWEEN 801 AND 815 ON CONFLICT (campus_id, person_id) DO UPDATE SET role = excluded.role, admin_areas = excluded.admin_areas",
+  `UPDATE people SET active = 0 WHERE id = ${OTTO}`,
+  `UPDATE campus_memberships SET active = 0 WHERE person_id IN (804, ${NORA})`,
+  `INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (2, 804, 1), (2, ${NORA}, 1)`,
+  "INSERT INTO households (id, campus_id, name) VALUES (800, 2, 'Child Household')",
+  `INSERT INTO household_members (id, household_id, campus_id, person_id, display_name, role) VALUES (800, 800, 2, ${CORA}, 'Cora Child', 'child')`,
+  `INSERT INTO person_interests (person_id, category) VALUES (${ADA}, 'worship'), (${YUNA}, 'worship'), (${CORA}, 'worship'), (${OTTO}, 'worship'), (${NORA}, 'worship')`,
+  `INSERT INTO teams (id, campus_id) VALUES (${NORTH_TEAM}, 2)`,
+  `INSERT INTO team_i18n (team_id, campus_id, locale, name) VALUES (${NORTH_TEAM}, 2, 'en', 'North team')`,
+  `INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (1, 1, 801, 1), (1, 1, 803, 0), (${NORTH_TEAM}, 2, 804, 1)`,
+  'UPDATE team_members SET is_leader = 0 WHERE person_id = 803',
+));
+beforeEach(() => run('DELETE FROM newcomer_rate_limits', 'DELETE FROM team_applications WHERE person_id BETWEEN 801 AND 815',
+  `DELETE FROM team_members WHERE person_id BETWEEN ${ADA} AND ${OLGA}`));
+// The files share one PostgreSQL database, and others expect a single open campus.
+afterAll(() => run('UPDATE campuses SET active = 0 WHERE id = 2'));
+
+describe('adding people on the team page', () => {
+  const add = async (login: Login, person: number | string, extra = '', team = 1) =>
+    post(`/en/serve/teams/${team}`, `_action=addMember&person_id=${person}${extra}`, await as(login));
+
+  it.each(LEADERS)('%s: adults of the campus only', async (login) => {
+    const body = await (await get('/en/serve/teams/1', await as(login))).text();
+    for (const [id, listed] of [[ADA, true], [OLGA, true], [YUNA, false], [CORA, false], [OTTO, false], [NORA, false]] as const) {
+      expect(body.includes(`<option value="${id}"`), String(id)).toBe(listed);
+    }
+    for (const name of ['Yuna Young', 'Cora Child', 'Otto Off', 'Nora North']) expect(body).not.toContain(name);
+    for (const person of [YUNA, CORA, OTTO, NORA, 99999, '3000000000', '']) {
+      const res = await add(login, person, '&confirm=1');
+      expect(where(res), String(person)).toBe('/en/serve/teams/1?added=0');
+    }
+    expect(await count(`SELECT COUNT(*) AS n FROM team_members WHERE person_id BETWEEN ${ADA} AND ${OLGA}`)).toBe(0);
+    const refused = await (await get('/en/serve/teams/1?added=0', await as(login))).text();
+    expect(refused).toContain('Nobody was added.');
+    expect(refused).not.toContain('under 18');
+
+    expect(where(await add(login, OLGA))).toBe('/en/serve/teams/1');
+    expect(await isMember(OLGA)).toBe(1);
+    const entry = { campus_id: 1, actor_person_id: LOGINS[login][0], subject_person_id: OLGA };
+    expect(await lastAudit()).toEqual({ ...entry, event_type: 'team_member_added' });
+    await post('/en/serve/teams/1', `_action=removeMember&person_id=${OLGA}`, await as(login));
+    expect(await isMember(OLGA)).toBe(0);
+    expect(await lastAudit()).toEqual({ ...entry, event_type: 'team_member_removed' });
+  });
+
+  it.each(SERVING)('%s: also people under 18, after a confirmation', async (login) => {
+    for (const person of [YUNA, CORA]) {
+      const res = await add(login, person);
+      const body = await res.text();
+      expect(res.status).toBe(200);
+      expect(body).toContain(YOUNG_TEXT);
+      expect(body).toContain('child protection rules');
+      expect(body).toContain(`name="person_id" value="${person}"`);
+      expect(body).not.toContain(BIRTHDAY);
+      expect(await isMember(person)).toBe(0);
+      expect(where(await add(login, person, '&confirm=1'))).toBe('/en/serve/teams/1');
+      expect(await isMember(person)).toBe(1);
+    }
+    for (const person of [OTTO, NORA, 99999]) expect(where(await add(login, person, '&confirm=1'))).toBe('/en/serve/teams/1?added=0');
+  });
+
+  it.each(NOBODY)('%s: nobody', async (login) => {
+    expect((await add(login, ADA)).status).not.toBe(200);
+    expect(where(await add(login, ADA))).not.toBe('/en/serve/teams/1');
+    expect(await isMember(ADA)).toBe(0);
+  });
+
+  it('follows the campus of the team', async () => {
+    for (const login of ['leader in the north', 'super administrator, all campuses'] as const) {
+      const body = await (await get(`/en/serve/teams/${NORTH_TEAM}`, await as(login))).text();
+      expect(body).toContain(`<option value="${NORA}"`);
+      expect(body).not.toContain(`<option value="${ADA}"`);
+      expect(where(await add(login, ADA, '', NORTH_TEAM))).toBe(`/en/serve/teams/${NORTH_TEAM}?added=0`);
+      expect(where(await add(login, NORA, '', NORTH_TEAM))).toBe(`/en/serve/teams/${NORTH_TEAM}`);
+      expect(await count(`SELECT campus_id AS n FROM team_members WHERE person_id = ${NORA}`)).toBe(2);
+      expect(await lastAudit()).toMatchObject({ campus_id: 2, actor_person_id: LOGINS[login][0], subject_person_id: NORA });
+      await run(`DELETE FROM team_members WHERE person_id = ${NORA}`);
+    }
+  });
+});
+
+describe('applications', () => {
+  const apply = (person: number) => run(`INSERT INTO team_applications (id, team_id, person_id) VALUES (${person}, 1, ${person})`);
+  const status = (id: number) => withDb((db) => db.prepare(`SELECT status FROM team_applications WHERE id = ${id}`).first<string>('status'));
+  const NOTE = 'The serving staff decide on this application.';
+  const team = async (login: Login, id: number, decision: string, extra = '') =>
+    post('/en/serve/teams/1', `_action=decideApp&application_id=${id}&decision=${decision}${extra}`, await as(login));
+  const board = async (login: Login, id: number, action: string, extra = '') =>
+    post('/admin/ministries?tab=applications', `_action=${action}&application_id=${id}${extra}`, await as(login));
+
+  it.each(LEADERS)('%s: decides about adults, and sees who decides about the others', async (login) => {
+    await apply(YUNA);
+    // Staff open the console with the Serve grant only, so this page is for leaders without a staff role.
+    const console = login === 'leader';
+    for (const path of ['/en/serve/teams/1', ...(console ? ['/admin/ministries?tab=applications'] : [])]) {
+      const body = await (await get(path, await as(login))).text();
+      expect(body).toContain('Yuna Young');
+      expect(body).toContain(NOTE);
+      expect(body).not.toContain('under 18');
+      expect(body).not.toContain(`name="application_id" value="${YUNA}"`);
+    }
+    for (const decision of ['approve', 'reject']) {
+      expect(where(await team(login, YUNA, decision, '&confirm=1'))).toBe('/en/serve/teams/1?decided=staff');
+      const res = await board(login, YUNA, `${decision}App`, '&confirm=1');
+      if (console) expect(where(res)).toContain('err=staff');
+      else expect(res.status).toBe(403);
+    }
+    expect(await status(YUNA)).toBe('P');
+    expect(await isMember(YUNA)).toBe(0);
+    await apply(ADA);
+    expect(await (await get('/en/serve/teams/1', await as(login))).text()).toContain(`name="application_id" value="${ADA}"`);
+    expect(where(await team(login, ADA, 'approve'))).toBe('/en/serve/teams/1');
+    expect([await status(ADA), await isMember(ADA)]).toEqual(['A', 1]);
+  });
+
+  it.each(SERVING)('%s: finds them first and confirms before approving', async (login) => {
+    await apply(ADA);
+    await apply(YUNA);
+    await apply(OTTO);
+    const list = await (await get('/admin/ministries?tab=applications', await as(login))).text();
+    expect(list).toContain('For the serving staff to decide (2)');
+    expect(list.indexOf('Yuna Young')).toBeLessThan(list.indexOf('Ada Adult'));
+    const ask = await (await board(login, YUNA, 'approveApp')).text();
+    expect(ask).toContain(YOUNG_TEXT);
+    expect(ask).not.toContain(BIRTHDAY);
+    expect(await (await team(login, YUNA, 'approve')).text()).toContain(YOUNG_TEXT);
+    expect(await status(YUNA)).toBe('P');
+    expect(where(await board(login, YUNA, 'approveApp', '&confirm=1'))).toBe('/admin/ministries?tab=applications');
+    expect([await status(YUNA), await isMember(YUNA)]).toEqual(['A', 1]);
+    expect(where(await team(login, OTTO, 'approve'))).toBe('/en/serve/teams/1?decided=inactive');
+    expect(where(await team(login, OTTO, 'reject'))).toBe('/en/serve/teams/1');
+    expect([await status(OTTO), await isMember(OTTO)]).toEqual(['R', 0]);
+  });
+});
+
+describe('a new ministry', () => {
+  it('asks before somebody under 18 becomes its leader', async () => {
+    const who = await as('staff with Serve');
+    const form = (leader: number, extra = '') => `_action=createMinistry&name_en=Invite+Ministry&category=care&frequency=irregular&leader_person_id=${leader}${extra}`;
+    const made = () => count("SELECT COUNT(*) AS n FROM ministry_i18n WHERE name = 'Invite Ministry'");
+    const ask = await (await post('/admin/ministries?tab=new', form(YUNA), who)).text();
+    expect(ask).toContain(YOUNG_TEXT);
+    expect(ask).toContain('name="name_en" value="Invite Ministry"');
+    expect(where(await post('/admin/ministries?tab=new', form(OTTO), who))).toContain('err=leader');
+    expect(await made()).toBe(0);
+    expect(where(await post('/admin/ministries?tab=new', form(YUNA, '&confirm=1'), who))).toContain('created=');
+    expect(await made()).toBe(1);
+    expect(await lastAudit()).toMatchObject({ event_type: 'team_member_added', actor_person_id: 802, subject_person_id: YUNA });
+  });
+
+  it('lists the people of its campus, and an adult leader can create one', async () => {
+    const list = await (await get('/admin/ministries?tab=new', await as('super administrator, all campuses'))).text();
+    expect(list).toContain(`<option value="${ADA}"`);
+    expect(list).not.toContain(`<option value="${NORA}"`);
+    const create = async () => where(await post('/admin/ministries?tab=new', '_action=createMinistry&name_en=Leader+Ministry&category=care&frequency=irregular&confirm=1', await as('leader')));
+    await run(`UPDATE people SET birthday = '${BIRTHDAY}' WHERE id = 3`);
+    try {
+      expect(await create()).toContain('err=serving');
+    } finally {
+      await run('UPDATE people SET birthday = NULL WHERE id = 3');
+    }
+    expect(await create()).toContain('created=');
+  });
+});
+
+describe('inviting', () => {
+  const fromProfile = async (login: Login, person: number, team = 1, extra = '') =>
+    post(`/en/profile/${person}`, `_action=invite&team_id=${team}${extra}`, await as(login));
+  const fromTeam = async (login: Login, person: number, extra = '') =>
+    post('/en/serve/teams/1', `_action=invite&person_id=${person}${extra}`, await as(login));
+
+  it.each(LEADERS)('%s: the people their team page suggests', async (login) => {
+    const suggestions = await (await get('/en/serve/teams/1', await as(login))).text();
+    expect(suggestions).toContain(`/en/profile/${ADA}"`);
+    for (const [person, listed] of [[ADA, true], [YUNA, false], [CORA, false], [OLGA, false], [5, false]] as const) {
+      const body = await (await get(`/en/profile/${person}`, await as(login))).text();
+      expect(body.includes('name="_action" value="invite"'), String(person)).toBe(listed);
+      expect(suggestions.includes(`/en/profile/${person}"`), String(person)).toBe(listed);
+      const before = await invited(person);
+      const outcome = listed ? '1' : person === 5 ? 'member' : 'not-listed';
+      expect(where(await fromProfile(login, person, 1, '&confirm=1'))).toBe(`/en/profile/${person}?invited=${outcome}&team=1`);
+      expect(where(await fromTeam(login, person, '&confirm=1'))).toBe(`/en/serve/teams/1?invited=${outcome}`);
+      expect(await invited(person)).toBe(before + (listed ? 2 : 0));
+    }
+    const said = await (await get(`/en/profile/${OLGA}?invited=not-listed&team=1`, await as(login))).text();
+    expect(said).toContain('The team’s page does not suggest this person now.');
+    expect(said).not.toContain('no email on file');
+    expect((await fromProfile(login, ADA, 2)).status).toBe(403);
+  });
+
+  it.each(SERVING)('%s: everybody active in the campus, after a confirmation under 18', async (login) => {
+    expect(where(await fromProfile(login, OLGA))).toBe(`/en/profile/${OLGA}?invited=1&team=1`);
+    const before = await invited(YUNA);
+    for (const res of [await fromProfile(login, YUNA), await fromTeam(login, YUNA)]) {
+      const body = await res.text();
+      expect(body).toContain(YOUNG_TEXT);
+      expect(body).not.toContain(BIRTHDAY);
+    }
+    expect(await invited(YUNA)).toBe(before);
+    expect(where(await fromProfile(login, YUNA, 1, '&confirm=1'))).toBe(`/en/profile/${YUNA}?invited=1&team=1`);
+    expect(await invited(YUNA)).toBe(before + 1);
+    expect(where(await fromProfile(login, OTTO))).toBe(`/en/profile/${OTTO}?invited=not-here&team=1`);
+  });
+
+  it('on the page of a person, needs full serving rights for somebody under 18', async () => {
+    const invite = async (login: Login, person: number) => post(`/admin/people/${person}`, 'action=invite&team_id=1&confirm=1', await as(login));
+    expect(where(await invite('staff who lead only this team', YUNA))).toBe(`/admin/people/${YUNA}?invited=staff&team=1#invite`);
+    expect(where(await invite('staff who lead only this team', OLGA))).toBe(`/admin/people/${OLGA}?invited=1&team=1#invite`);
+    expect(where(await invite('super administrator', YUNA))).toBe(`/admin/people/${YUNA}?invited=1&team=1#invite`);
+    const ask = await (await post(`/admin/people/${YUNA}`, 'action=invite&team_id=2', await as('super administrator'))).text();
+    expect(ask).toContain(YOUNG_TEXT);
+    expect(ask).toContain('name="team_id" value="2"');
+  });
+
+  it('stays in the selected campus on every page', async () => {
+    // Nora and Olga belong to both campuses here; the north team would suggest both.
+    await run(`UPDATE teams SET ministry_id = (SELECT id FROM ministries WHERE category = 'worship' AND campus_id = 1 LIMIT 1) WHERE id = ${NORTH_TEAM}`,
+      `UPDATE campus_memberships SET active = 1 WHERE person_id = ${NORA}`,
+      `INSERT INTO campus_memberships (campus_id, person_id, active) VALUES (2, ${OLGA}, 1) ON CONFLICT DO NOTHING`);
+    try {
+      for (const login of ['staff with Serve', 'super administrator'] as const) {
+        const who = { cookie: `${(await as(login)).cookie}; c4c_campus=${login === 'super administrator' ? 'main' : ''}` };
+        const before = await invited(NORA);
+        expect((await post(`/en/serve/teams/${NORTH_TEAM}`, `_action=invite&person_id=${NORA}&confirm=1`, who)).status).toBe(404);
+        expect((await post(`/en/serve/teams/${NORTH_TEAM}`, `_action=addMember&person_id=${NORA}&confirm=1`, who)).status).toBe(404);
+        expect(where(await post(`/en/profile/${NORA}`, `_action=invite&team_id=${NORTH_TEAM}&confirm=1`, who))).toContain('invited=not-here');
+        expect(await invited(NORA)).toBe(before);
+      }
+      const before = await invited(NORA);
+      const res = await post(`/admin/people/${NORA}`, `action=invite&team_id=${NORTH_TEAM}&confirm=1`, await as('staff who lead only this team'));
+      expect(where(res)).toContain('invited=not-here');
+      expect(await invited(NORA)).toBe(before);
+      expect(await isMember(NORA, NORTH_TEAM)).toBe(0);
+    } finally {
+      await run(`UPDATE teams SET ministry_id = NULL WHERE id = ${NORTH_TEAM}`,
+        `UPDATE campus_memberships SET active = 0 WHERE person_id = ${NORA} AND campus_id = 1`,
+        `DELETE FROM campus_memberships WHERE person_id = ${OLGA} AND campus_id = 2`);
+    }
+  });
+
+  it('asks a sender to wait and keeps the chosen team', async () => {
+    await run(`INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (3, 1, 3, 1) ON CONFLICT (team_id, person_id) DO UPDATE SET is_leader = 1`,
+      `INSERT INTO person_interests (person_id, category) SELECT ${ADA}, category FROM ministries WHERE id = (SELECT ministry_id FROM teams WHERE id = 3) ON CONFLICT DO NOTHING`);
+    try {
+      expect(where(await fromProfile('leader', ADA, 3))).toBe(`/en/profile/${ADA}?invited=1&team=3`);
+      // Two rows: the sender of this hour and the recipient of this day. Fill one, then the other.
+      const now = new Date().toISOString();
+      const day = `window_start = '${now.slice(0, 10)} 00:00:00'`;
+      await run('UPDATE newcomer_rate_limits SET attempts = 31');
+      const res = await fromProfile('leader', ADA, 3);
+      expect(where(res)).toBe(`/en/profile/${ADA}?invited=wait&team=3`);
+      const body = await (await get(where(res)!, await as('leader'))).text();
+      expect(body).toContain('Wait an hour and try again.');
+      expect(body).toMatch(/<option value="3" selected/);
+      expect(body).not.toMatch(/<option value="1" selected/);
+      expect(await (await get(`/en/serve/teams/1?invited=wait`, await as('leader'))).text()).toContain('Wait an hour and try again.');
+      // Somebody else can still send, until the recipient has had enough for the day.
+      if (now.slice(11, 13) !== '00') {
+        expect(where(await fromProfile('staff with Serve', ADA, 3))).toBe(`/en/profile/${ADA}?invited=person-wait&team=3`);
+        await run(`UPDATE newcomer_rate_limits SET attempts = 2 WHERE ${day}`);
+      } else {
+        await run('DELETE FROM newcomer_rate_limits');
+      }
+      expect(where(await fromProfile('staff with Serve', ADA, 3))).toBe(`/en/profile/${ADA}?invited=1&team=3`);
+    } finally {
+      await run('DELETE FROM team_members WHERE team_id = 3 AND person_id = 3');
+    }
+  });
+});

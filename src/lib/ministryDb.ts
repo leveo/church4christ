@@ -11,6 +11,7 @@
 // adapted to church-cms's i18n companion tables (no name/category columns on
 // teams; localized names in *_i18n) and slug-keyed ministries.
 import type { AppDb } from './appDb';
+import { addMemberStatements } from './teamDb';
 import { i18nJoin, type Locale } from './db';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
 import { ensureWeeklyPlans, setPlanPosition } from './planDb';
@@ -404,6 +405,8 @@ export interface MinistryWizardInput {
   intro_en: string | null;
   intro_zh: string | null;
   leader_person_id: number | null;
+  /** Who creates the ministry, for the audit history. */
+  actor_person_id?: number;
   meeting_time: string | null;
   positions: WizardPosition[];
   extra?: ExtraMinistryText;
@@ -474,13 +477,9 @@ export async function createMinistryFromWizard(
 
   // The ministry's named leader becomes a team leader automatically.
   if (input.leader_person_id) {
-    await db
-      .prepare(
-        `INSERT INTO team_members (team_id, person_id, is_leader) VALUES (?1, ?2, 1)
-         ON CONFLICT(team_id, person_id) DO UPDATE SET is_leader = 1`,
-      )
-      .bind(teamId, input.leader_person_id)
-      .run();
+    await db.batch(addMemberStatements(db, {
+      teamId, personId: input.leader_person_id, actorId: input.actor_person_id ?? null, leader: true,
+    }));
   }
 
   const positionIds: number[] = [];

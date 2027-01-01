@@ -9,6 +9,7 @@
 // the blockout REASON can be private ("medical", "counselling") — reasons are
 // visible to admins only; leaders see the dates/times with the reason nulled.
 import { env } from 'cloudflare:workers';
+import YoungHelperConfirm from '../../../components/ministry/YoungHelperConfirm.astro';
 import Member from '../../../layouts/Member.astro';
 import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
 import ServingHistory from '../../../components/ServingHistory.astro';
@@ -23,11 +24,12 @@ import {
   listPersonTeams,
 } from '../../../lib/myDb';
 import { leaderMayContact, listTeamSummaries, type TeamSummary } from '../../../lib/teamDb';
-import { sendServeInvite } from '../../../lib/notify';
+import { INVITE_MESSAGES, inviteOutcome, inviteToServe, suggestedToLeader } from '../../../lib/teamInvite';
 import { type EmailEnv } from '../../../lib/email';
 import { MINISTRY_CATEGORIES } from '../../../lib/ministryMeta';
 import { giftLabel } from '../../../lib/giftQuiz';
 import { btn, lab, tin, noticeOk, noticeErr } from '../../../lib/adminUi';
+import { campusIdForDatabase } from '../../../lib/campusScope';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../lib/http';
 
@@ -37,7 +39,8 @@ if (!locale) {
   return Astro.rewrite('/404');
 }
 const user = Astro.locals.user!;
-const db = Astro.locals.db;
+const { db, rawDb } = Astro.locals;
+const serveStaff = hasAreaAccess(user, 'serve');
 
 // Stricter than the route class: leaders of ANY team or admins only.
 const canViewOthers = hasAreaAccess(user, 'serve') || user.leaderTeamIds.length > 0;
@@ -51,12 +54,13 @@ if (personId === user.id) return Astro.redirect(localePath(locale, '/profile'), 
 const person = await getPerson(db, personId);
 if (!person) return new Response(null, { status: 404 });
 
-// Outreach: a leader may invite this person to serve on ONE of THEIR teams; an
-// admin may pick any active team. The invite UI + POST are gated on the people
+// Outreach: a leader may invite this person to serve on ONE of THEIR teams, if the page of
+// that team suggests them; staff with full serving rights may pick any active team. The invite UI + POST are gated on the people
 // module (off → hidden + unreachable), and the team is re-checked server-side
 // (a crafted foreign team_id from a non-admin leader → 403). Notes/birthday/
 // address/household are never exposed here (privacy rule).
 const hasPeople = Astro.locals.modules.has('people');
+let young: { name: string; form: FormData } | null = null; // staff confirm this choice first
 
 if (Astro.request.method === 'POST') {
   if (!hasPeople) return new Response(null, { status: 404 });
@@ -66,18 +70,31 @@ if (Astro.request.method === 'POST') {
     const teamId = /^\d+$/.test(String(fd.get('team_id') ?? '')) ? Number(fd.get('team_id')) : null;
     if (teamId === null) return new Response(null, { status: 400 });
     if (!hasAreaAccess(user, 'serve') && !user.leaderTeamIds.includes(teamId)) return new Response(null, { status: 403 });
-    // Honest outcome: false (inactive/no-email invitee or missing team) → ?invited=0.
-    const sent = await sendServeInvite(env as unknown as EmailEnv, db, { personId, teamId, invitedByEmail: user.email });
-    return Astro.redirect(localePath(locale, `/profile/${personId}?invited=${sent ? '1' : '0'}`), 303);
+    // ?invited= says what happened, and the chosen team stays chosen.
+    const outcome = await inviteToServe(env as unknown as EmailEnv, rawDb, {
+      campusId: campusIdForDatabase(db), teamId, personId, sender: user, staff: serveStaff, anyAge: serveStaff, suggestedOnly: !serveStaff,
+      confirmed: fd.get('confirm') === '1', backend: Astro.locals.dbBackend,
+    });
+    if (typeof outcome === 'string') {
+      return Astro.redirect(localePath(locale, `/profile/${personId}?invited=${outcome}&team=${teamId}`), 303);
+    }
+    young = { name: outcome.confirm, form: fd };
+  } else {
+    return new Response(null, { status: 400 });
   }
-  return new Response(null, { status: 400 });
 }
 
-const invited = Astro.url.searchParams.get('invited') === '1';
-const inviteFailed = Astro.url.searchParams.get('invited') === '0';
-const inviteTeams: TeamSummary[] = hasPeople
-  ? (await listTeamSummaries(db, locale)).filter((tm) => hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(tm.id))
-  : [];
+const invited = inviteOutcome(Astro.url);
+const chosenTeam = Number(young?.form.get('team_id') ?? Astro.url.searchParams.get('team'));
+let inviteTeams: TeamSummary[] = [];
+if (hasPeople) {
+  const teams = await listTeamSummaries(db, locale);
+  const own = serveStaff ? teams : teams.filter((tm) => user.leaderTeamIds.includes(tm.id));
+  const listed = serveStaff
+    ? own.map(() => true)
+    : await Promise.all(own.map((tm) => suggestedToLeader(rawDb, tm.id, personId, Astro.locals.dbBackend)));
+  inviteTeams = own.filter((_, i) => listed[i]);
+}
 
 // Email and phone: administrators read them in the member directory (/admin/people is
 // adminOnly) and keep them here. A leader sees them only of active people of their own teams.
@@ -90,7 +107,7 @@ const [teams, history, blockouts, gift, interests] = await Promise.all([
   getLatestGiftResult(db, personId),
   listPersonInterests(db, personId),
 ]);
-const visibleBlockouts = hasAreaAccess(user, 'serve') ? blockouts : blockouts.map((b) => ({ ...b, reason: null }));
+const visibleBlockouts = serveStaff ? blockouts : blockouts.map((b) => ({ ...b, reason: null }));
 const categoryLabel = (c: string) => (MINISTRY_CATEGORIES.includes(c) ? t(locale, `ministries.category.${c}`) : c);
 ---
 
@@ -125,24 +142,24 @@ const categoryLabel = (c: string) => (MINISTRY_CATEGORIES.includes(c) ? t(locale
     </section>
 
     {
-      hasPeople && inviteTeams.length > 0 && (
+      hasPeople && (inviteTeams.length > 0 || invited) && (
         <section class="mt-6 rounded-lg border border-accent-soft bg-surface-raised p-5">
           <h2 class="font-display font-semibold">{t(locale, 'invite.title')}</h2>
           <p class="mt-1 text-sm text-ink-muted">{t(locale, 'invite.hint')}</p>
-          {invited && <p class={`mt-3 ${noticeOk}`}>{t(locale, 'invite.sent')}</p>}
-          {inviteFailed && <p class={`mt-3 ${noticeErr}`}>{t(locale, 'invite.failed')}</p>}
-          <form method="post" class="mt-3 flex flex-wrap items-end gap-2">
+          {!young && invited && <p class={`mt-3 ${invited === '1' ? noticeOk : noticeErr}`}>{t(locale, INVITE_MESSAGES[invited])}</p>}
+          {young && <YoungHelperConfirm locale={locale} name={young.name} form={young.form} cancelHref={localePath(locale, `/profile/${personId}?team=${chosenTeam}`)} />}
+          {inviteTeams.length > 0 && !young && <form method="post" class="mt-3 flex flex-wrap items-end gap-2">
             <input type="hidden" name="_action" value="invite" />
             <label class="block">
               <span class={lab}>{t(locale, 'invite.selectTeam')}</span>
               <select name="team_id" class={tin}>
                 {inviteTeams.map((tm) => (
-                  <option value={tm.id}>{tm.name}</option>
+                  <option value={tm.id} selected={tm.id === chosenTeam}>{tm.name}</option>
                 ))}
               </select>
             </label>
             <button type="submit" class={btn}>{t(locale, 'invite.send')}</button>
-          </form>
+          </form>}
         </section>
       )
     }

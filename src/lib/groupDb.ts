@@ -6,7 +6,7 @@
 // (route policy / in-page checks); this module assumes the caller is allowed and
 // only maps insert races to a clean result.
 import type { AppDb, AppStatement } from './appDb';
-import { todayInTz } from './dates';
+import { adultBirthday, adultSql } from './adultRule';
 import { isUniqueViolation } from './dbErrors';
 
 /** Fellowship (open small group) vs Sunday-school class (term-scoped). Mirrors
@@ -412,21 +412,12 @@ function isNameQuery(query: string): boolean {
 
 /**
  * Who can be found for a group and added to it: active adults of the group's campus
- * (?1 = group id, ?2 = latest birthday of an adult). A child has the household role 'child', or a
- * birthday less than 18 years ago (the age limit of the Planning Center converter). A person can
- * belong to several campuses but to one household only, which may be in another campus, so this
- * runs on the unscoped database.
+ * (?1 = group id, ?2 = latest birthday of an adult, see adultRule.ts). Runs on the unscoped database.
  */
 const ADDABLE_PERSON = `p.deleted_at IS NULL AND p.active = 1
-  AND (p.birthday IS NULL OR p.birthday <= ?2)
-  AND NOT EXISTS (SELECT 1 FROM household_members hm WHERE hm.person_id = p.id AND hm.role = 'child')
+  AND ${adultSql('p', '?2')}
   AND EXISTS (SELECT 1 FROM campus_memberships cm JOIN groups g ON g.campus_id = cm.campus_id
     WHERE g.id = ?1 AND cm.person_id = p.id AND cm.active = 1)`;
-
-function adultBirthday(): string {
-  const [year, ...monthDay] = todayInTz().split('-');
-  return [Number(year) - 18, ...monthDay].join('-');
-}
 
 /**
  * Search the people who can be added to a group, by part of the name or by one complete email

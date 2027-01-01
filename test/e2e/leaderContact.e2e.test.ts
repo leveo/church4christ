@@ -1,7 +1,7 @@
 // What each login sees and can do on a person's profile and a team page, against the built
 // worker. test/e2e-pg runs the same file on PostgreSQL. Made-up data.
 import { env } from 'cloudflare:test';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { openDb } from '../../src/lib/dbProvider';
 import { attendanceModulesBody } from './attendanceHelpers';
@@ -43,6 +43,9 @@ async function withDb<T>(use: (db: AppDb) => Promise<T>): Promise<T> {
 const run = (...statements: string[]) => withDb(async (db) => {
   for (const sql of statements) await db.prepare(sql).run();
 });
+// The counters for invitations work over all tests of this file.
+beforeEach(() => run('DELETE FROM newcomer_rate_limits'));
+
 const count = (sql: string) => withDb(async (db) => Number(await db.prepare(sql).first('n')));
 
 beforeAll(() => run(
@@ -99,7 +102,7 @@ describe('email and phone on /profile/[id]', () => {
       expect(body.includes(email), `${key} email`).toBe(contacts.includes(key));
       expect(body.includes(phone), `${key} phone`).toBe(contacts.includes(key));
       if (status === 200) {
-        for (const kept of [name, 'Invite to serve', 'Serving history']) expect(body, key).toContain(kept);
+        for (const kept of [name, 'Serving history']) expect(body, key).toContain(kept);
       }
     }
     const deleted = await get('/en/profile/95', who);
@@ -161,8 +164,8 @@ describe('suggested volunteers on /serve/teams/1', () => {
       expect(await invited('ines.interest@example.test')).toBe(before + 1);
       const all = await count("SELECT COUNT(*) AS n FROM email_log WHERE kind = 'outreach'");
       // In the team already, not suggested, switched off, unknown.
-      for (const id of [90, 80, 92, 99999]) {
-        expect((await invite(leader, id)).headers.get('location'), String(id)).toBe('/en/serve/teams/1?invited=0');
+      for (const [id, reason] of [[90, 'member'], [80, 'not-listed'], [92, 'member'], [99999, 'not-listed']] as const) {
+        expect((await invite(leader, id)).headers.get('location'), String(id)).toBe(`/en/serve/teams/1?invited=${reason}`);
       }
       expect((await post('/en/profile/91', '_action=invite&team_id=1', leader)).status).toBe(404);
       expect(await count("SELECT COUNT(*) AS n FROM email_log WHERE kind = 'outreach'")).toBe(all);

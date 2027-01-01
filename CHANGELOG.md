@@ -24,6 +24,13 @@ than published to npm.
   Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **Adding and inviting people to a serving team.** Team leaders add, invite and approve active adults of the team's campus. Staff with
+  full serving rights can also choose young helpers under 18; the page says so and asks them to confirm. They find the applications that
+  only they decide first in the volunteer console. On a person's profile, a leader can invite the people whom the page of their team
+  suggests. When no invitation was sent, the page gives the reason. A leader can send 30 invitations in an hour and staff 300, and
+  one person receives up to three a day; the page keeps the chosen team. Each person who joins or leaves a team gets an entry in the
+  audit history, in the campus of the team. The new texts were translated with AI help. Operator impact: no database migration and no new
+  setting. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
 
 ## [1.9.3] - 2027-01-01
 

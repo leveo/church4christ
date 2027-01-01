@@ -1577,3 +1577,30 @@ ORDER BY kind, id;
 
 If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
 Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
+
+### Serving teams
+
+**Who should check.** Churches that use the volunteer module. There is no database migration and no new setting.
+
+**What changes.** Team leaders add, invite and approve active adults of the team's campus. Young helpers under 18 are added, invited
+and approved by staff with the Serve grant or a super administrator, after a confirmation. People who are already in a team stay in it.
+See [who can be added](features/volunteer-serve.md#how-your-team-uses-it).
+
+**What to do once.** Open **Volunteer console → Applications** as staff with the Serve grant. Applications that wait for these staff come first.
+Make sure that somebody in each campus has the Serve grant, and tell team leaders whom to ask about young helpers.
+
+**Audit history.** From this version on, each person who is added to a team or removed from it has an entry. Earlier changes have none.
+This query only reads and lists the newest entries (D1 and PostgreSQL):
+
+```sql
+-- list-team-changes
+SELECT e.created_at, e.event_type, e.campus_id, e.metadata_json,
+       subject.display_name AS person, actor.display_name AS changed_by
+FROM identity_audit_events e
+LEFT JOIN people subject ON subject.id = e.subject_person_id
+LEFT JOIN people actor ON actor.id = e.actor_person_id
+WHERE e.event_type IN ('team_member_added', 'team_member_removed')
+ORDER BY e.id DESC LIMIT 100;
+```
+
+`metadata_json` holds the number of the team. The times are in UTC.

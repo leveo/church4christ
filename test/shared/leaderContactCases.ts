@@ -34,6 +34,7 @@ export function leaderContactCases(open: () => AppDb) {
       'INSERT INTO service_types (id) VALUES (8900)',
       `INSERT INTO plans (id, service_type_id, plan_date) VALUES
         (8900, 8900, '${todayInTz()}'), (8901, 8900, '${addDays(todayInTz(), -1)}')`,
+      `INSERT INTO plans (id, service_type_id, plan_date, deleted_at) VALUES (8902, 8900, '${addDays(todayInTz(), 1)}', datetime('now'))`,
     );
   });
 
@@ -54,6 +55,7 @@ export function leaderContactCases(open: () => AppDb) {
       ['a past assignment', `INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (8901, ${TEAM}, ${PERSON})`, false],
       ['a declined assignment', `INSERT INTO roster_assignments (plan_id, position_id, person_id, status) VALUES (8900, ${TEAM}, ${PERSON}, 'D')`, false],
       ['a removed assignment', `INSERT INTO roster_assignments (plan_id, position_id, person_id, deleted_at) VALUES (8900, ${TEAM}, ${PERSON}, datetime('now'))`, false],
+      ['an assignment in a deleted plan', `INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (8902, ${TEAM}, ${PERSON})`, false],
       ['an assignment in another team', `INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (8900, ${TEAM + 1}, ${PERSON})`, false],
     ])('%s', async (_name, change, expected) => {
       await run(change);

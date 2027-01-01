@@ -254,10 +254,11 @@ PostgreSQL uses the equivalent repeatable-read snapshot and audit insert.
 
 **Reaching out.** From a person's page, an admin (or a team leader, from their own leader
 view) can click **Invite to serve**, pick a team, and send a warm, localized email
-inviting that person to apply. Admins can invite to any team; a leader can only invite to
-teams they lead. The result is honest: you see **"Invitation sent"** when it went, or a
-plain note that it could not be sent because the person has no email on file or their
-account is inactive. Every invite is logged, so outreach is a record, not a guess.
+inviting that person to apply. Admins can invite active people to any team of their campus; a leader can invite to
+teams they lead, when the page of that team suggests the person. The result is honest: you see
+**"Invitation sent"** when it went, or the reason why it was not sent, for example that the person
+has no email on file or is already in the team. [Who can be added to a
+team](volunteer-serve.md#how-your-team-uses-it) explains the details. Every invite is logged, so outreach is a record, not a guess.
 On a team's page, the team leader has the same button next to each suggested volunteer. The site sends the
 email, so the leader does not need the address.
 
