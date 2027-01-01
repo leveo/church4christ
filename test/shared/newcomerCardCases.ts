@@ -5,7 +5,7 @@ import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import type { DbBackend } from '../../src/lib/dbProvider';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
-import { storeNewcomerCard } from '../../src/lib/identityBusinessIntent';
+import { createNewcomerObservationIntent, storeNewcomerCard } from '../../src/lib/identityBusinessIntent';
 import {
   addNewcomerNote, assignNewcomer, changeNewcomerStatus, createNewcomerField, createNewcomerStatus, createNewcomerSubmission,
   createNewcomerVisitor, findNewcomerDuplicateHints, getNewcomerDetail, linkNewcomerPerson, listNewcomerAdminConfiguration,
@@ -118,7 +118,13 @@ export function newcomerCardCases(open: () => AppDb, backend: DbBackend, guide: 
         await storeNewcomerCard(open(), {}, { campusId: 1, intentId: crypto.randomUUID(), backend, intake: intake() });
         expect(log.mock.calls).toEqual([['newcomer card: identity step failed (identity_source_key_secret_invalid)']]);
         log.mockClear();
-        await store(intake({ email: `person${MEMBER}@example.test` })); // needs a check, which is no fault
+        // Needs a check, which is no fault, also when the same card arrives again before it is stored.
+        const again = intake({ email: `person${MEMBER}@example.test` });
+        const intentId = crypto.randomUUID();
+        for (let n = 0; n < 2; n++) {
+          expect(await createNewcomerObservationIntent(open(), VARS, { campusId: 1, intentId, backend, intake: again })).toEqual({ status: 'review' });
+        }
+        await store(again, 1, intentId);
         const broken = (target: AppDb, part: string): AppDb => ({
           prepare: (sql) => {
             if (sql.includes(part)) throw new Error('fault for robin.guest@example.test');

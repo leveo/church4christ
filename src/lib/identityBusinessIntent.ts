@@ -385,8 +385,10 @@ export async function createNewcomerObservationIntent(db: AppDb, env: BusinessEn
       expectedVersion: source.version, sourceDigest: source.sourceDigest,
     });
   } catch (error) {
-    // Contact details that need a check are an ordinary outcome; anything else is a fault.
-    if (!(error instanceof Error && error.message === 'identity_source_provisional_contact_review_required')) {
+    // Contact details that need a check are an ordinary outcome, also when the same card sent twice
+    // finds its own source already in review; anything else is a fault.
+    if (!(error instanceof Error && ['identity_source_provisional_contact_review_required',
+      'identity_source_provisional_not_allowed'].includes(error.message))) {
       logNewcomerIdentityFailure(error);
     }
     try { await db.batch([
