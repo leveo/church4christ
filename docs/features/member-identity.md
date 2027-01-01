@@ -26,6 +26,12 @@ name are the same person.
 4. **Claim or sign in.** Anonymous claims and new accounts use a short-lived email OTP.
    Successful verification still rechecks the owner, Person status, version, and session epoch
    so an old code cannot survive a privilege reduction, logout, or concurrent change.
+   A new account is compared by its confirmed email address only. If the address belongs to a
+   profile or a household, also to a deleted one or in the past, or to a Planning Center
+   record, the request goes to review. Earlier gifts and registrations stay unattached: each
+   needs its own proof, and an account that is newer than the record is not one. **My events**
+   lists registrations with the confirmed address of the account, as before. If the name and
+   email index is not up to date, the page asks for the same code again.
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in
@@ -161,6 +167,7 @@ and the review backlog.
 | 0035 | Anonymous Giving/Registration OTP continuation and minimal business payloads |
 | 0036 | Restricted merge handlers, per-row sealed journals, bound approvals, atomic execution, and drift-protected 24-hour rollback |
 | 0037 | Optional read-only Planning Center connections, sync jobs, webhook receipts, mappings, and merger evidence |
+| 0060 (D1), 0054 (Supabase) | New accounts compared by the confirmed email address |
 
 ### Merge execution and 24-hour rollback
 

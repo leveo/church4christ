@@ -12,12 +12,14 @@ over.
   hidden from everyone but its own members. A private group's page behaves exactly like a page
   that does not exist, so nobody can discover it by guessing addresses.
 - **Joining is a request, not a free-for-all.** A visitor who finds a public group signs in (or
-  creates an account with just a name and an email — the same magic-link sign-in the rest of the
-  site uses) and taps **Request to join**. The group admin approves or declines each request.
-- **Members without accounts still count.** A group admin adds members by searching the
-  church's existing profiles, or by typing just a first and last name — email and phone
-  optional. With an email, the person gets a real profile they can later sign in with; without
-  one, they are kept as a name-only member, the same way households record children.
+  creates an account with just a name and an email, confirmed with a six-digit code sent by email)
+  and taps **Request to join**. The group admin approves or declines each request.
+- **Members without accounts still count.** A group admin searches first; the search finds only
+  active profiles. If it finds nobody, add the person by name only. That always works, also for a
+  second group. An email that already belongs to somebody adds no member. A phone number may not be
+  recognized and can create a second profile for the same person. Somebody who should sign in
+  creates an account first: signing up later with an email that was already entered here does not
+  give an account at once.
 - **Routine events, on a schedule.** Weekly meeting? Every-other-week dinner? Monthly hike?
   Group admins create **routine events** with a recurrence, and the site materializes the
   calendar of upcoming occurrences automatically.
@@ -49,11 +51,52 @@ name, remove, promote another admin), pending join requests with Approve/Reject 
 public/private switch, and the group's routine events. No admin-area access is needed — a
 group admin is an ordinary member with extra rights over their own group only.
 
+**When a new person is not added.** Some contact details need a check before a new person can be created
+from them. The page then says that the person was **not added** and keeps what was typed. It does not say
+why or show anything about anybody else, and staff are not notified. The group admin can:
+
+- look in the member list, then search for the person by **name** and add them from there. A second email
+  address is not searched, the name is. Search for one part of the name, because a profile made from a form is
+  stored in small letters and without punctuation;
+- correct the email or phone and add the person again;
+- clear both the email and the phone. The person is then a name-only member, without a profile;
+- ask the church office.
+
+A phone number without its country code is not accepted. The form says so next to the number and keeps what was
+typed.
+
+**What the office can do.** The search on the group page finds only people who are **active** in the campus of the
+group. Two kinds of profile are therefore left out.
+
+*The profile is still inactive.* That is the case for somebody whom a group (also this one, earlier) or the newcomer
+form added:
+
+1. A super administrator signs out and signs in again. The form in step 4 is shown only for ten minutes after that.
+2. On a site with several campuses, choose **All campuses**. With one campus selected, People leaves out the
+   profiles that a form created and nobody activated yet, also those of that campus.
+3. Open **Admin → People**, find the person by one part of the name, and check that it is the same person. Go on
+   only if the email of the profile is a placeholder that starts with `provisional+` and ends with
+   `@identity.invalid`. A profile with a real address was deactivated by somebody, and activating it lets that
+   person sign in again.
+4. Tick **Active** under **Access & status** and choose **Update flags**.
+
+The person is now active in the campus where the profile was created, and is added to no other. If **Active** is already
+ticked, but the person is missing in that campus, an earlier version activated them in the main campus only: choose
+**Update flags** again. The admins of a group in that campus can find the person by name. Activating a profile with a
+placeholder address does not let the person sign in.
+
+*The person belongs to another campus only.* A super administrator opens **Admin → Campuses**, chooses the campus of the
+group, and saves the person under **Campus roles** with the role **Member** and **Active membership** ticked. Do this only for
+somebody who is not listed there yet, because saving replaces an existing role. The person then belongs to both campuses.
+
+If there is no profile to add, for example because the contact belongs to a household or to a deleted profile, or if
+none of this fits, add the person by name only.
+
 **Joining a group (member or visitor).** The **Groups** link in the site navigation lists
 every public group. Opening one shows its description, its upcoming gatherings, and who leads
 it. A signed-in visitor can request to join on the spot; a signed-out one is invited to sign
-in or create an account first — a name and an email is all it takes, and the confirmation
-link arrives by email as usual. Members see their own groups — including private ones — at
+in or create an account first — a name and an email is all it takes, and a six-digit
+code arrives by email to confirm it. Members see their own groups — including private ones — at
 the top of the directory.
 
 ![The public groups directory, listing every public group](../images/groups/directory.png)
@@ -132,5 +175,6 @@ member's profile as activity history.
   `test/groupForms.test.ts`, `test/groupEventForms.test.ts` (workers project),
   `test/pg/groupRegDb.test.ts` and the `groupDb`/`groupEventDb` blocks in
   `test/pg/parity.test.ts` (Postgres), the group link-up cases in
-  `test/shared/regBuilderCases.ts` (D1 and Postgres), and `test/e2e/groups.e2e.test.ts` (built worker).
+  `test/shared/regBuilderCases.ts` (D1 and Postgres), `test/e2e/groups.e2e.test.ts` (built worker), and
+  `test/e2e/groupNotAddedCases.ts` (built worker, D1 and Postgres).
   See [Modules](modules.md) for the on/off behavior.

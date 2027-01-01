@@ -70,7 +70,7 @@
 
   <rect x="696" y="126" width="82" height="42" rx="8" fill="#F7F5F0" stroke="#DDD9CF"/>
   <text x="737" y="144" font-size="11" font-weight="600" fill="#232630" text-anchor="middle">Today</text>
-  <text x="737" y="160" font-size="10" fill="#565B6B" text-anchor="middle">live roster</text>
+  <text x="737" y="160" font-size="10" fill="#565B6B" text-anchor="middle">day's check-ins</text>
 
   <rect x="606" y="178" width="82" height="42" rx="8" fill="#F7F5F0" stroke="#DDD9CF"/>
   <text x="647" y="196" font-size="11" font-weight="600" fill="#232630" text-anchor="middle">Events</text>

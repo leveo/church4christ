@@ -40,7 +40,7 @@ export async function staffCampus(
  */
 export async function recordCampusDb(
   db: AppDb,
-  table: 'pledge_campaigns' | 'pledges' | 'mission_trips' | 'funds',
+  table: 'pledge_campaigns' | 'pledges' | 'mission_trips' | 'funds' | 'groups',
   id: number,
 ): Promise<AppDb> {
   if (campusIdForDatabase(db) !== null) return db;

@@ -1,7 +1,7 @@
 {
   "capabilities": {
     "bulletins": { "label": "Boletines", "description": "Crea y publica los boletines semanales del culto." },
-    "sermons": { "label": "Sermones", "description": "Publica un archivo de sermones con búsqueda." },
+    "sermons": { "label": "Sermones", "description": "Publica un archivo de sermones ordenado por año." },
     "prayer-sheets": { "label": "Hojas de oración", "description": "Prepara y publica hojas de oración." },
     "prayer-wall": { "label": "Muro de oración", "description": "Recibe y cuida las peticiones de oración." },
     "events": { "label": "Eventos", "description": "Publica eventos y anuncios." },
@@ -48,7 +48,7 @@
     "routes-jobs": { "title": "Rutas y tareas programadas", "description": "La configuración no demuestra que las rutas o las tareas se ejecutaron correctamente.", "remediation": "Prueba las rutas públicas y verifica cada tarea programada." },
     "learning-provider-operations": { "title": "Operaciones del proveedor de Aprendizaje", "description": "Verifica OAuth y permisos de Google Classroom o Canvas, notificaciones autenticadas, sincronización manual, mantenimiento :15, conciliación :45, rotación de credenciales, eliminación al desconectar, retención y restauración equivalente.", "remediation": "Sigue el manual de Aprendizaje y registra evidencia de asignación y sincronización del proveedor, Pub/Sub o Live Events firmados, limpieza, retención y eliminación, y restauración." },
     "database-schema": { "title": "Esquema de la base de datos", "description": "Verifica la conectividad, las migraciones y las tablas requeridas.", "remediation": "Aplica las migraciones hacia adelante y vuelve a ejecutar doctor." },
-    "backups": { "title": "Copias de seguridad", "description": "Las credenciales configuradas no demuestran que exista una copia de seguridad utilizable.", "remediation": "Ejecuta una copia de seguridad, verifica su destino protegido y conserva junto a ella su archivo .manifest.json. Consulta docs/restore.md." },
-    "restore-drill": { "title": "Simulacro de restauración", "description": "El simulacro de restauración debe repetirse cada 90 días.", "remediation": "Restaura una copia de seguridad con npm run restore en una base de datos vacía y aislada (consulta docs/restore.md), verifícala y luego confirma esta comprobación." }
+    "backups": { "title": "Copias de seguridad", "description": "Las credenciales configuradas no demuestran que exista una copia de seguridad utilizable.", "remediation": "Ejecuta una copia de seguridad, verifica su destino protegido y conserva junto a ella su archivo .manifest.json. Consulta docs/restore.md.", "supabaseRemediation": "Haz las tres exportaciones propias de Supabase (roles, esquema y datos) o confirma que tu plan incluye copias de seguridad gestionadas, y guarda las exportaciones en un lugar protegido. En otro servidor PostgreSQL, usa npm run backup. Consulta docs/supabase-setup.md, sección 10." },
+    "restore-drill": { "title": "Simulacro de restauración", "description": "El simulacro de restauración debe repetirse cada 90 días.", "remediation": "Restaura una copia de seguridad con npm run restore en una base de datos vacía y aislada (consulta docs/restore.md), verifícala y luego confirma esta comprobación.", "supabaseRemediation": "Restaura las exportaciones propias de Supabase o una copia de seguridad gestionada en un proyecto aparte con el procedimiento de restauración de Supabase y compara después el número de filas con el original. Usa npm run restore solo para un archivo PostgreSQL en formato personalizado compatible y una base de datos nueva y vacía. Consulta docs/upgrade.md, sección 2, y luego confirma esta comprobación." }
   }
 }

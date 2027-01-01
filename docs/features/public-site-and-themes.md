@@ -45,7 +45,7 @@ On mobile, the same groups become easy-to-scan sections in the menu.
 
 | Events | Ministries | Staff |
 |---|---|---|
-| ![The public events calendar and event cards](../images/public/events.png) | ![The public ministries directory](../images/public/ministries.png) | ![The public staff directory](../images/public/staff.png) |
+| ![The public events page with event cards](../images/public/events.png) | ![The public ministries directory](../images/public/ministries.png) | ![The public staff directory](../images/public/staff.png) |
 | Articles | Plan a Visit | |
 | ![The public articles archive](../images/public/articles.png) | ![The public Plan a Visit page](../images/public/visit.png) | |
 

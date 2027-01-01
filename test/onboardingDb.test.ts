@@ -4,10 +4,27 @@ import {
   acknowledgeOnboardingCheck,
   listOnboardingReadiness,
 } from '../src/lib/onboardingDb';
+import { loadDict } from '../src/lib/i18n';
+import { SUPPORTED_LOCALES } from '../src/lib/locales';
+import { remediationText } from '../src/lib/readinessCatalog';
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM onboarding_acknowledgements').run();
   await env.DB.prepare("INSERT OR IGNORE INTO people (id,display_name,email,role,super_admin) VALUES (1,'Release admin','release@example.test','admin',1)").run();
+});
+
+describe('advice for the database of the site', () => {
+  it('differs for backups and the restore drill in every language, and only there', async () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      await loadDict(locale);
+      for (const id of ['backups', 'restore-drill']) {
+        expect(remediationText(id, 'd1', locale), `${locale} ${id}`).not.toContain('Supabase');
+        expect(remediationText(id, 'supabase', locale), `${locale} ${id}`).toContain('Supabase');
+        if (locale !== 'en') expect(remediationText(id, 'supabase', locale)).not.toBe(remediationText(id, 'supabase', 'en'));
+      }
+      expect(remediationText('routes-jobs', 'supabase', locale)).toBe(remediationText('routes-jobs', 'd1', locale));
+    }
+  });
 });
 
 describe('onboarding acknowledgements', () => {

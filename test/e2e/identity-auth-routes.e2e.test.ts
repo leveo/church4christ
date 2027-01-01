@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
+import { beginTeamApplicationIntent } from '../../src/lib/identityBusinessIntent';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
 import { deliverIdentityRecoveryNotifications } from '../../src/lib/identityRecoveryOutbox';
 import type { IdentityRecoveryKeyEnv } from '../../src/lib/identityRecoveryKey';
@@ -137,6 +138,34 @@ describe('verified signup route', () => {
     }).toString());
     expect(retried.status).toBe(303);
     expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE email=?1').bind(email).first<number>('n')).toBe(1);
+  });
+
+  it.each(['signup', 'serve/apply'])('asks for the same code again on /%s while the name and email index is not up to date', async (path) => {
+    const tag = path.replace('/', '-'); const email = `index-${tag}@example.test`; const intentId = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO people(display_name,email)
+      WITH RECURSIVE rows_to_add(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM rows_to_add WHERE i<1100)
+      SELECT 'Index ' || i, ?1 || i || '@example.test' FROM rows_to_add`).bind(`${tag}-row-`).run();
+    const context = identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': '203.0.113.218' }), `e2e-index-${tag}`);
+    let body: URLSearchParams; let code: string;
+    if (path === 'signup') {
+      const begun = await beginSignup(env.DB, IDENTITY_ENV, { campusId: 1, email, displayName: 'Index Wait', requestContext: context });
+      code = begun.delivery.code;
+      body = new URLSearchParams({ action: 'verify', operation_id: begun.public.operationId, public_id: begun.delivery.publicId, code });
+    } else {
+      const teamId = await env.DB.prepare('SELECT MIN(id) id FROM teams WHERE deleted_at IS NULL').first<number>('id');
+      const begun = await beginTeamApplicationIntent(env.DB, env as never, { campusId: 1, intentId, teamId: teamId!, positionId: null,
+        message: 'Made up', name: 'Index Wait', email, phone: null, requestContext: context });
+      if (begun.status !== 'verification_required') throw new Error('expected a code');
+      code = begun.delivery.code;
+      body = new URLSearchParams({ action: 'verify', intent_id: intentId, public_id: begun.delivery.publicId, code });
+    }
+    const waiting = await post(`/en/${path}`, body.toString());
+    expect(waiting.status).toBe(200); expect(waiting.headers.get('set-cookie') ?? '').not.toContain(SESSION_COOKIE);
+    const html = await waiting.text();
+    expect(html).toContain('Your code is still valid: please enter it again.'); expect(html).toContain('name="code"');
+    expect(html).not.toContain(code);
+    const done = await post(`/en/${path}`, body.toString());
+    expect(done.status).toBe(303); expect(done.headers.get('set-cookie')).toContain(SESSION_COOKIE);
   });
 
   it('renders a neutral review state without leaking case or person identifiers', async () => {

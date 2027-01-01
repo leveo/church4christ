@@ -25,7 +25,7 @@ type SignupEnv = EmailEnv & IdentityAuthEnv & { SESSION_SECRET?: string };
 const vars = env as unknown as SignupEnv;
 const db = Astro.locals.rawDb;
 const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
-let state: 'form' | 'code' | 'invalid' | 'review' | 'neutral' = 'form';
+let state: 'form' | 'code' | 'invalid' | 'retry' | 'review' | 'neutral' = 'form';
 let operationId = '';
 let publicId = '';
 
@@ -57,6 +57,8 @@ if (Astro.request.method === 'POST') {
       });
       if (result.status === 'review') {
         state = 'review';
+      } else if (result.status === 'retry') {
+        state = 'retry';
       } else if (result.status === 'authenticated' && vars.SESSION_SECRET) {
         const deliveryClaimed = await claimSignupSessionDelivery(db, vars, {
           campusId: campus.id, operationId, publicId, code, source: 'web',
@@ -119,11 +121,12 @@ if (Astro.request.method === 'POST') {
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'signup.reviewTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'signup.reviewBody')}</p>
       </div>
-    ) : state === 'code' || state === 'invalid' ? (
+    ) : state === 'code' || state === 'invalid' || state === 'retry' ? (
       <div class="rounded-lg border border-border bg-surface-raised p-6">
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'signup.codeSentTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'signup.codeSentBody')}</p>
         {state === 'invalid' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'signup.invalidCode')}</p>}
+        {state === 'retry' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'signup.retryCode')}</p>}
         <form method="post" class="mt-6 space-y-4">
           <input type="hidden" name="action" value="verify" />
           <input type="hidden" name="operation_id" value={operationId} />

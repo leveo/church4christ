@@ -13,7 +13,7 @@
       "features": [
         "**Self-serve kiosk on any tablet browser.** A parent searches by a child's name or their own phone number, taps the children they are dropping off, and checks in.",
         "**Pickup codes instead of badge printers.** By default, families get a 4-character code on screen. Siblings checked in together share one code. The kiosk asks for it at checkout.",
-        "**Or check-in only.** If your church does not record pickup, choose **Check-in only** under **Children → Kiosk → Pickup**. Families then get no code, and the website does not check who collects a child.",
+        "**Or check-in only.** If your church does not record pickup, choose **Check-in only** under **Children → Kiosk → Pickup**. Families then get no code, no checkout is recorded, and the website does not check who collects a child. With several open campuses, only a super administrator can choose this.",
         "**A roster of today's check-ins.** The Today tab lists every check-in of the day. If you record pickup, it also shows codes and checkout times, with one-click staff checkout when a parent has lost the code.",
         "**Real numbers.** The dashboard shows this week's count, a 4-week average, distinct children this month, and a 12-week attendance chart.",
         "**Your classes, your schedule.** Add a class or service, optionally tied to a weekday; retiring one removes it from the kiosk and keeps its history.",
@@ -27,28 +27,35 @@
         "Only children recorded in a household check in. Adult service headcounts come from the separate Service Attendance feature, which uses the service types from Volunteer Scheduling; turn both on later in **Settings → Modules** if you want combined adult and child totals."
       ],
       "screenshots": [
-        { "path": "docs/images/public/kiosk-search.png", "alt": "The kiosk: a parent finds their household by name or phone" },
+        { "path": "docs/images/public/kiosk-search.png", "alt": "The kiosk: a parent finds their household by a child's name or a phone number" },
         { "path": "docs/images/public/kiosk-code.png", "alt": "The pickup code shown right after check-in" },
         { "path": "docs/images/admin/children-dashboard.png", "alt": "Children's ministry dashboard with the 12-week attendance chart" },
-        { "path": "docs/images/admin/children-today.png", "alt": "Today's live roster with pickup codes and staff checkout" }
+        { "path": "docs/images/admin/children-today.png", "alt": "Today's check-ins, here with pickup codes and staff checkout" }
       ],
       "docs": [
         { "path": "docs/features/children-checkin.md", "label": "Children's check-in" },
         { "path": "docs/features/people-households.md", "label": "People & households" },
         { "path": "docs/features/service-attendance.md", "label": "Service attendance (optional add-on)" }
       ],
-      "demo": "Choose **Administrator**, then open **Children** in the admin menu. The **Kiosk** tab opens the tablet view.",
+      "demo": "Choose **Administrator**, then open **Children** in the admin menu. The **Kiosk** tab shows the link and QR code for the tablet view.",
       "zh": {
         "title": "开源教会儿童报到系统",
-        "summary": "家长在平板上为孩子报到，儿童事工同工可以看到今天有谁报到。教会可以选择是否用接送码登记接送。",
+        "summary": "家长在平板上为孩子签到，儿童事工同工可以看到今天有谁签到。教会可以选择是否用接送码登记接送。",
         "features": [
-          "自助报到机：任何平板浏览器都能用，按孩子姓名或家长电话查找家庭。",
-          "接送码取代打印标签：默认发放 4 位接送码，一起报到的兄弟姐妹共用一个，签退时在报到机上输入。",
-          "也可以选择「仅登记签到」：不发接送码，也不登记签退，网站不核对由谁接走孩子。名单只显示谁已报到，不显示现在谁在教室里。",
-          "同工管理台：今日报到名单、12 周出席图表、班级管理。",
-          "平板丢失可一键重新生成报到链接，旧设备立即失效。",
+          "自助签到台：任何平板浏览器都能用，按孩子姓名或家长电话查找家庭。",
+          "接送码取代打印标签：默认发放 4 位接送码，一起签到的兄弟姐妹共用一个，签退时在签到台上输入。",
+          "也可以在「儿童事工 → 签到台 → 接送登记」里选择「仅登记签到」：不发接送码，也不登记签退，网站不核对由谁接走孩子。如有多个开放的堂点，只有超级管理员可以选择。",
+          "今日签到名单：同工可以看到当天的每一次签到。如果登记接送，名单还会显示接送码和签退时间；家长遗失接送码时，同工可以直接办理签退。",
+          "仪表板显示本周签到次数、近四周平均、本月签到儿童数，以及 12 周出席图表。",
+          "可自行添加班级或崇拜，并可指定星期几；停用后不再出现在签到台，历史记录仍会保留。",
+          "平板丢失可一键重新生成签到链接，旧设备立即失效。",
           "家庭资料来自「会友与家庭」，可用 CSV 导入现有名单。",
           "支持 12 种界面语言（含中英文），教会自选要开启的语言。"
+        ],
+        "limits": [
+          "不提供标签打印。如果登记接送，接送码显示在屏幕上。",
+          "选择「仅登记签到」时，今日签到名单只显示谁已签到，不显示现在谁在教室里。",
+          "只有登记在家庭里的孩子才能签到。成人出席人数来自另外的「崇拜出席」功能，它使用「服事排班」里的崇拜类型；如需合计成人与儿童人数，可以之后在「设置 → 功能模块」里开启这两项。"
         ]
       }
     },
@@ -63,15 +70,15 @@
         "**Ministries, teams, positions, and plans.** A ministry holds teams, a team defines its positions, and a plan is one dated service. A new-ministry wizard sets up a whole area in a few minutes.",
         "**A scheduling matrix.** Fill a month at a glance; the site warns when someone is already booked that day or has a blockout.",
         "**Confirm or decline from email.** Each assignment sends a single-use link, no sign-in needed. A decline emails the team's leaders right away.",
-        "**Open slots, blockouts, and availability.** Volunteers claim open slots and mark single days, ranges, or repeating dates away; leaders see who is free across upcoming plans.",
+        "**Open slots, blockouts, and availability.** Volunteers claim open slots on their own teams and mark single days, ranges, or repeating dates away; leaders see who is free across upcoming plans.",
         "**Plans generated ahead.** Copy a service's needs forward week by week, up to about a year.",
-        "**Reminders and a weekly digest.** Unconfirmed volunteers get a reminder before their service, and everyone gets a weekly list of their serving.",
+        "**Reminders and a weekly digest.** Unconfirmed volunteers get a reminder before their service, and everyone who serves in the next seven days gets a weekly list.",
         "**Personal schedule and calendar feed.** Each volunteer has a schedule page and a private subscribe link for Apple Calendar, Google Calendar, or Outlook.",
         "**Apply to serve and a spiritual gifts quiz.** An opportunity board, team applications that leaders approve, and a 40-statement gifts quiz that recommends ministries.",
         "**12 interface languages** throughout, including English and Chinese."
       ],
       "limits": [
-        "Reminder, digest, and confirm/decline emails need an email provider when deployed; on your own computer, emails print to the terminal instead of being sent.",
+        "Reminder, digest, and confirm/decline emails need an email provider when deployed. On your own computer, confirm/decline emails print to the terminal instead of being sent; reminders and the digest run on a schedule, only on a deployed site.",
         "Scheduling is per position on dated plans; there is no automatic rotation algorithm that assigns people for you."
       ],
       "screenshots": [
@@ -90,12 +97,19 @@
         "title": "开源教会服事排班系统",
         "summary": "为敬拜、儿童、招待、音控等团队排班；同工从邮件链接确认或婉拒，标记不能服事的日期，并订阅自己的服事日历。",
         "features": [
-          "事工 → 团队 → 岗位 → 排班计划，新事工向导几分钟建好。",
-          "月度排班矩阵，自动提示重复安排和请假冲突。",
-          "同工从邮件一键确认或婉拒，无需登录；婉拒会立即通知组长。",
-          "空缺认领、请假日期、可服事情况一览。",
-          "自动提醒和每周服事摘要，个人日历可订阅到 Apple / Google / Outlook。",
-          "申请服事、机会看板，以及 40 题恩赐测验推荐适合的事工。"
+          "事工下设团队，团队设定岗位，每个排班计划对应某一天的聚会；新增事工向导几分钟就能建好一个事工。",
+          "排班总表一次看清整个月；同工当天已有安排或标记了不可服事日时，网站会提醒。",
+          "同工从邮件里的一次性链接确认或婉拒，无需登录；婉拒会立即邮件通知团队负责人。",
+          "同工只能认领自己所在团队的空缺岗位；可以标记单日、一段日期或重复的不可服事日，负责人能看到接下来各次聚会谁有空。",
+          "可以按周提前生成排班计划，沿用聚会所需的岗位，最多约一年。",
+          "还没有确认的同工会在服事前收到提醒；未来七天内有服事的人，每周会收到一份服事摘要。",
+          "每位同工都有自己的服事页面，并可用私人链接订阅到 Apple 日历、Google 日历或 Outlook。",
+          "服事机会看板、由负责人审核的团队申请，以及 40 题恩赐测验，推荐适合的事工。",
+          "支持 12 种界面语言（含中英文）。"
+        ],
+        "limits": [
+          "网站部署后，提醒、每周摘要和确认/婉拒邮件都需要邮件服务商。在自己的电脑上，确认/婉拒邮件只显示在终端里，不会寄出；提醒和每周摘要按时间表发送，只有已部署的网站才会执行。",
+          "排班是在有日期的计划里逐个岗位安排，没有自动轮班功能替你分派同工。"
         ]
       }
     },
@@ -108,18 +122,18 @@
       "topics": ["church", "small-groups", "small-group-management", "church-groups", "bible-study", "group-management", "attendance-tracking", "fellowship", "church-management", "chms", "church4christ", "self-hosted", "nonprofit", "multilingual", "cloudflare-workers", "cloudflare-d1", "astro", "planning-center-alternative"],
       "features": [
         "**Public and private groups.** Public groups appear in the directory; private groups are invisible to anyone who is not a member.",
-        "**Join requests.** A visitor signs in with just a name and email (magic link, no password) and taps Request to join; a group leader approves or declines.",
+        "**Join requests.** A visitor creates an account with just a name and email (a code by email, no password) and taps Request to join; a group leader approves or declines.",
         "**Group leaders run their own group.** Roster, requests, the public/private switch, and meetings all live on one manage page, with no admin-area access needed.",
-        "**Members without email still count.** Add someone by name only; add an email later and they get a real profile.",
+        "**Members without email still count.** Search first; the search finds only active profiles. If it finds nobody, add the person by name only. That always works, also for a second group. An email that already belongs to somebody adds no member. Somebody who should sign in creates an account first: signing up later with an email that was already entered here does not give an account at once.",
         "**Recurring meetings.** Weekly, every other week, or monthly meetings are put on the calendar automatically.",
         "**Attendance without homework.** After a tracked meeting, leaders get an email link to a simple checklist; tick who came and save.",
         "**Involvement history.** Each person's profile shows their groups and attendance.",
-        "**A fellowship directory** for larger fellowships alongside small groups.",
+        "**A fellowship directory** for larger fellowships alongside small groups. Its entries are Markdown files in the project, not edited in the admin area.",
         "**12 interface languages** throughout, including English and Chinese."
       ],
       "limits": [
-        "Paid or open sign-up events for a group use the Registration feature, which needs the optional Supabase database. This edition runs on the default Cloudflare D1 database, where that section simply does not appear.",
-        "Attendance emails need an email provider when deployed; on your own computer they print to the terminal."
+        "Group events with public sign-up use the Registration feature, which is off here; turn it on later in **Settings → Modules**. Free events run on the default Cloudflare D1 database; only paid events need Supabase and Stripe.",
+        "Attendance emails need an email provider and are sent on a schedule, only by a deployed site. On your own computer, a signed-in group leader opens the same checklist from the group's manage page. The code for a new account is not shown in the terminal, so test sign-up on a deployed site."
       ],
       "screenshots": [
         { "path": "docs/images/groups/directory.png", "alt": "The public small groups directory" },
@@ -136,13 +150,19 @@
         "title": "开源教会小组管理系统",
         "summary": "为教会小组建一个家：公开小组目录、加入申请、定期聚会，聚会后用邮件里的清单点名。",
         "features": [
-          "公开或私密小组，私密小组对非成员完全不可见。",
-          "访客用姓名和邮箱登录（无需密码）即可申请加入，组长审核。",
-          "组长自己管理名单、申请和聚会，不需要后台权限。",
-          "没有邮箱的成员也能只用姓名加入。",
+          "公开或私密小组：公开小组列在目录里，私密小组对非成员完全不可见。",
+          "访客用姓名和邮箱注册，输入邮件里的验证码（无需密码）即可申请加入，由组长通过或拒绝。",
+          "组长在一个管理页面处理名单、申请、公开/私密设置和聚会，不需要后台权限。",
+          "没有邮箱的成员也可以加入。请先搜索，搜索只会找到启用中的档案；找不到时，只用姓名添加即可，这样总是可行，加入第二个小组也一样。如果填写的邮箱已经属于某个人，就不会加入新成员。需要登录的人请先创建账户；如果邮箱已在这里填写过，之后再用它注册不会立即得到账户。",
           "每周、隔周或每月的定期聚会自动排进日历。",
-          "聚会结束后组长收到点名清单链接，勾选即可。",
-          "附带团契目录；支持 12 种界面语言。"
+          "开启点名的聚会结束后，组长会收到点名清单的邮件链接，勾选到场的人并保存即可。",
+          "每个人的档案会显示参加过的小组和出席记录。",
+          "附带团契目录，适合较大的团契；内容是项目里的 Markdown 文件，不在后台编辑。",
+          "支持 12 种界面语言（含中英文）。"
+        ],
+        "limits": [
+          "小组的公开报名活动使用「活动报名」功能，此版本预设关闭，以后可以在「设置 → 功能模块」里开启。免费活动用默认的 Cloudflare D1 数据库即可，只有付费活动才需要 Supabase 和 Stripe。",
+          "点名邮件需要邮件服务商，并按时间表发送，只有已部署的网站才会寄出。在自己的电脑上，已登录的组长可以从小组的管理页面打开同一份清单。新账户的验证码不会显示在终端里，请在已部署的网站上测试注册。"
         ]
       }
     },
@@ -167,7 +187,7 @@
       "limits": [
         "This edition runs on the default Cloudflare D1 database, where every event is free. Paid events need a Supabase (PostgreSQL) database and a Stripe account. If you plan to charge, install with Supabase from the start (`npm run setup -- --mode local --preset event-registration --backend supabase`); an existing D1 site is not moved to Supabase automatically.",
         "Rooms, tables, and small groups for retreats and banquets come from the separate Event Logistics feature. It is off here; turn it on later in **Settings → Modules**.",
-        "Confirmation, reminder, and sign-in emails need an email provider when deployed; on your own computer they print to the terminal."
+        "Confirmation, reminder, and sign-in emails need an email provider when deployed. On your own computer, sign-in links print to the terminal, but guest codes and private registration links are left out there, so test guest sign-up on a deployed site. Reminders run on a schedule, only on a deployed site."
       ],
       "screenshots": [
         { "path": "docs/images/registration/public-list.png", "alt": "The public list of events, each marked Free" },
@@ -185,14 +205,20 @@
         "title": "开源教会活动报名系统",
         "summary": "教会活动的网上报名：自订报名问题、名额上限、候补名单、附二维码的确认邮件，以及门口用手机操作的报到台。",
         "features": [
-          "每个活动都有公开页面，可设定何时显示、何时开放报名、何时截止。",
-          "拖拽排序的报名表：下拉、是/否、数字、段落，可按条件显示问题。",
-          "一次报名可包含全家或多人，并可设定票种与各自名额。",
+          "每个活动都有公开页面，显示日期、地点和剩余名额；可设定何时显示、何时开放报名、何时截止。",
+          "拖拽排序的报名表：下拉、是/否、数字、段落；有些问题只问一次，有些每人都问，也可以按前面的回答决定是否显示。",
+          "一次报名可包含全家或多人，人数上限由你设定，名额一起保留；还可设定成人、儿童等票种与各自名额。",
           "名额不会超卖；额满后可加入候补名单，有空位时自动递补。",
-          "访客无需账号，用邮箱验证码确认；确认邮件附二维码、日历文件和修改/取消的私人链接。",
-          "每个活动的后台：数据总览、名单搜索与筛选、审核、手动添加、群发邮件、导出表格。",
-          "手机报到台：按姓名查找或扫描二维码，多部手机同步；可打印名牌和签到表。",
-          "支持 12 种界面语言（含中英文）。"
+          "访客无需账号，用邮箱验证码确认后报名才会保存；确认邮件附二维码、日历文件和修改/取消的私人链接。",
+          "每个活动的后台：数据总览、名单搜索与筛选、回答统计、按需审核、手动添加、疑似重复报名、提醒邮件、群发邮件给所有报名者，并可导出表格。",
+          "手机报到台：按姓名查找或扫描二维码，多部手机同步；可打印姓名牌和签到表。",
+          "可以只为某一个活动给同工分配角色，例如只负责报到台，不必开放其他后台功能。",
+          "支持 12 种界面语言（含中英文）；活动标题、说明和问题可以用网站开放的每种语言填写。"
+        ],
+        "limits": [
+          "此版本使用默认的 Cloudflare D1 数据库，所有活动都是免费的。付费活动需要 Supabase（PostgreSQL）数据库和 Stripe 账户。如果打算收费，请从一开始就用 Supabase 安装（`npm run setup -- --mode local --preset event-registration --backend supabase`）；已有的 D1 网站不会自动转到 Supabase。",
+          "退修会和宴会的房间、桌次和分组属于另外的「活动后勤」功能。此版本预设关闭，以后可以在「设置 → 功能模块」里开启。",
+          "网站部署后，确认、提醒和登录邮件都需要邮件服务商。在自己的电脑上，登录链接会显示在终端里，但访客验证码和报名的私人链接不会显示，请在已部署的网站上测试访客报名。提醒邮件按时间表发送，只有已部署的网站才会寄出。"
         ]
       }
     },
@@ -200,14 +226,14 @@
       "repo": "church-website-cms",
       "preset": "website",
       "title": "Open-source church website CMS",
-      "tagline": "A multilingual church website your staff can update without a developer: sermons, events, bulletins, articles, prayer requests, and a block page builder.",
+      "tagline": "A multilingual church website your staff can update without a developer: sermons, events, bulletins, prayer requests, and a block page builder.",
       "description": "Open-source church website CMS: sermon archive, events, weekly bulletins, articles, prayer wall, and a block page builder. 12 interface languages, three themes, self-hosted on Cloudflare. A Church4Christ edition.",
       "topics": ["church", "church-website", "church-cms", "cms", "sermons", "sermon-archive", "church-bulletin", "events", "page-builder", "website-builder", "church4christ", "self-hosted", "nonprofit", "multilingual", "i18n", "cloudflare-workers", "cloudflare-d1", "astro"],
       "features": [
-        "**Sermon archive** with search, speakers, and series.",
-        "**Events and announcements** on a public calendar.",
+        "**Sermon archive** by year and month, with speakers, scripture, and series.",
+        "**Events** on their own public page, and **announcements** on the home page.",
         "**Weekly bulletins** built and published from the admin area.",
-        "**Bilingual articles** and printable **prayer sheets**.",
+        "Printable **prayer sheets** from the admin area, and **articles** in more than one language.",
         "**Prayer wall.** Visitors send prayer requests; staff receive and care for them in the admin area.",
         "**Fellowship directory.**",
         "**Block page builder** for custom pages, with images stored in Cloudflare R2.",
@@ -216,14 +242,15 @@
         "**Staff sign in by magic link,** with no passwords to manage."
       ],
       "limits": [
-        "Production email (sign-in links, prayer request notices) needs an email provider; see the main repo's cost notes before deploying.",
+        "Production email (sign-in links) needs an email provider; see the main repo's cost notes before deploying. A new prayer request sends no email; staff see it in the admin area.",
+        "Articles and the fellowship directory are Markdown files in the project. Changing them means editing files and deploying again, not using the admin area.",
         "This edition starts with website features only. Membership, volunteers, groups, and check-in are part of Church4Christ too and can be turned on later in **Settings → Modules**."
       ],
       "screenshots": [
         { "path": "docs/images/public/home-en.png", "alt": "The English home page" },
         { "path": "docs/images/public/sermons.png", "alt": "The public sermon archive" },
         { "path": "docs/images/admin/page-builder.png", "alt": "The block page builder" },
-        { "path": "docs/images/public/events.png", "alt": "The public events calendar" }
+        { "path": "docs/images/public/events.png", "alt": "The public events page" }
       ],
       "docs": [
         { "path": "docs/features/public-site-and-themes.md", "label": "Public site and themes" },
@@ -235,14 +262,19 @@
       "demo": "Choose **Visit the church website** to browse the public pages, or choose **Content editor** to try updating content.",
       "zh": {
         "title": "开源教会网站内容管理系统",
-        "summary": "同工不用写代码就能更新的多语言教会网站：讲道、活动、周报、文章、祷告事项和区块页面编辑器。",
+        "summary": "同工不用写代码就能更新的多语言教会网站：讲道、活动、周报、祷告事项和区块页面编辑器。",
         "features": [
-          "可搜索的讲道资料库，活动日历与公告。",
-          "每周周报、双语文章、祷告单。",
-          "祷告墙：访客提交代祷事项，同工在后台跟进。",
-          "区块页面编辑器，自由建立页面。",
-          "12 种界面语言，中文可一键切换繁体；三套主题，支持深色模式。",
+          "按年份和月份浏览的讲道资料库，附讲员、经文和系列；活动有单独的公开页面，公告显示在首页。",
+          "在后台编写并发布每周周报，制作可打印的祷告单；文章可以有多种语言，另有团契目录。",
+          "祷告墙：访客提交代祷事项，同工在后台查看和跟进。",
+          "区块页面编辑器，自由建立页面，图片存放在 Cloudflare R2。",
+          "12 种界面语言，教会自选要开启的语言；中文可一键切换繁体。三套主题，都有浅色和深色模式。",
           "同工用邮件链接登录，无需密码。"
+        ],
+        "limits": [
+          "正式上线后，登录链接等邮件需要邮件服务商；部署前请先看主项目的费用说明。收到新的代祷事项时不会发邮件通知，同工要在后台查看。",
+          "文章和团契目录是项目里的 Markdown 文件。修改时需要改文件并重新部署，不能在后台编辑。",
+          "此版本一开始只有网站功能。会友、服事排班、小组和签到也都包含在 Church4Christ 里，以后可以在「设置 → 功能模块」里开启。"
         ]
       }
     }

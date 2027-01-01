@@ -29,7 +29,10 @@ describe('built onboarding checklist', () => {
     const admin = await sessionCookie(1, 'admin@example.com');
     const english = await get('/admin/onboarding', { cookie: admin });
     expect(english.status).toBe(200);
-    expect(await english.text()).toContain('Learning provider operations');
+    const html = await english.text();
+    expect(html).toContain('Learning provider operations');
+    expect(html).toContain('keep its .manifest.json file');
+    expect(html).not.toContain('docs/supabase-setup.md, section 10');
     expect((await post('/admin/onboarding', 'check_id=database-schema', { cookie: admin })).status).toBe(400);
     expect((await post('/admin/onboarding', 'check_id=restore-drill&extra=1', { cookie: admin })).status).toBe(400);
     expect((await post('/admin/onboarding', 'check_id=restore-drill', { cookie: admin })).status).toBe(303);

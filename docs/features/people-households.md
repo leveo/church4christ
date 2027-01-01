@@ -100,12 +100,13 @@ record_type,display_name,email,first_name,last_name,phone,language,membership_st
 The limit for each file is 256 KiB, 200 data rows, and 100 households. The two record types work
 as follows:
 
-- A `person` row creates an account-bearing person. `display_name` and a valid, unique
+- A `person` row creates a person profile without a sign-in. `display_name` and a valid, unique
   `email` are required. Optional values include names, phone, `language` (any
   [supported language code](../i18n.md), such as `en` or `zh`),
   `membership_status` (`visitor`, `regular`, `member`, or `inactive`), `YYYY-MM-DD` dates,
-  address, and `active` (`true` or `false`). The person can sign in only while `active`
-  is `true`; the imported application role is always `member`.
+  address, and `active` (`true` or `false`). `active` marks the
+  profile as current; it does not give the person a sign-in. The imported application role is always `member`.
+  See [Imported people and sign-in](#imported-people-and-sign-in).
 - A `dependent` row creates a name-only household member, not a person or sign-in. It
   requires `display_name` and `household_key`; person fields such as email, phone,
   language, membership status, dates, address, and active must stay blank.
@@ -117,6 +118,22 @@ as follows:
   an explicit `adult` or `child` role and `household_primary=false`. Dependents cannot be
   primary. If household name, address, or phone is repeated on several rows for the same
   key, the non-empty values must agree.
+
+#### Imported people and sign-in
+
+An imported person cannot sign in, whether `active` is `true` or `false`. The same is true for a person whom staff
+add under **People**. The profile holds an email address that nobody has confirmed, and families often share one.
+
+- **Sign-in** sends nothing to such an address. **Account recovery** can send a code, but the page then says only that
+  the request was received. It does not open the profile.
+- **Sign-up** with the same address sends a code. After the code, the page says that the church needs to review the request,
+  because the address belongs to a profile. Staff have no page yet to finish that review.
+- **Sign-up with another address works.** It creates a separate account. The
+  church then has two profiles for this person: the imported one with its household and history, and the new one, which
+  can sign in. Use the new one for tasks that need a sign-in, such as serving. The two cannot be merged yet, because
+  a merge needs two profiles that can both sign in.
+
+Do not delete the imported profile to free its address: a deleted profile keeps it.
 
 This is deliberately a **create-only** operation. It does not update or merge people,
 revive soft-deleted people, change an existing person's email, attach rows to an existing
@@ -240,6 +257,8 @@ inviting that person to apply. Admins can invite to any team; a leader can only 
 teams they lead. The result is honest: you see **"Invitation sent"** when it went, or a
 plain note that it could not be sent because the person has no email on file or their
 account is inactive. Every invite is logged, so outreach is a record, not a guess.
+On a team's page, the team leader has the same button next to each suggested volunteer. The site sends the
+email, so the leader does not need the address.
 
 **Who sees what.** The privacy rules are firm and worth stating for your team:
 
@@ -247,6 +266,9 @@ account is inactive. Every invite is logged, so outreach is a record, not a gues
 - **Birthday, address, and household details** are visible to the person themselves and to
   admins. A ministry leader looking at someone's profile sees only what they need for
   scheduling — teams, serving history, and blockout dates — and nothing household-related.
+- **Email and phone** on that profile are shown to a leader only for active people they work with: members of a
+  team they lead now, and people with a pending application or an upcoming assignment there that was not declined.
+  Administrators see them for everybody, as in the member directory.
 - **Children** (name-only entries) never appear on any public or leader page. They show
   only to admins and to the adults of their own household.
 - The **directory** stays admin-only, as it always has.
@@ -287,7 +309,8 @@ leader reaches out first with a logged invite.
 - **Privacy rules live in the pages, not the libs.** Notes render only in
   `src/pages/admin/people/[id].astro`; the leader-facing `src/pages/[locale]/profile/[id].astro`
   deliberately exposes teams, serving history, and blockout dates (reasons nulled for
-  non-admins) and never notes, birthday, address, or household. Self-service household
+  non-admins) and never notes, birthday, address, or household. `leaderMayContact` in
+  `src/lib/teamDb.ts` decides for whom a leader sees email and phone. Self-service household
   mutations in `src/pages/[locale]/profile.astro` pass `isAdmin=false` so the lib re-verifies
   the actor is an adult of the target household.
 - **Outreach email:** `sendServeInvite` in `src/lib/notify.ts` (best-effort, logged to
@@ -299,7 +322,8 @@ leader reaches out first with a logged invite.
   belong to the `people` module. Canonical or mapped import and standard export require the full People admin area;
   notes export requires a super admin. Each
   other added panel checks
-  `Astro.locals.modules.has('people')`. Turning the module off hides the depth without
+  `Astro.locals.modules.has('people')`. The invite button for suggested volunteers on a team's page belongs to
+  the `serve` module and stays when People is off. Turning the module off hides the depth without
   404-ing the core directory or sign-in. See [Modules](modules.md).
 - **Tests:** `test/schema.people.test.ts`, `test/householdDb.test.ts`,
   `test/notesDb.test.ts`, `test/opportunityDb.test.ts`, `test/adminDb.people.test.ts`, and

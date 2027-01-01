@@ -104,23 +104,24 @@ export async function saveGroupFile(
   await media.put(key, bytes, { httpMetadata: { contentType: file.type } });
   const row = await db
     .prepare(
-      `INSERT INTO group_files (group_id, uploaded_by, file_name, r2_key, content_type, size_bytes)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id`,
+      `INSERT INTO group_files (group_id, campus_id, uploaded_by, file_name, r2_key, content_type, size_bytes)
+       VALUES (?1, (SELECT campus_id FROM groups WHERE id = ?1), ?2, ?3, ?4, ?5, ?6) RETURNING id`,
     )
     .bind(groupId, uploadedBy, file.name, key, file.type, file.size)
     .first<{ id: number }>();
   return row!.id;
 }
 
-/** A group's files (non-deleted), newest first, with the uploader's display name. */
+/** A group's files (non-deleted), newest first, with the uploader's display name. The name is
+ *  empty for an uploader who is not in this campus, such as a super administrator. */
 export async function listGroupFiles(db: AppDb, groupId: number): Promise<(GroupFileRow & { uploader_name: string })[]> {
   const { results } = await db
     .prepare(
       `SELECT gf.id AS id, gf.group_id AS group_id, gf.uploaded_by AS uploaded_by, gf.file_name AS file_name,
               gf.r2_key AS r2_key, gf.content_type AS content_type, gf.size_bytes AS size_bytes, gf.created_at AS created_at,
-              COALESCE(people.display_name, people.first_name || ' ' || people.last_name) AS uploader_name
+              COALESCE(people.display_name, people.first_name || ' ' || people.last_name, '') AS uploader_name
        FROM group_files gf
-       JOIN people ON people.id = gf.uploaded_by
+       LEFT JOIN people ON people.id = gf.uploaded_by
        WHERE gf.group_id = ? AND gf.deleted_at IS NULL
        ORDER BY gf.created_at DESC, gf.id DESC`,
     )

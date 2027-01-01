@@ -181,7 +181,7 @@ its admin board.
    enabled separately; without Registration the portal's event features stay hidden.
 5. In **Admin → People**, put members in the correct households and designate no more
    than two eligible adult owners. In **Admin → Groups**, appoint group administrators.
-   Designated event administrators are managed from the registration event (Supabase only).
+   Designated event administrators are managed from the registration event.
 6. Deploy, request a real passwordless sign-in link from `/<locale>/signin`, and verify
    one ordinary member, one household owner, one group administrator, one ministry or
    team leader, and one event administrator before inviting the congregation.
@@ -239,7 +239,7 @@ Portal + Volunteer Scheduling + Groups + Learning. The table below matches
 | `/manage`, `/manage/ministries/*` | Portal / enabled opportunity modules | Application-authenticated, resource-scoped leader panel; it does not depend on Cloudflare Zero Trust. |
 | `/groups/*`, `/signup/*`, `/attendance/*` | `groups` | Groups must be selected for the Groups card/tab and directory. It works on either backend; protected file panels/downloads additionally require Portal and R2. |
 | `/events` and `/admin/events` | `events` | Public event and announcement publishing; independent from registration records shown in My Events. |
-| `/register/*`, `/api/register/*`, `/admin/registration/*` | `registration` | Supabase-only and independently switched; enables the open-registration section and registered-event calendar marks. |
+| `/register/*`, `/api/register/*`, `/admin/registration/*` | `registration` | Works on either backend (paid events need Supabase) and independently switched; enables the open-registration section and registered-event calendar marks. |
 | `/my/giving`, `/give/checkout/*`, `/api/giving/*`, `/admin/giving/*` | `giving` | Supabase-only and independently switched; its PortalNav tab appears only while Giving is enabled. |
 | Public Prayer Wall intake and `/admin/prayer-wall` | `prayer-wall` | Separate from Portal's Church/Group/Event/Private prayer scopes and moderation queue. |
 

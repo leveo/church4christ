@@ -1113,6 +1113,115 @@ with the normal migrate command, even if they already ran a later number.
 
 ## Unreleased changes after 1.9.2
 
+### Members and events of groups in another campus
+
+**Who should check.** Churches with several campuses that use Groups in a campus other than the main campus. Churches that always
+had one campus have nothing to do. There is no database migration, and the upgrade changes no existing record.
+
+**What happened.** Some records of such a group were stored under the main campus, so the group did not show them while its own
+campus was selected. The upgrade stores new records in the campus of their group.
+
+| Record | When it was stored under the main campus |
+| --- | --- |
+| Members | Added with an email address or a phone number, by anybody. Or added in any way, and approved join requests, while **All campuses** was selected. Join requests sent under **All campuses** too |
+| Dates of events | Every date that the hourly job added, and dates of an event saved while **All campuses** was selected. The leader saw the dates end some weeks after the event was last saved |
+| Events, files, links to registration events | Added while **All campuses** was selected |
+| Attendance links and attendance | Links in the hourly emails did not open for such a group. Attendance recorded under **All campuses** was stored under the main campus |
+
+**Find them** (D1 and PostgreSQL). Both queries only read. The first one lists members, also removed ones:
+
+```sql
+-- find-group-members
+SELECT m.id AS member_id, m.display_name AS name, m.is_admin, m.removed_at, g.id AS group_id, g.name AS group_name,
+  m.campus_id AS stored_campus, g.campus_id AS group_campus
+FROM group_members m JOIN groups g ON g.id = m.group_id
+WHERE m.campus_id <> g.campus_id
+ORDER BY g.id, m.id;
+```
+
+The second one counts the other records of each group:
+
+```sql
+-- find-group-records
+SELECT * FROM (
+  SELECT g.id AS group_id, g.name AS group_name,
+  (SELECT COUNT(*) FROM group_events x WHERE x.group_id = g.id AND x.campus_id <> g.campus_id) AS events,
+  (SELECT COUNT(*) FROM group_event_occurrences x JOIN group_events e ON e.id = x.event_id
+    WHERE e.group_id = g.id AND x.campus_id <> g.campus_id) AS dates,
+  (SELECT COUNT(*) FROM group_attendance x JOIN group_event_occurrences o ON o.id = x.occurrence_id
+    JOIN group_events e ON e.id = o.event_id WHERE e.group_id = g.id AND x.campus_id <> g.campus_id) AS attendance,
+  (SELECT COUNT(*) FROM group_attendance_tokens x JOIN group_event_occurrences o ON o.id = x.occurrence_id
+    JOIN group_events e ON e.id = o.event_id WHERE e.group_id = g.id AND x.campus_id <> g.campus_id) AS attendance_links,
+  (SELECT COUNT(*) FROM group_join_requests x WHERE x.group_id = g.id AND x.campus_id <> g.campus_id) AS join_requests,
+  (SELECT COUNT(*) FROM group_files x WHERE x.group_id = g.id AND x.campus_id <> g.campus_id) AS files,
+  (SELECT COUNT(*) FROM group_reg_events x WHERE x.group_id = g.id AND x.campus_id <> g.campus_id) AS registration_links
+  FROM groups g
+) counted
+WHERE events + dates + attendance + attendance_links + join_requests + files + registration_links > 0
+ORDER BY group_id;
+```
+
+If both return nothing, you are done. Otherwise look through the members first. Remove nobody yet, but note who should no longer be
+in the group. Somebody with `is_admin` 1 and an empty `removed_at` can manage the group again after
+the correction.
+
+**Correct them.** [Make a backup](#2-back-up-before-staging-and-production) and install the upgrade first. Then run all of this, in
+this order. It changes only records whose campus differs from the campus of their group, so running it again changes nothing:
+
+```sql
+-- correct-group-campus
+UPDATE group_members SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = group_members.group_id)
+WHERE campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = group_members.group_id);
+UPDATE group_events SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = group_events.group_id)
+WHERE campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = group_events.group_id);
+UPDATE group_join_requests SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = group_join_requests.group_id)
+WHERE campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = group_join_requests.group_id);
+UPDATE group_files SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = group_files.group_id)
+WHERE campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = group_files.group_id);
+UPDATE group_reg_events SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = group_reg_events.group_id)
+WHERE campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = group_reg_events.group_id);
+UPDATE group_event_occurrences SET campus_id = (SELECT e.campus_id FROM group_events e WHERE e.id = group_event_occurrences.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM group_events e WHERE e.id = group_event_occurrences.event_id);
+UPDATE group_attendance SET campus_id = (SELECT o.campus_id FROM group_event_occurrences o WHERE o.id = group_attendance.occurrence_id)
+WHERE campus_id <> (SELECT o.campus_id FROM group_event_occurrences o WHERE o.id = group_attendance.occurrence_id);
+UPDATE group_attendance_tokens SET campus_id = (SELECT o.campus_id FROM group_event_occurrences o WHERE o.id = group_attendance_tokens.occurrence_id)
+WHERE campus_id <> (SELECT o.campus_id FROM group_event_occurrences o WHERE o.id = group_attendance_tokens.occurrence_id);
+```
+
+Run both queries above again: they return nothing. Then select the campus of the group, open its member list,
+and remove the people you noted.
+
+**If the same person is already in the group.** The database allows one active entry for each profile in a group, whatever campus it
+is stored under. The correction can therefore not create a second one, and an entry that was removed stays removed. Two entries
+appear only if the person was entered a second time in another way, for example by name only, or with a second profile. Keep the
+entry with the attendance history and remove the other one on the group's page. Attendance is not moved from one entry to the other.
+
+**What the correction does not move.** A group created while **All campuses** was selected belongs to the main campus, with all its
+records, and no query can tell that it was meant for another. A registration event created on a group's page under **All campuses**
+stays in the main campus too, and one of another campus that was linked there stays in its own. The group does not show either. This
+query lists them:
+
+```sql
+-- find-group-registrations
+SELECT g.id AS group_id, g.name AS group_name, g.campus_id AS group_campus, e.id AS event_id, e.campus_id AS event_campus
+FROM group_reg_events l JOIN groups g ON g.id = l.group_id JOIN reg_events e ON e.id = l.reg_event_id
+WHERE e.campus_id <> g.campus_id
+ORDER BY g.id, e.id;
+```
+
+If nobody has signed up, create the event again on the group's page in the right campus and deactivate the old one. If people have
+signed up, keep it: it works in its own campus, and you find it there under **Registration**.
+
+### Backup and restore advice on Supabase
+
+**Who should check.** Churches on Supabase that already acknowledged **Backups** or **Restore drill** in the
+**Launch checklist**. The old advice told them to practice with `npm run restore`, which refuses Supabase's own exports and
+managed backups. The checklist hides its advice while a check is acknowledged, and the upgrade keeps your acknowledgements.
+
+**What to do once.** Read the corrected advice in [section 2](#2-back-up-before-staging-and-production). Then check that your backup can really
+be restored: follow Supabase's restore procedure in a separate project, and compare the row counts with the source. Churches
+on D1 have nothing to do. There is no database migration.
+
 ### Giving, pledges and mission trips under All campuses
 
 **Who should check.** Churches with several campuses that use Giving, Pledges or Missions, if a super administrator ever
@@ -1295,9 +1404,35 @@ UPDATE mission_trip_photos SET campus_id = (SELECT t.campus_id FROM mission_trip
 A trip can also be linked to a fund of another campus. Its page then has no **Support this mission** button. Open the trip
 in its campus, choose a fund, and save.
 
+### Sign-up and people the church already knows
+
+**What to do.** Apply the migration **before** you deploy: D1 `migrations/0060_signup_email_guard.sql`
+(`npm run db:migrate:remote`), or Supabase `migrations-supabase/0054_signup_email_guard.sql`
+(`npm run db:migrate:supabase`). It replaces one trigger on D1 and one function on Supabase. It changes no table and no row.
+
+**What changes.** A sign-up no longer waits for a check that nobody can finish. A new account is compared by its confirmed
+email address only. An address that belongs to a profile, a household or a Planning Center record still goes to review, also
+when the profile is deleted or the address was used in the past. For an address with an account, the code signs the person in.
+
+**People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
+household or Planning Center record has the address. Their old request stays in the database and needs no action.
+People whom staff added or imported still cannot sign in with that address; see
+[Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
+An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+
+**The name and email index.** This release improves index maintenance. Nothing has to be done: the next sign-up brings the
+index up to date. If more than about 1,000 people are waiting, some
+sign-ups are asked for the same code again until it is ready.
+
+**If the code is deployed without the migration.** Sign-up stays safe, but some people are asked for the same code
+again and again. Apply the migration; a new deployment is not needed.
+
+**Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter
+comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created meanwhile stay valid.
+
 ### Account recoveries and serving slots
 
-There is no database migration and no new setting.
+This part needs no database migration and no new setting.
 
 - **Before the upgrade,** check in Cloudflare that **Drop suppressed recipients** is off for your sending domain, as it is by
   default. With it, a notice that Cloudflare drops counts as sent.

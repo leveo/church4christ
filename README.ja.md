@@ -183,7 +183,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 | [![](docs/images/admin/person-permissions.png)](docs/features/admin-permissions.md) | **[管理者の権限](docs/features/admin-permissions.md)** | 各管理者に必要な範囲だけを付与します。祈りの壁と教会員名簿は標準で使え、そのほかは選んで付与します。 |
 | [![](docs/images/admin/campuses-overview.png)](docs/features/multi-campus.md) | **[マルチキャンパス](docs/features/multi-campus.md)** | 1 つのバックエンドで複数のキャンパスを運用します。データ、設定、機能、キャンパス内の役割は分離され、すべてのキャンパスを見られるのはマスター管理者だけです。 |
 | [![](docs/images/admin/bulletin-editor.png)](docs/features/bulletins.md) | **[週報](docs/features/bulletins.md)** | 日曜礼拝の週報を作成し、自動で公開されるよう予約します。 |
-| [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[説教アーカイブ](docs/features/sermons.md)** | YouTube のリンクを貼るだけで、検索でき、読み込みの速い過去のメッセージのライブラリができます。 |
+| [![](docs/images/public/sermons.png)](docs/features/sermons.md) | **[説教アーカイブ](docs/features/sermons.md)** | YouTube のリンクを貼るだけで、年ごとに見られる、読み込みの速い過去のメッセージのライブラリができます。 |
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[祈りの壁](docs/features/prayer-wall.md)** | 祈りの課題を受け取り、シンプルなボードで非公開のまま対応します。 |
 | [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[奉仕スケジュール](docs/features/volunteer-serve.md)** | 1 か月分の奉仕を一目で計画します。ボランティアはログインなしで、メールで確認します。 |
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[人と家庭](docs/features/people-households.md)** | プロフィールと家庭に加え、移行のための正規の作成専用 CSV エクスポートと、再利用できる元の列のマッピング。 |

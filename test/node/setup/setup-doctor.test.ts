@@ -76,6 +76,7 @@ const SUPABASE_MIGRATIONS = [
   '0050_rls_all_tables.sql',
   '0052_learning_unlink.sql',
   '0053_learning_sync_continue.sql',
+  '0054_signup_email_guard.sql',
 ];
 
 const rowResult = (rows: Record<string, unknown>[]) => ({ results: rows, meta: { changes: 0 }, success: true });
@@ -642,10 +643,20 @@ describe('doctor capability services check', () => {
     expect(complete.find((entry) => entry.code === 'services.stripe-unverifiable')?.severity).toBe('warning');
     expect(complete.find((entry) => entry.code === 'services.backup-absent')?.severity).toBe('info');
     // Neither credentials nor a recent export is a tested backup.
-    expect(partial.find((entry) => entry.code === 'services.backup-ok')?.remediation).toContain('npm run restore; see docs/restore.md');
-    expect(complete.find((entry) => entry.code === 'services.backup-absent')?.remediation).toContain('npm run backup; see docs/restore.md');
+    // Supabase churches follow Supabase's own procedure; the command refuses those exports.
+    for (const text of [partial.find((entry) => entry.code === 'services.backup-ok')?.remediation,
+      complete.find((entry) => entry.code === 'services.backup-absent')?.remediation]) {
+      expect(text).toContain("Supabase's restore procedure in a separate project, and compare the row counts");
+      expect(text).toContain('npm run restore only for a supported PostgreSQL custom archive and a new, empty database');
+      expect(text).toContain('On another PostgreSQL server, use npm run backup.');
+      expect(text).not.toContain('Practice with npm run restore');
+    }
     const local = await checkServices({ catalog, manifest: baseManifest, presence: { worker: true, r2: true, hyperdrive: false, email: false, emailDevLog: true, identityVerificationSecretStatus: 'valid', identitySourceKeyStatus: 'valid', identityRecoveryKeyStatus: 'valid', stripeSecretKey: false, stripeWebhookSecret: false, backup: false } });
     expect(local.map((entry) => entry.code)).toEqual(['services.worker-ok', 'services.r2-ok', 'services.email-dev', 'services.identity-verification-secret-ok', 'services.identity-source-key-ok', 'services.identity-recovery-key-ok', 'services.backup-absent']);
+    expect(local.at(-1)?.remediation).toContain('npm run backup; see docs/restore.md');
+    const nightly = await checkServices({ catalog, manifest: baseManifest, presence: { worker: true, r2: true, hyperdrive: false, email: false, emailDevLog: true, stripeSecretKey: false, stripeWebhookSecret: false, backup: true } });
+    expect(nightly.at(-1)).toMatchObject({ code: 'services.backup-ok', remediation: expect.stringContaining('npm run restore; see docs/restore.md') });
+    for (const entry of [local.at(-1), nightly.at(-1)]) expect(entry?.remediation).not.toContain('Supabase');
   });
 
   it('fails local live or unknown Stripe values and reports deploy value classification as unverifiable', async () => {
