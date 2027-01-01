@@ -35,7 +35,8 @@ if (Astro.request.method === 'POST') {
     const result = action === 'put_back'
       ? await putBackSignupAddress(db, { ...actor, actorEmail: user.email })
       : (SIGNUP_REVIEW_DECISIONS as readonly string[]).includes(action)
-        ? await decideSignupReview(db, { ...actor, decision: action as SignupReviewDecision, profileIds: form.getAll('profile').map(Number) })
+        ? await decideSignupReview(db, { ...actor, decision: action as SignupReviewDecision, profileIds: form.getAll('profile').map(Number),
+          profileState: String(form.get('state') ?? '') })
         : { status: 'refused' as const, reason: 'not_offered' as const };
     if (result.status === 'done') {
       let outcome = 'done';
@@ -68,17 +69,21 @@ const reauth = own ? `${localePath(lang, '/reauth')}?campus=${encodeURIComponent
 
 const say = (key: string, values?: Record<string, string | number>) => t(lang, `admin.signupReview.${key}`, values);
 /** Reasons name the menu entries that staff look for. */
-const why = (key: string) => say(key, { all: t(lang, 'admin.campuses.all'), security: t(lang, 'security.title') });
+const why = (key: string) => say(key, { all: t(lang, 'admin.campuses.all'), campuses: t(lang, 'admin.campuses.title'), security: t(lang, 'security.title') });
 const day = (utc: string | null) => utc ? formatDate(utcToDatetimeLocal(utc).slice(0, 10), lang) : '';
 const errorKey = (reason: NonNullable<typeof error>) => ['confirm', 'already_decided'].includes(reason) ? `error.${reason}`
   : reason === 'step_up' ? 'stepUp' : ['changed', 'not_offered'].includes(reason) ? 'error.changed' : `block.${reason}`;
 const holds = (holds: NonNullable<SignupReviewProfile['holds']>) => [
   ...(holds.household ? [`${say('holds.household')}: ${holds.household} (${holds.householdMembers})`] : []),
-  ...(['children', 'groups', 'teams', 'registrations', 'gifts', 'notes', 'newcomerCards'] as const)
+  ...(holds.managesHousehold ? [say('holds.managesHousehold')] : []),
+  ...(['children', 'groups', 'teams', 'followUps', 'followUpTemplates', 'registrations', 'gifts', 'notes', 'newcomerCards'] as const)
     .filter((key) => holds[key] > 0).map((key) => `${say(`holds.${key}`)}: ${holds[key]}`),
   ...(['birthday', 'postalAddress', 'phone', 'planningCenter'] as const).filter((key) => holds[key]).map((key) => say(`holds.${key}`)),
 ];
 const missing = review.account?.missing.map((campus) => campus.name).join(', ') ?? '';
+/** Only a church with several campuses needs to read where the person can sign in. */
+const where = new Set(review.requests.map((request) => request.campus)).size > 1
+  ? say('help.campuses', { campus: review.campuses.map((campus) => campus.name).join(', ') }) : null;
 const help = (decision: SignupReviewDecision) => say(decision === 'new_account' && review.profiles.length === 0 ? 'help.new_account_only'
   : `help.${decision}`, { campus: missing });
 const confirmText = (decision: SignupReviewDecision) => say(decision === 'same_person' || decision === 'add_campus' ? `confirm.${decision}`
@@ -133,9 +138,14 @@ const link = 'font-semibold text-primary hover:underline';
               {profile.deleted ? <span class="font-semibold">{profile.name}</span> : <a class={link} href={`/admin/people/${profile.id}`}>{profile.name}</a>}
               <span class="text-sm text-ink-muted"> · #{profile.id}</span>
               {profile.deleted && <span class={`${badge} ${badgeInactive} ml-2`}>{say('deleted')}</span>}
+              {profile.inactive && !profile.deleted && <span class={`${badge} ${badgeInactive} ml-2`}>{t(lang, 'admin.people.inactive')}</span>}
             </p>
             {holds(profile.holds).length === 0 ? <p class="mt-2 text-sm text-ink-muted">{say('holds.nothing')}</p>
               : <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">{holds(profile.holds).map((line) => <li>{line}</li>)}</ul>}
+            {review.decisions.same_person && profile.inactive && !profile.deleted && !profile.blocks.includes('inactive_owner')
+              && <p class="mt-3 max-w-3xl text-sm font-semibold">{say('inactiveHint')}</p>}
+            {review.decisions.same_person && !profile.holds.birthday && !profile.blocks.includes('child')
+              && <p class="mt-3 max-w-3xl text-sm">{say('noBirthday')}</p>}
           </>}
         </li>)}
       </ul>}
@@ -155,17 +165,20 @@ const link = 'font-semibold text-primary hover:underline';
   {review.state === 'open' && (
     <section class={`mt-6 ${card}`} aria-labelledby="decide-heading">
       <h2 id="decide-heading">{say('decide')}</h2>
+      {review.indexing && <p class="mt-3 max-w-3xl text-sm" role="status">{say('indexing')}</p>}
       {(review.decisions.same_person || review.decisions.add_campus) && <p class="mt-3 max-w-3xl text-sm">{say('ask')}</p>}
       <div class="mt-4 divide-y divide-border">
         {offered.map(({ decision, blocks }) => <div class="py-5 first:pt-0 last:pb-0">
           <h3 class="text-sm font-semibold">{say(`action.${decision}`)}</h3>
           <p class="mt-1 max-w-3xl text-sm text-ink-muted">{help(decision)}</p>
+          {where && (decision === 'same_person' || decision === 'new_account') && <p class="mt-1 max-w-3xl text-sm text-ink-muted">{where}</p>}
           {blocks.length > 0 ? <div class="mt-3 rounded-md border border-border bg-surface-sunken p-4 text-sm">
             <p class="font-semibold">{say('refused')}</p>
             <ul class="mt-2 list-disc space-y-1 pl-5">{blocks.map((block) => <li>{why(`block.${block}`)}</li>)}</ul>
           </div> : confirmed && <form method="post" action={path(review.caseId)} class="mt-3 space-y-3">
             <input type="hidden" name="action" value={decision} />
             {review.profiles.map((profile) => <input type="hidden" name="profile" value={profile.id} />)}
+            {decision === 'same_person' && <input type="hidden" name="state" value={review.profiles[0].state} />}
             <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required class="shrink-0" /><span>{confirmText(decision)}</span></label>
             <button type="submit" class={button(decision)}>{say(`action.${decision}`)}</button>
           </form>}

@@ -38,6 +38,10 @@ export async function waiting(options: { profile?: string; campusId?: number; na
 }
 export const decide = async (caseId: number, action: string, profiles: number[] = [], headers?: Record<string, string>, confirm = 'yes') =>
   post(`${LIST}/${caseId}`, new URLSearchParams([['action', action], ['confirm', confirm], ...profiles.map((id) => ['profile', String(id)])]).toString(), headers ?? await session());
+/** The state of the profile that the form of the page carries. */
+export const shown = async (caseId: number) => /name="state" value="([^"]*)"/.exec(await page(`${LIST}/${caseId}`))![1];
+export const samePerson = async (caseId: number, id: number, state?: string) => post(`${LIST}/${caseId}`,
+  new URLSearchParams({ action: 'same_person', confirm: 'yes', profile: String(id), state: state ?? await shown(caseId) }).toString(), await session());
 const page = async (path: string, headers?: Record<string, string>) => {
   const response = await get(path, headers ?? await session()); const html = await response.text();
   expect(response.status, path).toBe(200);
@@ -78,7 +82,9 @@ export function signupReviewCases() {
     expect(await (await decide(caseId, 'anything', [id])).text()).toContain('Nothing was changed');
     expect(await stateOf(caseId)).toBe('open'); expect(await emails(email)).toEqual([]);
 
-    const done = await decide(caseId, 'same_person', [id]);
+    // Without the state of the profile that the page showed.
+    expect(await (await decide(caseId, 'same_person', [id])).text()).toContain('Nothing was changed'); expect(await stateOf(caseId)).toBe('open');
+    const done = await samePerson(caseId, id);
     expect(done.status).toBe(303); expect(done.headers.get('location')).toBe(`${LIST}/${caseId}?result=sent`);
     const after = await page(`${LIST}/${caseId}?result=sent`);
     expect(after).toContain('We sent the person an email'); expect(after).toContain('Same person'); expect(after).not.toContain('name="action"');
@@ -87,6 +93,36 @@ export function signupReviewCases() {
     const again = await decide(caseId, 'same_person', [id]);
     expect(await again.text()).toContain('already decided'); expect(await emails(email)).toHaveLength(1);
     expect(await page(LIST)).toContain('Recently decided');
+  });
+
+  it('warns about a profile that is not active, and does not open one that was switched off after the page was opened', async () => {
+    const { id, email, caseId } = await waiting({ profile: '' }); const set = (sql: string) => withDb((db) => db.prepare(`UPDATE people SET ${sql} WHERE id=?1`).bind(id).run());
+    const warning = 'This profile is not active. Find out why first'; const birthday = 'No birthday is stored: make sure that this is an adult.';
+    await set("identity_state='provisional',provisional_source='newcomer',auth_disabled_at='2026-01-01 00:00:00'");
+    const hidden = await page(`${LIST}/${caseId}`);
+    expect(hidden).not.toContain(warning); expect(hidden).not.toContain('>Inactive<'); expect(hidden).toContain(birthday); expect(hidden).toContain('You cannot take this decision back');
+    await set("active=1,provisional_source='people_import',birthday='1980-01-01'");
+    const before = await page(`${LIST}/${caseId}`); expect(before).not.toContain(warning); expect(before).not.toContain(birthday);
+    const state = await shown(caseId); await set('active=0');
+    const refused = await (await samePerson(caseId, id, state)).text();
+    expect(refused).toContain('Nothing was changed'); expect(refused).toContain(warning); expect(refused).toContain('>Inactive<');
+    expect(await stateOf(caseId)).toBe('open'); expect(await emails(email)).toEqual([]);
+    expect((await samePerson(caseId, id)).status).toBe(303); expect(await stateOf(caseId)).toBe('approved');
+  });
+
+  it('names the campuses of the requests, the household manager, and where to remove rights', async () => {
+    const campusId = 97_011; await withDb((db) => db.prepare("INSERT INTO campuses(id,slug,name) VALUES(?1,'signup-lake','Signup Lake') ON CONFLICT DO NOTHING").bind(campusId).run());
+    const { id, email, caseId } = await waiting({ profile: ",'editor',0" });
+    expect(await page(`${LIST}/${caseId}`)).toContain('under “Campus management”'); expect(await page(`${LIST}/${caseId}`)).not.toContain('Afterwards the person can sign in here');
+    await withDb(async (db) => {
+      await db.prepare('INSERT INTO households(id,name) VALUES(?1,\'Suite Family\')').bind(id).run();
+      await db.prepare("INSERT INTO household_members(household_id,person_id,display_name,role,is_primary,is_owner) VALUES(?1,?1,'Known','adult',1,1)").bind(id).run();
+      const begun = await beginSignup(db, vars, { campusId, email, displayName: 'Maria Muster', requestContext: identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': '198.18.8.1' }), 'signup-pages-lake') });
+      await completeVerifiedSignup(db, vars, { campusId, operationId: begun.public.operationId, publicId: begun.delivery.publicId, code: begun.delivery.code });
+    });
+    const newest = (await get(`${LIST}/${caseId}`, await session())).headers.get('location') ?? `${LIST}/${caseId}`;
+    const html = await page(newest);
+    expect(html).toContain('Manages the household'); expect(html).toMatch(/Afterwards the person can sign in here: [^<]*Signup Lake/);
   });
 
   it('gives a new account and puts the address back', async () => {
@@ -125,7 +161,7 @@ export function signupReviewCases() {
   it('says why a decision is refused and what staff can do', async () => {
     const { id, caseId } = await waiting({ profile: ",'admin',1" });
     const html = await page(`${LIST}/${caseId}`);
-    expect(html).toContain('Not possible now'); expect(html).toContain('has admin or finance rights. Remove them in the profile first');
+    expect(html).toContain('Not possible now'); expect(html).toContain('has admin or finance rights, perhaps in another campus');
     expect(html).not.toContain('value="same_person"'); expect(html).toContain('value="new_account"');
     expect(await (await decide(caseId, 'same_person', [id])).text()).toContain('has admin or finance rights');
     expect(await stateOf(caseId)).toBe('open');

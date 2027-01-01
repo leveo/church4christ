@@ -49,8 +49,8 @@ const uses = (p: string) => `(EXISTS (SELECT 1 FROM person_contact_links l WHERE
   OR lower(${p}.email)=$address)`;
 
 /**
- * Leads something, in any campus or only in these. A deleted team, group or ministry does not count: staff could not
- * take the role away there.
+ * Leads something or has an open follow-up task, in any campus or only in these. A deleted team, group or ministry does
+ * not count, nor a task about a deleted person: staff could not take it away there.
  */
 function leads(campusIds?: readonly number[]): string {
   const here = (column: string) => campusIds ? ` AND ${column} IN (${campusIds.map(intLit).join(',')})` : '';
@@ -62,6 +62,8 @@ function leads(campusIds?: readonly number[]): string {
     OR EXISTS (SELECT 1 FROM planning_event_coordinators x JOIN planning_events e ON e.id=x.event_id WHERE x.person_id=p.id${here('e.campus_id')})
     OR EXISTS (SELECT 1 FROM event_admins x JOIN reg_events e ON e.id=x.reg_event_id WHERE x.person_id=p.id${here('e.campus_id')})
     OR EXISTS (SELECT 1 FROM reg_event_access x JOIN reg_events e ON e.id=x.event_id WHERE x.person_id=p.id${here('e.campus_id')})
+    OR EXISTS (SELECT 1 FROM workflow_tasks x JOIN workflow_runs w ON w.id=x.run_id AND w.status='active' JOIN people s ON s.id=w.person_id AND s.deleted_at IS NULL
+      WHERE x.assignee_id=p.id AND x.status IN ('pending','in_progress')${here('x.campus_id')})
     OR EXISTS (SELECT 1 FROM learning_identity_links x JOIN learning_enrollments e ON e.identity_link_id=x.id
       WHERE x.person_id=p.id AND e.role='teacher'${here('e.campus_id')}))`;
 }
@@ -75,6 +77,15 @@ const returning = (campusIds: readonly number[]) => ({
   rights: `(p.super_admin=0 AND (p.role<>'member' OR p.finance=1 OR p.admin_areas<>'')
     AND EXISTS (SELECT 1 FROM campuses z WHERE z.is_default=1 AND z.id IN (${campusIds.map(intLit).join(',')})))`,
 });
+
+/** Staff switched the profile off. A hidden profile from a visitor card or a group was never switched on (regKnown.ts). */
+const SWITCHED_OFF = `(p.active=0 AND NOT (p.identity_state='provisional' AND COALESCE(p.provisional_source,'') NOT IN ('admin_people','people_import')))`;
+/**
+ * What decides whether `p` can sign in, and which memberships in these campuses have ended. "Same person" changes all of
+ * it, so the page sends it back and the write compares it: somebody who is switched off meanwhile is not let in.
+ */
+const stateOf = (campusIds: readonly number[]) => `(CAST(p.active AS TEXT)||'/'||p.identity_state||'/'||COALESCE(p.provisional_source,'')||'/'||COALESCE(p.auth_disabled_at,'')${
+  campusIds.map((id) => `||CASE WHEN EXISTS (SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND m.campus_id=${intLit(id)} AND m.active=0) THEN '/${intLit(id)}' ELSE '' END`).join('')})`;
 
 const RULES = {
   deleted: 'p.deleted_at IS NOT NULL',
@@ -111,7 +122,7 @@ const ACTOR = `EXISTS (SELECT 1 FROM people a WHERE a.id=$actor AND a.role='admi
   AND a.deleted_at IS NULL AND a.identity_state='active' AND a.auth_disabled_at IS NULL)`;
 /** Every request of the decision still waits. Another administrator, with one campus selected, can have decided only some of them. */
 const allOpen = (open: readonly CaseRow[]) =>
-  `(SELECT count(*) FROM identity_account_review_cases c WHERE c.state='open' AND c.id IN (${open.map((row) => intLit(row.id)).join(',')}))=${open.length}`;
+  open.length === 0 ? '(1=0)' : `(SELECT count(*) FROM identity_account_review_cases c WHERE c.state='open' AND c.id IN (${open.map((row) => intLit(row.id)).join(',')}))=${open.length}`;
 const NO_ACCOUNT = 'NOT EXISTS (SELECT 1 FROM verified_contact_owners v WHERE v.contact_point_id=$contact)';
 
 // ---------------------------------------------------------------------------
@@ -174,23 +185,32 @@ export async function listDecidedSignupReviews(db: AppDb, campusId: number | nul
 }
 
 export type SignupReviewProfile = Readonly<{
-  id: number; name: string; deleted: boolean; lang: string | null; blocks: SignupReviewBlock[];
+  id: number; name: string; deleted: boolean;
+  /** Staff switched it off; "same person" makes it active again. */
+  inactive: boolean;
+  /** Goes back with the decision, see `stateOf`. Empty for a profile of another campus. */
+  state: string;
+  lang: string | null; blocks: SignupReviewBlock[];
   /** Null for a profile of another campus: the row says only that. */
   holds: Readonly<{
-    household: string | null; householdMembers: number; children: number; groups: number; teams: number; registrations: number; gifts: number;
+    household: string | null; householdMembers: number; managesHousehold: boolean; followUps: number; followUpTemplates: number; children: number; groups: number; teams: number; registrations: number; gifts: number;
     notes: number; newcomerCards: number; birthday: boolean; postalAddress: boolean; phone: boolean; planningCenter: boolean;
   }> | null;
 }>;
 export type SignupReview = Readonly<{
   caseId: number; campusId: number; campusSlug: string; state: CaseRow['state']; resolution: string | null; decidedAt: string | null; decidedBy: string | null;
   address: string; contactPointId: number;
+  /** The name index is not finished, so a profile with this address can be missing. Each reading goes on with it. */
+  indexing: boolean;
+  /** The campuses where the person can sign in after an approval. Requests with another name do not count. */
+  campuses: ReadonlyArray<Readonly<{ id: number; name: string }>>;
   requests: ReadonlyArray<Readonly<{ caseId: number; name: string; campus: string; at: string; team: string | null; message: string | null; filed: boolean }>>;
   /** Profiles that use the address now, and people who had it before. */
   profiles: SignupReviewProfile[]; earlier: ReadonlyArray<Readonly<{ id: number; name: string; deleted: boolean }>>;
   households: string[]; planningCenter: boolean;
   /**
-   * The account that has this address by now. The name is empty for an account of another campus. `missing` lists the
-   * campuses of the requests in which the account is no active member, so that the person cannot sign in there.
+   * The account that has this address by now. The name is empty for an account of another campus. `missing` lists those of
+   * `campuses` in which the account is no active member, so that the person cannot sign in there.
    */
   account: Readonly<{ id: number; name: string; lang: string | null; missing: ReadonlyArray<Readonly<{ id: number; name: string }>> }> | null;
   /** The decisions that make sense here. A list that is not empty says why one is refused. */
@@ -207,13 +227,16 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
   if (!primary) return null;
   const open = primary.state !== 'open' ? [] : (await named(db, `${CASES} WHERE ch.contact_point_id=$contact AND c.state='open' AND ${IN_SCOPE}
     ORDER BY c.created_at DESC,c.id DESC`, { contact: primary.contact_point_id, campus: input.campusId, lang }).all<CaseRow>()).results;
+  // Decided between these two readings: read it again as a decided one.
+  if (primary.state === 'open' && open.length === 0) return load(db, input);
   // The newest request speaks for the address, whichever one was opened.
   primary = open[0] ?? primary;
   const contact = { id: primary.contact_point_id, kind: 'email' as const, normalizedValue: primary.address, displayValue: primary.address };
   const shown = open.length ? open : [primary];
+  const campuses = campusesOf(shown, primary);
   const base = {
     caseId: primary.id, campusId: primary.campus_id, campusSlug: primary.campus_slug, state: primary.state, resolution: primary.resolution,
-    decidedAt: primary.resolved_at, decidedBy: primary.reviewer_name, address: primary.address, contactPointId: contact.id,
+    decidedAt: primary.resolved_at, decidedBy: primary.reviewer_name, address: primary.address, contactPointId: contact.id, indexing: false, campuses,
     requests: shown.map((row) => ({ caseId: row.id, name: row.requested_display_name, campus: row.campus_name, at: row.created_at,
       team: row.team_name, message: row.message, filed: files(row, primary) })),
   };
@@ -228,7 +251,7 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
   const values: Values = { contact: contact.id, address: contact.normalizedValue, campus: input.campusId, adultborn: adultBirthday() };
   const [owner, profiles, earlier, others] = await Promise.all([
     findVerifiedContactOwner(db, { kind: 'email', value: contact.normalizedValue }),
-    readProfiles(db, values),
+    readProfiles(db, values, campuses.map((campus) => campus.id)),
     named(db, `SELECT p.id,p.display_name name,CASE WHEN p.deleted_at IS NULL THEN 0 ELSE 1 END deleted FROM people p
       WHERE NOT ${uses('p')} AND (EXISTS (SELECT 1 FROM person_contact_links e WHERE e.person_id=p.id AND e.contact_point_id=$contact)
         OR EXISTS (SELECT 1 FROM identity_observations o WHERE o.linked_person_id=p.id AND o.normalized_email=$address))
@@ -245,16 +268,22 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
   { person: owner.personId, scope: input.campusId }).first<{ id: number; name: string; lang: string | null }>() : null;
   const member = new Set(account ? (await db.prepare('SELECT campus_id id FROM campus_memberships WHERE person_id=?1 AND active=1')
     .bind(account.id).all<{ id: number }>()).results.map((row) => row.id) : []);
-  const missing = [...new Map(open.filter((row) => !member.has(row.campus_id)).map((row) => [row.campus_id, { id: row.campus_id, name: row.campus_name }])).values()];
+  const missing = campuses.filter((campus) => !member.has(campus.id));
+  const indexing = obstacle === 'canonical_registry_stale';
 
   const reserved: SignupReviewBlock[] = others.results.filter((row) => row.kind === 'address_recovery')
     .map((row) => row.name === 'done' ? 'address_recovered' : 'address_recovery');
   const decisions: SignupReview['decisions'] = {};
-  if (account) {
+  if (indexing) { /* The sign-up itself waits for the index as well. */ }
+  else if (account) {
     // The same mailbox as the account. Without a membership the person could not sign in in the campus of the request.
     // A family can share it, so staff can also decline.
     if (missing.length) { decisions.add_campus = account.name === '' ? ['other_campus'] : await returningBlocks(db, account.id, missing.map((campus) => campus.id)); decisions.decline = []; }
-    else decisions.close = [];
+    else {
+      decisions.close = [];
+      // Somebody with another name asked for another campus, and this account does not open it.
+      if (open.some((row) => !member.has(row.campus_id))) decisions.decline = [];
+    }
   }
   else if (obstacle === null) decisions.sign_up_again = [];
   else {
@@ -265,7 +294,7 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
     if (profiles.length > MAX_PROFILES) decisions.new_account = ['too_many_profiles'];
     decisions.decline = [];
   }
-  return { primary, open, releases: [], view: { ...base, profiles, decisions, putBack: null,
+  return { primary, open, releases: [], view: { ...base, indexing, profiles, decisions, putBack: null,
     earlier: earlier.results.map((row) => ({ id: row.id, name: row.name, deleted: row.deleted === 1 })),
     households: others.results.filter((row) => row.kind === 'household').map((row) => row.name ?? ''),
     planningCenter: others.results.some((row) => row.kind === 'planning_center'),
@@ -283,9 +312,13 @@ async function returningBlocks(db: AppDb, personId: number, campusIds: number[])
   return (['rights', 'leadership'] as const).filter((rule) => row?.[rule] === 1);
 }
 
-/** An application is filed when it came with the name of the newest request; one mailbox can serve a family. */
+/** One mailbox can serve a family, so only requests with the name of the newest one are for the same person. */
+const sameName = (row: CaseRow, primary: CaseRow) => row.requested_normalized_name === primary.requested_normalized_name;
 function files(row: CaseRow, primary: CaseRow): boolean {
-  return row.team_id !== null && row.team_open === 1 && row.requested_normalized_name === primary.requested_normalized_name;
+  return row.team_id !== null && row.team_open === 1 && sameName(row, primary);
+}
+function campusesOf(open: CaseRow[], primary: CaseRow): { id: number; name: string }[] {
+  return [...new Map(open.filter((row) => sameName(row, primary)).map((row) => [row.campus_id, { id: row.campus_id, name: row.campus_name }])).values()];
 }
 
 function blocksOf(row: Record<string, unknown>): SignupReviewBlock[] {
@@ -294,16 +327,19 @@ function blocksOf(row: Record<string, unknown>): SignupReviewBlock[] {
   return [row.deleted === 1 ? 'deleted_owner' : 'inactive_owner', ...blocks.filter((block) => block !== 'deleted' && block !== 'verified_address')];
 }
 
-async function readProfiles(db: AppDb, values: Values): Promise<SignupReviewProfile[]> {
+async function readProfiles(db: AppDb, values: Values, campusIds: number[]): Promise<SignupReviewProfile[]> {
   const count = (from: string) => `(SELECT count(*) FROM ${from})`;
   const flag = (rule: string) => `CASE WHEN ${rule} THEN 1 ELSE 0 END`;
   const rules = Object.keys(RULES) as ProfileRule[];
-  type Row = Record<string, number> & { name: string; lang: string | null; household: string | null };
-  const { results } = await named(db, `SELECT p.id,p.display_name name,p.lang,p.active,
+  type Row = Record<string, number> & { name: string; state: string; lang: string | null; household: string | null };
+  const { results } = await named(db, `SELECT p.id,p.display_name name,p.lang,p.active,${flag(SWITCHED_OFF)} switched_off,${stateOf(campusIds)} state,
       ${rules.map((rule) => `${flag(RULES[rule])} ${rule}`).join(',')},
       ${flag('CAST($campus AS INTEGER) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND m.campus_id=$campus)')} other_campus,
       (SELECT h.name FROM household_members hm JOIN households h ON h.id=hm.household_id AND h.deleted_at IS NULL WHERE hm.person_id=p.id) household,
       ${count('household_members x JOIN household_members me ON me.household_id=x.household_id WHERE me.person_id=p.id')} household_members,
+      ${flag('EXISTS (SELECT 1 FROM household_members x JOIN households h ON h.id=x.household_id AND h.deleted_at IS NULL WHERE x.person_id=p.id AND x.is_owner=1)')} manages_household,
+      ${count('workflow_tasks x WHERE x.assignee_id=p.id')} follow_ups,
+      ${count('workflow_templates x WHERE x.default_assignee_id=p.id')} follow_up_templates,
       ${count("household_members x JOIN household_members me ON me.household_id=x.household_id WHERE me.person_id=p.id AND x.role='child'")} children,
       ${count('group_members x WHERE x.person_id=p.id AND x.removed_at IS NULL')} groups_count,
       ${count('team_members x WHERE x.person_id=p.id')} teams_count,
@@ -319,9 +355,11 @@ async function readProfiles(db: AppDb, values: Values): Promise<SignupReviewProf
     const elsewhere = row.other_campus === 1;
     return {
       id: row.id, name: elsewhere ? '' : row.name, deleted: row.deleted === 1, lang: row.lang,
+      inactive: !elsewhere && row.switched_off === 1, state: elsewhere ? '' : row.state,
       blocks: elsewhere ? ['other_campus'] : blocksOf(row),
       holds: elsewhere ? null : {
-        household: row.household, householdMembers: row.household_members, children: row.children, groups: row.groups_count, teams: row.teams_count,
+        household: row.household, householdMembers: row.household_members, managesHousehold: row.manages_household === 1,
+        followUps: row.follow_ups, followUpTemplates: row.follow_up_templates, children: row.children, groups: row.groups_count, teams: row.teams_count,
         registrations: row.registrations_count, gifts: row.gifts_count, notes: row.notes_count, newcomerCards: row.newcomer_count, birthday: row.birthday === 1,
         postalAddress: row.postal_address === 1, phone: row.phone === 1, planningCenter: row.planning_center === 1,
       },
@@ -401,17 +439,23 @@ const IN_CAMPUS = '(CAST($scope AS INTEGER) IS NULL OR EXISTS (SELECT 1 FROM cam
 
 async function samePerson(db: AppDb, { primary, open, view }: Loaded, input: Actor): Promise<AppStatement[]> {
   const [profile] = view.profiles; const actor = input.actorPersonId;
-  const person = await db.prepare('SELECT email,display_name FROM people WHERE id=?1').bind(profile.id).first<{ email: string; display_name: string }>();
-  if (!person) throw new Error('signup_review_profile_missing');
-  const values: Values = { case: primary.id, contact: primary.contact_point_id, address: primary.address, actor, campus: primary.campus_id, scope: input.campusId, person: profile.id, adultborn: adultBirthday() };
+  const campusIds = view.campuses.map((campus) => campus.id);
+  const person = await db.prepare(`SELECT p.email,p.display_name,p.active,p.identity_state,p.provisional_source,p.auth_disabled_at,${stateOf(campusIds)} state FROM people p WHERE p.id=?1`)
+    .bind(profile.id).first<{ email: string; display_name: string; active: number; identity_state: string; provisional_source: string | null; auth_disabled_at: string | null; state: string }>();
+  if (person?.state !== profile.state) throw new Error('signup_review_profile_changed');
+  const ended = (await db.prepare('SELECT campus_id id FROM campus_memberships WHERE person_id=?1 AND active=0').bind(profile.id).all<{ id: number }>())
+    .results.map((row) => row.id).filter((id) => campusIds.includes(id));
+  // The decision cannot be put back, so the audit history keeps what the profile was.
+  const before = { active: person.active, identityState: person.identity_state, provisionalSource: person.provisional_source, authDisabledAt: person.auth_disabled_at, endedCampusIds: ended };
+  const values: Values = { case: primary.id, contact: primary.contact_point_id, address: primary.address, actor, campus: primary.campus_id, scope: input.campusId, person: profile.id, state: profile.state, adultborn: adultBirthday() };
   const former = normalizeEmail(person.email);
   const keep = former !== null && former !== primary.address && !isPlaceholder(former) ? former : null;
   return [
     ...locks(db, open.map((row) => row.id), [profile.id], primary.contact_point_id),
     guardedAudit(db, 'signup_review_same_person', `${allOpen(open)} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
       AND (SELECT count(*) FROM people q WHERE ${uses('q')})=1
-      AND EXISTS (SELECT 1 FROM people p WHERE p.id=$person AND ${uses('p')} ${not(SAME_PERSON_RULES)} AND ${IN_CAMPUS})`,
-    { ...values, subject: profile.id, metadata: JSON.stringify({ caseId: primary.id }) }),
+      AND EXISTS (SELECT 1 FROM people p WHERE p.id=$person AND ${uses('p')} ${not(SAME_PERSON_RULES)} AND ${IN_CAMPUS} AND ${stateOf(campusIds)}=$state)`,
+    { ...values, subject: profile.id, metadata: JSON.stringify({ caseId: primary.id, campusIds, before }) }),
     // Another email address of the profile stays on it as a contact.
     ...(keep === null ? [] : [
       db.prepare("INSERT INTO contact_points(kind,normalized_value,display_value) VALUES('email',?1,?2) ON CONFLICT(kind,normalized_value) DO NOTHING").bind(keep, person.email.trim()),
@@ -429,9 +473,10 @@ async function samePerson(db: AppDb, { primary, open, view }: Loaded, input: Act
       .bind(profile.id, primary.contact_point_id),
     db.prepare('UPDATE person_contact_links SET is_primary=1 WHERE person_id=?1 AND contact_point_id=?2 AND ended_at IS NULL').bind(profile.id, primary.contact_point_id),
     ...ownership(db, primary, await generationOf(db, primary.contact_point_id), profile.id, null, actor),
-    // An ordinary member of the campus where the person signed up. Other campuses do not change.
-    db.prepare(`INSERT INTO campus_memberships(campus_id,person_id,role,finance,admin_areas,active) VALUES(?1,?2,'member',0,'',1)
-      ON CONFLICT(campus_id,person_id) DO UPDATE SET active=1,updated_at=datetime('now')`).bind(primary.campus_id, profile.id),
+    // An ordinary member of the campuses where the person signed up. Other campuses do not change. A membership is made
+    // active again only if it had ended before, not if it ends in this moment.
+    ...campusIds.map((id) => db.prepare(`INSERT INTO campus_memberships(campus_id,person_id,role,finance,admin_areas,active) VALUES(?1,?2,'member',0,'',1)
+      ON CONFLICT(campus_id,person_id) DO ${ended.includes(id) ? "UPDATE SET active=1,updated_at=datetime('now')" : 'NOTHING'}`).bind(id, profile.id)),
     ...applications(db, primary, open, profile.id),
     ...closeCases(db, primary, open, actor, 'approved', 'same_person', profile.id),
   ];
@@ -441,7 +486,7 @@ const placeholder = () => `released+${crypto.randomUUID()}@identity.invalid`;
 const isPlaceholder = (email: string) => email.endsWith('@identity.invalid');
 
 async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Actor): Promise<AppStatement[]> {
-  const actor = input.actorPersonId; const ids = view.profiles.map((profile) => profile.id);
+  const actor = input.actorPersonId; const ids = view.profiles.map((profile) => profile.id); const campusIds = view.campuses.map((campus) => campus.id);
   const values: Values = { case: primary.id, contact: primary.contact_point_id, address: primary.address, actor, campus: primary.campus_id, scope: input.campusId };
   const rows = (await named(db, `SELECT p.id,p.email,p.display_name,l.id link,l.is_primary,l.notification_enabled FROM people p
     LEFT JOIN person_contact_links l ON l.person_id=p.id AND l.contact_point_id=$contact AND l.ended_at IS NULL WHERE ${uses('p')} ORDER BY p.id`, values)
@@ -451,7 +496,7 @@ async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Act
     ...locks(db, open.map((row) => row.id), ids, primary.contact_point_id),
     guardedAudit(db, 'signup_review_new_account', `${allOpen(open)} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
       AND (SELECT count(*) FROM people q WHERE ${uses('q')})=${ids.length}`,
-    { ...values, subject: null, metadata: JSON.stringify({ caseId: primary.id, personId: primary.reserved_person_id }) }),
+    { ...values, subject: null, metadata: JSON.stringify({ caseId: primary.id, personId: primary.reserved_person_id, campusIds }) }),
     ...rows.flatMap((row) => {
       const byEmail = normalizeEmail(row.email) === primary.address; const email = placeholder();
       const release: Release = { caseId: primary.id, byEmail, byLink: row.link !== null, primary: row.is_primary === 1, notify: row.notification_enabled !== 0 };
@@ -465,6 +510,9 @@ async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Act
     }),
     db.prepare(`INSERT INTO people(id,display_name,email,role,active,home_campus_id,membership_status,identity_state)
       VALUES(?1,?2,?3,'member',1,?4,'visitor','active')`).bind(primary.reserved_person_id, primary.requested_display_name, primary.address, primary.campus_id),
+    // The home campus has its membership already.
+    ...campusIds.map((id) => db.prepare(`INSERT INTO campus_memberships(campus_id,person_id,role,finance,admin_areas,active) VALUES(?1,?2,'member',0,'',1)
+      ON CONFLICT(campus_id,person_id) DO NOTHING`).bind(id, primary.reserved_person_id)),
     exactIdentityPersonCanonicalKeyStatement(db, { personId: primary.reserved_person_id, email: primary.address, displayName: primary.requested_display_name }),
     db.prepare(`INSERT INTO person_contact_links(person_id,contact_point_id,kind,source,is_primary,notification_enabled)
       VALUES(?1,?2,'email','signup_review',1,1)`).bind(primary.reserved_person_id, primary.contact_point_id),
@@ -510,6 +558,8 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
   decision: SignupReviewDecision;
   /** The profiles that the page showed. A decision about others is refused. */
   profileIds: number[];
+  /** For "same person": the state of the profile that the page showed. */
+  profileState?: string;
 }): Promise<SignupReviewResult> {
   if (!await canPerformSensitivePersonAction(db, input.actorPersonId, input.assurance, input.nowEpochSeconds)) return { status: 'step_up_required' };
   const loaded = await load(db, input);
@@ -523,6 +573,7 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
   const blocks = view.decisions[decision];
   if (!blocks) return { status: 'refused', reason: 'not_offered' };
   if (blocks.length) return { status: 'refused', reason: blocks[0] };
+  if (decision === 'same_person' && input.profileState !== view.profiles[0].state) return { status: 'refused', reason: 'changed' };
   let personId: number | null = null;
   try {
     if (decision === 'same_person') { personId = view.profiles[0].id; await db.batch(await samePerson(db, loaded, input)); }
