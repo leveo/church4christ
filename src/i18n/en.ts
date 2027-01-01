@@ -3613,6 +3613,7 @@ export default {
   'register.review.accepted': 'Accepted',
   'register.review.total': 'Total',
   'register.error.notEnough': 'There aren’t enough places left for this many people. Please register fewer people.',
+  'register.error.changed': 'This event or its form has changed in the meantime. Please fill in the form again.',
   'identity.continue.office': 'Your code was right, but this can’t be finished online. Please contact the church office.',
   'admin.reg.known.title': 'May be somebody you know',
   'admin.reg.known.household': 'Household: {name}',

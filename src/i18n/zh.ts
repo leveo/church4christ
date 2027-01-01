@@ -3608,6 +3608,7 @@ export default {
   'register.review.accepted': '已同意',
   'register.review.total': '合计',
   'register.error.notEnough': '剩余名额不足以容纳这么多人，请减少报名人数。',
+  'register.error.changed': '活动或报名表在此期间有变动，请重新填写。',
   'identity.continue.office': '验证码正确，但此事项无法在网上完成，请联系教会办公室。',
   'admin.reg.known.title': '可能是你们认识的人',
   'admin.reg.known.household': '家庭：{name}',

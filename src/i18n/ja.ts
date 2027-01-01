@@ -3461,6 +3461,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.review.accepted": "同意済み",
   "register.review.total": "合計",
   "register.error.notEnough": "この人数分の空きがありません。人数を減らしてお申込みください。",
+  "register.error.changed": "その間にイベントまたは申込フォームが変更されました。もう一度フォームにご記入ください。",
   "identity.continue.office": "コードは正しく確認されましたが、オンラインでは手続きを完了できません。教会事務所にお問い合わせください。",
   "admin.reg.known.title": "ご存じの方かもしれません",
   "admin.reg.known.household": "世帯：{name}",

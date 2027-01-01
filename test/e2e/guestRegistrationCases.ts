@@ -9,7 +9,9 @@ import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
+import { registrationInsertStatements } from '../../src/lib/regDb';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
+import { resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckoutRequests';
 import upgradeGuide from '../../docs/upgrade.md?raw';
 import { ownAddress } from '../support/addressOwner';
 import { get, ORIGIN, post, send } from './helpers';
@@ -225,12 +227,6 @@ async function hint(eventId: number, as: { cookie: string }, suffix = ''): Promi
   return html ? { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() } : null;
 }
 
-/** A known guest of a paid event is sent to the office; anybody else waits while the place is taken. */
-const PAID_ANSWERS: Record<string, (eventId: number, reason: string) => string[]> = {
-  'a known': () => ['/en/identity/continue?error=office'],
-  'an unknown': (eventId, reason) => ['/en/identity/continue?error=waiting', `/en/register/${eventId}?error=${reason}`],
-};
-
 export function guestRegistrationCases(postgres: boolean) {
   describe('guest registration with an address the church knows', { timeout: 30_000 }, () => {
     beforeEach(async () => {
@@ -382,12 +378,94 @@ export function guestRegistrationCases(postgres: boolean) {
       expect(await registrations(firstEvent)).toHaveLength(0); expect(await registrations(secondEvent)).toHaveLength(0);
     });
 
-    it('asks the guest to contact the office when the event has closed in the meantime', async () => {
-      const email = address('closed'); await staffAdds(email); const eventId = await newEvent(); const visitor = new Visitor();
-      const code = await codeOf(await visitor.begin(eventId, { email }));
-      await run('UPDATE reg_events SET active = 0 WHERE id = ?1', eventId);
-      expect(await visitor.enter(code)).toBe('/en/identity/continue?error=office');
-      expect(await registrations(eventId)).toHaveLength(0);
+    const later = "'2099-01-01 00:00:00'";
+    const changes: Array<[string, 'closed' | 'changed', (id: number) => string, (id: number) => string]> = [
+      ['the event closed', 'closed', (id) => `UPDATE reg_events SET active = 0 WHERE id = ${id}`, (id) => `UPDATE reg_events SET active = 1 WHERE id = ${id}`],
+      ['the opening date moved into the future', 'closed', (id) => `UPDATE reg_events SET opens_at = ${later} WHERE id = ${id}`, (id) => `UPDATE reg_events SET opens_at = NULL WHERE id = ${id}`],
+      ['the event is hidden', 'closed', (id) => `UPDATE reg_events SET visible_from = ${later} WHERE id = ${id}`, (id) => `UPDATE reg_events SET visible_from = NULL WHERE id = ${id}`],
+      ['the limit for one registration went down', 'changed', (id) => `UPDATE reg_events SET max_party_size = 1 WHERE id = ${id}`, (id) => `UPDATE reg_events SET max_party_size = 4 WHERE id = ${id}`],
+      ['a question was added', 'changed', (id) => `INSERT INTO reg_questions (id, event_id, sort, type, required, scope) VALUES (${id * 10 + 5}, ${id}, 1, 'text', 0, 'registration')`, (id) => `DELETE FROM reg_questions WHERE event_id = ${id}`],
+      ['the price changed', 'changed', (id) => `UPDATE reg_events SET price_cents = COALESCE(price_cents, 0) + 500 WHERE id = ${id}`, (id) => `UPDATE reg_events SET price_cents = NULLIF(price_cents - 500, 0) WHERE id = ${id}`],
+    ];
+    describe.each(['a known', 'an unknown'])('tells %s guest the truth', (who) => {
+      it.each(changes)('when %s in the meantime', async (_, answer, change, undo) => {
+        for (const price of postgres ? [undefined, 1500] : [undefined]) {
+          const stripe = price ? stubStripe() : null;
+          try {
+            const email = address('meantime'); if (who === 'a known') await staffAdds(email);
+            const eventId = await newEvent({ price }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email, family: ['Kid One'] }));
+            await run(change(eventId));
+            const location = await visitor.enter(code); expect(location).toBe(`/en/register/${eventId}?error=${answer}`);
+            const page = await visitor.page(location); expect(page).not.toContain(INVALID);
+            expect(page).toContain(answer === 'closed' ? 'Registration is closed.' : 'This event or its form has changed in the meantime. Please fill in the form again.');
+            expect(await registrations(eventId)).toHaveLength(0);
+            // Put back, the same code still works.
+            await run(undo(eventId));
+            expect(await visitor.enter(code)).toMatch(stripe ? /^https:\/\/checkout\.stripe\.com\// : MANAGE);
+            expect(await registrations(eventId)).toMatchObject([{ party_size: 2 }]);
+          } finally { if (stripe) vi.unstubAllGlobals(); }
+        }
+      });
+    });
+
+    it('checks the opening date and the limit again in the write itself', async () => {
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      for (const change of ["opens_at = '2099-01-01 00:00:00'", "visible_from = '2099-01-01 00:00:00'", 'max_party_size = 1', 'active = active']) {
+        const fits = change === 'active = active'; const eventId = await newEvent(); await run(`UPDATE reg_events SET ${change} WHERE id = ?1`, eventId);
+        const people = [{ name: 'One Guest' }, { name: 'Kid One' }];
+        await withDb((db) => db.batch(registrationInsertStatements(db, { eventId, personId: null, name: 'One Guest', email: 'guard@example.test', status: 'confirmed',
+          amountCents: 0, currency: 'usd', submissionKey: crypto.randomUUID(), allowWaitlist: true, answers: [], attendees: people, guard: { now, currency: 'usd' } })));
+        expect(await registrations(eventId), change).toHaveLength(fits ? 1 : 0);
+        if (!postgres) continue;
+        const paidEvent = await newEvent({ price: 1500 }); await run(`UPDATE reg_events SET ${change} WHERE id = ?1`, paidEvent);
+        const paid = withDb((db) => resolveRegistrationCheckoutRequest(db, { requestId: crypto.randomUUID(), eventId: paidEvent, personId: null, name: 'One Guest', email: 'guard@example.test',
+          amountCents: 1500, currency: 'usd', answers: [], party: { phone: null, attendees: people.map((one) => ({ ...one, personId: null })) },
+          eventTitle: 'Test Evening', locale: 'en', appOrigin: ORIGIN, openAt: now }));
+        if (fits) expect((await paid).kind).toBe('create'); else await expect(paid).rejects.toThrow();
+        expect(await registrations(paidEvent), change).toHaveLength(fits ? 1 : 0);
+      }
+    });
+
+    it.each(['a known', 'an unknown'])('shows %s guest no success page for a registration that was cancelled or declined', async (who) => {
+      for (const [status, text] of [['cancelled', 'Your registration has been cancelled.'], ['declined', 'Declined']]) {
+        const email = address('gone'); if (who === 'a known') await staffAdds(email);
+        const eventId = await newEvent(); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email })); const again = new Visitor(visitor);
+        expect(await visitor.enter(code)).toMatch(MANAGE);
+        await run('UPDATE registrations SET status = ?1 WHERE event_id = ?2', status, eventId);
+        const location = await again.enter(code); expect(location).toBe(`/en/register/${eventId}?error=${status}`);
+        const page = await again.page(location); expect(page).toContain(text); expect(page).not.toContain('You’re registered!');
+        expect(await registrations(eventId)).toHaveLength(1);
+      }
+    });
+
+    it.each(['a known', 'an unknown'])('keeps the phone number and the answers of %s guest', async (who) => {
+      const email = address('answers'); if (who === 'a known') await staffAdds(email);
+      const eventId = await newEvent(); const [all1, each1] = [eventId * 10 + 1, eventId * 10 + 2];
+      for (const [id, scope] of [[all1, 'registration'], [each1, 'attendee']] as const) {
+        await run("INSERT INTO reg_questions (id, event_id, sort, type, required, scope) VALUES (?1, ?2, 1, 'text', 1, ?3)", id, eventId, scope);
+        await run("INSERT INTO reg_question_i18n (question_id, locale, label) VALUES (?1, 'en', 'Question')", id);
+      }
+      const visitor = new Visitor();
+      expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email, family: ['Kid One'],
+        fields: [['phone', '555-0100'], [String(all1), 'By bus'], [`pq_0_${each1}`, 'No nuts'], [`pq_1_${each1}`, 'No milk']] })))).toMatch(MANAGE);
+      expect(await all('SELECT phone FROM registrations WHERE event_id = ?1', eventId)).toEqual([{ phone: '555-0100' }]);
+      expect(await all('SELECT a.value FROM reg_answers a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId)).toEqual([{ value: 'By bus' }]);
+      expect(await all(`SELECT p.name, a.value FROM reg_attendee_answers a JOIN reg_attendees p ON p.id = a.attendee_id JOIN registrations r ON r.id = p.registration_id
+        WHERE r.event_id = ?1 ORDER BY p.sort`, eventId)).toEqual([{ name: who === 'a known' ? 'Typed Name' : expect.any(String), value: 'No nuts' }, { name: 'Kid One', value: 'No milk' }]);
+    });
+
+    it('refuses a guest form that is sent under All campuses for an event of another campus', async () => {
+      await northCampus();
+      const begun = (eventId: number) => count('SELECT count(*) AS n FROM identity_registration_continuations WHERE event_id = ?1', eventId);
+      for (const campus of [1, 7]) {
+        const eventId = await newEvent({ campus }); const path = `/en/register/${eventId}`; const guest = new Visitor(); if (campus === 7) guest.select('north');
+        const review = await (await guest.submit(path, form([...hidden(await guest.page(path), path).filter(([name]) => name !== 'step'), ['step', 'review'], ['name', 'Typed Name'], ['email', address('oldform')]]))).text();
+        const body = form([...hidden(review, '/api/identity/continuation/start').filter(([name]) => name !== 'step'), ['step', 'confirm']]);
+        const sent = await post('/api/identity/continuation/start', body, { cookie: `${(await superAdmin()).cookie}; ${CAMPUS_COOKIE}=all` });
+        expect(sent.headers.get('location')).toBe('/en/identity/continue');
+        expect(sent.headers.getSetCookie().some((line) => line.startsWith('c4_identity_continuation='))).toBe(campus === 1);
+        expect(await begun(eventId)).toBe(campus === 1 ? 1 : 0);
+      }
     });
 
     it('keeps people of another campus apart', async () => {
@@ -417,12 +495,25 @@ export function guestRegistrationCases(postgres: boolean) {
         .toEqual([{ r: 7, a: 7 }, { r: 7, a: 7 }]);
       const elsewhere = /(?<=-- find-registrations-in-another-campus\s)[^;]+/.exec(upgradeGuide)![0];
       expect(await all(elsewhere)).toEqual([]);
+      expect(await all("SELECT campus_id FROM email_log WHERE lower(to_email) = ?1 AND kind = 'regConfirm'", email)).toEqual([{ campus_id: 7 }]);
+      const opens = async (campus: string) => (await post(`/api/register/manage?campus=${campus}`, JSON.stringify({ token: tokenOf(location), locale: 'en', action: 'view' }), { 'content-type': 'application/json' })).status;
+      // As it was stored up to 1.9.3, with what staff had added to it.
+      await run("INSERT INTO reg_activity (event_id, registration_id, action) SELECT event_id, id, 'note' FROM registrations WHERE event_id = ?1", eventId);
+      await run('INSERT INTO reg_checkins (attendee_id) SELECT a.id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId);
+      await run('UPDATE reg_attendees SET campus_id = 1 WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)', eventId);
       await run('UPDATE registrations SET campus_id = 1 WHERE event_id = ?1', eventId);
+      expect([await opens('north'), await opens('main')]).toEqual([404, 404]);
       expect((await all<{ event_id: number; stored_campus: number; event_campus: number }>(elsewhere)).map((row) => [row.event_id, row.stored_campus, row.event_campus].map(Number)))
         .toEqual([[eventId, 1, 7]]);
-      await run('UPDATE registrations SET campus_id = 7 WHERE event_id = ?1', eventId);
-      const manage = await post('/api/register/manage?campus=north', JSON.stringify({ token: tokenOf(location), locale: 'en', action: 'view' }), { 'content-type': 'application/json' });
-      expect(manage.status).toBe(200);
+      const kept = () => all('SELECT id, event_id, person_id, status, party_size, manage_token_hash, updated_at FROM registrations ORDER BY id'); const before = await kept();
+      const correct = (name: string) => new RegExp(`-- ${name}\\s+([\\s\\S]*?)\`\`\``).exec(upgradeGuide)![1].split(';').map((part) => part.trim()).filter(Boolean);
+      for (const statement of [...correct('correct-registration-campus'), ...(postgres ? correct('correct-registration-payment-campus') : [])]) await run(statement);
+      expect(await all(elsewhere)).toEqual([]); expect(await kept()).toEqual(before);
+      for (const table of ['reg_activity', 'reg_attendees']) {
+        expect(await all(`SELECT DISTINCT campus_id FROM ${table} WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)`, eventId), table).toEqual([{ campus_id: 7 }]);
+      }
+      expect(await all('SELECT DISTINCT c.campus_id FROM reg_checkins c JOIN reg_attendees a ON a.id = c.attendee_id JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId)).toEqual([{ campus_id: 7 }]);
+      expect([await opens('north'), await opens('main')]).toEqual([200, 404]);
       for (const campus of ['north', 'all']) {
         const shown = await hint(eventId, await superAdmin(), `?campus=${campus}`);
         expect(shown?.text ?? null).toBe(who === 'a known' ? `${HINT} Household: North Home` : null);
@@ -517,15 +608,15 @@ export function guestRegistrationCases(postgres: boolean) {
             const single = await newEvent({ campus: 7, capacity: 1, price: 1500 }); const typed = await newEvent({ campus: 7, capacity: 10 }); const { small } = await tickets(typed, 1500);
             for (const [eventId, ticket, reason] of [[single, undefined, 'full'], [typed, small, 'sold_out']] as const) {
               const next = await start(eventId, { ticket }); await earlier(eventId, { ticket });
-              expect(PAID_ANSWERS[who](eventId, reason)).toContain(await next.visitor.enter(next.code));
+              expect(await next.visitor.enter(next.code)).toBe(FULL(eventId, reason));
               expect(await later(eventId), reason).toEqual([]);
             }
             expect(sent).toEqual([]);
             const last = await newEvent({ campus: 7, capacity: 2, price: 1500 }); await earlier(last);
             const both = [await start(last), await start(last)];
             await Promise.all(both.map((one) => one.visitor.enter(one.code)));
-            const stored = await later(last); expect(stored).toHaveLength(who === 'a known' ? 0 : 1);
-            if (stored.length) expect(await campuses(last)).toMatchObject({ registrations: [7], reg_attendees: [7], 'church_private.stripe_checkout_requests': [7] });
+            const stored = await later(last); expect(stored).toHaveLength(1);
+            expect(await campuses(last)).toMatchObject({ registrations: [7], reg_attendees: [7], 'church_private.stripe_checkout_requests': [7] });
           } finally { vi.unstubAllGlobals(); }
         });
       }
@@ -665,6 +756,20 @@ export function guestRegistrationCases(postgres: boolean) {
         expect(await hint(eventId, await superAdmin())).toBeNull();
       });
 
+      it('goes away when the person is deleted or has another address', async () => {
+        for (const change of ['deleted', 'replaced']) {
+          const email = address('former'); const id = await staffAdds(email); const eventId = await register(email);
+          expect((await hint(eventId, await superAdmin()))?.text).toBe(`${HINT} Stan Known`);
+          if (change === 'deleted') await run("UPDATE people SET deleted_at = '2026-01-01 00:00:00' WHERE id = ?1", id);
+          else {
+            const saved = await post(`/admin/people/${id}`, form([['action', 'save'], ['display_name', 'Stan Known'], ['first_name', 'Stan'], ['last_name', 'Known'],
+              ['email', address('newer')], ['role', 'member'], ['active', 'on'], ['lang', 'en']]), await superAdmin());
+            expect(saved.status).toBe(303); expect(await person(email)).toBeNaN();
+          }
+          expect(await hint(eventId, await superAdmin()), change).toBeNull();
+        }
+      });
+
       it('says that a profile is deactivated, with the name only where People shows the profile', async () => {
         const email = address('off'); const id = await staffAdds(email); await deactivate(id); const eventId = await register(email);
         expect((await hint(eventId, await superAdmin()))?.text).toMatch(/^May be somebody you know (Stan Known · )?Deactivated profile$/);
@@ -780,12 +885,39 @@ export function guestRegistrationCases(postgres: boolean) {
           expect(stripe.sessions).toHaveLength(0);
         });
 
+        it.each(['a known', 'an unknown'])('shows %s guest no success page for a paid registration that was cancelled', async (who) => {
+          const email = address('paidgone'); if (who === 'a known') await staffAdds(email); const stripe = stubStripe();
+          const eventId = await newEvent({ price: 1500 }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email })); const again = new Visitor(visitor);
+          expect(await visitor.enter(code)).toBe(stripe.sessions[0].url);
+          await run("UPDATE registrations SET status = 'cancelled' WHERE event_id = ?1", eventId);
+          expect(await again.enter(code)).toBe(`/en/register/${eventId}?error=cancelled`);
+          expect(stripe.sessions).toHaveLength(1); expect(await registrations(eventId)).toHaveLength(1);
+        });
+
+        it('finishes a registration of another campus that an earlier version stored under the main campus and did not finish', async () => {
+          await northCampus(); const email = address('interrupted'); const stripe = stubStripe(); stripe.answer = 'none';
+          const eventId = await newEvent({ price: 1500, campus: 7, capacity: 1 }); const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email, campus: 'north' }); const code = await codeOf(intentId);
+          expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting');
+          // As the earlier version left it: the payment request is stored, under campus 1, and its number was not written back.
+          const ofEvent = '(SELECT id FROM registrations WHERE event_id = ?1)';
+          for (const sql of [`UPDATE church_private.stripe_checkout_requests SET campus_id = 1 WHERE registration_id IN ${ofEvent}`, `UPDATE reg_attendees SET campus_id = 1 WHERE registration_id IN ${ofEvent}`, 'UPDATE registrations SET campus_id = 1 WHERE event_id = ?1']) await run(sql, eventId);
+          await run('DELETE FROM identity_business_intent_receipts WHERE intent_id = ?1', intentId);
+          await run("UPDATE identity_business_intents SET state = 'ready', business_record_key = NULL WHERE intent_id = ?1", intentId);
+          await run("UPDATE identity_registration_continuations SET state = 'ready', registration_id = NULL WHERE intent_id = ?1", intentId);
+          stripe.answer = 'ok';
+          expect(await visitor.enter(code)).toBe(stripe.sessions[0].url);
+          expect(sessionOf(visitor)).toBe(true); expect(stripe.sessions).toHaveLength(1);
+          expect(await registrations(eventId)).toMatchObject([{ status: 'pending', person_id: await person(email) }]);
+        });
+
         it('stays in the campus of the event, and shows the hint', async () => {
           await northCampus(); const email = address('paidnorth'); await householdAddress(email, 'North Home', 7); const stripe = stubStripe();
           const eventId = await newEvent({ price: 1500, campus: 7 }); const visitor = new Visitor();
           expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email, campus: 'north', family: ['Kid One'] })))).toBe(stripe.sessions[0].url);
           expect(await all('SELECT DISTINCT r.campus_id AS r, a.campus_id AS a FROM registrations r JOIN reg_attendees a ON a.registration_id = r.id WHERE r.event_id = ?1', eventId)).toEqual([{ r: 7, a: 7 }]);
           expect((await hint(eventId, await superAdmin(), '?campus=north'))?.text).toBe(`${HINT} Household: North Home`);
+          await stripe.paid(0);
+          await expect.poll(() => all("SELECT campus_id FROM email_log WHERE lower(to_email) = ?1 AND kind = 'regConfirm'", email), { timeout: 15_000 }).toEqual([{ campus_id: 7 }]);
         });
       });
 

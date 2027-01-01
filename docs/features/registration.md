@@ -213,8 +213,13 @@ then depends on the address:
   usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
 
 This works for free and for paid events. For a paid event the guest goes on to Stripe, and the place is held as **Pending** until
-Stripe answers. A guest who goes back from Stripe's page can continue to the same payment. If the event closed in the meantime or Stripe refuses the payment page, the page says that the code was right and asks the guest to
+Stripe answers. A guest who goes back from Stripe's page can continue to the same payment. If Stripe refuses the payment page, the page says that the code was right and asks the guest to
 contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
+
+Until the code is entered, nothing is stored, so the event can change meanwhile. This is checked again when the registration is
+stored, for every guest. If the event closed, is not open yet, or is hidden, the page says that registration is closed. If the questions, the
+price, the ticket types or the number of people per registration changed, it asks the guest to fill in the form again. A guest who
+enters the code of a registration that was cancelled reads that it was cancelled.
 
 If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is
 full, or that not enough places are left for the group. The guest can go back to the page for the code: if a place becomes free within

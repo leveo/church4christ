@@ -1587,6 +1587,11 @@ If it returns nothing, you are done. For an event that is still to come, expect 
 the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
 turned away, so the number can include them. After the upgrade, the query also counts guests who were told that a free event is full.
 
+**What the query does not count:** guests who never entered the right code, tries where the event had closed or its form had changed before the code was entered,
+gifts, events that were deleted since, and an address that has any other registration for the same event, also a cancelled one or one for somebody else. So
+the real number can be higher. `title` is the English title. It is empty for an event without an English title; open
+`/admin/registration/` followed by the `event_id` to see which event it is.
+
 **Several campuses.** Registrations of guests who confirmed their address with a code were stored under the main campus, also for an
 event of another campus, so staff of that campus did not see them. New ones are stored under the campus of the event. This query only reads, and
 lists earlier ones (D1 and PostgreSQL):
@@ -1599,9 +1604,52 @@ WHERE r.campus_id <> e.campus_id
 ORDER BY r.event_id, r.id;
 ```
 
-If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected and can tell
-the staff of that campus. The upgrade does not change them. They still count for the limits of the event and its ticket types when a guest
-registers. The staff of that campus do not see them until they are corrected, so its list can show free places although the event is full.
+If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected. The upgrade does
+not change them. Until they are corrected, staff of the campus of the event do not see them, and **their private links do not open**: the page
+says that the link is not valid. A new link does not help either. They still count for the limits of the event and its ticket types when a
+guest registers, but not when a signed-in member does, and the list of that campus can show free places although the event is full.
+
+**Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
+registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
+of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place, payment or link. It sends no email,
+and running it again changes nothing:
+
+```sql
+-- correct-registration-campus
+UPDATE registrations SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id);
+UPDATE reg_attendees SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_attendees.registration_id)
+WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_attendees.registration_id);
+UPDATE reg_answers SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_answers.registration_id)
+WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_answers.registration_id);
+UPDATE reg_activity SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_activity.registration_id)
+WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_activity.registration_id);
+UPDATE reg_outbox SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_outbox.registration_id)
+WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_outbox.registration_id);
+UPDATE reg_attendee_answers SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_answers.attendee_id)
+WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_answers.attendee_id);
+UPDATE reg_attendee_tags SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_tags.attendee_id)
+WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_tags.attendee_id);
+UPDATE reg_checkins SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_checkins.attendee_id)
+WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_checkins.attendee_id);
+UPDATE reg_group_members SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_group_members.attendee_id)
+WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_group_members.attendee_id);
+UPDATE reg_table_seats SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_table_seats.attendee_id)
+WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_table_seats.attendee_id);
+UPDATE reg_room_assignments SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_room_assignments.attendee_id)
+WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_room_assignments.attendee_id);
+```
+
+On PostgreSQL, run this one too. It belongs to paid registrations:
+
+```sql
+-- correct-registration-payment-campus
+UPDATE church_private.stripe_checkout_requests SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = registration_id)
+WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = registration_id);
+```
+
+Run the query above again: it returns nothing. Then select the campus of the event and open its list. The private links from the earlier emails name the
+main campus. Send these people a new one with **Resend confirmation** in the detail panel of the registration.
 
 As long as an event has such earlier registrations and a waitlist, a cancellation can move up the next person of one campus only,
 and may go over the limit of the event or of a ticket type. This was so before. Until the registrations are corrected, a super

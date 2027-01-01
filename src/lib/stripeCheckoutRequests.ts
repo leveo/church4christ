@@ -2,7 +2,7 @@ import { isSupportedLocale, type SupportedLocale } from './locales';
 import type { AppDb, AppStatement } from './appDb';
 import { isUniqueViolation } from './dbErrors';
 import { sha256Utf8 } from './stripeWebhookInbox';
-import { EVENT_LOCK_AND_NUMBER_SQL, SEAT_STATUSES, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql } from './regDb';
+import { EVENT_LOCK_AND_NUMBER_SQL, eventOpenSql, SEAT_STATUSES, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql } from './regDb';
 
 export interface StripeCheckoutParams {
   mode: 'payment';
@@ -70,6 +70,9 @@ export interface RegistrationCheckoutRequestInput {
   eventTitle: string;
   locale: SupportedLocale;
   appOrigin: string;
+  /** The guest continuation: nothing is stored unless the event is open at this time (UTC) and allows this many people.
+   *  Not part of the digest. */
+  openAt?: string;
   /** For the unscoped database: see RegistrationInsertInput. Not part of the digest. */
   inEventCampus?: true;
 }
@@ -926,7 +929,8 @@ export async function resolveRegistrationCheckoutRequest(
            (id, ${campusColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
             locale, phone, payment_method)
          SELECT ?1, ${campusOf('e')}e.id, ?3, ?4, ?5, 'pending', ?6, ?7, ?8, ${confirmationNoSql('e')}, ?9, ?10, ?11, 'stripe'
-         FROM reg_events e WHERE e.id = ?2 AND e.is_template = 0 AND e.requires_approval = 0`,
+         FROM reg_events e WHERE e.id = ?2 AND e.is_template = 0 AND e.requires_approval = 0${
+           input.openAt === undefined ? '' : ` AND ${eventOpenSql('CAST(?12 AS TEXT)')} AND CAST(?9 AS INTEGER) <= e.max_party_size`}`,
       )
       .bind(
         registrationId,
@@ -941,6 +945,7 @@ export async function resolveRegistrationCheckoutRequest(
         partySize,
         input.locale,
         normalized.party?.phone ?? null,
+        ...(input.openAt === undefined ? [] : [input.openAt]),
       ),
   ];
   const attendees = normalized.party?.attendees ?? [{ name: normalized.name, personId: normalized.personId }];

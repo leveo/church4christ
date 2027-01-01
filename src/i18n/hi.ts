@@ -3463,6 +3463,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.review.accepted': 'स्वीकार किया',
   'register.review.total': 'कुल',
   'register.error.notEnough': 'इतने लोगों के लिए पर्याप्त स्थान नहीं बचे हैं। कृपया कम लोगों का पंजीकरण करें।',
+  'register.error.changed': 'इस बीच यह कार्यक्रम या इसका फ़ॉर्म बदल गया है। कृपया फ़ॉर्म फिर से भरें।',
   'identity.continue.office': 'आपका कोड सही था, लेकिन यह ऑनलाइन पूरा नहीं हो सकता। कृपया चर्च कार्यालय से संपर्क करें।',
   'admin.reg.known.title': 'शायद आप इस व्यक्ति को जानते हैं',
   'admin.reg.known.household': 'परिवार: {name}',

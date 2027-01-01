@@ -3460,6 +3460,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.review.accepted": "Đã đồng ý",
   "register.review.total": "Tổng cộng",
   "register.error.notEnough": "Không còn đủ chỗ cho chừng này người. Vui lòng đăng ký ít người hơn.",
+  "register.error.changed": "Sự kiện hoặc mẫu đăng ký đã thay đổi trong lúc này. Vui lòng điền lại mẫu.",
   "identity.continue.office": "Mã của bạn đúng, nhưng việc này không thể hoàn tất trực tuyến. Vui lòng liên hệ văn phòng hội thánh.",
   "admin.reg.known.title": "Có thể là người quý vị đã biết",
   "admin.reg.known.household": "Gia đình: {name}",

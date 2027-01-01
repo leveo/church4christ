@@ -11,6 +11,7 @@
 // whose mail then fails is rolled back, so a broken mail sender can never invalidate
 // working links. A token is never written to a log, a query string or email_log.
 import type { AppDb } from './appDb';
+import { campusIdForDatabase, scopeDatabase } from './campusScope';
 import { getBackend, type DbEnv } from './dbProvider';
 import { getEffectiveCampusModules } from './campusDb';
 import { toUtcSql } from './dates';
@@ -112,11 +113,14 @@ async function stampSent(db: AppDb, id: number): Promise<void> {
  */
 export async function sendConfirmation(
   env: RegNotifyEnv,
-  db: AppDb,
+  givenDb: AppDb,
   registrationId: number,
   opts: { manageToken?: string | null } = {},
 ): Promise<boolean> {
   try {
+    // After a code or a payment no campus is selected: the mail still has the name and logo of the registration's campus, and is logged there.
+    const db = campusIdForDatabase(givenDb) !== null ? givenDb : scopeDatabase(givenDb,
+      await givenDb.prepare('SELECT campus_id FROM registrations WHERE id = ?1').bind(registrationId).first<number>('campus_id'));
     const loaded = await loadSummary(db, registrationId);
     if (!loaded) return false;
     const { summary, locale } = loaded;

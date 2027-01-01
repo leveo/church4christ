@@ -83,6 +83,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const eventId = Number(form.get('event_id'));
       const event = await getOpenEvent(locals.db, locale, eventId);
       if (!event) throw new Error('identity_continuation_invalid');
+      // As for a gift: a form from before signing in, sent under All campuses, is refused for an event of another campus.
+      if (locals.campusMode !== 'campus' && await locals.rawDb.prepare('SELECT campus_id FROM reg_events WHERE id=?1').bind(eventId).first<number>('campus_id') !== campusId) throw new Error('identity_continuation_invalid');
       // Paid registration needs Stripe + Postgres; on D1 a priced event is refused.
       if (!canTakePayments(locals.dbBackend) && event.price_cents !== null && event.price_cents > 0) {
         return redirect(`/${locale}/register/${event.id}?error=paid_unavailable`, headers);

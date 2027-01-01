@@ -3462,6 +3462,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.review.accepted": "Disetujui",
   "register.review.total": "Total",
   "register.error.notEnough": "Tempat tidak cukup untuk sebanyak ini. Daftarkan lebih sedikit orang.",
+  "register.error.changed": "Acara ini atau formulirnya telah berubah. Silakan isi formulir lagi.",
   "identity.continue.office": "Kode Anda benar, tetapi ini tidak dapat diselesaikan secara online. Silakan hubungi kantor gereja.",
   "admin.reg.known.title": "Mungkin seseorang yang Anda kenal",
   "admin.reg.known.household": "Keluarga: {name}",

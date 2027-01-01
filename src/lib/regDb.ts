@@ -183,10 +183,12 @@ const toEvent = (row: EventRow): RegEvent => ({ ...row, title: row.title ?? '' }
 // open until the event starts). This is exactly eventPhase() === 'open'. All
 // timestamps are the app's UTC 'YYYY-MM-DD HH:MM:SS' text, so lexical comparison
 // against datetime('now') is chronological.
-const OPEN_WHERE = `e.active = 1 AND e.is_template = 0
-  AND (e.visible_from IS NULL OR e.visible_from <= datetime('now'))
-  AND (e.opens_at IS NULL OR e.opens_at <= datetime('now'))
-  AND (COALESCE(e.closes_at, e.starts_at) > datetime('now'))`;
+/** Event `e` takes registrations at `now`, an SQL expression. */
+export const eventOpenSql = (now: string): string => `e.active = 1 AND e.is_template = 0
+  AND (e.visible_from IS NULL OR e.visible_from <= ${now})
+  AND (e.opens_at IS NULL OR e.opens_at <= ${now})
+  AND (COALESCE(e.closes_at, e.starts_at) > ${now})`;
+const OPEN_WHERE = eventOpenSql("datetime('now')");
 
 /** Public list of currently-open events, soonest first, localized. */
 export async function listOpenEvents(db: AppDb, locale: Locale): Promise<RegEvent[]> {
@@ -704,7 +706,7 @@ export interface RegistrationInsertInput {
   /** When the event is full: true + waitlist_enabled inserts a 'waitlist' row; otherwise nothing is inserted. */
   allowWaitlist: boolean;
   answers: Array<[number, string]>;
-  /** Extra conditions for the guest continuation: still active, not closed at `now`, free, same currency. */
+  /** Extra conditions for the guest continuation: open at `now`, the party within the event's limit, free, same currency. */
   guard?: { now: string; currency: string };
   /** For the unscoped database: the new rows get the campus of the event, and the limits still count every registration of
    *  the event, also one that is stored under another campus. A scoped database does not need this and counts its campus only. */
@@ -783,7 +785,7 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
   if (input.guard) {
     const now = bindNext(input.guard.now);
     const currency = bindNext(input.guard.currency);
-    guard = ` AND e.active = 1 AND COALESCE(e.closes_at, e.starts_at) > CAST(${now} AS TEXT)
+    guard = ` AND ${eventOpenSql(`CAST(${now} AS TEXT)`)} AND CAST(?9 AS INTEGER) <= e.max_party_size
            ${hasTypes ? '' : 'AND COALESCE(e.price_cents, 0) = 0'} AND lower(e.currency) = lower(CAST(${currency} AS TEXT))`;
   }
   const seatsFit = input.staff?.overCapacity ? '1 = 1' : `(e.capacity IS NULL OR h.taken + CAST(?9 AS INTEGER) <= e.capacity) AND ${typesFit}`;

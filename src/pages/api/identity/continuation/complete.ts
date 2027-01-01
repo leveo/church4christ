@@ -39,7 +39,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       headers.append('set-cookie', clearIdentityContinuationCookieHeader(import.meta.env.PROD));
       return redirect(`/${locale}/identity/continue?error=office`, headers);
     }
-    if (result.status === 'full' || result.status === 'not_enough' || result.status === 'sold_out') return redirect(`${pending.returnPath}?error=${result.status}`, headers);
+    if (result.status === 'closed' || result.status === 'changed' || result.status === 'full' || result.status === 'not_enough' || result.status === 'sold_out') return redirect(`${pending.returnPath}?error=${result.status}`, headers);
     if (result.status === 'invalid') return redirect(`/${locale}/identity/continue?error=invalid`, headers);
     // A freshly created free registration: mail its confirmation now, with the manage
     // link that only exists in this result. Awaited (the db client is drained once the
@@ -100,6 +100,10 @@ function businessRedirect(
     if (pending.kind === 'giving' && result.status === 'redirect' && 'url' in result) return redirect(result.url, headers);
     if (pending.kind === 'registration' && result.status === 'redirect' && 'resolution' in result
       && result.resolution?.kind === 'redirect') return redirect(result.resolution.checkoutUrl, headers);
+    // The same code again after the registration was cancelled or declined: there is no place, so no success page.
+    if (pending.kind === 'registration' && 'registrationStatus' in result && (result.registrationStatus === 'cancelled' || result.registrationStatus === 'declined')) {
+      return redirect(`${pending.returnPath}?error=${result.registrationStatus}`, headers);
+    }
     // A freshly created free registration opens on its manage page; the token exists only in this
     // result and rides in the fragment. A replay has no token and keeps the plain confirmation page.
     if (pending.kind === 'registration' && result.status === 'done' && 'manageToken' in result && result.manageToken) {

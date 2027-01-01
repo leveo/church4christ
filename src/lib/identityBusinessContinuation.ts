@@ -22,12 +22,11 @@ import {
 } from './stripeCheckoutRequests';
 import { classifyRegistrationCheckoutFailure } from './registrationCheckoutFailure';
 import {
-  checkAnswer, generateManageToken, listQuestions, listTicketTypes, MAX_ANSWER_LENGTH, priceTicketSelection, readRegistrationInsert,
+  checkAnswer, eventOpenSql, generateManageToken, listQuestions, listTicketTypes, MAX_ANSWER_LENGTH, priceTicketSelection, readRegistrationInsert,
   registrationInsertStatements,
   type CreatedRegistration, type RegAttendeeInput, type RegEvent, type RegQuestion, type RegStatus,
 } from './regDb';
 import { demandOf, shortfall } from './regAdminCore';
-import { scopeDatabase } from './campusScope';
 import { t } from './i18n';
 import { visibleQuestionIds, type ConditionQuestion } from './regConditions';
 import { sha256Utf8 } from './stripeWebhookInbox';
@@ -821,40 +820,47 @@ async function savedRegistrationStatus(db: AppDb, registrationId: number): Promi
   return row?.status;
 }
 
+type RegistrationRefusal = 'closed' | 'changed' | 'full' | 'not_enough' | 'sold_out';
+
 export type RegistrationContinuationResult = {
-  /** office: the code was right, but this cannot be finished online. full / not_enough / sold_out: no place is left for the party. */
-  status: 'done' | 'redirect' | 'waiting' | 'retry' | 'invalid' | 'office' | 'full' | 'not_enough' | 'sold_out';
+  /** office: the code was right, but this cannot be finished online. closed / changed: the event or its form is not what the
+   *  guest filled in any more. full / not_enough / sold_out: no place is left for the party. */
+  status: 'done' | 'redirect' | 'waiting' | 'retry' | 'invalid' | 'office' | RegistrationRefusal;
   personId?: number; sessionEpoch?: number;
   /** Without a person: there is no account to sign in to. */
   guest?: true;
   resolution?: CheckoutRequestResolution; replay?: true;
-  /** For a free 'done' result: the registration's status ('waitlist' when the event filled up first). */
+  /** For a 'done' result: the registration's status ('waitlist' when the event filled up first, 'cancelled' when it was
+   *  cancelled before the same code came again). */
   registrationStatus?: RegStatus;
   /** For a freshly created free registration: its id and the plaintext manage-link token (shown/sent
    *  once; absent on a replay, because only the token's hash is stored). */
   registrationId?: number; manageToken?: string;
 };
 
-/** What the guest asked for, when the event still offers it unchanged; otherwise null. Throws when the database could not be read. */
+/** What the guest asked for, when the event still offers it unchanged; otherwise why not. Throws when the database could not be read. */
+type CheckedRegistration = Awaited<ReturnType<typeof checkedRegistration>>;
 async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
-  const child = await db.prepare('SELECT event_id,amount_cents,currency,locale,answers_json,question_digest,checkout_request_id,party_json FROM identity_registration_continuations WHERE intent_id=?1')
+  const child = await db.prepare('SELECT event_id,amount_cents,currency,locale,answers_json,question_digest,checkout_request_id,party_json,(SELECT i.campus_id FROM identity_business_intents i WHERE i.intent_id=?1) campus_id FROM identity_registration_continuations WHERE intent_id=?1')
     .bind(intentId).first<{ event_id: number; amount_cents: number; currency: string; locale: ContinuationLocale;
-      answers_json: string; question_digest: string; checkout_request_id: string | null; party_json: string | null }>();
-  if (!child) return null;
+      answers_json: string; question_digest: string; checkout_request_id: string | null; party_json: string | null; campus_id: number }>();
+  if (!child) return 'changed' as const;
   let answers: Array<[number, string]>;
-  try { answers = JSON.parse(child.answers_json) as Array<[number, string]>; } catch { return null; }
-  const event = await db.prepare(`SELECT e.id,COALESCE(el.title,en.title,'') title,e.price_cents,e.currency,e.active,e.closes_at,e.starts_at,e.max_party_size
+  try { answers = JSON.parse(child.answers_json) as Array<[number, string]>; } catch { return 'changed' as const; }
+  const event = await db.prepare(`SELECT e.id,COALESCE(el.title,en.title,'') title,e.price_cents,e.currency,e.max_party_size,e.campus_id,
+    CASE WHEN ${eventOpenSql('CAST(?3 AS TEXT)')} THEN 1 ELSE 0 END is_open
     FROM reg_events e LEFT JOIN reg_event_i18n el ON el.event_id=e.id AND el.locale=?2
-    LEFT JOIN reg_event_i18n en ON en.event_id=e.id AND en.locale='en' WHERE e.id=?1 AND e.is_template=0`)
-    .bind(child.event_id, child.locale).first<Pick<RegEvent, 'id' | 'title' | 'price_cents' | 'currency' | 'active' | 'closes_at' | 'starts_at' | 'max_party_size'>>();
-  if (!event || event.active !== 1 || (event.closes_at ?? event.starts_at) <= nowUtc(now)
-    || event.currency.toLowerCase() !== child.currency) return null;
+    LEFT JOIN reg_event_i18n en ON en.event_id=e.id AND en.locale='en' WHERE e.id=?1`)
+    .bind(child.event_id, child.locale, nowUtc(now)).first<Pick<RegEvent, 'id' | 'title' | 'price_cents' | 'currency' | 'max_party_size'> & { campus_id: number; is_open: number }>();
+  if (!event || event.is_open !== 1) return 'closed' as const;
+  // A form sent under All campuses before the upgrade can name an event of another campus.
+  if (event.campus_id !== child.campus_id || event.currency.toLowerCase() !== child.currency) return 'changed' as const;
   const questions = await listQuestions(db, child.locale, child.event_id);
   try {
-    if (await registrationQuestionDigest(questions) !== child.question_digest) return null;
+    if (await registrationQuestionDigest(questions) !== child.question_digest) return 'changed' as const;
     const checked = revalidateRegistrationAnswers(questions, answers);
-    if (JSON.stringify(checked) !== JSON.stringify(canonicalRegistrationAnswers(answers))) return null;
-  } catch { return null; }
+    if (JSON.stringify(checked) !== JSON.stringify(canonicalRegistrationAnswers(answers))) return 'changed' as const;
+  } catch { return 'changed' as const; }
   let party: RegistrationContinuationParty | undefined;
   if (child.party_json !== null) {
     try {
@@ -867,16 +873,16 @@ async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
       if (attendees.length < 1 || attendees.length > event.max_party_size) throw new Error('identity_continuation_party_invalid');
       party = { phone: typeof parsed.phone === 'string' && parsed.phone !== '' ? parsed.phone : null, attendees };
       if (!personAnswersStable(questions, party, answers)) throw new Error('identity_continuation_answers_invalid');
-    } catch { return null; }
+    } catch { return 'changed' as const; }
   }
   // The amount was fixed at begin; it must still be what the event (or its ticket types) charges.
   let typedAmount: number | null;
   try { typedAmount = await priceTicketSelection(db, child.event_id, party?.attendees ?? [{ ticketTypeId: null }]); }
   catch (error) {
-    if (error instanceof Error && error.message.startsWith('ticket_type_')) return null;
+    if (error instanceof Error && error.message.startsWith('ticket_type_')) return 'changed' as const;
     throw error;
   }
-  if ((typedAmount ?? (event.price_cents && event.price_cents > 0 ? event.price_cents : 0)) !== child.amount_cents) return null;
+  if ((typedAmount ?? (event.price_cents && event.price_cents > 0 ? event.price_cents : 0)) !== child.amount_cents) return 'changed' as const;
   return { child, event, answers, party, typedAmount };
 }
 
@@ -894,6 +900,22 @@ async function missingPlaces(db: AppDb, eventId: number, party?: RegistrationCon
   if (await shortfall(db, eventId, demandOf(people.length || 1, people.map((person) => person.ticketTypeId ?? null))) === null) return null;
   if (await shortfall(db, eventId, demandOf(1, [])) !== null) return 'full';
   return people.length > 1 ? 'not_enough' : 'sold_out';
+}
+
+/** Why nothing was stored although the check before had passed. 'waiting': something else, so the same code can be sent again. */
+async function refusal(db: AppDb, intentId: string, now?: string): Promise<RegistrationRefusal | 'waiting'> {
+  try {
+    const again = await checkedRegistration(db, intentId, now);
+    return typeof again === 'string' ? again : await missingPlaces(db, again.child.event_id, again.party, again.child.amount_cents > 0) ?? 'waiting';
+  } catch { return 'waiting'; }
+}
+
+/** What became of the paid registration that an earlier try stored, or null when there is none. Up to 1.9.3 it was always
+ *  stored under the main campus, so `db` is the unscoped database. */
+async function storedCheckout(db: AppDb, intent: { event_id: number; checkout_request_id: string | null }): Promise<CheckoutRequestResolution | null> {
+  if (!intent.checkout_request_id || await db.prepare('SELECT 1 found FROM registrations WHERE event_id=?1 AND submission_key=?2')
+    .bind(intent.event_id, `checkout:${intent.checkout_request_id}`).first() === null) return null;
+  return continueRegistrationCheckoutRequest(db, intent.checkout_request_id, intent.event_id);
 }
 
 /** End a guest's continuation. The guest asked for a place, not for an account, so nobody has to decide about the sign-up. */
@@ -920,14 +942,17 @@ async function completeGuestCheckout(
 ): Promise<RegistrationContinuationResult> {
   if (!intent.checkout_request_id) return { status: 'office' };
   const submissionKey = `checkout:${intent.checkout_request_id}`;
-  const replay = await db.prepare('SELECT 1 found FROM registrations WHERE event_id=?1 AND submission_key=?2')
-    .bind(intent.event_id, submissionKey).first() !== null;
+  let earlier: CheckoutRequestResolution | null;
+  try { earlier = await storedCheckout(db, intent); } catch { return { status: 'waiting' }; }
+  // The place was given back after an earlier try: cancelled, or not paid in time.
+  if (earlier?.kind === 'expired') return { status: 'done', guest: true, replay: true, registrationStatus: 'cancelled' };
   let resolution: CheckoutRequestResolution;
-  if (replay) {
-    try { resolution = await continueRegistrationCheckoutRequest(db, intent.checkout_request_id, intent.event_id); } catch { return { status: 'waiting' }; }
-  } else {
-    const checked = await checkedRegistration(db, intent.intent_id, now);
-    if (!checked || !intent.typed_name || !intent.normalized_email) return { status: 'office' };
+  if (earlier) resolution = earlier;
+  else {
+    let checked: CheckedRegistration;
+    try { checked = await checkedRegistration(db, intent.intent_id, now); } catch { return { status: 'waiting' }; }
+    if (typeof checked === 'string') return { status: checked };
+    if (!intent.typed_name || !intent.normalized_email) return { status: 'office' };
     const { child, event, answers, party, typedAmount } = checked;
     try {
       const tickets = await ticketLines(db, child, typedAmount);
@@ -936,10 +961,10 @@ async function completeGuestCheckout(
         name: intent.typed_name, email: intent.normalized_email, amountCents: child.amount_cents, currency: child.currency, answers,
         ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee) => ({ ...attendee, personId: null })) } } : {}),
         ...(tickets ? { tickets } : {}),
-        eventTitle: event.title, locale: child.locale, appOrigin,
+        eventTitle: event.title, locale: child.locale, appOrigin, openAt: nowUtc(now),
       });
     } catch {
-      return { status: await missingPlaces(db, child.event_id, party, true) ?? 'waiting' };
+      return { status: await refusal(db, intent.intent_id, now) };
     }
   }
   // The place is held already. If this fails, the same code repeats it.
@@ -948,7 +973,7 @@ async function completeGuestCheckout(
   // Stripe refused the payment or its page has expired, and the place was given back.
   if (resolution.kind === 'conflict' || resolution.kind === 'expired') return { status: 'office' };
   if (resolution.kind === 'done' || resolution.kind === 'redirect') {
-    return { status: resolution.kind, guest: true, resolution, ...(replay ? { replay } : {}) };
+    return { status: resolution.kind, guest: true, resolution, ...(earlier ? { replay: true as const } : {}) };
   }
   return { status: 'waiting', guest: true, resolution };
 }
@@ -976,11 +1001,12 @@ async function completeGuestRegistration(
   };
   const earlier = await stored();
   if (earlier) return earlier;
-  let checked: Awaited<ReturnType<typeof checkedRegistration>>;
+  let checked: CheckedRegistration;
   // A failed read says nothing about the event: the same code can be sent again.
   try { checked = await checkedRegistration(db, intent.intent_id, now); } catch { return { status: 'waiting' }; }
-  // The event closed or changed while the guest looked for the code. The code itself was right.
-  if (!checked || !intent.typed_name || !intent.normalized_email) return { status: 'office' };
+  // The event closed or changed while the guest looked for the code.
+  if (typeof checked === 'string') return { status: checked };
+  if (!intent.typed_name || !intent.normalized_email) return { status: 'office' };
   const { child, answers, party } = checked;
   const current = nowUtc(now);
   const registrationId = databaseId();
@@ -1002,7 +1028,7 @@ async function completeGuestRegistration(
     return await stored() ?? { status: 'waiting' };
   }
   // Another request with the same code can have taken the last place for this very guest.
-  return await stored() ?? { status: await missingPlaces(db, child.event_id, party) ?? 'waiting' };
+  return await stored() ?? { status: await refusal(db, intent.intent_id, now) };
 }
 
 export async function completeRegistrationContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
@@ -1027,7 +1053,8 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
     // replay retries that exact idempotency key through the same saga; it never
     // creates a new request or Stripe session identity.
     if (resolution.kind === 'create') resolution = await continuePaidRegistrationCheckout(db, env, resolution, intent.event_id);
-    if (resolution.kind === 'conflict' || resolution.kind === 'expired') return { status: 'invalid' };
+    if (resolution.kind === 'expired') return { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, replay: true, registrationStatus: 'cancelled' };
+    if (resolution.kind === 'conflict') return { status: 'invalid' };
     if (resolution.kind === 'review') return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution };
     return resolution.kind === 'done' ? {
       status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution, replay: true,
@@ -1046,74 +1073,83 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
       : { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
   }
   const release = () => db.prepare(`UPDATE identity_registration_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!);
-  let checked: Awaited<ReturnType<typeof checkedRegistration>>;
-  try { checked = await checkedRegistration(db, input.intentId, input.now); }
+  let earlier: CheckoutRequestResolution | null;
+  try { earlier = await storedCheckout(db, intent); }
   catch { await release().run(); return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch }; }
-  if (!checked) { await release().run(); return { status: 'invalid' }; }
-  const { child, event, answers, party, typedAmount } = checked;
-  const owner = await db.prepare('SELECT display_name,email FROM people WHERE id=?1 AND active=1 AND deleted_at IS NULL').bind(auth.personId).first<{ display_name: string; email: string }>();
-  if (!owner) { await release().run(); return { status: 'invalid' }; }
-  if (child.amount_cents === 0) {
-    const registrationId = databaseId();
-    const manage = await generateManageToken();
-    let created: CreatedRegistration | null;
+  if (earlier?.kind === 'expired') {
+    await release().run();
+    return { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, replay: true, registrationStatus: 'cancelled' };
+  }
+  let resolution: CheckoutRequestResolution;
+  if (earlier) resolution = earlier;
+  else {
+    let checked: CheckedRegistration;
+    try { checked = await checkedRegistration(db, input.intentId, input.now); }
+    catch { await release().run(); return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch }; }
+    if (typeof checked === 'string') { await release().run(); return { status: checked }; }
+    const { child, event, answers, party, typedAmount } = checked;
+    const owner = await db.prepare('SELECT display_name,email FROM people WHERE id=?1 AND active=1 AND deleted_at IS NULL').bind(auth.personId).first<{ display_name: string; email: string }>();
+    if (!owner) { await release().run(); return { status: 'invalid' }; }
+    if (child.amount_cents === 0) {
+      const registrationId = databaseId();
+      const manage = await generateManageToken();
+      let created: CreatedRegistration | null;
+      try {
+        const results = await db.batch([
+          // The shared registration writer: per-event lock + confirmation number,
+          // the capacity-or-waitlist decision in SQL, the attendee and the answers.
+          // The guard keeps this path's own conditions (still active, not closed,
+          // free, same currency). When the event is full and has no waitlist nothing
+          // is inserted, and the foreign key on registration_id below aborts the
+          // whole batch (counter included) - handled in the catch.
+          // Scoped, so that the rows belong to the campus of the event.
+          ...registrationInsertStatements(db, { inEventCampus: true,
+            id: registrationId, eventId: child.event_id, personId: auth.personId,
+            name: owner.display_name, email: owner.email, status: 'confirmed',
+            amountCents: 0, currency: child.currency, submissionKey: `continuation:${input.intentId}`,
+            allowWaitlist: true, answers, guard: { now: nowUtc(input.now), currency: child.currency },
+            // The guest's party: attendee 1 is the new account (person_id inherited), the rest are names only.
+            ...(party ? { attendees: attendeeRows(party) } : {}),
+            locale: child.locale, phone: party?.phone ?? null, manageTokenHash: manage.hash,
+          }),
+          db.prepare(`UPDATE identity_registration_continuations SET state='attached',registration_id=?1,claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?2 AND state='creating' AND claim_token_hash=?3`).bind(registrationId, input.intentId, claim.claimHash!),
+          db.prepare(`INSERT INTO identity_business_intent_receipts(receipt_id,campus_id,intent_id,source_record_id,source_version,source_digest,person_id,business_record_key)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8)`).bind(crypto.randomUUID(), intent.campus_id, intent.intent_id, intent.source_record_id, intent.source_version, intent.source_digest, auth.personId, String(registrationId)),
+          db.prepare(`UPDATE identity_business_intents SET state='consumed',business_record_key=?1,signup_delivery_ciphertext=NULL,
+            signup_delivery_count=0,signup_delivery_not_before=NULL,updated_at=datetime('now') WHERE intent_id=?2 AND state='ready' AND result_person_id=?3`).bind(String(registrationId), input.intentId, auth.personId),
+          db.prepare(`UPDATE identity_registration_continuations SET state='consumed',updated_at=datetime('now') WHERE intent_id=?1 AND registration_id=?2`).bind(input.intentId, registrationId),
+        ]);
+        created = readRegistrationInsert(results, manage.token);
+      } catch (error) {
+        await db.prepare(`UPDATE identity_registration_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!).run();
+        const reason = await refusal(db, input.intentId, input.now);
+        if (reason !== 'waiting') return { status: reason };
+        return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
+      }
+      return { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch,
+        registrationStatus: created?.status ?? await savedRegistrationStatus(db, registrationId),
+        registrationId, manageToken: manage.token };
+    }
+    if (!child.checkout_request_id) return { status: 'invalid' };
     try {
-      const results = await db.batch([
-        // The shared registration writer: per-event lock + confirmation number,
-        // the capacity-or-waitlist decision in SQL, the attendee and the answers.
-        // The guard keeps this path's own conditions (still active, not closed,
-        // free, same currency). When the event is full and has no waitlist nothing
-        // is inserted, and the foreign key on registration_id below aborts the
-        // whole batch (counter included) - handled in the catch.
-        // Not scoped: the limits count every registration of the event, also those that up to 1.9.3 were stored under
-        // the main campus. The new rows still get the campus of the event.
-        ...registrationInsertStatements(db, { inEventCampus: true,
-          id: registrationId, eventId: child.event_id, personId: auth.personId,
-          name: owner.display_name, email: owner.email, status: 'confirmed',
-          amountCents: 0, currency: child.currency, submissionKey: `continuation:${input.intentId}`,
-          allowWaitlist: true, answers, guard: { now: nowUtc(input.now), currency: child.currency },
-          // The guest's party: attendee 1 is the new account (person_id inherited), the rest are names only.
-          ...(party ? { attendees: attendeeRows(party) } : {}),
-          locale: child.locale, phone: party?.phone ?? null, manageTokenHash: manage.hash,
-        }),
-        db.prepare(`UPDATE identity_registration_continuations SET state='attached',registration_id=?1,claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?2 AND state='creating' AND claim_token_hash=?3`).bind(registrationId, input.intentId, claim.claimHash!),
-        db.prepare(`INSERT INTO identity_business_intent_receipts(receipt_id,campus_id,intent_id,source_record_id,source_version,source_digest,person_id,business_record_key)
-          VALUES(?1,?2,?3,?4,?5,?6,?7,?8)`).bind(crypto.randomUUID(), intent.campus_id, intent.intent_id, intent.source_record_id, intent.source_version, intent.source_digest, auth.personId, String(registrationId)),
-        db.prepare(`UPDATE identity_business_intents SET state='consumed',business_record_key=?1,signup_delivery_ciphertext=NULL,
-          signup_delivery_count=0,signup_delivery_not_before=NULL,updated_at=datetime('now') WHERE intent_id=?2 AND state='ready' AND result_person_id=?3`).bind(String(registrationId), input.intentId, auth.personId),
-        db.prepare(`UPDATE identity_registration_continuations SET state='consumed',updated_at=datetime('now') WHERE intent_id=?1 AND registration_id=?2`).bind(input.intentId, registrationId),
-      ]);
-      created = readRegistrationInsert(results, manage.token);
-    } catch (error) {
+      const tickets = await ticketLines(db, child, typedAmount);
+      resolution = await resolveRegistrationCheckoutRequest(db, { inEventCampus: true, requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
+        name: owner.display_name, email: owner.email, amountCents: child.amount_cents, currency: child.currency,
+        answers, ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee, index) => ({
+          name: attendee.name, personId: index === 0 ? auth.personId : null,
+          ...(attendee.ticketTypeId !== undefined ? { ticketTypeId: attendee.ticketTypeId } : {}),
+          ...(attendee.answers ? { answers: attendee.answers } : {}),
+        })) } } : {}),
+        ...(tickets ? { tickets } : {}),
+        eventTitle: event.title, locale: child.locale, appOrigin: input.appOrigin, openAt: nowUtc(input.now) });
+    } catch {
       await db.prepare(`UPDATE identity_registration_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!).run();
-      const missing = await missingPlaces(db, child.event_id, party);
-      if (missing) return { status: missing };
+      const reason = await refusal(db, input.intentId, input.now);
+      if (reason !== 'waiting') return { status: reason };
       return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
     }
-    return { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch,
-      registrationStatus: created?.status ?? await savedRegistrationStatus(db, registrationId),
-      registrationId, manageToken: manage.token };
   }
-  if (!child.checkout_request_id) return { status: 'invalid' };
-  let resolution: CheckoutRequestResolution;
-  try {
-    const tickets = await ticketLines(db, child, typedAmount);
-    resolution = await resolveRegistrationCheckoutRequest(db, { inEventCampus: true, requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
-      name: owner.display_name, email: owner.email, amountCents: child.amount_cents, currency: child.currency,
-      answers, ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee, index) => ({
-        name: attendee.name, personId: index === 0 ? auth.personId : null,
-        ...(attendee.ticketTypeId !== undefined ? { ticketTypeId: attendee.ticketTypeId } : {}),
-        ...(attendee.answers ? { answers: attendee.answers } : {}),
-      })) } } : {}),
-      ...(tickets ? { tickets } : {}),
-      eventTitle: event.title, locale: child.locale, appOrigin: input.appOrigin });
-  } catch {
-    await db.prepare(`UPDATE identity_registration_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!).run();
-    const missing = await missingPlaces(db, child.event_id, party, true);
-    if (missing) return { status: missing };
-    return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
-  }
-  resolution = await continuePaidRegistrationCheckout(db, env, resolution, child.event_id);
+  resolution = await continuePaidRegistrationCheckout(db, env, resolution, intent.event_id);
   if (resolution.kind === 'conflict' || resolution.kind === 'expired') {
     await release().run();
     return { status: 'invalid' };
