@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { AppDb } from '../src/lib/appDb';
+import { organizationAnswer } from './planningCenterOrganization';
 import { enqueuePlanningCenterSyncJob, runPlanningCenterSyncPass } from '../src/lib/planningCenterSync';
 
 export function planningCenterRecovery(db: AppDb) {
@@ -23,6 +24,8 @@ export function planningCenterRecovery(db: AppDb) {
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.includes('/person_mergers')) return Response.json({ data: [], links: { next: null } });
+      const organization = await organizationAnswer(db, url);
+      if (organization) return organization;
       requests.push(url);
       return responses.shift()!;
     });

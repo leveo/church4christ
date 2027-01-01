@@ -1430,6 +1430,22 @@ again and again. Apply the migration; a new deployment is not needed.
 **Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter
 comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created meanwhile stay valid.
 
+### Planning Center synchronization
+
+For churches that use the [synchronization](deploy.md#9-optional-configure-planning-center-synchronization), not the
+import plugin. This part needs no database migration, binding, or secret.
+
+- **Look at the connection** under **People → Identity → Planning Center** some hours after the update. It should not show
+  `sync_failed`, and **Last success** should be recent. That does not mean that everybody has been processed. A connection
+  that had stopped continues by itself. With many people, reading the whole list again takes hours; see the limits in the
+  deployment guide. No page shows the open review cases yet.
+- **Before you go back to 1.9.2 or an earlier version,** pause the connection and let a running synchronization end; it
+  takes a few minutes at most. Keep the connection paused for as long as the old version is installed. Those versions stop
+  when several people wait in line, and again at the next changed or deleted person. They also ignore open questions and can link the
+  other person even when nothing changes. Resume the connection once a later version is installed again. Then check in
+  Planning Center that the webhook subscription is still active: a paused connection answers "not found" (404), and
+  Planning Center may switch the subscription off.
+
 ### Account recoveries and serving slots
 
 This part needs no database migration and no new setting.
