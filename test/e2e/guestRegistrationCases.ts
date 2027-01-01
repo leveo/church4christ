@@ -1,0 +1,407 @@
+// A guest registers for a free event with an address that the church already has: the registration is stored without
+// a person, nobody is signed in, and staff see that it may be somebody they know. Through the pages of the built
+// site, on D1 (test/e2e) and PostgreSQL (test/e2e-pg). Made-up data.
+import { env } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { AppDb } from '../../src/lib/appDb';
+import { openDb, type DbEnv } from '../../src/lib/dbProvider';
+import { completeVerifiedSignup } from '../../src/lib/identityAccount';
+import { MODULE_KEYS } from '../../src/lib/modules';
+import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
+import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
+import upgradeGuide from '../../docs/upgrade.md?raw';
+import { get, ORIGIN, post, send } from './helpers';
+
+const vars = env as unknown as Record<string, string>;
+const INVALID = 'That code is invalid or expired';
+const OFFICE = 'Your code was right, but this can’t be finished online. Please contact the church office.';
+const HINT = 'May be somebody you know';
+const MANAGE = /^\/en\/register\/manage\?new=1&campus=[a-z0-9-]+#t=[A-Za-z0-9_-]{43}$/;
+const tokenOf = (location: string) => location.split('#t=')[1];
+
+async function withDb<T>(use: (db: AppDb) => Promise<T>): Promise<T> {
+  const opened = openDb(env as unknown as DbEnv);
+  try { return await use(opened.db); } finally { await opened.end(); }
+}
+const all = <T>(sql: string, ...values: unknown[]) => withDb(async (db) => (await db.prepare(sql).bind(...values).all<T>()).results);
+const run = (sql: string, ...values: unknown[]) => withDb((db) => db.prepare(sql).bind(...values).run());
+const count = async (sql: string, ...values: unknown[]) => Number((await all<{ n: number }>(sql, ...values))[0].n);
+
+async function session(id: number, email: string): Promise<{ cookie: string }> {
+  const jwt = await mintSession(vars.SESSION_SECRET, { id, email, sessionEpoch: 0 }, { authMethod: 'email_otp', authTime: Math.floor(Date.now() / 1000) });
+  return { cookie: `${SESSION_COOKIE}=${jwt}` };
+}
+const superAdmin = () => session(1, 'admin@example.com');
+const groupLeader = () => session(8, 'ben.wu@example.com');
+
+let serial = 0;
+const address = (name: string) => `${name}.${++serial}.${crypto.randomUUID().slice(0, 8)}@example.test`;
+const visitorIp = () => `198.51.100.${1 + (++serial % 250)}`;
+const form = (entries: Array<[string, string]>) => new URLSearchParams(entries).toString();
+
+/** The hidden fields of one form on a page, as a browser would send them. */
+function hidden(html: string, action: string): Array<[string, string]> {
+  const start = html.indexOf(`action="${action}"`);
+  if (start < 0) throw new Error(`no form for ${action}`);
+  const plain = (text: string) => text.replaceAll('&quot;', '"').replaceAll('&#34;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
+  return [...html.slice(start, html.indexOf('</form>', start)).matchAll(/<input[^>]*type="hidden"[^>]*>/g)].flatMap(([tag]) => {
+    const name = /name="([^"]*)"/.exec(tag)?.[1];
+    return name ? [[name, plain(/value="([^"]*)"/.exec(tag)?.[1] ?? '')] as [string, string]] : [];
+  });
+}
+
+/** One visitor's browser: it keeps its cookies. */
+class Visitor {
+  private cookies = new Map<string, string>();
+  private ip = visitorIp();
+  constructor(other?: Visitor) { if (other) { this.cookies = new Map(other.cookies); this.ip = other.ip; } }
+  has(name: string) { return this.cookies.has(name); }
+  private async request(path: string, body?: string) {
+    const headers = { cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '), 'cf-connecting-ip': this.ip };
+    const response = body === undefined ? await get(path, headers) : await post(path, body, headers);
+    for (const line of response.headers.getSetCookie()) {
+      const [pair] = line.split(';'); const at = pair.indexOf('=');
+      if (/max-age=0/i.test(line)) this.cookies.delete(pair.slice(0, at)); else this.cookies.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+    return response;
+  }
+  async page(path: string) { return (await this.request(path)).text(); }
+  async submit(path: string, body: string) { return this.request(path, body); }
+
+  /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
+  async begin(eventId: number, guest: { name?: string; email: string; family?: string[] }): Promise<string> {
+    const path = `/en/register/${eventId}`;
+    const review = await (await this.submit(path, form([
+      ...hidden(await this.page(path), path).filter(([name]) => name !== 'step' && !name.startsWith('person_id_')),
+      ['step', 'review'], ['name', guest.name ?? 'Typed Name'], ['email', guest.email],
+      ...(guest.family ?? []).map((name, index) => [`person_name_${index + 1}`, name] as [string, string]),
+    ]))).text();
+    const fields = hidden(review, '/api/identity/continuation/start').filter(([name]) => name !== 'step');
+    const started = await this.submit('/api/identity/continuation/start', form([...fields, ['step', 'confirm']]));
+    expect(started.headers.get('location')).toBe('/en/identity/continue');
+    expect(await this.page('/en/identity/continue')).toContain('We sent a one-time code to your email.');
+    return fields.find(([name]) => name === 'identityIntentId')![1].toLowerCase();
+  }
+  async enter(code: string) {
+    return (await this.submit('/api/identity/continuation/complete', form([['locale', 'en'], ['code', code]]))).headers.get('location') ?? '';
+  }
+}
+
+/** The code from the email. The test mail service keeps no text, so this opens the encrypted copy kept for a second delivery. */
+async function codeOf(intentId: string): Promise<string> {
+  const [row] = await all<{ campus_id: number; operation: string; sealed: string }>(
+    'SELECT campus_id, signup_operation_id AS operation, signup_delivery_ciphertext AS sealed FROM identity_business_intents WHERE intent_id = ?1', intentId);
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const packed = Uint8Array.from(atob(row.sealed.slice(3).replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', bytes(`identity-business-delivery:v1\0${vars.IDENTITY_VERIFICATION_SECRET}`)), 'AES-GCM', false, ['decrypt']);
+  const text = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: packed.slice(0, 12),
+    additionalData: bytes(`identity-business-delivery:v2\0${row.campus_id}\0${intentId}\0${row.operation}`) }, key, packed.slice(12));
+  return (JSON.parse(new TextDecoder().decode(text)) as { code: string }).code;
+}
+
+let nextEvent = 7000;
+async function newEvent(options: { capacity?: number; approval?: boolean; waitlist?: boolean; price?: number } = {}): Promise<number> {
+  const id = ++nextEvent;
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
+  await run('DELETE FROM reg_event_i18n WHERE event_id = ?1', id);
+  await run('DELETE FROM reg_events WHERE id = ?1', id);
+  await run(`INSERT INTO reg_events (id, starts_at, capacity, price_cents, currency, closes_at, active, waitlist_enabled, max_party_size, requires_approval)
+    VALUES (?1, ?2, ?3, ?4, 'usd', ?5, 1, ?6, 4, ?7)`, id, day(20), options.capacity ?? null, options.price ?? null, day(15), options.waitlist ? 1 : 0, options.approval ? 1 : 0);
+  await run("INSERT INTO reg_event_i18n (event_id, locale, title) VALUES (?1, 'en', 'Test Evening')", id);
+  return id;
+}
+
+interface Stored { id: number; person_id: number | null; name: string; email: string; status: string; party_size: number }
+const registrations = (eventId: number) => all<Stored>('SELECT id, person_id, name, email, status, party_size FROM registrations WHERE event_id = ?1 ORDER BY created_at, id', eventId);
+/** Everything that would show an account, a link or a change in a profile. */
+const identities = () => all<Record<string, unknown>>(`SELECT
+  (SELECT count(*) FROM people) AS people, (SELECT count(*) FROM verified_contact_owners) AS owners,
+  (SELECT count(*) FROM person_contact_links) AS links, (SELECT max(updated_at) FROM people) AS changed,
+  (SELECT count(*) FROM campus_memberships) AS memberships`);
+const mails = async (email: string) => (await all<{ kind: string }>('SELECT kind FROM email_log WHERE lower(to_email) = ?1 ORDER BY id', email)).map((row) => row.kind);
+const sessionOf = (visitor: Visitor) => visitor.has(SESSION_COOKIE);
+
+// How the church came to know an address: each through the page that staff or a visitor uses.
+const person = async (email: string) => Number((await all<{ id: number }>('SELECT id FROM people WHERE email = ?1', email))[0]?.id);
+async function staffAdds(email: string, first = 'Stan') {
+  const saved = await post('/admin/people/new', form([['action', 'save'], ['display_name', `${first} Known`], ['first_name', first], ['last_name', 'Known'],
+    ['email', email], ['role', 'member'], ['active', 'on'], ['lang', 'en']]), await superAdmin());
+  expect(saved.status).toBe(303);
+  return person(email);
+}
+async function imports(email: string, household: string) {
+  const rows = [{ record_type: 'person', display_name: 'Ivy Import', email, ...(household ? { household_key: household, household_name: 'Import Family', household_role: 'adult', household_primary: 'true' } : {}) }];
+  const csv = [PEOPLE_IMPORT_HEADERS.join(','), ...rows.map((row) => PEOPLE_IMPORT_HEADERS.map((header) => (row as Record<string, string>)[header] ?? '').join(','))].join('\n');
+  const body = new FormData(); body.set('csv', new File([`${csv}\n`], 'people.csv', { type: 'text/csv' })); body.set('acknowledge_warnings', 'true');
+  const response = await send(`${ORIGIN}/admin/people/import/commit`, { method: 'POST', headers: { ...(await superAdmin()), origin: ORIGIN }, body, redirect: 'manual' });
+  expect(response.status).toBe(201);
+}
+async function visitorCard(email: string) {
+  const headers = { 'cf-connecting-ip': visitorIp() };
+  const page = await (await get('/en/new-here', headers)).text();
+  const card = /name="card" value="([^"]+)"/.exec(page)![1];
+  await post('/en/new-here', form([['card', card], ['website', ''], ['name', 'Vera Visitor'], ['email', email], ['phone', ''],
+    ['visit_date', '2026-01-04'], ['service_type_id', ''], ['contact_consent', 'true']]), headers);
+  expect(await count('SELECT count(*) AS n FROM newcomer_submissions WHERE email = ?1', email)).toBe(1);
+}
+async function leaderAdds(email: string) {
+  const added = await post('/en/groups/1/manage', form([['action', 'add-inline'], ['first_name', 'Gina'], ['last_name', 'Group'], ['email', email], ['phone', '']]), await groupLeader());
+  expect(added.status).toBe(303);
+}
+async function makesAccount(email: string, name = 'Abe Account') {
+  const visitor = new Visitor();
+  expect(await visitor.enter(await codeOf(await visitor.begin(await newEvent(), { email, name })))).toMatch(MANAGE);
+  expect(sessionOf(visitor)).toBe(true);
+  return person(email);
+}
+async function deactivate(id: number) {
+  expect((await post(`/admin/people/${id}`, form([['action', 'flags'], ['role', 'member']]), await superAdmin())).status).toBe(303);
+}
+async function householdAddress(email: string, name = 'Shared Home') {
+  const id = 880_000 + ++serial;
+  await run('INSERT INTO households (id, name) VALUES (?1, ?2)', id, name);
+  await run("INSERT INTO contact_points (kind, normalized_value, display_value) VALUES ('email', ?1, ?1)", email);
+  await run("INSERT INTO household_contact_links (household_id, contact_point_id, source) SELECT ?1, id, 'staff' FROM contact_points WHERE normalized_value = ?2", id, email);
+}
+
+/** The event page as staff see it: what the hint of this registration says, or null. */
+async function hint(eventId: number, as: { cookie: string }, suffix = ''): Promise<{ text: string; html: string } | null> {
+  const response = await get(`/admin/registration/${eventId}${suffix}`, as);
+  expect(response.status).toBe(200);
+  const html = /<div class="text-xs text-ink-muted" data-known-address[\s\S]*?<\/div>/.exec(await response.text())?.[0];
+  return html ? { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() } : null;
+}
+
+export function guestRegistrationCases(postgres: boolean) {
+  describe('guest registration with an address the church knows', () => {
+    beforeEach(async () => {
+      const body = new URLSearchParams({ action: 'modules' });
+      for (const key of MODULE_KEYS) body.append(`module.${key}`, '1');
+      expect((await post('/admin/settings', body.toString(), await superAdmin())).status).toBe(303);
+    });
+
+    const known: Array<[string, (email: string) => Promise<unknown>]> = [
+      ['staff added', (email) => staffAdds(email)],
+      ['an import added', (email) => imports(email, '')],
+      ['an import added with a household', (email) => imports(email, `k${serial}`)],
+      ['a visitor card has', visitorCard],
+      ['a group leader added', leaderAdds],
+      ['a household has', (email) => householdAddress(email)],
+      ['a deactivated person without an account has', async (email) => deactivate(await staffAdds(email))],
+      ['a deactivated person with an account has', async (email) => deactivate(await makesAccount(email))],
+      ['a removed person had', async (email) => { await run("UPDATE people SET deleted_at = '2026-01-01 00:00:00' WHERE id = ?1", await staffAdds(email)); }],
+      ['a person used before', async (email) => { await staffAdds(email); await run("UPDATE person_contact_links SET ended_at = '2026-01-01 00:00:00' WHERE contact_point_id = (SELECT id FROM contact_points WHERE normalized_value = ?1)", email); }],
+    ];
+    it.each(known)('stores it without a person: an address that %s', async (_, prepare) => {
+      const email = address('known'); await prepare(email);
+      for (const family of [undefined, ['Kid One', 'Kid Two']]) {
+        const eventId = await newEvent({ capacity: 10 });
+        await run('DELETE FROM email_log');
+        const before = await identities();
+        const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email, family });
+        const location = await visitor.enter(await codeOf(intentId));
+        expect(location).toMatch(MANAGE);
+        expect(sessionOf(visitor)).toBe(false);
+        expect(await registrations(eventId)).toMatchObject([{ person_id: null, name: 'Typed Name', email, status: 'confirmed', party_size: family ? 3 : 1 }]);
+        expect((await all<{ name: string; person_id: number | null }>('SELECT a.name, a.person_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1 ORDER BY a.sort', eventId)))
+          .toEqual(['Typed Name', ...(family ?? [])].map((name) => ({ name, person_id: null })));
+        expect(await identities()).toEqual(before);
+        expect(await mails(email)).toEqual(['identitySignupOtp', 'regConfirm']);
+        const manage = await post('/api/register/manage', JSON.stringify({ token: tokenOf(location), locale: 'en', action: 'view' }), { 'content-type': 'application/json' });
+        expect(manage.status).toBe(200);
+        // Nobody has to decide about a sign-up that was never asked for.
+        expect(await all(`SELECT c.state, c.resolution FROM identity_account_review_cases c JOIN identity_business_intents i ON i.signup_operation_id = c.operation_id WHERE i.intent_id = ?1`, intentId))
+          .toEqual([{ state: 'dismissed', resolution: 'guest_registration' }]);
+        expect(await (await get(`/admin/registration/${eventId}`, await superAdmin())).text()).toContain(email);
+      }
+    });
+
+    it('still gives an unknown address an account and signs an account in', async () => {
+      const email = address('new'); const id = await makesAccount(email);
+      const eventId = await newEvent(); const visitor = new Visitor();
+      expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email })))).toMatch(MANAGE);
+      expect(sessionOf(visitor)).toBe(true);
+      expect(await registrations(eventId)).toMatchObject([{ person_id: id, name: 'Abe Account' }]);
+      expect(await hint(eventId, await superAdmin())).toBeNull();
+    });
+
+    it('follows approval and the waiting list', async () => {
+      const email = address('rules'); await staffAdds(email);
+      const approval = await newEvent({ approval: true }); const first = new Visitor();
+      expect(await first.enter(await codeOf(await first.begin(approval, { email })))).toMatch(MANAGE);
+      expect(await registrations(approval)).toMatchObject([{ person_id: null, status: 'review' }]);
+      const full = await newEvent({ capacity: 1, waitlist: true }); const second = new Visitor();
+      expect(await second.enter(await codeOf(await second.begin(full, { email, family: ['Kid One'] })))).toMatch(MANAGE);
+      expect(await registrations(full)).toMatchObject([{ person_id: null, status: 'waitlist', party_size: 2 }]);
+      expect((await mails(email)).filter((kind) => kind === 'regConfirm')).toHaveLength(2);
+    });
+
+    it.each(['a known', 'an unknown'])('tells %s guest that the last place is gone', async (who) => {
+      const email = address('last'); if (who === 'a known') await staffAdds(email);
+      const taken = (eventId: number) => run(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, submission_key, party_size)
+        VALUES (?1, 'Quick Guest', 'quick@example.test', 'confirmed', 0, 'usd', ?2, 1)`, eventId, crypto.randomUUID());
+      const single = await newEvent({ capacity: 1 }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(single, { email }));
+      await taken(single);
+      const location = await visitor.enter(code);
+      expect(location).toBe(`/en/register/${single}?error=full`);
+      const page = await visitor.page(location);
+      expect(page).toContain('This event is full.'); expect(page).not.toContain(INVALID);
+      expect(await registrations(single)).toHaveLength(1);
+      // The place becomes free again: the same code still works.
+      await run('DELETE FROM registrations WHERE event_id = ?1', single);
+      expect(await visitor.enter(code)).toMatch(MANAGE);
+      const pair = await newEvent({ capacity: 2 }); const family = new Visitor(); const second = await codeOf(await family.begin(pair, { email: who === 'a known' ? email : address('last'), family: ['Kid One'] }));
+      await taken(pair);
+      expect(await family.enter(second)).toBe(`/en/register/${pair}?error=not_enough`);
+      expect(await family.page(`/en/register/${pair}?error=not_enough`)).toContain('There aren’t enough places left for this many people.');
+    });
+
+    it('stores one registration when the same code arrives twice, one after the other or together', async () => {
+      const email = address('twice'); await staffAdds(email);
+      const eventId = await newEvent({ approval: true }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
+      const again = new Visitor(visitor);
+      expect(await visitor.enter(code)).toMatch(MANAGE);
+      expect(await again.enter(code)).toBe('/en/register/done?ok=1&status=review');
+      expect(sessionOf(again)).toBe(false);
+      const both = await newEvent(); const left = new Visitor(); const shared = await codeOf(await left.begin(both, { email })); const right = new Visitor(left);
+      const places = await Promise.all([left.enter(shared), right.enter(shared)]);
+      expect(places.some((place) => MANAGE.test(place))).toBe(true);
+      expect(places.every((place) => MANAGE.test(place) || place === '/en/register/done?ok=1')).toBe(true);
+      expect(await registrations(eventId)).toHaveLength(1); expect(await registrations(both)).toHaveLength(1);
+      expect((await mails(email)).filter((kind) => kind === 'regConfirm')).toHaveLength(2);
+    });
+
+    it('finishes with the same code after a stop between the two steps, and the upgrade notes count a try that was not stored', async () => {
+      const query = /(?<=-- count-unstored-registrations\s)[^;]+/.exec(upgradeGuide)![0];
+      const unstored = async (id: number) => (await all<{ event_id: number; title: string; addresses: number; tries: number }>(query))
+        .filter((row) => Number(row.event_id) === id).map((row) => [row.title, Number(row.addresses), Number(row.tries)]);
+      const email = address('stopped'); await staffAdds(email);
+      const eventId = await newEvent(); const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email }); const code = await codeOf(intentId);
+      const [row] = await all<{ campus: number; operation: string; challenge: string }>(`SELECT op.campus_id AS campus, op.operation_id AS operation, c.public_id AS challenge
+        FROM identity_business_intents i JOIN identity_account_operations op ON op.operation_id = i.signup_operation_id JOIN identity_challenges c ON c.id = op.challenge_id WHERE i.intent_id = ?1`, intentId);
+      expect(await withDb((db) => completeVerifiedSignup(db, vars as never, { campusId: Number(row.campus), operationId: row.operation, publicId: row.challenge, code, source: 'web' })))
+        .toMatchObject({ status: 'review' });
+      expect(await registrations(eventId)).toHaveLength(0);
+      expect(await visitor.enter(code)).toMatch(MANAGE);
+      expect(await registrations(eventId)).toHaveLength(1);
+      expect(await unstored(eventId)).toEqual([]);
+      // Up to 1.9.3 the try ended like this: marked for review, and no registration.
+      const before = await newEvent();
+      for (const to of [email, email, address('other')]) {
+        const tried = await new Visitor().begin(before, { email: to });
+        await run("UPDATE identity_registration_continuations SET state = 'review' WHERE intent_id = ?1", tried);
+      }
+      expect(await unstored(before)).toEqual([['Test Evening', 2, 3]]);
+    });
+
+    it('accepts only the code of this registration, and keeps the limit on attempts', async () => {
+      const email = address('codes'); await staffAdds(email);
+      const firstEvent = await newEvent(); const secondEvent = await newEvent();
+      const first = new Visitor(); const second = new Visitor();
+      const firstCode = await codeOf(await first.begin(firstEvent, { email })); const secondCode = await codeOf(await second.begin(secondEvent, { email }));
+      if (firstCode !== secondCode) expect(await second.enter(firstCode)).toBe('/en/identity/continue?error=invalid');
+      const wrong = ['000000', '111111', '222222', '333333', '444444', '555555', '666666'].filter((code) => code !== secondCode);
+      for (const code of wrong) expect(await second.enter(code)).toBe('/en/identity/continue?error=invalid');
+      expect(await second.enter(secondCode)).toBe('/en/identity/continue?error=invalid');
+      expect(await registrations(firstEvent)).toHaveLength(0); expect(await registrations(secondEvent)).toHaveLength(0);
+    });
+
+    it('asks the guest to contact the office when the event has closed in the meantime', async () => {
+      const email = address('closed'); await staffAdds(email); const eventId = await newEvent(); const visitor = new Visitor();
+      const code = await codeOf(await visitor.begin(eventId, { email }));
+      await run('UPDATE reg_events SET active = 0 WHERE id = ?1', eventId);
+      expect(await visitor.enter(code)).toBe('/en/identity/continue?error=office');
+      expect(await registrations(eventId)).toHaveLength(0);
+    });
+
+    it('keeps people of another campus apart', async () => {
+      await run("INSERT INTO campuses (id, slug, name, active) SELECT 7, 'north', 'North', 1 WHERE NOT EXISTS (SELECT 1 FROM campuses WHERE id = 7)");
+      const email = address('north'); const id = await makesAccount(email, 'Nora North');
+      await run('UPDATE people SET home_campus_id = 7 WHERE id = ?1', id);
+      await run('DELETE FROM campus_memberships WHERE person_id = ?1', id);
+      await run("INSERT INTO campus_memberships (campus_id, person_id, role, active) VALUES (7, ?1, 'member', 1)", id);
+      const eventId = await newEvent(); const visitor = new Visitor();
+      expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email })))).toMatch(MANAGE);
+      expect(sessionOf(visitor)).toBe(false);
+      expect(await registrations(eventId)).toMatchObject([{ person_id: null, name: 'Typed Name' }]);
+      expect(await hint(eventId, await superAdmin())).toBeNull();
+    });
+
+    describe('hint for staff', () => {
+      const LIMITED = 9501; const VIEWER = 9502;
+      const limited = () => session(LIMITED, 'limited.staff@example.test');
+      const viewer = () => session(VIEWER, 'event.viewer@example.test');
+      beforeEach(async () => {
+        for (const [id, name, email, role] of [[LIMITED, 'Limited Staff', 'limited.staff@example.test', 'admin'], [VIEWER, 'Event Viewer', 'event.viewer@example.test', 'member']] as const) {
+          await run(`INSERT INTO people (id, display_name, email, role, admin_areas) VALUES (?1, ?2, ?3, ?4, '') ON CONFLICT DO NOTHING`, id, name, email, role);
+        }
+        for (const table of ['people', 'campus_memberships']) await run(`UPDATE ${table} SET admin_areas = 'registration' WHERE ${table === 'people' ? 'id' : 'person_id'} = ?1`, LIMITED);
+      });
+      const register = async (email: string) => {
+        const eventId = await newEvent(); const visitor = new Visitor();
+        expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email })))).toMatch(MANAGE);
+        await run("INSERT INTO reg_event_access (event_id, person_id, role) VALUES (?1, ?2, 'viewer')", eventId, VIEWER);
+        return eventId;
+      };
+
+      it('names the profile for staff who may see People, in the list and in the panel, and for nobody else', async () => {
+        const email = address('hint'); const id = await staffAdds(email); const eventId = await register(email);
+        const [{ id: registration }] = await registrations(eventId);
+        for (const who of [superAdmin, limited]) {
+          for (const suffix of ['', `?view=person&reg=${registration}`]) {
+            const shown = await hint(eventId, await who(), suffix);
+            expect(shown?.text).toBe(`${HINT} Stan Known`);
+            expect(shown?.html).toContain(`href="/admin/people/${id}"`);
+          }
+          expect((await get(`/admin/people/${id}`, await who())).status).toBe(200);
+        }
+        expect(await hint(eventId, await viewer())).toBeNull();
+        expect(await hint(eventId, await viewer(), `?reg=${registration}`)).toBeNull();
+        // It is worked out on the page: with another address it is gone.
+        await run("UPDATE registrations SET email = 'else@example.test' WHERE event_id = ?1", eventId);
+        expect(await hint(eventId, await superAdmin())).toBeNull();
+      });
+
+      it('says that a profile is deactivated, with the name only where People shows the profile', async () => {
+        const email = address('off'); const id = await staffAdds(email); await deactivate(id); const eventId = await register(email);
+        expect((await hint(eventId, await superAdmin()))?.text).toMatch(/^May be somebody you know (Stan Known · )?Deactivated profile$/);
+        for (const who of [superAdmin, limited]) {
+          const shown = (await hint(eventId, await who()))!;
+          expect(shown.text).toContain('Deactivated profile');
+          expect(shown.html.includes(`/admin/people/${id}"`)).toBe((await get(`/admin/people/${id}`, await who())).status === 200);
+        }
+        expect(await hint(eventId, await viewer())).toBeNull();
+      });
+
+      it('names no one for a hidden profile, and names the household', async () => {
+        for (const prepare of [visitorCard, leaderAdds]) {
+          const email = address('hidden'); await prepare(email); const eventId = await register(email);
+          expect((await hint(eventId, await superAdmin()))?.text).toBe(HINT);
+          expect(await hint(eventId, await viewer())).toBeNull();
+        }
+        const email = address('home'); await householdAddress(email, 'Lakeside Home');
+        expect((await hint(await register(email), await limited()))?.text).toBe(`${HINT} Household: Lakeside Home`);
+      });
+    });
+
+    if (postgres) {
+      it('sends a known guest of a paid event or with a gift to the church office', async () => {
+        const email = address('paid'); await staffAdds(email);
+        const eventId = await newEvent({ price: 1500 }); const visitor = new Visitor();
+        const code = await codeOf(await visitor.begin(eventId, { email }));
+        expect(await visitor.enter(code)).toBe('/en/identity/continue?error=office');
+        const page = await visitor.page('/en/identity/continue?error=office');
+        expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
+        expect(await registrations(eventId)).toHaveLength(0); expect(sessionOf(visitor)).toBe(false);
+
+        await run("INSERT INTO funds (id, fund_number, active, sort) VALUES (7701, '7701', 1, 1) ON CONFLICT DO NOTHING");
+        await run("INSERT INTO fund_i18n (fund_id, locale, name) VALUES (7701, 'en', 'General') ON CONFLICT DO NOTHING");
+        const giver = new Visitor(); const fields = hidden(await giver.page('/en/give'), '/api/identity/continuation/start');
+        await giver.submit('/api/identity/continuation/start', form([...fields, ['fund_id', '7701'], ['amount', '25'], ['frequency', 'once'], ['name', 'Typed Name'], ['email', email]]));
+        const gift = fields.find(([name]) => name === 'checkoutRequestId')![1].toLowerCase();
+        expect(await giver.enter(await codeOf(gift))).toBe('/en/identity/continue?error=office');
+        expect(sessionOf(giver)).toBe(false);
+      });
+    }
+  });
+}

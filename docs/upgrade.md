@@ -1551,6 +1551,41 @@ This part needs no database migration and no new setting.
 
 ## Unreleased changes after 1.9.3
 
+### Guest registrations with a known address
+
+**Who should check.** Churches that use Registration. There is no database migration.
+
+**What changes.** A guest who registered with an address that the church already had, for example from People, an import or a visitor
+card, was told that the right code was invalid, and nothing was stored. A registration for a free event is now stored
+without a link to a person, and staff who may open People see **May be somebody you know** on it. See the
+[registration guide](features/registration.md#signing-up). For a paid event or a gift, the page now asks such a guest to
+contact the church office.
+
+**What to do once.** Earlier tries cannot be brought back. This query only reads, and counts them for each event (D1 and
+PostgreSQL). `addresses` counts each email address once and leaves out addresses that have a registration for the event.
+
+```sql
+-- count-unstored-registrations
+SELECT e.id AS event_id, e.starts_at, t.title,
+  COUNT(DISTINCT o.normalized_email) AS addresses, COUNT(*) AS tries
+FROM identity_registration_continuations c
+JOIN identity_business_intents i ON i.intent_id = c.intent_id
+JOIN identity_source_records s ON s.id = i.source_record_id
+JOIN identity_observations o ON o.id = s.observation_id
+JOIN reg_events e ON e.id = c.event_id
+LEFT JOIN reg_event_i18n t ON t.event_id = e.id AND t.locale = 'en'
+WHERE c.state = 'review' AND NOT EXISTS (
+  SELECT 1 FROM registrations r WHERE r.event_id = c.event_id
+    AND (lower(r.email) = o.normalized_email OR r.submission_key = 'continuation:' || c.intent_id))
+GROUP BY e.id, e.starts_at, t.title
+ORDER BY e.starts_at, e.id;
+```
+
+If it returns nothing, you are done. For an event that is still to come, expect that some people believe they are registered: ask at
+the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
+turned away, so the number can include them. After the upgrade, the query also counts guests of paid events who were asked
+to contact the office.
+
 ### Newcomer cards
 
 **Who should check.** Churches that use Newcomers. There is no database migration.

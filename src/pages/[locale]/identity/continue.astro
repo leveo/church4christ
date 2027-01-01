@@ -5,6 +5,7 @@ import WelcomeForm from '../../../components/public/WelcomeForm.astro';
 import { lab, tin, btn, noticeErr } from '../../../lib/adminUi';
 import { IDENTITY_CONTINUATION_COOKIE, openIdentityContinuationCookie } from '../../../lib/identityContinuationCookie';
 import { parseLocale, isChinese } from '../../../lib/locales';
+import { t } from '../../../lib/i18n';
 
 const locale = parseLocale(Astro.params.locale ?? '');
 if (!locale) { Astro.response.status = 404; return Astro.rewrite('/404'); }
@@ -13,6 +14,7 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
 const secret = String((env as unknown as { IDENTITY_VERIFICATION_SECRET?: string }).IDENTITY_VERIFICATION_SECRET ?? '');
 const pending = await openIdentityContinuationCookie(secret, Astro.cookies.get(IDENTITY_CONTINUATION_COOKIE)?.value);
 const error = Astro.url.searchParams.get('error') === 'invalid';
+const office = Astro.url.searchParams.get('error') === 'office';
 const waiting = Astro.url.searchParams.get('error') === 'waiting';
 const title = isChinese(locale) ? '继续操作' : 'Continue securely';
 const intro = isChinese(locale) ? '我们已向你的邮箱发送一次性验证码。请输入验证码以继续。' : 'We sent a one-time code to your email. Enter it to continue.';
@@ -26,7 +28,7 @@ const waitingText = isChinese(locale) ? '操作仍在安全处理中。请稍后
       <h1 class="font-display text-heading-sm font-semibold">{title}</h1>
       {error && <p class={`${noticeErr} mt-3`} role="alert">{invalid}</p>}
       {waiting && <p class={`${noticeErr} mt-3`} role="status">{waitingText}</p>}
-      {pending ? (
+      {office ? <p class={`${noticeErr} mt-3`} role="alert">{t(locale, 'identity.continue.office')}</p> : pending ? (
         <>
           <p class="mt-3 text-ink-muted">{intro}</p>
           <form method="post" action="/api/identity/continuation/complete" class="mt-6 space-y-4">

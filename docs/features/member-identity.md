@@ -32,6 +32,9 @@ name are the same person.
    needs its own proof, and an account that is newer than the record is not one. **My events**
    lists registrations with the confirmed address of the account, as before. If the name and
    email index is not up to date, the page asks for the same code again.
+   A guest who registers for a free event with such an address still gets the place: the registration is stored without a person,
+   and the review case is closed as `guest_registration`, because nobody asked for an account. See
+   [Signing up](registration.md#signing-up). Paid registrations and gifts stay in review.
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in

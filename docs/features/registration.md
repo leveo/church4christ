@@ -200,6 +200,23 @@ delete it. Templates never appear on the public site and nobody can register for
 The public page at `/register` lists the events that are open or in preview. Opening an
 event shows its details and its form.
 
+A guest without an account confirms the email address with a one-time code before the registration is stored. What happens
+then depends on the address:
+
+- **The church does not have it yet.** The guest gets an account and is signed in.
+- **It belongs to an account that can sign in.** The guest is signed in to that account.
+- **The church has it in another way**, for example because staff added or imported the person, from a visitor card, for a
+  household, or for a profile that is deactivated. The registration is stored with the name that was typed. The guest is
+  not signed in, gets no account, and is not linked to anybody. The confirmation email and its private link work as
+  usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
+
+In the third case a **paid event** cannot be finished online yet: the page says that the code was right and asks the guest to
+contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
+
+If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is
+full, or that not enough places are left for the group. If a place becomes free, the same code still works for a short
+time.
+
 ![The public list of events](../images/registration/public-list.png)
 
 ![An event page and its sign-up form](../images/registration/event-detail.png)
@@ -414,6 +431,19 @@ try again. Changes the registrant makes on their private page count too.
 
 **Going over the limit.** If a change would put the event or a ticket type over its limit, the
 page asks first. Press **Do it anyway** to go ahead.
+
+### May be somebody you know
+
+A registration that belongs to no person can show **May be somebody you know** under the contact, in the roster and in
+the detail panel. It means that the church has this email address in the campus of the registration, for a person or a
+household. It is not proof that it is the same person: families share addresses.
+
+- Press the name to open the profile. A deactivated profile is marked **Deactivated profile**.
+- There is no name when the address comes from a visitor card or from a group and the profile is not in People yet, or
+  when a deactivated profile is not shown in the campus you have selected.
+- Only staff who may open **People** see the hint. Somebody with a role on one event does not.
+- The site compares the addresses each time the page opens. It stores nothing and links nobody. If the address is corrected,
+  the hint changes too.
 
 ### Approval
 

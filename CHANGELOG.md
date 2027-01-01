@@ -12,6 +12,14 @@ than published to npm.
 
 ### Fixed
 
+- **Guests can register for a free event with an address that the church already has.** When staff had added or imported the
+  person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
+  right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,
+  a sign-in or a link to the known person, and the guest gets the usual confirmation. Staff who may open People see
+  **May be somebody you know** on it. If the event filled up in the meantime, the page says so. Paid events and gifts cannot be finished
+  online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
+  Operator impact: no database migration. Earlier tries were not stored; the
+  [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
 - **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
   or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
   queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
