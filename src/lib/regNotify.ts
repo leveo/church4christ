@@ -91,7 +91,12 @@ async function deliver(
   // The mail has the name and logo of the campus of the event and is logged there, whatever campus is selected and wherever
   // the registration is stored.
   const everywhere = unscopedDatabase(db);
-  const campusId = await everywhere.prepare('SELECT campus_id FROM reg_events WHERE id = ?1').bind(summary.event.id).first<number>('campus_id');
+  let campusId: number | null;
+  try {
+    campusId = await everywhere.prepare('SELECT campus_id FROM reg_events WHERE id = ?1').bind(summary.event.id).first<number>('campus_id');
+  } catch {
+    return false; // as when the mail could not be sent, so that the caller puts the old link back
+  }
   return sendEmail(env, scopeDatabase(everywhere, campusId), {
     to: summary.registration.email,
     toName: summary.registration.name,
@@ -351,7 +356,7 @@ export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now
 
 /** The reminder sweep's batch: at most this many registrations per run. Kept small because the daily run also
  *  carries the confirmation sweep and the serving/planning reminders, all inside the Workers Free plan's 1,000
- *  calls to Cloudflare services per invocation (~6 per reminder). Remaining reminders go out the next day. */
+ *  calls to Cloudflare services per invocation (~7 per reminder). Remaining reminders go out the next day. */
 export const REMINDER_SWEEP_LIMIT = 40;
 
 /**
