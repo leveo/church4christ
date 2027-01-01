@@ -2068,6 +2068,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.errPhoneFormat": "Hãy kiểm tra số điện thoại. Chỉ nhập +, mã quốc gia và số điện thoại, không nhập số máy lẻ, ví dụ +1 202 555 0147.",
   "groups.manage.members.errName": "Nhập tên có ít nhất một chữ cái hoặc chữ số.",
   "groups.manage.members.addFailed": "Chưa thêm ai. Hồ sơ này không còn ở cơ sở này nữa. Hãy tìm lại tên hoặc hỏi văn phòng hội thánh.",
+  "groups.manage.members.addLimit": "Bạn đã nhập nhiều người mới có email hoặc số điện thoại. Mục “{section}” vẫn dùng được. Để thêm người này với thông tin liên hệ này, hãy đợi một giờ rồi thử lại.",
   "groups.manage.members.notAdded.title": "Không thêm được người này vào nhóm.",
   "groups.manage.members.notAdded.unsent": "Không thể tạo hồ sơ người mới với thông tin liên hệ này. Văn phòng hội thánh chưa được thông báo về việc này.",
   "groups.manage.members.notAdded.todo": "Bạn có thể làm như sau:",

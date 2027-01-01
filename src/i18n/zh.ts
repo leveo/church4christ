@@ -2175,6 +2175,7 @@ export default {
   'groups.manage.members.errPhoneFormat': '请检查电话号码。只填写 +、国家代码和号码，不要填写分机号，例如 +1 202 555 0147。',
   'groups.manage.members.errName': '请输入姓名，至少包含一个文字或数字。',
   'groups.manage.members.addFailed': '没有添加任何人。本堂点已找不到此人的资料。请重新按姓名搜索，或联系教会办公室。',
+  'groups.manage.members.addLimit': '您已填写多位带有邮箱或电话的新成员。“{section}”仍可使用。如要用这些联系方式添加此人，请等待一小时后再试。',
   'groups.manage.members.notAdded.title': '未能将此人添加到小组。',
   'groups.manage.members.notAdded.unsent': '无法用这些联系方式建立新的人员资料。系统没有通知教会办公室。',
   'groups.manage.members.notAdded.todo': '您可以这样做：',

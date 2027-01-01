@@ -2069,6 +2069,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.errPhoneFormat': 'Semak nombor telefon. Masukkan hanya +, kod negara dan nombor itu, tanpa nombor sambungan, contohnya +1 202 555 0147.',
   'groups.manage.members.errName': 'Masukkan nama dengan sekurang-kurangnya satu huruf atau nombor.',
   'groups.manage.members.addFailed': 'Tiada sesiapa ditambahkan. Profil ini tidak lagi tersedia di kampus ini. Cari nama itu sekali lagi, atau hubungi pejabat gereja.',
+  'groups.manage.members.addLimit': 'Anda telah memasukkan ramai orang baharu dengan e-mel atau telefon. “{section}” masih boleh digunakan. Untuk menambahkan orang ini dengan butiran hubungan ini, tunggu satu jam, kemudian cuba lagi.',
   'groups.manage.members.notAdded.title': 'Orang ini tidak ditambahkan ke dalam kumpulan.',
   'groups.manage.members.notAdded.unsent': 'Rekod orang baharu tidak dapat dibuat dengan butiran hubungan ini. Pejabat gereja belum dimaklumkan tentang hal ini.',
   'groups.manage.members.notAdded.todo': 'Perkara yang boleh anda lakukan:',

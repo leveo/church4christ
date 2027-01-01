@@ -29,7 +29,7 @@ import {
   setMemberAdmin,
   canAddToGroup,
 } from '../../../../lib/groupDb';
-import { limitedGroupSearch } from '../../../../lib/groupSearchLimit';
+import { limitedGroupSearch, takeGroupContactAdd } from '../../../../lib/groupSearchLimit';
 import {
   listEventsForGroup,
   listUpcomingOccurrencesForGroup,
@@ -132,6 +132,7 @@ let eventErrors: Record<string, string> = {};
 let eventFailedId: string | null = null; // id whose event form failed ('' = the create form)
 let inlineErrors: Record<string, string> = {};
 let inlineNotAdded = false; // the contact details need a check, so nobody was added
+let inlineLimited = false; // too many new people with contact details in this hour, so nobody was added
 let addFailed = false; // the profile is gone or cannot be added, so nobody was added
 let alreadyDecided = false; // somebody else decided the other way before
 let specialErrors: Record<string, string> = {};
@@ -197,7 +198,9 @@ if (Astro.request.method === 'POST') {
     const parsed = parseInlineMemberForm(fd);
     if (!parsed.ok) inlineErrors = parsed.errors;
     else {
-      if (parsed.data.email || parsed.data.phone) {
+      if (!parsed.data.email && !parsed.data.phone) await addMemberInline(db, group.id, parsed.data);
+      else if (!await takeGroupContactAdd(Astro.locals.rawDb, { adderId: user.id, staff: hasAreaAccess(user, 'groups') })) inlineLimited = true;
+      else {
         // The group's own campus: under All campuses there is no selected one.
         const campusId = await db.prepare('SELECT campus_id FROM groups WHERE id = ?1').bind(group.id).first<number>('campus_id');
         if (campusId === null) throw new Error('group_identity_campus_required');
@@ -206,8 +209,8 @@ if (Astro.request.method === 'POST') {
         });
         // Anything but 'created' added nobody. Say so, and keep the form filled in.
         inlineNotAdded = result.status !== 'created';
-      } else await addMemberInline(db, group.id, parsed.data);
-      if (!inlineNotAdded) return savedRedirect();
+      }
+      if (!inlineNotAdded && !inlineLimited) return savedRedirect();
     }
   } else if (action === 'remove-member') {
     const memberId = idOf(fd.get('member_id'));
@@ -352,7 +355,7 @@ const ev = echoing
       };
 
 // Inline add-member echo.
-const inlineEchoing = postFd !== null && (inlineNotAdded || Object.keys(inlineErrors).length > 0);
+const inlineEchoing = postFd !== null && (inlineNotAdded || inlineLimited || Object.keys(inlineErrors).length > 0);
 const gi = (n: string) => (inlineEchoing ? String(postFd?.get(n) ?? '') : '');
 
 const INLINE_LABELS = {
@@ -396,6 +399,14 @@ const maxFileMb = String(MAX_GROUP_FILE_BYTES / (1024 * 1024));
             <li>{t(locale, INLINE_LABELS[name])}: {t(locale, inlineErrors[name])}</li>
           ))}
         </ul>
+        <p class="mt-3"><a href="#new-person-form" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
+      </div>
+    )}
+    {inlineLimited && (
+      <div class={`mt-4 ${noticeErr}`} role="alert" data-add-limit>
+        <p class="font-semibold">{t(locale, 'groups.manage.members.notAdded.title')}</p>
+        <p class="mt-1">{t(locale, 'groups.manage.members.addLimit', { section: t(locale, 'groups.manage.members.searchTitle') })}</p>
+        <p class="mt-1">{t(locale, 'groups.manage.members.notAdded.nameOnly')}</p>
         <p class="mt-3"><a href="#new-person-form" class="font-semibold underline">{t(locale, 'groups.manage.members.notAdded.jump')}</a></p>
       </div>
     )}

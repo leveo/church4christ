@@ -33,15 +33,21 @@ function connection(address: string | null): string {
 }
 
 /**
- * Count one try in the current ten-minute window of the shared limiter table. Returns null
- * when `limit` is used up, otherwise a function that gives the try back.
+ * Count one try in the current ten-minute window of the shared limiter table, or in the
+ * current full hour with `hourly`. Returns null when `limit` is used up, otherwise a function
+ * that gives the try back.
  */
 export async function takeTry(
   db: AppDb,
-  input: { secret: string; scope: Array<string | number>; limit: number; now?: string },
+  input: { secret: string; scope: Array<string | number>; limit: number; hourly?: boolean; now?: string },
 ): Promise<(() => Promise<void>) | null> {
   const clock = clockParts(input.now);
   if (!clock) throw new Error('invalid_time');
+  if (input.hourly) {
+    // The table wants the end 48 hours after the start, so both move to the full hour.
+    clock.window = `${clock.window.slice(0, 14)}00:00`;
+    clock.expires = `${clock.expires.slice(0, 14)}00:00`;
+  }
   const bucket = await keyedHash(input.secret, input.scope.join('\0'));
   // The table does not store zero, so a row holds one more than the tries in use. A
   // first try can then be given back too, in one statement that needs no lock.

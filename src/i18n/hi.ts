@@ -2071,6 +2071,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.errPhoneFormat': 'फ़ोन नंबर जाँचें। केवल +, देश कोड और नंबर लिखें, एक्सटेंशन न लिखें, जैसे +1 202 555 0147।',
   'groups.manage.members.errName': 'ऐसा नाम लिखें जिसमें कम से कम एक अक्षर या अंक हो।',
   'groups.manage.members.addFailed': 'किसी को नहीं जोड़ा गया। यह प्रोफ़ाइल अब इस शाखा में उपलब्ध नहीं है। नाम फिर से खोजें या चर्च कार्यालय से पूछें।',
+  'groups.manage.members.addLimit': 'आपने ईमेल या फ़ोन के साथ बहुत से नए लोग भरे हैं। “{section}” अब भी काम करता है। इस व्यक्ति को इन संपर्क विवरणों के साथ जोड़ने के लिए एक घंटा रुकें और फिर कोशिश करें।',
   'groups.manage.members.notAdded.title': 'इस व्यक्ति को समूह में नहीं जोड़ा गया।',
   'groups.manage.members.notAdded.unsent': 'इन संपर्क विवरणों से नया व्यक्ति नहीं बनाया जा सका। चर्च कार्यालय को इसकी सूचना नहीं दी गई है।',
   'groups.manage.members.notAdded.todo': 'आप यह कर सकते हैं:',

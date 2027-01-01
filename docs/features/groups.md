@@ -65,6 +65,9 @@ why or show anything about anybody else, and staff are not notified. The group a
 A phone number without its country code is not accepted. The form says so next to the number and keeps what was
 typed.
 
+After 30 new people with an email or phone number within an hour, counted over all groups, a group admin waits up to
+an hour, adds the person by name only, or adds an existing person by search; for staff who manage groups the number is 300.
+
 **What the office can do.** The search on the group page finds only people who are **active** in the campus of the
 group. Two kinds of profile are therefore left out.
 

@@ -2069,6 +2069,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.errPhoneFormat": "電話番号を確認してください。内線番号は付けず、+、国番号、電話番号だけを入力してください（例：+1 202 555 0147）。",
   "groups.manage.members.errName": "文字または数字を1つ以上含む名前を入力してください。",
   "groups.manage.members.addFailed": "誰も追加されませんでした。このプロフィールは、このキャンパスでは利用できなくなっています。もう一度名前で検索するか、教会の事務所に問い合わせてください。",
+  "groups.manage.members.addLimit": "メールアドレスや電話番号のある新しい人の入力回数が多くなっています。「{section}」は引き続き使えます。この連絡先でこの人を追加するには、1時間待ってから、もう一度お試しください。",
   "groups.manage.members.notAdded.title": "この人をグループに追加できませんでした。",
   "groups.manage.members.notAdded.unsent": "この連絡先では新しい人を登録できませんでした。教会の事務所には通知されていません。",
   "groups.manage.members.notAdded.todo": "次の方法をお試しください。",

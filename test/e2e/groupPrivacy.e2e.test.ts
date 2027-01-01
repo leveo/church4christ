@@ -82,9 +82,9 @@ it.each([
 }, 30_000);
 
 it.each([
-  ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com'],
-  ['admin page', '/admin/groups/1', 1, 'admin@example.com'],
-])('asks to wait after many searches on the %s', async (_name, path, id, email) => {
+  ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com', '/en/groups/2/manage', 6, 'faithful.wang@example.com'],
+  ['admin page', '/admin/groups/1', 1, 'admin@example.com', '/admin/groups/1', 11, 'lydia.kwan@example.com'],
+])('asks one person to wait after many searches on the %s', async (_name, path, id, email, otherPath, otherId, otherEmail) => {
   const who = await session(id, email);
   const { db, end } = openDb(env);
   const wait = 'You have searched many times.';
@@ -97,11 +97,76 @@ it.each([
     const body = await search();
     expect(body).toContain(wait);
     expect(body).not.toContain('Esther Lin');
+    // Somebody else still searches.
+    expect(await (await get(`${otherPath}?q=esther`, await session(otherId, otherEmail))).text()).toContain('e***@example.com');
   } finally {
     await db.prepare('DELETE FROM newcomer_rate_limits').run();
     await end();
   }
 });
+
+it('asks one leader to wait after many new people with contact details, over all groups', async () => {
+  const ben = await session(8, 'ben.wu@example.com');
+  const { db, end } = openDb(env);
+  const limited = 'data-add-limit';
+  const add = async (who: Record<string, string>, email: string, phone = '', group = 1, locale = 'en') => {
+    const res = await post(`/${locale}/groups/${group}/manage`, new URLSearchParams({
+      action: 'add-inline', first_name: 'Limit', last_name: 'Example', email, phone,
+    }).toString(), who);
+    return { status: res.status, body: await res.text() };
+  };
+  const counts = async () => (await db.prepare('SELECT attempts FROM newcomer_rate_limits').all<{ attempts: number }>()).results.map((row) => Number(row.attempts));
+  const members = async () => Number(await db.prepare("SELECT COUNT(*) AS n FROM group_members WHERE lower(display_name)='limit example'").first('n'));
+  const fill = (attempts: number) => db.prepare('UPDATE newcomer_rate_limits SET attempts=?1').bind(attempts).run();
+  try {
+    await db.prepare('DELETE FROM newcomer_rate_limits').run();
+    await db.prepare("INSERT INTO group_members (id,group_id,person_id,display_name,is_admin) VALUES (9902,2,8,'Ben Wu',1)").run();
+    // By name only, and a form with a mistake, are not counted. An email, a phone and a refused add are.
+    expect((await add(ben, '')).status).toBe(303);
+    expect((await add(ben, 'no-address')).status).toBe(200);
+    expect(await counts()).toEqual([]);
+    expect((await add(ben, 'limit.one@example.test')).status).toBe(303);
+    expect((await add(ben, '', '+12025550161', 2)).status).toBe(303);
+    expect((await add(ben, 'limit.one@example.test')).body).toContain('data-not-added');
+    expect(await counts()).toEqual([4]); // a row holds one more than it counts
+
+    await fill(30);
+    expect((await add(ben, 'limit.two@example.test')).status).toBe(303);
+    const before = await members();
+    // The same page for an address that is in use and for one that is not, in every group.
+    for (const [email, phone, group] of [['limit.one@example.test', '', 1], ['limit.three@example.test', '', 2], ['', '+12025550162', 1]] as const) {
+      const { status, body } = await add(ben, email, phone, group);
+      expect(status).toBe(200);
+      expect(body).toContain(limited);
+      expect(body).toContain('This person was not added to the group.');
+      expect(body).toContain('“Add an existing person” still works.');
+      expect(body).toContain('add them by name only');
+      expect(body).not.toContain('data-not-added');
+      for (const [name, value] of [['first_name', 'Limit'], ['last_name', 'Example'], ['email', email], ['phone', phone]]) {
+        if (value) expect(body).toContain(`name="${name}" value="${value}"`);
+      }
+    }
+    expect((await add(ben, 'limit.three@example.test', '', 1, 'zh')).body).toContain('请等待一小时后再试');
+    expect(await members()).toBe(before);
+
+    // What the page says still works, does; and another leader is not affected.
+    expect((await add(ben, '')).status).toBe(303);
+    expect(await (await get('/en/groups/1/manage?q=esther', ben)).text()).toContain('Esther Lin');
+    expect((await add(await session(6, 'faithful.wang@example.com'), 'limit.four@example.test', '', 2)).status).toBe(303);
+
+    // Staff who manage groups go on far beyond the number of a leader.
+    await db.prepare('DELETE FROM newcomer_rate_limits').run();
+    const staff = await session(11, 'lydia.kwan@example.com');
+    expect((await add(staff, 'limit.five@example.test')).status).toBe(303);
+    await fill(300);
+    expect((await add(staff, 'limit.six@example.test')).status).toBe(303);
+    expect((await add(staff, 'limit.seven@example.test')).body).toContain(limited);
+  } finally {
+    await db.prepare('DELETE FROM newcomer_rate_limits').run();
+    await db.prepare('DELETE FROM group_members WHERE id=9902').run();
+    await end();
+  }
+}, 30_000);
 
 it('closes the signed-in attendance sheet of a deleted group', async () => {
   const who = await session(8, 'ben.wu@example.com');

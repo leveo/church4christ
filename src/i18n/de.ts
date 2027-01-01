@@ -2069,6 +2069,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'groups.manage.members.errPhoneFormat': 'Prüfe die Telefonnummer. Gib nur +, die Landesvorwahl und die Nummer ein, ohne Durchwahl, zum Beispiel +1 202 555 0147.',
   'groups.manage.members.errName': 'Gib einen Namen mit mindestens einem Buchstaben oder einer Ziffer ein.',
   'groups.manage.members.addFailed': 'Es wurde niemand hinzugefügt. Dieses Profil ist an diesem Standort nicht mehr verfügbar. Suche den Namen noch einmal oder frage das Gemeindebüro.',
+  'groups.manage.members.addLimit': 'Du hast viele neue Personen mit E-Mail-Adresse oder Telefonnummer eingegeben. „{section}“ funktioniert weiterhin. Um diese Person mit diesen Kontaktdaten hinzuzufügen, warte eine Stunde und versuche es erneut.',
   'groups.manage.members.notAdded.title': 'Diese Person wurde nicht zur Gruppe hinzugefügt.',
   'groups.manage.members.notAdded.unsent': 'Mit diesen Kontaktdaten konnte keine neue Person angelegt werden. Das Gemeindebüro wurde darüber nicht informiert.',
   'groups.manage.members.notAdded.todo': 'Das kannst du tun:',

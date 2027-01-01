@@ -2070,6 +2070,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.errPhoneFormat": "Vérifiez le numéro de téléphone. Saisissez seulement +, l’indicatif du pays et le numéro, sans numéro de poste, par exemple +1 202 555 0147.",
   "groups.manage.members.errName": "Saisissez un nom contenant au moins une lettre ou un chiffre.",
   "groups.manage.members.addFailed": "Personne n’a été ajouté. Ce profil n’est plus disponible sur ce site. Cherchez de nouveau le nom ou adressez-vous au secrétariat de l’église.",
+  "groups.manage.members.addLimit": "Vous avez saisi beaucoup de nouvelles personnes avec une adresse e-mail ou un téléphone. « {section} » fonctionne toujours. Pour ajouter cette personne avec ces coordonnées, attendez une heure, puis réessayez.",
   "groups.manage.members.notAdded.title": "Cette personne n’a pas été ajoutée au groupe.",
   "groups.manage.members.notAdded.unsent": "Impossible de créer une nouvelle personne avec ces coordonnées. Le secrétariat de l’église n’en a pas été informé.",
   "groups.manage.members.notAdded.todo": "Ce que vous pouvez faire :",

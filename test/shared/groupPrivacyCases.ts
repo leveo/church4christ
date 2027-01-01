@@ -7,7 +7,7 @@ import { todayInTz } from '../../src/lib/dates';
 import { createAttendanceToken, verifyAttendanceToken } from '../../src/lib/groupAttendance';
 import { canAddToGroup, searchPeopleForGroup, shortEmail } from '../../src/lib/groupDb';
 import { getOccurrenceWithEvent } from '../../src/lib/groupEventDb';
-import { GROUP_SEARCHES, limitedGroupSearch } from '../../src/lib/groupSearchLimit';
+import { GROUP_CONTACT_ADDS, GROUP_SEARCHES, limitedGroupSearch, STAFF_CONTACT_ADDS, takeGroupContactAdd } from '../../src/lib/groupSearchLimit';
 
 const GROUP = 8800;
 const NORTH = 8899; // a group in campus 2
@@ -165,6 +165,22 @@ export function groupPrivacyCases(open: () => AppDb) {
       }
     });
   });
+
+  it.each([['a leader', false, GROUP_CONTACT_ADDS], ['staff', true, STAFF_CONTACT_ADDS]])(
+    'counts the new people with contact details of %s for a full hour', async (_name, staff, limit) => {
+      const at = (now: string, adderId = LEADER) => takeGroupContactAdd(open(), { adderId, staff, now });
+      const clean = () => run(`DELETE FROM newcomer_rate_limits WHERE window_start LIKE '2031-01-0%'`);
+      await clean();
+      try {
+        // Across ten-minute windows and, for the end of the row, across midnight.
+        for (let i = 0; i < limit; i += 1) expect(await at(`2031-01-05 23:${i % 2 ? '59:59' : '00:00'}`), String(i)).toBe(true);
+        expect(await at('2031-01-05 23:30:00')).toBe(false);
+        expect(await at('2031-01-05 23:30:00', 8802)).toBe(true);
+        expect(await at('2031-01-06 00:00:00')).toBe(true);
+      } finally {
+        await clean();
+      }
+    }, 30_000);
 
   describe('owner of an attendance link', () => {
     const link = async () => {

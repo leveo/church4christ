@@ -2070,6 +2070,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "groups.manage.members.errPhoneFormat": "Periksa nomor telepon. Masukkan hanya +, kode negara, dan nomornya, tanpa nomor ekstensi, misalnya +1 202 555 0147.",
   "groups.manage.members.errName": "Masukkan nama dengan setidaknya satu huruf atau angka.",
   "groups.manage.members.addFailed": "Tidak ada yang ditambahkan. Profil ini tidak lagi tersedia di kampus ini. Cari namanya lagi, atau hubungi kantor gereja.",
+  "groups.manage.members.addLimit": "Anda sudah memasukkan banyak orang baru dengan email atau telepon. “{section}” tetap dapat digunakan. Untuk menambahkan orang ini dengan kontak tersebut, tunggu satu jam, lalu coba lagi.",
   "groups.manage.members.notAdded.title": "Orang ini tidak ditambahkan ke kelompok.",
   "groups.manage.members.notAdded.unsent": "Data orang baru tidak dapat dibuat dengan kontak ini. Kantor gereja belum diberi tahu tentang hal ini.",
   "groups.manage.members.notAdded.todo": "Yang dapat Anda lakukan:",
