@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
+import { addDays, todayInTz } from '../../src/lib/dates';
 import { openDb } from '../../src/lib/dbProvider';
 import { attendanceModulesBody } from './attendanceHelpers';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
@@ -118,6 +119,73 @@ describe('email and phone on /profile/[id]', () => {
     expect(await shows()).toBe(false);
     await run('INSERT INTO team_members (team_id, person_id) VALUES (1, 90)');
     expect(await shows()).toBe(true);
+  });
+});
+
+describe('contact details for each reason, in two campuses', () => {
+  // Sarah leads team 1 in the main campus and team 86 in the north. Every person is in both campuses.
+  const PEOPLE = [[86, 'applicant'], [87, 'assigned'], [88, 'declined'], [89, 'past']] as const;
+  const today = todayInTz();
+  const clean = [
+    'DELETE FROM roster_assignments WHERE person_id BETWEEN 86 AND 89', 'DELETE FROM team_applications WHERE person_id BETWEEN 86 AND 89',
+    'DELETE FROM plans WHERE id BETWEEN 860 AND 863', 'DELETE FROM service_types WHERE id IN (860, 861)', 'DELETE FROM positions WHERE id IN (860, 861)',
+    'DELETE FROM team_members WHERE team_id = 86', 'DELETE FROM teams WHERE id = 86',
+    'DELETE FROM campus_memberships WHERE person_id BETWEEN 86 AND 89 OR (campus_id = 2 AND person_id = 3)', 'DELETE FROM people WHERE id BETWEEN 86 AND 89',
+    'UPDATE campuses SET active = 0 WHERE id = 2',
+  ];
+  // The team, position, service type and plans of one campus, and how the people belong to them.
+  const links = (campus: number, team: number, base: number) => [
+    `INSERT INTO positions (id, campus_id, team_id) VALUES (${base}, ${campus}, ${team})`,
+    `INSERT INTO service_types (id, campus_id) VALUES (${base}, ${campus})`,
+    `INSERT INTO plans (id, campus_id, service_type_id, plan_date) VALUES (${base}, ${campus}, ${base}, '${addDays(today, 7)}'), (${base + 2}, ${campus}, ${base}, '${addDays(today, -7)}')`,
+    `INSERT INTO team_applications (campus_id, team_id, person_id) VALUES (${campus}, ${team}, 86)`,
+    `INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status) VALUES
+      (${campus}, ${base}, ${base}, 87, 'U'), (${campus}, ${base}, ${base}, 88, 'D'), (${campus}, ${base + 2}, ${base}, 89, 'C')`,
+  ];
+  const shown = async (who: Record<string, string>, campus = '') => {
+    const cookie = `${who.cookie}${campus ? `; c4c_campus=${campus}` : ''}`;
+    const found: string[] = [];
+    for (const [id, name] of PEOPLE) {
+      const res = await get(`/en/profile/${id}`, { cookie });
+      expect(res.status, name).toBe(200);
+      const body = await res.text();
+      expect(body.includes(`+1 202 555 08${id}`), name).toBe(body.includes(`${name}@example.test`));
+      if (body.includes(`${name}@example.test`)) found.push(name);
+    }
+    return found;
+  };
+
+  beforeAll(() => run(
+    "INSERT INTO campuses (id, slug, name) VALUES (2, 'north', 'North') ON CONFLICT (id) DO UPDATE SET active = 1",
+    ...PEOPLE.map(([id, name]) => `INSERT INTO people (id, display_name, email, phone) VALUES (${id}, 'Case ${name}', '${name}@example.test', '+1 202 555 08${id}')`),
+    'INSERT INTO campus_memberships (campus_id, person_id, active) SELECT 2, id, 1 FROM people WHERE id = 3 OR id BETWEEN 86 AND 89',
+    'INSERT INTO teams (id, campus_id) VALUES (86, 2)',
+    'INSERT INTO team_members (campus_id, team_id, person_id, is_leader) VALUES (2, 86, 3, 1)',
+  ));
+  afterAll(() => run(...clean));
+
+  it('shows an applicant and an assigned person to the leader, in the campus of the team', async () => {
+    const leader = await as('leader of this team');
+    expect(await shown(leader, 'main')).toEqual([]);
+    await run(...links(1, 1, 860));
+    expect(await shown(leader, 'main')).toEqual(['applicant', 'assigned']);
+    expect(await shown(leader, 'north')).toEqual([]);
+    expect(await shown(await as('leader of another team'))).toEqual([]);
+    await run(...links(2, 86, 861));
+    await run('DELETE FROM team_applications WHERE campus_id = 1 AND person_id = 86');
+    expect(await shown(leader, 'north')).toEqual(['applicant', 'assigned']);
+    expect(await shown(leader, 'main')).toEqual(['assigned']);
+  });
+
+  it('ends for a former leader in the same session', async () => {
+    const who = await as('leader of this team');
+    const cookie = `${who.cookie}; c4c_campus=north`;
+    expect(await shown(who, 'north')).toEqual(['applicant', 'assigned']);
+    await run('UPDATE team_members SET is_leader = 0 WHERE team_id = 86 AND person_id = 3');
+    expect((await get('/en/profile/87', { cookie })).status).toBe(403);
+    expect((await post('/en/profile/87', '_action=invite&team_id=86', { cookie })).status).toBe(403);
+    // Still a leader in the main campus, and there only for the people of that team.
+    expect(await shown(who, 'main')).toEqual(['assigned']);
   });
 });
 

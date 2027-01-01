@@ -236,6 +236,12 @@ describe('a new ministry', () => {
   });
 });
 
+/** The worker counts by the real clock. Close to the end of an hour, wait for the next one. */
+async function insideOneHour() {
+  const left = 3_600_000 - (Date.now() % 3_600_000);
+  if (left < 15_000) await new Promise((resolve) => setTimeout(resolve, left + 100));
+}
+
 describe('inviting', () => {
   const fromProfile = async (login: Login, person: number, team = 1, extra = '') =>
     post(`/en/profile/${person}`, `_action=invite&team_id=${team}${extra}`, await as(login));
@@ -312,6 +318,7 @@ describe('inviting', () => {
   });
 
   it('asks a sender to wait and keeps the chosen team', async () => {
+    await insideOneHour();
     await run(`INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (3, 1, 3, 1) ON CONFLICT (team_id, person_id) DO UPDATE SET is_leader = 1`,
       `INSERT INTO person_interests (person_id, category) SELECT ${ADA}, category FROM ministries WHERE id = (SELECT ministry_id FROM teams WHERE id = 3) ON CONFLICT DO NOTHING`);
     try {
@@ -338,5 +345,5 @@ describe('inviting', () => {
     } finally {
       await run('DELETE FROM team_members WHERE team_id = 3 AND person_id = 3');
     }
-  });
+  }, 30_000);
 });
