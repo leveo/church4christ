@@ -12,6 +12,12 @@ async function session(id: number, email: string) {
   return { cookie: `${SESSION_COOKIE}=${await mintSession(secret, { id, email, sessionEpoch: 0 })}` };
 }
 
+/** The worker counts by the real clock. Close to the end of a ten-minute window, wait for the next one. */
+async function insideOneWindow() {
+  const left = 600_000 - (Date.now() % 600_000);
+  if (left < 12_000) await new Promise((resolve) => setTimeout(resolve, left + 100));
+}
+
 // Ben (8) leads group 1. Esther (9) and Faithful (6) are not in it.
 it.each([
   ['manage page', '/en/groups/1/manage', 8, 'ben.wu@example.com', 'No matching people.'],
@@ -89,6 +95,7 @@ it.each([
   const { db, end } = openDb(env);
   const wait = 'You have searched many times.';
   const search = async () => (await get(`${path}?q=esther`, who)).text();
+  await insideOneWindow();
   try {
     await db.prepare('DELETE FROM newcomer_rate_limits').run();
     expect(await search()).not.toContain(wait);
@@ -103,7 +110,7 @@ it.each([
     await db.prepare('DELETE FROM newcomer_rate_limits').run();
     await end();
   }
-});
+}, 30_000);
 
 it('asks one leader to wait after many new people with contact details, over all groups', async () => {
   const ben = await session(8, 'ben.wu@example.com');
@@ -118,6 +125,7 @@ it('asks one leader to wait after many new people with contact details, over all
   const counts = async () => (await db.prepare('SELECT attempts FROM newcomer_rate_limits').all<{ attempts: number }>()).results.map((row) => Number(row.attempts));
   const members = async () => Number(await db.prepare("SELECT COUNT(*) AS n FROM group_members WHERE lower(display_name)='limit example'").first('n'));
   const fill = (attempts: number) => db.prepare('UPDATE newcomer_rate_limits SET attempts=?1').bind(attempts).run();
+  await insideOneWindow();
   try {
     await db.prepare('DELETE FROM newcomer_rate_limits').run();
     await db.prepare("INSERT INTO group_members (id,group_id,person_id,display_name,is_admin) VALUES (9902,2,8,'Ben Wu',1)").run();
