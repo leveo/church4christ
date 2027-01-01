@@ -1742,15 +1742,18 @@ ORDER BY 1, 2, 3, 4, 5;
 
 **There is nothing to do only if both queries return no rows.** A single member outside the campus can also be somebody who moved
 away: remove them on the page of the team, or add them to the campus. But if most members of a team are listed, or the team itself is,
-then the ministry or the team was stored in the wrong campus. In that case do not remove people or positions. Go on with step 3.
+then the ministry or the team was stored in the wrong campus. And if the second query lists `team of another campus`, compare the team
+and the service type: either of them can be the wrong one. Whenever a ministry, a team or a service type was stored in the wrong
+campus, do not remove people or positions. Go on with step 3, also if the ministry itself is right already.
 
 *Step 3: move a ministry to its campus.* Do this for one ministry at a time, and only when you are sure where it belongs. In the
-examples, replace `12` with the number of the ministry and `2` with the number of the right campus. Look first at the service types
+examples, replace `12` with the number of the ministry and `2` with the number of its right campus. Look first at the service types
 that its positions are used on and that are in another campus:
 
 ```sql
 -- list-ministry-service-types
-SELECT st.id AS service_type_id, st.campus_id AS stored_campus,
+SELECT st.id AS service_type_id, (SELECT MIN(n.name) FROM service_type_i18n n WHERE n.service_type_id = st.id AND n.locale = 'en') AS name,
+       st.campus_id AS stored_campus,
        (SELECT COUNT(*) FROM bulletins x WHERE x.service_type_id = st.id) AS bulletins,
        (SELECT COUNT(*) FROM sermons x WHERE x.service_type_id = st.id) AS sermons,
        (SELECT COUNT(*) FROM service_attendance x WHERE x.service_type_id = st.id) AS attendance,
@@ -1766,8 +1769,9 @@ WHERE st.campus_id <> 2 AND st.id IN (SELECT p.service_type_id FROM plans p JOIN
 ORDER BY st.id;
 ```
 
-If it returns no row, or only zeros in every column after `stored_campus`, run the statements below. They move the ministry, its teams
-and positions, and those service types. Running them again changes nothing:
+Go on if it returns no row, or if every listed service type really belongs to campus `2` and has only zeros after `stored_campus`.
+Replace `34` in the statements with the numbers of these service types, for example `34, 35`, or with `0` if there are none. The
+statements move the ministry, its teams and positions, and these service types. Running them again changes nothing:
 
 ```sql
 -- move-ministry-to-campus
@@ -1783,7 +1787,8 @@ WHERE position_id IN (SELECT pos.id FROM positions pos JOIN teams tm ON tm.id = 
 UPDATE team_applications SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
 WHERE team_id IN (SELECT tm.id FROM teams tm WHERE tm.ministry_id = 12);
 UPDATE service_types SET campus_id = (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12)
-WHERE id IN (SELECT p.service_type_id FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
+WHERE id IN (34)
+  AND id IN (SELECT p.service_type_id FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
   JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id WHERE tm.ministry_id = 12)
   AND NOT EXISTS (SELECT 1 FROM bulletins x WHERE x.service_type_id = service_types.id)
   AND NOT EXISTS (SELECT 1 FROM sermons x WHERE x.service_type_id = service_types.id)
@@ -1796,20 +1801,24 @@ WHERE id IN (SELECT p.service_type_id FROM plans p JOIN plan_positions pp ON pp.
                   WHERE p.service_type_id = service_types.id
                     AND tm.campus_id <> (SELECT mi.campus_id FROM ministries mi WHERE mi.id = 12));
 UPDATE service_type_i18n SET campus_id = (SELECT st.campus_id FROM service_types st WHERE st.id = service_type_i18n.service_type_id)
-WHERE service_type_id IN (SELECT p.service_type_id FROM plans p JOIN plan_positions pp ON pp.plan_id = p.id
-  JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id WHERE tm.ministry_id = 12);
+WHERE service_type_id IN (34);
 ```
 
-If a column is not zero, stop: these statements do not move that service type, because its bulletins, sermons, attendance, check-in
-links and newcomer cards belong to its campus too, or other teams use it. After moving only the ministry, nobody new could be assigned
-to the dates of that service type. So:
+Otherwise stop. The statements do not move a service type whose bulletins, sermons, attendance, check-in links or newcomer cards belong
+to its campus too, or that other teams use. If you moved only the ministry, nobody new could be assigned to the dates of that service
+type. So:
 
-- If the other teams belong to the new campus as well, run the statements for their ministries too, in the same file. The service type
-  moves with the last one.
-- Otherwise select the right campus and create a service type there. Then run the statements for the ministry, create the dates of
-  the new service type, and set the needed positions there. People on the old dates stay there, and can answer or be removed.
+- If only `other_teams` is not zero, and these teams have ministries that belong to campus `2` as well: run the query above for each of
+  these ministries first. If nothing else stands in the way, put the statements for all of them into one file, each with the numbers of
+  the service types. A shared service type moves with the last ministry.
+- In all other cases, also if the service type is right where it is, select the right campus and create a service type there. Then run
+  the statements for the ministry without the old service type, create the dates of the new one, and set the needed positions there.
+  People on the old dates stay there, and can answer or be removed.
 
-A team without a ministry cannot be moved this way. Create it again in the right campus, add its members, and archive the old one.
+A team without a ministry cannot be moved this way. If the team is wrong, create it again in the right campus, add its members, and
+archive the old one. If its service type is wrong, create that again in the right campus.
+
+Events in **Planning** that are linked to a date do not move with it. Run the query for them below before and after this step.
 
 *Step 4: correct the dates.* Run these statements in this order. They change only the campus of the entries from the second query,
 and running them again changes nothing:
@@ -1827,7 +1836,7 @@ WHERE campus_id <> (SELECT tm.campus_id FROM teams tm WHERE tm.id = team_members
 ```
 
 Then run both queries again. In the second one, only entries of the kind `team of another campus` can be left: a position of one campus
-on a date of another. New dates do not copy such positions. If the campus of the team is wrong, go back to step 3. Only if the position
+on a date of another. New dates do not copy such positions. If the campus of the team or of the service type is wrong, go back to step 3. Only if the position
 really does not belong on that date, open the plan with **All campuses** selected, remove the people there, and schedule them on a
 plan of their own campus. This includes people who declined, because they count as people too. After that, this statement removes the
 position from that one date. Replace `56` with the `plan_id` and `78` with the `position_id` from the list:
@@ -1842,6 +1851,8 @@ WHERE plan_id = 56 AND position_id = 78
               WHERE p.id = plan_positions.plan_id AND st.id = p.service_type_id
                 AND pos.id = plan_positions.position_id AND tm.id = pos.team_id
                 AND tm.campus_id <> st.campus_id AND pos.campus_id = tm.campus_id
+                AND EXISTS (SELECT 1 FROM plans q JOIN plan_positions qp ON qp.plan_id = q.id JOIN positions qo ON qo.id = qp.position_id
+                              JOIN teams qt ON qt.id = qo.team_id WHERE q.service_type_id = st.id AND qt.campus_id = st.campus_id)
                 AND NOT EXISTS (SELECT 1 FROM ministries mi WHERE mi.id = tm.ministry_id AND mi.campus_id <> tm.campus_id)
                 AND EXISTS (SELECT 1 FROM team_members own JOIN campus_memberships cm ON cm.person_id = own.person_id
                             WHERE own.team_id = tm.id AND cm.campus_id = tm.campus_id AND cm.active = 1)
@@ -1851,11 +1862,13 @@ WHERE plan_id = 56 AND position_id = 78
                                                   WHERE cm.person_id = own.person_id AND cm.campus_id = tm.campus_id AND cm.active = 1)));
 ```
 
-It removes nothing while the position has people on that date, while the first query still lists its team, or while the team has no
-member of its campus. Also look at the upcoming plans, because a position can have more people than it needs.
+It removes nothing while the position has people on that date, while the first query still lists its team, while the team has no member
+of its campus, or while no team of the campus of the service type is needed on any of its dates: then the service type is probably the
+wrong one. Also look at the upcoming plans, because a position can have more people than it needs.
 
 *Two more things to look at.* Assignments whose position is not needed on that date (any more) are not shown on the page of the plan.
-This query lists them. Add the position on the page of the plan, and the people appear there and can be kept or removed:
+This query lists them. Add the position on the page of the plan, and the people appear there and can be kept or removed. The page offers
+only positions of teams that are not archived and are in the campus of the service type:
 
 ```sql
 -- list-assignments-without-position

@@ -48,7 +48,7 @@ if (Astro.request.method === 'POST') {
     } else if (!anyName) {
       errorKey = 'errors.required';
     } else {
-      const id = await createTeam(target.db ?? db, { ministryId, nameEn: nameEn || anyName, nameZh: nameZh || null, extraNames });
+      const id = await createTeam(ministryId === null ? target.db ?? db : db, { ministryId, nameEn: nameEn || anyName, nameZh: nameZh || null, extraNames });
       if (id !== null) return Astro.redirect(localePath(locale, `/serve/teams/${id}`), 303);
       errorKey = 'errors.invalidOption'; // the ministry was removed, or belongs to another campus
     }

@@ -41,7 +41,7 @@ if (Astro.request.method === 'POST') {
   const extraNames = extraLocalePosted(fd, 'name');
   // The English row is the final fallback: use the first language that has a name.
   const nameEn = String(fd.get('name_en') ?? '').trim() || nameZh || Object.values(extraNames).find(Boolean) || '';
-  const id = action === 'save' ? idOf(fd.get('id')) : null;
+  const id = (action === 'save' && idOf(fd.get('id'))) || null;
   if (id === null && target.choices) {
     refused = fd;
     Astro.response.status = 409;

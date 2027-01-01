@@ -6,7 +6,7 @@ import guide from '../../docs/upgrade.md?raw';
 import { listServeReport } from '../../src/lib/adminOverviewDb';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { createMinistryFromWizard, type MinistryWizardInput } from '../../src/lib/ministryDb';
+import { createMinistryFromWizard, updateMinistryBasics, type MinistryWizardInput } from '../../src/lib/ministryDb';
 import { CampusRequiredError } from '../../src/lib/staffCampus';
 import {
   assignPerson, claimOpenSlot, createPlan, ensureWeeklyPlans, getAssignmentPositionId, getPlan, getTeamAvailability, listAssignable, listOpenSlotsForPerson,
@@ -233,6 +233,15 @@ export function servingCampusCases(getDb: () => AppDb) {
       expect(await names()).toEqual(saved);
     });
 
+    it('a ministry is edited in its own campus', async () => {
+      const id = (await createMinistryFromWizard(campus(2), { ...wizard(`Edited ${next}`, null), frequency: 'irregular' }))!;
+      await updateMinistryBasics(getDb(), id, {
+        name_en: 'Edited', name_zh: '', category: 'care', icon: '', intro_en: null, intro_zh: null, leader_person_id: null, extra: { names: { es: 'Editado' } },
+      });
+      expect(await rows(`SELECT DISTINCT campus_id FROM ministry_i18n WHERE ministry_id = ${id}`)).toEqual([{ campus_id: 2 }]);
+      expect(await one(`SELECT COUNT(*) AS n FROM ministry_i18n WHERE ministry_id = ${id} AND locale = 'es'`)).toBe(1);
+    });
+
     it('a ministry and its dates are complete in the chosen campus, and two campuses can use one name', async () => {
       const leader = (next += 100) + 1;
       await addPerson(leader, 2);
@@ -436,8 +445,8 @@ export function servingCampusCases(getDb: () => AppDb) {
     describe('the statements of the upgrade notes', () => {
       const block = (name: string) => new RegExp(`-- ${name}\\s([^\\x60]+)\\x60`).exec(guide)![1].split(';').map((sql) => sql.trim()).filter(Boolean);
       const twice = async (statements: string[]) => { for (let i = 0; i < 2; i++) await run(...statements); };
-      const move = (ministry: number, to: number, sql: string[]) => sql.map((text) => text
-        .replace(/SET campus_id = 2\b/, `SET campus_id = ${to}`).replace(/<> 2\b/g, `<> ${to}`).replace(/\b12\b/g, String(ministry)));
+      const move = (ministry: number, to: number, sql: string[], services = [0]) => sql.map((text) => text
+        .replace(/SET campus_id = 2\b/, `SET campus_id = ${to}`).replace(/<> 2\b/g, `<> ${to}`).replace(/\b12\b/g, String(ministry)).replace(/\b34\b/g, services.join(', ')));
       const remove = (plan: number, position: number) => block('remove-position-of-another-campus')
         .map((sql) => sql.replace(/\b56\b/, String(plan)).replace(/\b78\b/, String(position)));
       const needs = () => rows('SELECT plan_id, position_id, needed, open_signup FROM plan_positions ORDER BY plan_id, position_id');
@@ -449,12 +458,12 @@ export function servingCampusCases(getDb: () => AppDb) {
       const types = async (ministry: number) => (await rows(move(ministry, 2, block('list-ministry-service-types'))[0]))
         .map((row) => [row.service_type_id, row.bulletins, row.sermons, row.attendance, row.checkin_links, row.newcomer_cards, row.other_teams].map(Number));
       /** A ministry with a team, as an earlier version stored it: in campus `stored`, with people of campus 2. */
-      async function ministry(stored: number, service: number, needed = 3) {
-        const made = await team(2, 2, needed);
+      async function ministry(stored: number, service: number, own = 1) {
+        const made = await team(2, 2, 3);
         await run(`INSERT INTO ministries (id, campus_id, slug, category, icon) VALUES (${made.id}, ${stored}, 'moved-${made.id}', 'care', '')`,
           `INSERT INTO ministry_i18n (ministry_id, campus_id, locale, name) VALUES (${made.id}, ${stored}, 'en', 'Moved ${made.id}')`,
-          `UPDATE teams SET campus_id = 1, ministry_id = ${made.id} WHERE id = ${made.id}`, `UPDATE team_i18n SET campus_id = 1 WHERE team_id = ${made.id}`,
-          `UPDATE positions SET campus_id = 1 WHERE id = ${made.id}`, `UPDATE position_i18n SET campus_id = 1 WHERE position_id = ${made.id}`,
+          `UPDATE teams SET campus_id = ${own}, ministry_id = ${made.id} WHERE id = ${made.id}`, `UPDATE team_i18n SET campus_id = ${own} WHERE team_id = ${made.id}`,
+          `UPDATE positions SET campus_id = ${own} WHERE id = ${made.id}`, `UPDATE position_i18n SET campus_id = ${own} WHERE position_id = ${made.id}`,
           `UPDATE team_members SET campus_id = 1 WHERE team_id = ${made.id}`, `UPDATE plan_positions SET campus_id = 1 WHERE plan_id = ${made.id}`,
           `UPDATE plans SET campus_id = 1 WHERE id = ${made.id}`, `UPDATE service_types SET campus_id = ${service} WHERE id = ${made.id}`,
           `UPDATE service_type_i18n SET campus_id = ${service} WHERE service_type_id = ${made.id}`);
@@ -466,7 +475,7 @@ export function servingCampusCases(getDb: () => AppDb) {
         JOIN positions pos ON pos.team_id = tm.id JOIN position_i18n pn ON pn.position_id = pos.id JOIN plan_positions pp ON pp.position_id = pos.id
         JOIN plans p ON p.id = pp.plan_id JOIN service_types st ON st.id = p.service_type_id JOIN service_type_i18n sn ON sn.service_type_id = st.id WHERE mi.id = ${id}`);
       const NORTH = [{ a: 2, b: 2, c: 2, d: 2, e: 2, f: 2, g: 2, h: 2, i: 2, j: 2, k: 2 }];
-      const moveAndCorrect = (id: number) => twice([...move(id, 2, block('move-ministry-to-campus')), ...block('correct-campus-differences')]);
+      const moveAndCorrect = (id: number, ...services: number[]) => twice([...move(id, 2, block('move-ministry-to-campus'), services.length ? services : [0]), ...block('correct-campus-differences')]);
 
       it('return nothing for entries in the right campus, and correct dates and members', async () => {
         const { id, people: [lead, second] } = await team(2, 2, 2);
@@ -489,21 +498,23 @@ export function servingCampusCases(getDb: () => AppDb) {
       });
 
       it.each([
-        ['ministry, team and service type', 1, 1],
-        ['ministry and team', 1, 2],
-        ['team', 2, 2],
-      ])('find and move what was stored in the wrong campus: %s', async (_name, stored, service) => {
-        const { id, people: [lead, second] } = await ministry(stored, service);
+        ['ministry, team and service type', 1, 1, 1],
+        ['ministry and team', 1, 2, 1],
+        ['team', 2, 2, 1],
+        ['service type', 2, 1, 2],
+      ])('find and move what was stored in the wrong campus: %s', async (_name, stored, service, own) => {
+        const { id, people: [lead, second] } = await ministry(stored, service, own);
         const other = await ministry(1, 1); // another ministry stays as it is
         const untouched = await campuses(other.id);
         expect(await assign(getDb(), id, second)).toBe('not_member');
-        expect((await teams(id)).filter(([entry]) => entry === 'member outside the campus')).toEqual([lead, second].map((person) => ['member outside the campus', person, 1, 2]));
-        expect((await teams(id)).some(([entry]) => entry === 'team')).toBe(stored === 2);
+        expect((await teams(id)).filter(([entry]) => entry === 'member outside the campus')).toEqual(own === 2 ? [] : [lead, second].map((person) => ['member outside the campus', person, 1, 2]));
+        expect((await dates(id)).some(([entry]) => entry === 'team of another campus')).toBe(own !== service);
+        expect((await teams(id)).some(([entry]) => entry === 'team')).toBe(stored !== own);
         expect(await types(id)).toEqual(service === 1 ? [[id, 0, 0, 0, 0, 0, 0]] : []);
         const before = await needs();
         await run(...remove(id, id));
         expect(await needs()).toEqual(before);
-        await moveAndCorrect(id);
+        await moveAndCorrect(id, ...(service === 1 ? [id] : []));
         expect(await campuses(id)).toEqual(NORTH);
         expect([await teams(id), await dates(id), await types(id)]).toEqual([[], [], []]);
         expect((await campuses(other.id)).map(({ g, h, i, k, ...rest }) => rest)).toEqual(untouched.map(({ g, h, i, k, ...rest }) => rest));
@@ -521,11 +532,12 @@ export function servingCampusCases(getDb: () => AppDb) {
           `INSERT INTO plan_positions (plan_id, position_id, needed) VALUES (${shared.id}, ${id}, 1)`);
         expect(await types(id)).toEqual([[id, 1, 0, 0, 0, 0, 0], [shared.id, 0, 0, 0, 0, 0, 1]]);
         const before = await needs();
-        await moveAndCorrect(id);
+        await moveAndCorrect(id); // not named: a service type that is right where it is
+        await moveAndCorrect(id, id, shared.id);
         const service = (type: number) => one(`SELECT campus_id AS n FROM service_types WHERE id = ${type}`);
         expect([await service(id), await service(shared.id)]).toEqual([1, SOUTH]);
         // The second ministry takes the shared service type with it.
-        await moveAndCorrect(shared.id);
+        await moveAndCorrect(shared.id, shared.id);
         expect([await service(id), await service(shared.id)]).toEqual([1, 2]);
         expect(await needs()).toEqual(before);
       });

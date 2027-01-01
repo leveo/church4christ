@@ -12,7 +12,7 @@
 // teams; localized names in *_i18n) and slug-keyed ministries.
 import type { AppDb } from './appDb';
 import { unscopedDatabase } from './campusScope';
-import { staffCampusDb } from './staffCampus';
+import { recordCampusDb, staffCampusDb } from './staffCampus';
 import { addMember } from './teamDb';
 import { i18nJoin, type Locale } from './db';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
@@ -362,6 +362,7 @@ export interface MinistryBasics {
 
 /** Update a ministry's editable basics (used by the Ministries-tab inline edit). */
 export async function updateMinistryBasics(db: AppDb, id: number, b: MinistryBasics): Promise<void> {
+  db = await recordCampusDb(db, 'ministries', id); // a new language belongs to the campus of the ministry too
   await db
     .prepare(`UPDATE ministries SET category = ?1, icon = ?2, leader_person_id = ?3 WHERE id = ?4`)
     .bind(b.category, b.icon || '📋', b.leader_person_id, id)

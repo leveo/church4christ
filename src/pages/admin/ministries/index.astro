@@ -298,6 +298,7 @@ async function enteredMinistry(fd: FormData): Promise<[string, string][]> {
       ? [[name, zh[i]].filter(Boolean).join(' / '), `${label('needed')}: ${needed[i] ?? '1'}`, ...(open[i] === '1' ? [label('openSignup')] : [])].join(' · ') : '']),
     [label('frequency'), freq ? label(freq) : ''],
     [label('time'), String(fd.get('meeting_time') ?? '')],
+    [label('autoGen'), t(lang, fd.get('auto_generate') === '1' ? 'admin.newcomers.yes' : 'admin.newcomers.no')],
   ];
 }
 async function loadOverview() {

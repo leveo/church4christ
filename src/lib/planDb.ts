@@ -340,7 +340,7 @@ const inTeam = (db: AppDb, plan: string, position: string, person: string) => `E
 const slotInTeam = (db: AppDb) => inTeam(db, '?1', '?2', '?3');
 
 /**
- * Who can be put on a date: an active member of the position's team, in the campus of the plan. The
+ * Who can be put on a date: an active member of the position's team, in the campus of the service type. The
  * same for everybody who assigns, without an age limit. Only for new assignments: those that
  * exist stay, also after the person left the team.
  */

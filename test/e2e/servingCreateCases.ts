@@ -114,7 +114,7 @@ export function servingCreateCases() {
       const html = await refused.text();
       expect([html.includes(REFUSED), html.includes(CHOOSE)]).toEqual([true, true]);
       expect(shown(html)).toEqual(['Hill Welcome', t('en', 'ministries.category.care'), '☕', 'Hanna Hill', 'We greet',
-        'Door / 门 · Needed: 2 · Open for self-signup', t('en', 'admin.console.wiz.freqSun'), '09:00']);
+        'Door / 门 · Needed: 2 · Open for self-signup', t('en', 'admin.console.wiz.freqSun'), '09:00', 'Yes']);
       expect(await named('ministry_i18n', 'Hill Welcome')).toEqual([]);
       const hill = await open(PAGE, 'serving-hill');
       expect([hill.includes(CHOOSE), hill.includes(`<option value="${LEAD}"`)]).toEqual([false, true]);

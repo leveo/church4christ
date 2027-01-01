@@ -72,6 +72,17 @@ describe.skipIf(!hasPg)('serving in two campuses (PostgreSQL)', () => {
     });
   });
 
+  it('adds somebody during ordinary edits of their profile and campus without an error', async () => {
+    const team = await setUp();
+    for (let i = 0; i < 60; i++) {
+      await Promise.all([
+        addTeamMember(db, team, team, team),
+        other.unsafe(i % 2 ? `UPDATE people SET email = 'busy-${team}-${i}@example.test' WHERE id = ${team}` : `UPDATE campus_memberships SET role = 'member' WHERE person_id = ${team}`),
+      ]);
+    }
+    expect([...await sql.unsafe(`SELECT person_id FROM team_members WHERE team_id = ${team}`)]).toEqual([{ person_id: team }]);
+  }, 30_000);
+
   it('adds, removes and names a leader at the same moment without an error', async () => {
     const team = await setUp();
     const second = new PgAdapter(other);
