@@ -157,8 +157,8 @@ export async function consumeIdentityOtpDeliveryRetryLimit(db: AppDb, env: Ident
 }
 
 /**
- * SQL: the person `p` may open this campus, as the middleware decides it. Members may, and super administrators
- * every open campus. An account without any membership in an open campus signs in nowhere, also an administrator's.
+ * SQL: a sign-in link of the person `p` may open this campus: a member's, and a super administrator's every open
+ * campus. Stricter than the middleware for a session: without a membership in some open campus nobody gets a link.
  */
 export const mayOpenCampus = (campus: string) => `EXISTS (SELECT 1 FROM campuses wanted JOIN campus_memberships cm ON cm.person_id=p.id AND cm.active=1
   JOIN campuses own ON own.id=cm.campus_id AND own.active=1

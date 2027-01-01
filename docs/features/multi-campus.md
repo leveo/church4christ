@@ -110,10 +110,11 @@ remembers a campus that the person may not open, signing in replaces it with the
 
 - The page gives the same answer for every address: unknown, switched off, without an open campus, or of another campus. Only the email names a
   campus, and it goes to the owner of the address. It is listed under the emails of the campus of its link.
-- The limits on these emails, and on emailed codes, count for the whole church, so choosing another campus gives no extra tries.
+- The limits on how many of these emails and emailed codes can be asked for count for the whole church, so choosing another campus gives
+  no extra ones. Wrong entries of a code count in the campus where the code was asked for.
 - Only the newest sign-in link works, also when an earlier one was for another campus.
 - An account recovery that is asked for in another campus is linked to the account too. The request stays in the campus where it was
-  made, and only super administrators see it.
+  made, and only super administrators see it. The notices to the owner of the account are listed under the emails of a campus of that person.
 - A super administrator who confirms the own address, or changes it, does so through a campus of their own, also while All campuses or a
   campus without a membership is selected.
 - A sign-up with the address of an account of another campus still waits under **People → Sign-ups to check**, where a super

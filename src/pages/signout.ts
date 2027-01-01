@@ -22,7 +22,8 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
   const userId = locals.user?.id;
   if (userId) {
     try {
-      await locals.db
+      // Unscoped: a super administrator may sign out in a campus without being a member there.
+      await locals.rawDb
         .prepare(`UPDATE people SET session_epoch = session_epoch + 1 WHERE id = ?`)
         .bind(userId)
         .run();

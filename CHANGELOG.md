@@ -110,6 +110,7 @@ than published to npm.
   campus if the person has access, and otherwise one of their own. The page still answers every address alike. The limits on sign-in
   emails and emailed codes now count over all campuses. An account recovery asked for in another campus is linked to the
   account, and super administrators can confirm or change their own address while All campuses or a campus without a membership is selected.
+  Signing out in such a campus now also ends their sessions on other devices.
   Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
 - **Links in emails open in the right campus.** In a church with several campuses, the link to accept or decline a serving date did
   not work when its campus was not selected in the browser, which is usual for a first visit: the page

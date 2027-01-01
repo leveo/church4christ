@@ -134,6 +134,7 @@ export function signinCampusCases() {
       const headers = cookies({ campus: 'signin-north', session: await session(ROOT) });
       const out = await post('/signout', '', headers);
       expect([out.status, (out.headers.get('set-cookie') ?? '').includes(CAMPUS_COOKIE)]).toEqual([303, false]);
+      expect(await rows(`SELECT session_epoch FROM people WHERE id=${ROOT}`)).toEqual([{ session_epoch: 1 }]); // on every device
       await askLink(mail(ROOT), { campus: 'signin-north' });
       expect(await emails('identitySignin', 1)).toHaveLength(1);
       expect((await signIn(await linkFor(ROOT), { campus: 'signin-north' })).campus).toBe('signin-north');
@@ -196,6 +197,20 @@ export function signinCampusCases() {
     expect((await emails('identityRecoveryOtp', 2)).map(({ campus_id }) => campus_id)).toEqual([1, 1]);
     expect(await rows(`SELECT campus_id,target_person_id FROM identity_account_operations WHERE kind='recovery' ORDER BY target_person_id`))
       .toEqual(expect.arrayContaining([{ campus_id: 1, target_person_id: NORA }, { campus_id: 1, target_person_id: null }]));
+
+    // The code leads to the same page, and the notice to the owner is listed only in the owner's campus.
+    const finish = async (person: number | null) => {
+      const [op] = await rows<{ operation_id: string; public_id: string }>(`SELECT op.operation_id,c.public_id FROM identity_account_operations op
+        JOIN identity_challenges c ON c.id=op.challenge_id WHERE op.kind='recovery' AND op.target_person_id ${person ? `=${person}` : 'IS NULL'}`);
+      const hash = await hmacIdentityValue(vars.IDENTITY_VERIFICATION_SECRET, 'otp:recovery:web', `${op.public_id}\0${0}\0${'123456'}`);
+      await run(`UPDATE identity_challenges SET code_hash='${hash}' WHERE public_id='${op.public_id}'`);
+      const res = await post('/en/recover', new URLSearchParams({ action: 'verify', operation_id: op.operation_id, public_id: op.public_id, code: '123456' }).toString());
+      return [res.status, await res.text()];
+    };
+    const known = await finish(NORA);
+    expect(known).toEqual(await finish(null));
+    expect(known[1]).toContain(t('en', 'recovery.receivedTitle'));
+    expect(await emails('identityRecoveryRequested', 1)).toEqual([{ campus_id: NORTH, to_email: mail(NORA) }]);
   });
 
   it.each(['signin-north', 'all', 'signin-east'])('a super administrator confirms the own address while %s is selected', async (campus) => {
