@@ -1554,7 +1554,7 @@ This part needs no database migration and no new setting.
 ### Sign-ups to check
 
 **What to do.** There is no migration. After the deployment, open **People → Sign-ups to check** as a super administrator. The list
-also has requests from before this version, so it can be long at first. Decide the newest ones first: those people are
+also has sign-ups from before this version, but not event registrations or gifts, so it can be long at first. Decide the newest ones first: those people are
 waiting for an answer.
 
 **What each decision does** is described in

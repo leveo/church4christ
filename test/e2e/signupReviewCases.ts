@@ -117,6 +117,7 @@ export function signupReviewCases() {
       expect((await get(`/en/my/events/${registration}`, as)).status).toBe(404);
     }
     await decide(caseId, 'put_back');
+    expect(await hint()).toBe(String(id));
     expect(await withDb((db) => db.prepare('SELECT email FROM people WHERE id=?1').bind(id).first<string>('email'))).toBe(email);
     expect(await page(`/admin/registration/${event}`)).not.toContain(`href="/admin/people/${account}"`);
   });

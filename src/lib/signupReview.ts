@@ -14,6 +14,7 @@ import { findVerifiedContactOwner } from './identityDb';
 import { IDENTITY_MERGE_REFERENCE_REGISTRY } from './identityMergeRegistry';
 import { normalizeEmail } from './identityNormalize';
 import { expireEndedRecoveries } from './identityRecoveryExpiry';
+import { intLit } from './regAdminCore';
 import type { SessionAssurance } from './sessionAssurance';
 
 export const SIGNUP_REVIEW_DECISIONS = ['same_person', 'new_account', 'add_campus', 'decline', 'sign_up_again', 'close'] as const;
@@ -47,6 +48,34 @@ const uses = (p: string) => `(EXISTS (SELECT 1 FROM person_contact_links l WHERE
   OR EXISTS (SELECT 1 FROM identity_person_canonical_keys k WHERE k.person_id=${p}.id AND k.is_current=1 AND k.legacy_email_key=$address)
   OR lower(${p}.email)=$address)`;
 
+/**
+ * Leads something, in any campus or only in these. A deleted team, group or ministry does not count: staff could not
+ * take the role away there.
+ */
+function leads(campusIds?: readonly number[]): string {
+  const here = (column: string) => campusIds ? ` AND ${column} IN (${campusIds.map(intLit).join(',')})` : '';
+  return `(EXISTS (SELECT 1 FROM team_members x JOIN teams t ON t.id=x.team_id AND t.deleted_at IS NULL${here('t.campus_id')} WHERE x.person_id=p.id AND x.is_leader=1)
+    OR EXISTS (SELECT 1 FROM group_members x JOIN groups g ON g.id=x.group_id AND g.deleted_at IS NULL${here('g.campus_id')} WHERE x.person_id=p.id AND x.is_admin=1 AND x.removed_at IS NULL)
+    OR EXISTS (SELECT 1 FROM ministries x WHERE x.leader_person_id=p.id AND x.deleted_at IS NULL${here('x.campus_id')})
+    OR EXISTS (SELECT 1 FROM fellowships x WHERE x.coordinator_id=p.id${here('x.campus_id')})
+    OR EXISTS (SELECT 1 FROM fellowship_members x WHERE x.person_id=p.id AND x.role='coordinator'${here('x.campus_id')})
+    OR EXISTS (SELECT 1 FROM planning_event_coordinators x JOIN planning_events e ON e.id=x.event_id WHERE x.person_id=p.id${here('e.campus_id')})
+    OR EXISTS (SELECT 1 FROM event_admins x JOIN reg_events e ON e.id=x.reg_event_id WHERE x.person_id=p.id${here('e.campus_id')})
+    OR EXISTS (SELECT 1 FROM reg_event_access x JOIN reg_events e ON e.id=x.event_id WHERE x.person_id=p.id${here('e.campus_id')})
+    OR EXISTS (SELECT 1 FROM learning_identity_links x JOIN learning_enrollments e ON e.identity_link_id=x.id
+      WHERE x.person_id=p.id AND e.role='teacher'${here('e.campus_id')}))`;
+}
+
+/**
+ * What would count again in these campuses with an active membership: a leadership there, and for the main campus the
+ * rights in the profile itself, from which the profile form writes that membership. A super administrator has them anyway.
+ */
+const returning = (campusIds: readonly number[]) => ({
+  leadership: leads(campusIds),
+  rights: `(p.super_admin=0 AND (p.role<>'member' OR p.finance=1 OR p.admin_areas<>'')
+    AND EXISTS (SELECT 1 FROM campuses z WHERE z.is_default=1 AND z.id IN (${campusIds.map(intLit).join(',')})))`,
+});
+
 const RULES = {
   deleted: 'p.deleted_at IS NOT NULL',
   merged: "(p.identity_state='merged' OR p.merged_into_person_id IS NOT NULL OR EXISTS (SELECT 1 FROM person_merge_redirects r WHERE r.loser_person_id=p.id))",
@@ -57,17 +86,7 @@ const RULES = {
   child: "(COALESCE(p.birthday,'')>$adultborn OR EXISTS (SELECT 1 FROM household_members x WHERE x.person_id=p.id AND x.role='child'))",
   rights: `(p.role<>'member' OR p.finance=1 OR p.super_admin=1 OR p.admin_areas<>'' OR EXISTS (
     SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND (m.role<>'member' OR m.finance=1 OR m.admin_areas<>'')))`,
-  // A deleted team, group or ministry does not count: staff could not take the role away there.
-  leadership: `(EXISTS (SELECT 1 FROM team_members x JOIN teams t ON t.id=x.team_id AND t.deleted_at IS NULL WHERE x.person_id=p.id AND x.is_leader=1)
-    OR EXISTS (SELECT 1 FROM group_members x JOIN groups g ON g.id=x.group_id AND g.deleted_at IS NULL WHERE x.person_id=p.id AND x.is_admin=1 AND x.removed_at IS NULL)
-    OR EXISTS (SELECT 1 FROM ministries x WHERE x.leader_person_id=p.id AND x.deleted_at IS NULL)
-    OR EXISTS (SELECT 1 FROM fellowships x WHERE x.coordinator_id=p.id)
-    OR EXISTS (SELECT 1 FROM fellowship_members x WHERE x.person_id=p.id AND x.role='coordinator')
-    OR EXISTS (SELECT 1 FROM planning_event_coordinators x WHERE x.person_id=p.id)
-    OR EXISTS (SELECT 1 FROM event_admins x WHERE x.person_id=p.id)
-    OR EXISTS (SELECT 1 FROM reg_event_access x WHERE x.person_id=p.id)
-    OR EXISTS (SELECT 1 FROM learning_identity_links x JOIN learning_enrollments e ON e.identity_link_id=x.id
-      WHERE x.person_id=p.id AND e.role='teacher'))`,
+  leadership: leads(),
 } as const;
 type ProfileRule = keyof typeof RULES;
 const SAME_PERSON_RULES: ProfileRule[] = ['deleted', 'merged', 'child', 'verified_address', 'recovery', 'rights', 'leadership'];
@@ -90,7 +109,9 @@ const ADDRESS_RECOVERY = `(${ADDRESS_RECOVERED}
 
 const ACTOR = `EXISTS (SELECT 1 FROM people a WHERE a.id=$actor AND a.role='admin' AND a.super_admin=1 AND a.active=1
   AND a.deleted_at IS NULL AND a.identity_state='active' AND a.auth_disabled_at IS NULL)`;
-const CASE_OPEN = "EXISTS (SELECT 1 FROM identity_account_review_cases c WHERE c.id=$case AND c.state='open')";
+/** Every request of the decision still waits. Another administrator, with one campus selected, can have decided only some of them. */
+const allOpen = (open: readonly CaseRow[]) =>
+  `(SELECT count(*) FROM identity_account_review_cases c WHERE c.state='open' AND c.id IN (${open.map((row) => intLit(row.id)).join(',')}))=${open.length}`;
 const NO_ACCOUNT = 'NOT EXISTS (SELECT 1 FROM verified_contact_owners v WHERE v.contact_point_id=$contact)';
 
 // ---------------------------------------------------------------------------
@@ -232,7 +253,7 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
   if (account) {
     // The same mailbox as the account. Without a membership the person could not sign in in the campus of the request.
     // A family can share it, so staff can also decline.
-    if (missing.length) { decisions.add_campus = account.name === '' ? ['other_campus'] : []; decisions.decline = []; }
+    if (missing.length) { decisions.add_campus = account.name === '' ? ['other_campus'] : await returningBlocks(db, account.id, missing.map((campus) => campus.id)); decisions.decline = []; }
     else decisions.close = [];
   }
   else if (obstacle === null) decisions.sign_up_again = [];
@@ -253,6 +274,13 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
 
 export async function getSignupReview(db: AppDb, input: { caseId: number; campusId: number | null; lang?: string }): Promise<SignupReview | null> {
   return (await load(db, input))?.view ?? null;
+}
+
+async function returningBlocks(db: AppDb, personId: number, campusIds: number[]): Promise<SignupReviewBlock[]> {
+  const rules = returning(campusIds);
+  const row = await named(db, `SELECT CASE WHEN ${rules.rights} THEN 1 ELSE 0 END rights,CASE WHEN ${rules.leadership} THEN 1 ELSE 0 END leadership
+    FROM people p WHERE p.id=$person`, { person: personId }).first<{ rights: number; leadership: number }>();
+  return (['rights', 'leadership'] as const).filter((rule) => row?.[rule] === 1);
 }
 
 /** An application is filed when it came with the name of the newest request; one mailbox can serve a family. */
@@ -380,7 +408,7 @@ async function samePerson(db: AppDb, { primary, open, view }: Loaded, input: Act
   const keep = former !== null && former !== primary.address && !isPlaceholder(former) ? former : null;
   return [
     ...locks(db, open.map((row) => row.id), [profile.id], primary.contact_point_id),
-    guardedAudit(db, 'signup_review_same_person', `${CASE_OPEN} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
+    guardedAudit(db, 'signup_review_same_person', `${allOpen(open)} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
       AND (SELECT count(*) FROM people q WHERE ${uses('q')})=1
       AND EXISTS (SELECT 1 FROM people p WHERE p.id=$person AND ${uses('p')} ${not(SAME_PERSON_RULES)} AND ${IN_CAMPUS})`,
     { ...values, subject: profile.id, metadata: JSON.stringify({ caseId: primary.id }) }),
@@ -421,7 +449,7 @@ async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Act
   if (rows.length !== ids.length || rows.some((row) => !ids.includes(row.id))) throw new Error('signup_review_profiles_changed');
   return [
     ...locks(db, open.map((row) => row.id), ids, primary.contact_point_id),
-    guardedAudit(db, 'signup_review_new_account', `${CASE_OPEN} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
+    guardedAudit(db, 'signup_review_new_account', `${allOpen(open)} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
       AND (SELECT count(*) FROM people q WHERE ${uses('q')})=${ids.length}`,
     { ...values, subject: null, metadata: JSON.stringify({ caseId: primary.id, personId: primary.reserved_person_id }) }),
     ...rows.flatMap((row) => {
@@ -456,12 +484,13 @@ function moveEmail(db: AppDb, personId: number, displayName: string, email: stri
 
 /** The account with this address becomes an ordinary member of the campuses of the requests. Nothing else changes. */
 function addCampus(db: AppDb, { primary, open, view }: Loaded, input: Actor): AppStatement[] {
-  const account = view.account!; const actor = input.actorPersonId;
+  const account = view.account!; const actor = input.actorPersonId; const back = returning(account.missing.map((campus) => campus.id));
   return [
     ...locks(db, open.map((row) => row.id), [account.id]),
-    guardedAudit(db, 'signup_review_campus_added', `${CASE_OPEN} AND ${ACTOR} AND EXISTS (SELECT 1 FROM people p
+    guardedAudit(db, 'signup_review_campus_added', `${allOpen(open)} AND ${ACTOR} AND EXISTS (SELECT 1 FROM people p
       JOIN verified_contact_owners v ON v.person_id=p.id AND v.contact_point_id=$contact
-      WHERE p.id=$subject AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active' AND p.auth_disabled_at IS NULL AND ${IN_CAMPUS})`,
+      WHERE p.id=$subject AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active' AND p.auth_disabled_at IS NULL AND ${IN_CAMPUS}
+        AND NOT ${back.rights} AND NOT ${back.leadership})`,
     { case: primary.id, contact: primary.contact_point_id, actor, campus: primary.campus_id, scope: input.campusId, subject: account.id,
       metadata: JSON.stringify({ caseId: primary.id, campusIds: account.missing.map((campus) => campus.id) }) }),
     // Rights from an earlier membership do not come back.
@@ -503,7 +532,7 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
       const [state, resolution] = CLOSED[decision];
       await db.batch([
         ...locks(db, open.map((row) => row.id), []),
-        guardedAudit(db, `signup_review_${resolution}`, `${CASE_OPEN} AND ${ACTOR}`, { case: primary.id, contact: primary.contact_point_id,
+        guardedAudit(db, `signup_review_${resolution}`, `${allOpen(open)} AND ${ACTOR}`, { case: primary.id, contact: primary.contact_point_id,
           actor: input.actorPersonId, campus: primary.campus_id, subject: view.account?.id ?? null, metadata: JSON.stringify({ caseId: primary.id }) }),
         ...closeCases(db, primary, open, input.actorPersonId, state, resolution, null),
       ]);

@@ -207,6 +207,18 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     });
   });
 
+  const leads: Record<string, (id: number) => Promise<unknown>> = {
+    'role': (id) => run("UPDATE people SET role='editor' WHERE id=?1", id),
+    'finance': (id) => run('UPDATE people SET finance=1 WHERE id=?1', id),
+    'area': (id) => run("UPDATE people SET admin_areas='newcomers' WHERE id=?1", id),
+    'campus role': (id) => run("UPDATE campus_memberships SET role='admin',active=0 WHERE person_id=?1", id),
+    'team leader': async (id) => { const team = next(); await run('INSERT INTO teams(id,sort) VALUES(?1,0)', team); await run('INSERT INTO team_members(team_id,person_id,is_leader) VALUES(?1,?2,1)', team, id); },
+    'group leader': async (id) => { const group = next(); await run("INSERT INTO groups(id,name) VALUES(?1,'Suite Group')", group);
+      await run("INSERT INTO group_members(group_id,person_id,display_name,is_admin) VALUES(?1,?2,'Known',1)", group, id); },
+    'ministry leader': (id) => run("INSERT INTO ministries(id,slug,category,leader_person_id) VALUES(?1,?2,'test',?3)", next(), `suite-${sequence}`, id),
+    'community coordinator': (id) => run("INSERT INTO fellowships(id,campus_id,slug,name,coordinator_id) VALUES(?1,1,?2,'Suite',?3)", next(), `suite-${sequence}`, id),
+  };
+
   describe('the list', () => {
     it('does not name an account of another campus', async () => {
       const email = address('account-elsewhere'); const other = await campus();
@@ -244,6 +256,26 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       expect(await decide(caseId, 'add_campus', { through: between(() => run('UPDATE people SET active=0 WHERE id=?1', id)) })).toMatchObject({ status: 'refused' });
       expect(await value('SELECT count(*) n FROM campus_memberships WHERE person_id=?1 AND campus_id=1', id)).toBe(0);
       expect(await caseOf(caseId)).toMatchObject({ state: 'open' });
+    });
+
+    it('does not give a leadership or rights in the added campus back', async () => {
+      for (const [kind, reason] of [['team leader', 'leadership'], ['group leader', 'leadership'], ['ministry leader', 'leadership'], ['community coordinator', 'leadership'], ['event access', 'leadership'], ['role', 'rights']] as const) {
+        const lead = async (id: number) => {
+          if (kind !== 'event access') return leads[kind](id);
+          const event = next(); await run("INSERT INTO reg_events(id,starts_at,price_cents,currency,active) VALUES(?1,'2036-01-01 00:00:00',0,'usd',1)", event);
+          return run("INSERT INTO reg_event_access(event_id,person_id,role) VALUES(?1,?2,'desk')", event, id);
+        };
+        const account = async (email: string) => { const result = await signUp(email, 'Max Muster', await campus()); return result.status === 'authenticated' ? result.personId : 0; };
+        const email = address('led-there'); await lead(await account(email));
+        expect(await decide(await review(email), 'add_campus'), kind).toEqual({ status: 'refused', reason });
+        const late = address('led-there-late'); const id = await account(late); const caseId = await review(late);
+        expect(await decide(caseId, 'add_campus', { through: between(() => lead(id)) }), kind).toEqual({ status: 'refused', reason });
+        expect(await value('SELECT count(*) n FROM campus_memberships WHERE person_id=?1 AND campus_id=1 AND active=1', id)).toBe(0);
+      }
+      // A leadership in another campus does not change and is no reason.
+      const email = address('leads-elsewhere'); const other = await campus(); const result = await signUp(email, 'Max Muster', other); const id = result.status === 'authenticated' ? result.personId : 0;
+      const team = next(); await run('INSERT INTO teams(id,campus_id,sort) VALUES(?1,?2,0)', team, other); await run('INSERT INTO team_members(campus_id,team_id,person_id,is_leader) VALUES(?1,?2,?3,1)', other, team, id);
+      expect(await decide(await review(email), 'add_campus')).toMatchObject({ status: 'done', personId: id });
     });
 
     it('leaves out event registrations and gifts, which did not ask for an account', async () => {
@@ -359,17 +391,6 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       expect((await db.prepare('SELECT team_id FROM team_applications WHERE person_id=?1').bind(id).all()).results).toEqual([{ team_id: main.teamId }]);
     });
 
-    const leads: Record<string, (id: number) => Promise<unknown>> = {
-      'role': (id) => run("UPDATE people SET role='editor' WHERE id=?1", id),
-      'finance': (id) => run('UPDATE people SET finance=1 WHERE id=?1', id),
-      'area': (id) => run("UPDATE people SET admin_areas='newcomers' WHERE id=?1", id),
-      'campus role': (id) => run("UPDATE campus_memberships SET role='admin',active=0 WHERE person_id=?1", id),
-      'team leader': async (id) => { const team = next(); await run('INSERT INTO teams(id,sort) VALUES(?1,0)', team); await run('INSERT INTO team_members(team_id,person_id,is_leader) VALUES(?1,?2,1)', team, id); },
-      'group leader': async (id) => { const group = next(); await run("INSERT INTO groups(id,name) VALUES(?1,'Suite Group')", group);
-        await run("INSERT INTO group_members(group_id,person_id,display_name,is_admin) VALUES(?1,?2,'Known',1)", group, id); },
-      'ministry leader': (id) => run("INSERT INTO ministries(id,slug,category,leader_person_id) VALUES(?1,?2,'test',?3)", next(), `suite-${sequence}`, id),
-      'community coordinator': (id) => run("INSERT INTO fellowships(id,campus_id,slug,name,coordinator_id) VALUES(?1,1,?2,'Suite',?3)", next(), `suite-${sequence}`, id),
-    };
     it.each(Object.keys(leads))('is refused for a profile with rights or a leadership: %s', async (kind) => {
       const email = address('leader'); const id = await person(email); await leads[kind](id); const caseId = await review(email);
       expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'refused', reason: /leader|coordinator/.test(kind) ? 'leadership' : 'rights' });
@@ -582,6 +603,8 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     it('shows a different person nothing of the time before, and the hint follows the address there and back', async () => {
       const email = address('events-other'); const id = await person(email); const guest = await guestRegisters(email); await made(guest.id, LONG_AGO);
       await run('UPDATE people SET active=1 WHERE id=?1', id); await run('UPDATE campus_memberships SET active=1 WHERE person_id=?1', id);
+      const point = await upsertContactPoint(db, { kind: 'email', value: email });
+      await ensureActivePersonContactLink(db, { personId: id, contactPointId: point.id, kind: 'email', source: 'test' });
       const linked = await registration(email, id, LONG_AGO); const linkedLater = await registration(email, id, LATER); const caseId = await review(email);
       expect(await hint(guest.id)).toEqual([id]);
       const done = await decide(caseId, 'new_account'); const account = done.status === 'done' ? done.personId! : 0;
@@ -615,6 +638,18 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
   });
 
   describe('who may decide, and when', () => {
+    it.each(['same_person', 'new_account', 'decline'] as const)('stores nothing of a decision when another campus has just decided one of the requests: %s', async (decision) => {
+      const email = address('two-scopes'); const other = await campus(); const id = await person(email); const first = await apply(email); const second = await review(email, 'Maria Muster', other);
+      // The same second as time: make the one of the other campus the newest.
+      await run("UPDATE identity_account_review_cases SET created_at='2026-01-01 00:00:00' WHERE id=?1", first.caseId);
+      expect((await getSignupReview(db, { caseId: first.caseId, campusId: null }))!.caseId).toBe(second);
+      expect(await decide(second, decision, { through: between(() => decide(first.caseId, 'decline', { campusId: 1 })) })).toEqual({ status: 'refused', reason: 'changed' });
+      expect(await caseOf(first.caseId)).toEqual({ state: 'rejected', resolution: 'declined' }); expect(await caseOf(second)).toEqual({ state: 'open', resolution: null });
+      expect(await value('SELECT count(*) n FROM team_applications WHERE team_id=?1', first.teamId)).toBe(0); expect(await owners(email)).toBe(0);
+      expect(await decide(second, 'same_person')).toMatchObject({ status: 'done', personId: id });
+      expect(await value('SELECT count(*) n FROM team_applications WHERE team_id=?1', first.teamId)).toBe(0);
+    });
+
     it('needs a super administrator with a recent email confirmation, also in the write itself', async () => {
       const email = address('actor'); await person(email); const caseId = await review(email); const actor = await administrator();
       const input = { caseId, campusId: null, decision: 'decline' as const, profileIds: [], actorPersonId: actor, nowEpochSeconds: NOW };

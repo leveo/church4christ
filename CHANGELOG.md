@@ -17,8 +17,8 @@ than published to npm.
   account, or decline. An account of another campus can be added to the campus where the person signed up. The page shows
   what each profile holds, says why a decision is not possible and what to do then, and the person gets an email. An address
   given to a different person can be put back while the new account is empty. Decisions need
-  a recent confirmation of the administrator's own email address. Operator impact: no database migration; requests that were already
-  waiting appear in the list. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
+  a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
+  waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
 
 ### Fixed
 
