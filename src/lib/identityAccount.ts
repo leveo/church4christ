@@ -5,6 +5,7 @@ import {
   hmacIdentityValue,
   issueEmailLinkChallenge,
   issueEmailOtpChallenge,
+  mayOpenCampus,
   prepareEmailOtpChallenge,
   verifyConsumedEmailOtpChallenge,
   type IdentityAuthEnv,
@@ -383,16 +384,35 @@ export async function claimSignupSessionDelivery(db: AppDb, env: IdentityAuthEnv
   return resolution.status === 'claimed' ? { sessionEpoch: resolution.sessionEpoch } : null;
 }
 
+type AccountCampus = Readonly<{ id: number; slug: string }>;
+/**
+ * The open campus for an account: the preferred one if the person belongs to it, else another of their own, the
+ * default campus first. `visits` also takes the preferred one when a super administrator may open it.
+ * Person 0 is nobody and costs the same query.
+ */
+async function accountCampus(db: AppDb, personId: number, preferredId: number | null, visits: boolean): Promise<AccountCampus | null> {
+  return db.prepare(`SELECT c.id,c.slug FROM campuses c
+    WHERE c.active=1 AND (EXISTS (SELECT 1 FROM campus_memberships m WHERE m.campus_id=c.id AND m.person_id=?1 AND m.active=1)
+      ${visits ? `OR (c.id=?2 AND EXISTS (SELECT 1 FROM people p WHERE p.id=?1 AND ${mayOpenCampus('?2')}))` : ''})
+    ORDER BY CASE WHEN c.id=?2 THEN 0 ELSE 1 END,c.is_default DESC,c.id LIMIT 1`)
+    .bind(personId, preferredId ?? 0).first<AccountCampus>();
+}
+/** Where a signed-in person confirms their address: only members can do that, also super administrators. */
+export const confirmationCampus = (db: AppDb, personId: number, selectedId: number | null) => accountCampus(db, personId, selectedId, false);
+
+/** `campusId` is the campus of the request. The link is for that one or another campus that the person may open. */
 export async function beginSignin(db: AppDb, env: IdentityAuthEnv, input: {
   campusId: number; email: string; requestContext: IdentityTrustedRequestContext; source?: IdentityChallengeSource; now?: string;
-}): Promise<{ public: NeutralPublic; delivery: LinkDelivery | null }> {
+}): Promise<{ public: NeutralPublic; delivery: (LinkDelivery & Readonly<{ campus: AccountCampus }>) | null }> {
   ensureCampus(input.campusId); const email = normalizeIdentityContact('email', input.email); if (!email) throw new Error('identity_signin_invalid');
-  const issued = await issueEmailLinkChallenge(db, env, { campusId: input.campusId, email, purpose: 'login', source: input.source,
-    requestContext: input.requestContext, now: input.now });
   const owner = await findVerifiedContactOwner(db, { kind: 'email', value: email });
-  const challenge = issued.limited ? null : await challengeRow(db, input.campusId, issued.publicId);
-  const delivery = !issued.limited && owner && challenge?.person_id === owner.personId
-    ? Object.freeze({ to: owner.displayValue, publicId: issued.publicId, token: issued.token, expiresAt: issued.expiresAt }) : null;
+  const campus = await accountCampus(db, owner?.personId ?? 0, input.campusId, true);
+  const campusId = campus?.id ?? input.campusId;
+  const issued = await issueEmailLinkChallenge(db, env, { campusId, email, purpose: 'login', source: input.source,
+    requestContext: input.requestContext, now: input.now });
+  const challenge = issued.limited ? null : await challengeRow(db, campusId, issued.publicId);
+  const delivery = !issued.limited && owner && campus && challenge?.person_id === owner.personId
+    ? Object.freeze({ to: owner.displayValue, publicId: issued.publicId, token: issued.token, expiresAt: issued.expiresAt, campus }) : null;
   return { public: Object.freeze({ accepted: true }), delivery };
 }
 
@@ -598,7 +618,9 @@ export async function beginRecovery(db: AppDb, env: IdentityAuthEnv, input: {
   const claimedTarget = normalizeIdentityContact('email', input.accountEmail);
   const claimedTargetHash = await hmacIdentityValue(verificationSecret, 'recovery:claimed-target', claimedTarget ?? 'invalid');
   const resolvedOwner = await findVerifiedContactOwner(db, { kind: 'email', value: input.accountEmail });
-  const owner = resolvedOwner && await activeCampusMember(db, input.campusId, resolvedOwner.personId) ? resolvedOwner : null;
+  // The request stays in the campus where it was made, also for an account of another campus: a code that
+  // worked differently would tell the sender about that account. Only super administrators see the case.
+  const owner = await accountCampus(db, resolvedOwner?.personId ?? 0, input.campusId, true) ? resolvedOwner : null;
   const issued = await issueEmailOtpChallenge(db, env, { campusId: input.campusId, email: reachable, purpose: 'recovery', source: input.source,
     requestContext: input.requestContext, now: input.now });
   if (issued.limited) throw new Error('identity_rate_limited');

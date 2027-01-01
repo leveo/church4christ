@@ -601,11 +601,14 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
 
     it('add to an account only the campuses that were asked for under the newest name', async () => {
       const email = address('two-campuses-account'); const home = await campus(); const account = await signUp(email, 'Maria Muster', home);
-      const id = account.status === 'authenticated' ? account.personId : 0; const asked = await requests(email, 'Max Muster');
+      const id = account.status === 'authenticated' ? account.personId : 0;
+      // The requests come on different days; the limit for one address counts over all campuses.
+      await run('DELETE FROM identity_rate_limits'); const asked = await requests(email, 'Max Muster');
       expect((await getSignupReview(db, { caseId: asked.caseId, campusId: null }))!.account!.missing.map((item) => item.id).sort((a, b) => a - b)).toEqual([1, asked.same]);
       expect(await decide(asked.caseId, 'add_campus')).toMatchObject({ status: 'done', personId: id }); expect(await memberships(id)).toEqual([1, home, asked.same].sort((a, b) => a - b));
       // When only the request with another name is for a campus without the account, staff can still decline it.
-      const shared = address('two-campuses-close'); const member = await signUp(shared, 'Maria Muster', home); const { caseId } = await requests(shared, 'Max Muster');
+      const shared = address('two-campuses-close'); const member = await signUp(shared, 'Maria Muster', home); await run('DELETE FROM identity_rate_limits');
+      const { caseId } = await requests(shared, 'Max Muster');
       const places = (await getSignupReview(db, { caseId, campusId: null }))!.campuses;
       for (const place of places) await run('INSERT INTO campus_memberships(campus_id,person_id) VALUES(?1,?2)', place.id, member.status === 'authenticated' ? member.personId : 0);
       expect((await getSignupReview(db, { caseId, campusId: null }))!.decisions).toEqual({ close: [], decline: [] });
@@ -785,6 +788,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const email = address('events-campus'); const other = await campus(); const account = await signUp(email, 'Max Muster', other); const id = account.status === 'authenticated' ? account.personId : 0;
       const before = await guestRegisters(email); await made(before.id, LONG_AGO); const after = await guestRegisters(email); await made(after.id, LATER);
       expect(await hint(after.id)).toEqual([]);
+      await run('DELETE FROM identity_rate_limits');
       expect(await decide(await review(email), 'add_campus')).toMatchObject({ status: 'done', personId: id });
       expect(await sees(id, email, [before.id, after.id])).toEqual([after.id]); expect(await sees(id, email, [before.id, after.id], other)).toEqual([]);
       expect(await hint(after.id)).toEqual([id]);

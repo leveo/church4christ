@@ -84,11 +84,13 @@ function count(result: AppDbResult<unknown> | undefined): number | null {
   const row = result?.results?.[0] as { count?: unknown } | undefined;
   return typeof row?.count === 'number' && Number.isSafeInteger(row.count) ? row.count : null;
 }
-function rateStatement(db: AppDb, campusId: number, scope: string, hash: string, part: { window: string; rateExpiry: string }) {
+/** Requests count for the whole church, in the row of its first campus, so that another campus gives no extra tries. */
+const WHOLE_CHURCH = '(SELECT MIN(id) FROM campuses)';
+function rateStatement(db: AppDb, campusId: number | null, scope: string, hash: string, part: { window: string; rateExpiry: string }) {
   return db.prepare(`INSERT INTO identity_rate_limits(campus_id,bucket_hash,scope,window_started_at,count,expires_at)
-    VALUES(?1,?2,?3,?4,1,?5)
+    VALUES(${campusId === null ? WHOLE_CHURCH : '?5'},?1,?2,?3,1,?4)
     ON CONFLICT(campus_id,bucket_hash,scope,window_started_at) DO UPDATE SET count=identity_rate_limits.count+1
-    RETURNING count`).bind(campusId, hash, scope, part.window, part.rateExpiry);
+    RETURNING count`).bind(hash, scope, part.window, part.rateExpiry, ...(campusId === null ? [] : [campusId]));
 }
 
 type UntargetedPurpose = Exclude<IdentityChallengePurpose, 'contact_change' | 'step_up'>;
@@ -133,9 +135,9 @@ async function consumeRequestLimits(db: AppDb, secret: string, input: RequestInp
   ]);
   const result = await db.batch([
     db.prepare('DELETE FROM identity_rate_limits WHERE expires_at<=?1').bind(part.now),
-    rateStatement(db, input.campusId, 'otp_request_contact', contactHash, part),
-    rateStatement(db, input.campusId, 'otp_request_ip', ipHash, part),
-    rateStatement(db, input.campusId, 'otp_request_device', deviceHash, part),
+    rateStatement(db, null, 'otp_request_contact', contactHash, part),
+    rateStatement(db, null, 'otp_request_ip', ipHash, part),
+    rateStatement(db, null, 'otp_request_device', deviceHash, part),
   ]);
   const contact = count(result[1]); const ip = count(result[2]); const device = count(result[3]);
   if (contact === null || ip === null || device === null) throw new Error('identity_rate_unavailable');
@@ -153,6 +155,14 @@ export async function consumeIdentityOtpDeliveryRetryLimit(db: AppDb, env: Ident
   const part = clock(input.now);
   return consumeRequestLimits(db, secret, { ...input, purpose: 'signup', source: 'web' }, part);
 }
+
+/**
+ * SQL: the person `p` may open this campus, as the middleware decides it. Members may, and super administrators
+ * every open campus. An account without any membership in an open campus signs in nowhere, also an administrator's.
+ */
+export const mayOpenCampus = (campus: string) => `EXISTS (SELECT 1 FROM campuses wanted JOIN campus_memberships cm ON cm.person_id=p.id AND cm.active=1
+  JOIN campuses own ON own.id=cm.campus_id AND own.active=1
+  WHERE wanted.id=${campus} AND wanted.active=1 AND (own.id=wanted.id OR (p.role='admin' AND p.super_admin=1)))`;
 
 async function boundPersonId(db: AppDb, input: RequestInput, contact: ContactPoint): Promise<number | null> {
   const supplied = 'targetPersonId' in input ? input.targetPersonId : undefined;
@@ -181,9 +191,10 @@ async function boundPersonId(db: AppDb, input: RequestInput, contact: ContactPoi
     WHERE campus_id=?1 AND contact_point_id=?2 AND ended_at IS NULL LIMIT 1`).bind(input.campusId, contact.id).first<{ linked: number }>();
   const owner = await db.prepare(`SELECT o.person_id FROM verified_contact_owners o
     JOIN person_contact_links l ON l.person_id=o.person_id AND l.contact_point_id=o.contact_point_id AND l.ended_at IS NULL
-    JOIN people p ON p.id=o.person_id JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?2 AND cm.active=1
+    JOIN people p ON p.id=o.person_id
     LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
-    WHERE o.contact_point_id=?1 AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
+    WHERE o.contact_point_id=?1 AND ${input.purpose === 'login' ? mayOpenCampus('?2')
+      : 'EXISTS (SELECT 1 FROM campus_memberships cm WHERE cm.person_id=p.id AND cm.campus_id=?2 AND cm.active=1)'} AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
       AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL`).bind(contact.id, input.campusId).first<{ person_id: number }>();
   if (input.purpose === 'login' || input.purpose === 'signup') return owner?.person_id ?? null;
   return input.purpose === 'claim' && linked.results.length === 1 && !household ? linked.results[0].id : null;
@@ -239,7 +250,8 @@ async function prepareIssue(
   const requester = await hmacIdentityValue(secret, 'rate:contact', `email:${contact.normalizedValue}`);
   const hashColumn = kind === 'otp' ? 'code_hash' : 'token_hash';
   const statements = [
-    db.prepare(`UPDATE identity_challenges SET superseded_at=?1 WHERE campus_id=?2 AND contact_point_id=?3 AND purpose=?4
+    // Only the newest sign-in link works, also when an earlier one was for another campus.
+    db.prepare(`UPDATE identity_challenges SET superseded_at=?1 WHERE (campus_id=?2 OR ?4='login') AND contact_point_id=?3 AND purpose=?4
       AND consumed_at IS NULL AND superseded_at IS NULL AND expires_at>?1`).bind(part.now, input.campusId, contact.id, input.purpose),
     db.prepare(`INSERT INTO identity_challenges(id,public_id,campus_id,purpose,request_source,person_id,contact_point_id,expected_session_epoch,${hashColumn},requester_bucket_hash,expires_at,max_attempts,context_json)
       VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,5,?12)`).bind(challengeId, id, input.campusId, input.purpose, source, personId, contact.id, sessionEpoch, hash, requester, part.expiry, JSON.stringify({ binding, ...trustedStepUpContext })),
@@ -431,20 +443,20 @@ async function linkChallenge(db: AppDb, env: IdentityAuthEnv, input: LinkInput, 
   const contact = await contactById(db, challenge.contact_point_id); if (!contact) return { ok: false };
   const owner = await findVerifiedContactOwner(db, { kind: contact.kind, value: contact.normalizedValue });
   if (challenge.purpose === 'login') {
-    const sameCampusOwner = challenge.person_id === null ? null : await db.prepare(`SELECT 1 ok FROM verified_contact_owners o
+    const ownerMayOpen = challenge.person_id === null ? null : await db.prepare(`SELECT 1 ok FROM verified_contact_owners o
       JOIN person_contact_links l ON l.person_id=o.person_id AND l.contact_point_id=o.contact_point_id AND l.ended_at IS NULL
-      JOIN people p ON p.id=o.person_id JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?3 AND cm.active=1
+      JOIN people p ON p.id=o.person_id
       LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
-      WHERE o.contact_point_id=?1 AND o.person_id=?2 AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
+      WHERE o.contact_point_id=?1 AND o.person_id=?2 AND ${mayOpenCampus('?3')} AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
         AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL`).bind(challenge.contact_point_id, challenge.person_id, input.campusId).first<number>('ok');
-    if (sameCampusOwner !== 1 || owner?.personId !== challenge.person_id) return { ok: false };
+    if (ownerMayOpen !== 1 || owner?.personId !== challenge.person_id) return { ok: false };
   }
   if (consume) {
     const loginGuard = challenge.purpose === 'login' ? `AND person_id IS NOT NULL AND EXISTS (
       SELECT 1 FROM verified_contact_owners o JOIN person_contact_links l ON l.person_id=o.person_id AND l.contact_point_id=o.contact_point_id AND l.ended_at IS NULL
-      JOIN people p ON p.id=o.person_id JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?4 AND cm.active=1
+      JOIN people p ON p.id=o.person_id
       LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id WHERE o.contact_point_id=identity_challenges.contact_point_id
-        AND o.person_id=identity_challenges.person_id AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
+        AND o.person_id=identity_challenges.person_id AND ${mayOpenCampus('?4')} AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
         AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL)` : '';
     const statement = db.prepare(`UPDATE identity_challenges SET consumed_at=?1 WHERE id=?2 AND token_hash=?3
       AND consumed_at IS NULL AND superseded_at IS NULL AND expires_at>?1

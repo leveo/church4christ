@@ -142,7 +142,7 @@ for a recovery sees the same page in every case.
 ## Fraud safeguards
 
 - Emailed codes (OTPs) and sign-in links expire after 10 minutes; a code allows at most five attempts. Issuance is limited
-  over a 15-minute window by contact, trusted IP, and opaque device bucket. Unknown IPs share
+  over a 15-minute window by contact, trusted IP, and opaque device bucket, counted over all campuses. Unknown IPs share
   a stricter budget. Rate-limit buckets and codes are stored only as HMAC results.
 - A new code supersedes unconsumed challenges for the same purpose. Consumption checks purpose,
   source, Person, contact, session epoch, expiry, and HMAC binding to prevent cross-flow or

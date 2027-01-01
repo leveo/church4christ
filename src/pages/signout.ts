@@ -32,8 +32,8 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
   }
   // A referrer without a language (an admin page, or none sent): the person's, else the site default.
   const locale = localeFromReferer(request.headers.get('referer')) ?? userLocale(locals.user?.lang, locals.locales);
-  // The selected campus stays: a sign-in email is sent only to members of the campus of the request.
-  // One that was refused to this person gives way to their own, and All campuses needs a sign-in.
+  // The selected campus stays, so that signing in again leads back to it. One that was refused
+  // to this person gives way to their own, and All campuses needs a sign-in.
   const remembered = cookies.get(CAMPUS_COOKIE)?.value;
   if (remembered && remembered !== locals.campus?.slug) {
     if (locals.user && locals.campus) rememberCampus(cookies, locals.campus.slug, request.url);

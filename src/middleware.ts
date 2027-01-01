@@ -538,7 +538,7 @@ const handleRequest = (async (context, next) => {
     if (!canAccess(cls, context.locals.user)) {
       if (!context.locals.user && context.request.method === 'GET') {
         const nextPath = encodeURIComponent(pathname + context.url.search);
-        // Signing in works only in the person's own campus, so a link that names one keeps it.
+        // A link that names a campus leads back to it after signing in.
         const redirect = context.redirect(withCampus(`/${context.locals.locale}/signin?next=${nextPath}`, linkedCampus), 303);
         applySecurityHeaders(redirect.headers);
         return finish(redirect);

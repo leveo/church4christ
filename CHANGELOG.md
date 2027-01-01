@@ -104,6 +104,13 @@ than published to npm.
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
   invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
   all twelve languages. Operator impact: none.
+- **The sign-in email arrives whichever campus is selected.** In a church with several campuses, the page said that an email was on its
+  way, but none was sent when the browser had no campus of the person selected. This happened on a first visit to members of
+  another campus than the default one, and to super administrators who had selected a campus without being a member there. The email is now sent, and its link opens the selected
+  campus if the person has access, and otherwise one of their own. The page still answers every address alike. The limits on sign-in
+  emails and emailed codes now count over all campuses. An account recovery asked for in another campus is linked to the
+  account, and super administrators can confirm or change their own address while All campuses or a campus without a membership is selected.
+  Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
 - **Links in emails open in the right campus.** In a church with several campuses, the link to accept or decline a serving date did
   not work when its campus was not selected in the browser, which is usual for a first visit: the page
   called the link invalid. The link now works in every browser, whichever campus is selected and also when somebody else is

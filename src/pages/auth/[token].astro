@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import { consumeToken, peekToken } from '../../lib/auth';
 import { getPersonById } from '../../lib/db';
+import { CAMPUS_COOKIE, rememberCampus, resolveCampusContext } from '../../lib/campusDb';
 import { linkCampus, withCampus } from '../../lib/linkCampus';
 import { loadSessionUser } from '../../lib/currentUser';
 import { completeSigninLink } from '../../lib/identityAccount';
@@ -35,6 +36,11 @@ async function authenticatedResponse(personId: number, sessionEpoch: number): Pr
   if (!person || person.active !== 1) return null;
   const user = await loadSessionUser(db, person.id, sessionEpoch);
   if (!user) return null;
+  // A remembered campus that this person may not open would refuse the page after the first one.
+  const remembered = Astro.cookies.get(CAMPUS_COOKIE)?.value;
+  if (modern && remembered && !await resolveCampusContext(db, remembered, { personId: person.id, isMasterAdmin: user.isSuperAdmin })) {
+    rememberCampus(Astro.cookies, modern.campus.slug, Astro.request.url);
+  }
   const jwt = await mintSession(vars.SESSION_SECRET, {
     id: person.id,
     sessionEpoch,
@@ -45,7 +51,7 @@ async function authenticatedResponse(personId: number, sessionEpoch: number): Pr
   return new Response(null, {
     status: 303,
     headers: {
-      // The browser may still have a campus selected that this person cannot open.
+      // The browser may have another campus selected, or none.
       location: withCampus(`/${target}/${landing}`, modern ? await linkCampus(db, modern.campus.id) : null),
       'set-cookie': sessionCookie(jwt, import.meta.env.PROD),
     },
