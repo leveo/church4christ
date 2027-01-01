@@ -537,7 +537,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "serve.teams.potentialHint": "Những người bày tỏ quan tâm đến mục vụ này, hoặc được bài trắc nghiệm ân tứ đề xuất.",
   "serve.teams.viaGift": "Trắc nghiệm ân tứ",
   "serve.teams.viaInterest": "Quan tâm",
-  "serve.teams.contact": "Liên hệ",
   "serve.teams.viewProfile": "Hồ sơ",
   "serve.teams.addMember": "Thêm thành viên",
   "serve.teams.makeLeader": "Đặt làm người phụ trách",

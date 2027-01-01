@@ -43,10 +43,8 @@ if (!locale) {
 }
 const user = Astro.locals.user!;
 const db = Astro.locals.db;
-// People module gates the outreach "invite to serve" button (off → hidden +
-// the invite POST is unreachable). The team is fixed to this page's team, so a
-// leader can only ever invite for a team they already lead (canEdit gate).
-const hasPeople = Astro.locals.modules.has('people');
+// "Invite to serve" is how a leader asks a suggested volunteer, so it does not depend on the
+// People module here. The team is fixed to this page's team (canEdit gate).
 const invited = Astro.url.searchParams.get('invited') === '1';
 const inviteFailed = Astro.url.searchParams.get('invited') === '0';
 
@@ -60,6 +58,11 @@ if (!teamId) return new Response(null, { status: 404 });
 const canView = hasAreaAccess(user, 'serve') || user.memberTeamIds.includes(teamId) || user.leaderTeamIds.includes(teamId);
 const canEdit = hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(teamId);
 if (!canView) return Astro.redirect(localePath(locale, '/serve/teams'), 303);
+
+// Potential volunteers: interest ∪ latest gift recommendation for the team's ministry category.
+const team = await getTeam(db, teamId, locale);
+const suggested = async (): Promise<PotentialVolunteer[]> =>
+  canEdit && team?.category ? listPotentialVolunteers(db, team.category, teamId, Astro.locals.dbBackend) : [];
 
 if (Astro.request.method === 'POST') {
   if (!canEdit) return new Response(null, { status: 403 });
@@ -96,32 +99,27 @@ if (Astro.request.method === 'POST') {
     return back();
   }
   if (action === 'invite') {
-    // Outreach invite for THIS team (people module only). canEdit already
+    // Outreach invite for THIS team, only to somebody the page suggests. canEdit already
     // guarantees the actor is an admin or a leader of this team. Honest outcome:
-    // false (inactive/no-email invitee) → ?invited=0.
-    if (!hasPeople) return new Response(null, { status: 404 });
+    // false (inactive/no-email invitee, or not suggested) → ?invited=0.
     const personId = idOf(fd.get('person_id'));
     let sent = false;
-    if (personId) {
+    if (personId && (await suggested()).some((p) => p.person_id === personId)) {
       sent = await sendServeInvite(env as unknown as EmailEnv, db, { personId, teamId, invitedByEmail: user.email });
     }
     return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?invited=${sent ? '1' : '0'}`), 303);
   }
 }
 
-const team = await getTeam(db, teamId, locale);
 if (!team) return new Response(null, { status: 404 });
 
 const [members, positions] = await Promise.all([listTeamMembers(db, teamId), listTeamPositions(db, teamId, locale)]);
 // Leaders/admins additionally see pending applications, the add-member pool,
-// and potential volunteers (interest ∪ latest gift recommendation for the
-// team's ministry category).
+// and potential volunteers.
 const [pendingApps, allPeople, potential] = await Promise.all([
   canEdit ? listPendingApplicationsForTeams(db, [teamId], locale) : Promise.resolve([] as ApplicationRow[]),
   canEdit ? listActivePeople(db) : Promise.resolve([] as PersonOption[]),
-  canEdit && team.category
-    ? listPotentialVolunteers(db, team.category, teamId, Astro.locals.dbBackend)
-    : Promise.resolve([] as PotentialVolunteer[]),
+  suggested(),
 ]);
 const memberIds = new Set(members.map((m) => m.person_id));
 const addablePeople = allPeople.filter((p) => !memberIds.has(p.id));
@@ -275,20 +273,13 @@ const copy = ministryCopy(locale);
                   <a href={localePath(locale, `/profile/${p.person_id}`)} class="inline-flex min-h-11 items-center text-primary hover:underline">
                     {t(locale, 'serve.teams.viewProfile')}
                   </a>
-                  {p.email && (
-                    <a href={`mailto:${p.email}`} class="inline-flex min-h-11 items-center text-primary hover:underline">
-                      {t(locale, 'serve.teams.contact')}
-                    </a>
-                  )}
-                  {hasPeople && (
-                    <form method="post">
-                      <input type="hidden" name="_action" value="invite" />
-                      <input type="hidden" name="person_id" value={p.person_id} />
-                      <button type="submit" class="inline-flex min-h-11 items-center font-semibold text-accent hover:underline">
-                        {t(locale, 'invite.button')}
-                      </button>
-                    </form>
-                  )}
+                  <form method="post">
+                    <input type="hidden" name="_action" value="invite" />
+                    <input type="hidden" name="person_id" value={p.person_id} />
+                    <button type="submit" class="inline-flex min-h-11 items-center font-semibold text-accent hover:underline">
+                      {t(locale, 'invite.button')}
+                    </button>
+                  </form>
                 </span>
               </li>
             ))}

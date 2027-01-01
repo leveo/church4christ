@@ -538,7 +538,6 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'serve.teams.potentialHint': 'Orang yang menyatakan minat terhadap pelayanan ini, atau yang kuiz karunianya mengesyorkannya.',
   'serve.teams.viaGift': 'Kuiz karunia',
   'serve.teams.viaInterest': 'Berminat',
-  'serve.teams.contact': 'Hubungi',
   'serve.teams.viewProfile': 'Profil',
   'serve.teams.addMember': 'Tambah ahli',
   'serve.teams.makeLeader': 'Jadikan pemimpin',
