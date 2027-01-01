@@ -25,6 +25,7 @@ import {
   type StoredTicket,
 } from './model';
 import { smallBtn, type CardIssues, type LocaleOption, type Translate } from './ui';
+import { SPLIT_PORTUGUESE } from '../../lib/oldPortugueseForms';
 import './reg-builder.css';
 
 export interface RegFormBuilderProps {
@@ -200,7 +201,7 @@ export default function RegFormBuilder(props: RegFormBuilderProps) {
       const res = await staffFetch(window.location.pathname, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(buildPayload(state, localeCodes)),
+        body: JSON.stringify({ ...buildPayload(state, localeCodes), ...SPLIT_PORTUGUESE }),
       });
       const body = (await res.json()) as { ok: boolean; errors?: FormIssue[]; questions?: StoredQuestion[]; tickets?: StoredTicket[] };
       if (!body.ok) {

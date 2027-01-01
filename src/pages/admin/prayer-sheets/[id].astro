@@ -14,6 +14,7 @@ import { t } from '../../../lib/i18n';
 import { parsePrayerSheetForm } from '../../../lib/validate';
 import { getPrayerSheetForEdit, savePrayerSheet, softDeletePrayerSheet } from '../../../lib/adminDb';
 import { todayInTz, nextWeekday, utcToDatetimeLocal } from '../../../lib/dates';
+import { formLocale } from '../../../lib/localeSettings';
 import { LOCALES, localeMeta, localePath, type Locale } from '../../../lib/locales';
 import { tin, lab, card, errorText, btn, btnDanger, rowBtn, noticeErr } from '../../../lib/adminUi';
 import { hasAreaAccess } from '../../../lib/adminAreas';
@@ -46,6 +47,8 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect('/admin/prayer-sheets?deleted=1', 303);
   }
   if (action === 'save') {
+    const asked = formLocale(fd.get('locale'), Astro.locals.locales);
+    if (asked) fd.set('locale', asked);
     const parsed = parsePrayerSheetForm(fd);
     if (parsed.ok) {
       const result = await savePrayerSheet(db, { ...parsed.data, id }, user.email);

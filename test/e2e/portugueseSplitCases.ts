@@ -13,13 +13,24 @@ async function withDb<T>(run: (db: AppDb) => Promise<T>): Promise<T> {
   try { return await run(opened.db); } finally { await opened.end(); }
 }
 const run = (sql: string, ...values: unknown[]) => withDb((db) => db.prepare(sql).bind(...values).run());
+const all = (sql: string, ...values: unknown[]) => withDb(async (db) => (await db.prepare(sql).bind(...values).all<Record<string, unknown>>()).results.map((row) => Object.values(row)));
 const first = <T>(sql: string, ...values: unknown[]) => withDb((db) => db.prepare(sql).bind(...values).first<T>());
+
+async function adminCookie(): Promise<string> {
+  const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
+  return `${SESSION_COOKIE}=${await mintSession(secret, { id: 1, email: 'admin@example.com', sessionEpoch: 0 })}`;
+}
+/** A page that was opened before the split and is sent now. */
+const sendOld = async (path: string, fields: Record<string, string>) => post(path, new URLSearchParams(fields).toString(), { cookie: await adminCookie() });
+const sendJson = async (path: string, body: unknown) => send(`${ORIGIN}${path}`, {
+  method: 'POST', headers: { origin: ORIGIN, cookie: await adminCookie(), 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual',
+});
 
 /** Save through the real Settings form: only that clears the built worker's own 60-second memo. */
 async function saveLanguages(enabled: string[], defaultLocale: string): Promise<void> {
   const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
   const form = new FormData();
-  form.set('locale.enabled_form', '1');
+  form.set('locale.enabled_form', '2');
   for (const code of enabled) form.append('locale.enabled', code);
   form.set('locale.default', defaultLocale);
   const cookie = `${SESSION_COOKIE}=${await mintSession(secret, { id: 1, email: 'admin@example.com', sessionEpoch: 0 })}`;
@@ -75,6 +86,73 @@ export function portugueseSplitCases(): void {
       expect(await first('SELECT lang FROM people WHERE id = 3')).toEqual({ lang: 'pt-BR' });
       expect(await first("SELECT value FROM settings WHERE key = 'locale.portuguese_split'")).toEqual({ value: 'done' });
       await run("UPDATE people SET lang = 'en' WHERE id = 3");
+    });
+
+    it('takes Portuguese that the older version turned on again as Brazilian, from the first request on', async () => {
+      await saveLanguages(['en', 'pt'], 'pt');
+      await run("INSERT INTO settings (key, value) VALUES ('locale.portuguese_split', 'catch_up') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+      await run("INSERT INTO settings (key, value) VALUES ('locale.portuguese_people', '[3]')");
+      await run('UPDATE people SET lang = NULL WHERE id = 3');
+      try {
+        const page = await get('/pt/events');
+        expect([page.status, page.headers.get('location')]).toEqual([302, '/pt-BR/events']);
+        expect(await first("SELECT value FROM settings WHERE key = 'locale.enabled'")).toEqual({ value: '["en","pt-BR"]' });
+        expect(await first("SELECT value FROM settings WHERE key = 'locale.default'")).toEqual({ value: 'pt-BR' });
+        expect(await first('SELECT lang FROM people WHERE id = 3')).toEqual({ lang: 'pt-BR' });
+        expect(await first("SELECT value FROM settings WHERE key = 'locale.portuguese_people'")).toBeNull();
+      } finally {
+        await run("UPDATE people SET lang = 'en' WHERE id = 3");
+      }
+    });
+
+    it('stores the texts of admin pages that were opened before the split as Brazilian', async () => {
+      const settings = await sendOld('/admin/settings', {
+        'locale.enabled_form': '1', 'locale.enabled': 'pt', 'locale.default': 'pt', 'site.name.pt': 'Igreja da Graça',
+      });
+      expect(settings.status).toBe(303);
+      expect(await first("SELECT value FROM settings WHERE key = 'locale.enabled'")).toEqual({ value: '["pt-BR"]' });
+      expect(await first("SELECT value FROM settings WHERE key = 'locale.default'")).toEqual({ value: 'pt-BR' });
+      await saveLanguages(['en', 'pt-BR'], 'en');
+
+      // The announcement, event and registration event editors, then the menu: one field per language.
+      const at = { title_en: 'Old page', title_pt: 'Página antiga' };
+      expect((await sendOld('/admin/announcements', { action: 'save', ...at, sort: '0' })).status).toBe(303);
+      expect((await sendOld('/admin/events', { action: 'save', ...at, starts_at: '2032-05-02', sort: '0' })).status).toBe(303);
+      expect((await sendOld('/admin/registration', { action: 'save', ...at, description_en: '', description_pt: 'Texto', starts_at: '2032-05-02T10:00' })).status).toBe(303);
+      for (const table of ['announcement_i18n', 'event_i18n', 'reg_event_i18n']) {
+        expect(await all(`SELECT locale FROM ${table} WHERE title = 'Página antiga'`), table).toEqual([['pt-BR']]);
+      }
+      expect((await sendOld('/admin/navigation', { action: 'add-link', url: '/en/old', label_en: 'Old', label_pt: 'Antigo' })).status).toBe(303);
+      expect((await all("SELECT value FROM settings WHERE key = 'nav.items' UNION ALL SELECT value FROM campus_settings WHERE key = 'nav.items'")).join())
+        .toContain('"pt-BR":"Antigo"');
+      await sendOld('/admin/navigation', { action: 'reset' });
+
+      // One language chosen from a list.
+      expect((await sendOld('/admin/prayer-sheets/new', { action: 'save', sheet_date: '2032-05-05', locale: 'pt', section_heading: 'Lista antiga', section_items: 'Um', status: 'draft' })).status).toBe(303);
+      expect(await all("SELECT locale FROM prayer_sheets WHERE sheet_date = '2032-05-05'")).toEqual([['pt-BR']]);
+      expect((await sendOld('/admin/ministries', { action: 'saveTemplate', _action: 'saveTemplate', template_key: 'request', locale: 'pt', subject: 'Assunto antigo', body: 'Texto' })).status).toBe(303);
+      expect(await all("SELECT locale FROM email_templates WHERE subject = 'Assunto antigo'")).toEqual([['pt-BR']]);
+      await run("DELETE FROM email_templates WHERE subject = 'Assunto antigo'");
+    });
+
+    it('stores the texts of both builders as Brazilian when they were opened before the split', async () => {
+      const layout = (text: Record<string, string>) => ({ v: 1, blocks: [{ id: 's1', type: 'section', props: { bg: 'none', width: 'content', padY: 'lg' },
+        children: [{ id: 'h1', type: 'heading', props: { level: 2, text: { en: 'Hello', zh: '', ...text }, align: 'left', size: 'lg' } }] }] });
+      const page = { action: 'save', id: null, slug: 'split-builder', published: true, title_en: 'Split builder', title_zh: '' };
+      const saved = await sendJson('/admin/pages/builder/new', { ...page, layout: layout({ pt: 'Olá, antiga' }) });
+      expect(saved.status).toBe(200);
+      const { id } = (await saved.json()) as { id: string };
+      const stored = async () => JSON.parse((await first<{ layout_json: string }>('SELECT layout_json FROM custom_pages WHERE id = ?', id))!.layout_json).blocks[0].children[0].props.text;
+      expect(await stored()).toEqual({ en: 'Hello', zh: '', 'pt-BR': 'Olá, antiga' });
+      // The page of today says which Portuguese it means.
+      expect((await sendJson(`/admin/pages/builder/${id}`, { ...page, id, layout: layout({ pt: 'Olá, europeia' }), splitPortuguese: true })).status).toBe(200);
+      expect(await stored()).toEqual({ en: 'Hello', zh: '', pt: 'Olá, europeia' });
+
+      const event = (await first<{ id: number }>("SELECT MAX(event_id) AS id FROM reg_event_i18n WHERE title = 'Página antiga'"))!.id;
+      const question = { type: 'select', labels: { en: 'Meal', pt: 'Refeição' }, options: [{ key: 'pt', labels: { en: 'Fish', pt: 'Peixe' } }] };
+      const form = await sendJson(`/admin/registration/${event}`, { questions: [question], tickets: [] });
+      expect(form.status).toBe(200);
+      expect(await all("SELECT locale, option_labels FROM reg_question_i18n WHERE label = 'Refeição'")).toEqual([['pt-BR', '{"pt":"Peixe"}']]);
     });
 
     it('shows European pages under /pt/ once the church offers both', async () => {

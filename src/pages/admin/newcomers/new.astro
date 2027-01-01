@@ -1,5 +1,5 @@
 ---
-import { userLocale } from '../../../lib/localeSettings';
+import { formLocale, userLocale } from '../../../lib/localeSettings';
 import Admin from '../../../layouts/Admin.astro';
 import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import CareWorkspace from '../../../components/admin/care/CareWorkspace.astro';
@@ -50,7 +50,7 @@ else if (Astro.request.method === 'POST') {
     const parsed = validateNewcomerIntake('staff', {
       name: form.name ?? '', email: form.email?.trim() ?? '',
       phone: phone && internationalPhone(phone, countryCode),
-      locale: form.locale ?? lang, visitDate: form.visit_date ?? '',
+      locale: formLocale(form.locale, Astro.locals.locales) ?? form.locale ?? lang, visitDate: form.visit_date ?? '',
       serviceTypeId: /^\d+$/.test(form.service_type_id ?? '') ? Number(form.service_type_id) : null,
       contactConsent: form.contact_consent === 'true', answers,
     }, { activeServiceTypeIds: definition.activeServiceTypeIds, fields: definition.fields.map((field) => ({
