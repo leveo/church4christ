@@ -8,6 +8,15 @@ export const SUPPORTED_LOCALE_CODES = Object.freeze(config.supported.map((entry)
 export const SUPPORTED_LOCALES = Object.freeze(config.supported.map((entry) => Object.freeze({ ...entry })));
 export const FALLBACK_DEFAULT_LOCALE = config.defaultLocale;
 
+/**
+ * The settings keys that can hold the church's name in the language of an install plan. A plan
+ * written before Portuguese was split says `pt` for the Brazilian text, which is now `pt-BR`.
+ * @returns {[string, string]} the plan's own key, then the one to use when it has no value
+ */
+export const siteNameKeys = (locale) => [`site.name.${locale}`, `site.name.${locale === 'pt' ? 'pt-BR' : locale}`];
+/** The own key sorts first, so it wins where both exist. */
+export const SITE_NAME_SQL = 'SELECT key, value FROM settings WHERE key IN (?, ?) ORDER BY LENGTH(key) LIMIT 1';
+
 /** Settings an upgraded installation without saved language settings behaves as. */
 export const LEGACY_ENABLED_LOCALES = Object.freeze(['en', 'zh']);
 

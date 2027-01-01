@@ -101,6 +101,15 @@ describe('first module initialization', () => {
         .toEqual([{ key: 'site.demo_content', value: 'false' }, { key: 'site.name.en', value: 'Renamed' }]);
     }
   });
+
+  it('finds the name of a church whose plan still says `pt` for Brazilian Portuguese', async () => {
+    const opened = migratedDatabase('local');
+    opened.sqlite.exec("INSERT INTO settings (key, value) VALUES ('site.name.pt-BR', 'Igreja da Ponte')");
+    const portuguese = { ...plan, site: { ...plan.site, locale: 'pt' } };
+    await initialize(opened, 'local')({ plan: portuguese, managedInstallation: true, recovering: true });
+    expect(opened.sqlite.prepare("SELECT key, value FROM settings WHERE key LIKE 'site.name.pt%'").all())
+      .toEqual([{ key: 'site.name.pt-BR', value: 'Igreja da Ponte' }]);
+  });
 });
 
 describe('migration completeness', () => {
