@@ -1667,7 +1667,8 @@ If it returns nothing, you are done. For an event that is still to come, expect 
 the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
 turned away, so the number can include them. After the upgrade, the query also counts guests who were told that a free event is full.
 
-**What the query does not count:** guests who never entered the right code, tries where the event had closed or its form had changed before the code was entered,
+**What the query does not count:** guests who never entered the right code, tries where the event had closed or its form had changed before the code was entered
+(but it does count such a try if it was made before the upgrade with an address that the church already had),
 gifts, events that were deleted since, and an address that has any other registration for the same event, also a cancelled one or one for somebody else. So
 the real number can be higher. `title` is the English title. It is empty for an event without an English title; open
 `/admin/registration/` followed by the `event_id` to see which event it is.

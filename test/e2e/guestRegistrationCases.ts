@@ -13,7 +13,7 @@ import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
 import { eventOverview } from '../../src/lib/regAdmin';
 import { demandOf, shortfall } from '../../src/lib/regAdminCore';
-import { createRegistration, promoteWaitlist, registrationInsertStatements } from '../../src/lib/regDb';
+import { createRegistration, hashManageToken, promoteWaitlist, registrationInsertStatements } from '../../src/lib/regDb';
 import { t } from '../../src/lib/i18n';
 import { completeGivingContinuation, completeRegistrationContinuation } from '../../src/lib/identityBusinessContinuation';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
@@ -655,7 +655,16 @@ export function guestRegistrationCases(postgres: boolean) {
         shown.push(await (await get(`/admin/registration/${eventId}?campus=north`, await superAdmin())).text());
         for (const text of shown) expect(text).not.toMatch(/Earlier Guest|earlier@example/);
         // A place that is still free goes to the next one, and nobody goes beyond the capacity.
-        await run("UPDATE registrations SET status = 'cancelled' WHERE id = ?1", old[1]);
+        if (by === 'staff') await run("UPDATE registrations SET status = 'cancelled' WHERE id = ?1", old[1]);
+        else {
+          // The guest stored under the main campus cancels with the private link: the next one is told, too.
+          const token = btoa(crypto.randomUUID() + crypto.randomUUID()).slice(0, 43); await run('UPDATE registrations SET manage_token_hash = ?1 WHERE id = ?2', await hashManageToken(token), old[1]);
+          expect((await manage(token, 'cancel_all')).status).toBe(200);
+          expect((await promoted()).map((mail) => mail.detail)).toEqual([`registration ${old[1]}`, `registration ${next}`]);
+        }
+        // All these emails are those of the campus of the event, and only its staff find them.
+        expect((await all<{ campus_id: number }>("SELECT campus_id FROM email_log WHERE kind IN ('regPromoted', 'regCancelled')")).map((row) => Number(row.campus_id)))
+          .toEqual(by === 'staff' ? [7, 7] : [7, 7, 7, 7]);
         expect((await manage(tokenOf(links[1]), 'cancel_all')).status).toBe(200);
         expect(await states()).toMatchObject({ [next]: 'confirmed', [last]: 'cancelled' });
         expect(await withDb((db) => promoteWaitlist(scopeDatabase(db, 7), eventId))).toEqual([]);
@@ -908,9 +917,10 @@ export function guestRegistrationCases(postgres: boolean) {
           }
         });
 
-        it('holds one place and one payment when the same code arrives twice, one after the other or together', async () => {
-          const email = address('paidtwice'); await staffAdds(email); const stripe = stubStripe();
+        it.each(['a known', 'an unknown'])('holds one place and one payment when the same code of %s guest arrives twice, one after the other or together', async (who) => {
+          const stripe = stubStripe();
           for (const together of [false, true]) {
+            const email = address('paidtwice'); if (who === 'a known') await staffAdds(email);
             const eventId = await newEvent({ price: 1500, capacity: 1 }); const one = new Visitor(); const code = await codeOf(await one.begin(eventId, { email })); const two = new Visitor(one);
             const places = together ? await Promise.all([one.enter(code), two.enter(code)]) : [await one.enter(code), await two.enter(code)];
             expect(await registrations(eventId)).toHaveLength(1);
@@ -958,6 +968,31 @@ export function guestRegistrationCases(postgres: boolean) {
           const page = await visitor.page('/en/identity/continue?error=office');
           expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
           expect(await registrations(eventId)).toMatchObject([{ status: 'cancelled', person_id: who === 'a known' ? null : await person(email) }]);
+        });
+
+        it('asks a new guest to contact the office when Stripe refuses only the second try', async () => {
+          const email = address('refusedlater'); const stripe = stubStripe(); stripe.answer = 'none';
+          const eventId = await newEvent({ price: 1500 }); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email })); const again = new Visitor(visitor);
+          expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting');
+          stripe.answer = 'refused';
+          expect(await again.enter(code)).toBe('/en/identity/continue?error=office');
+        });
+
+        it.each(['a known', 'an unknown'])('does not tell %s guest who holds the last place that the event is full, when the answer of the database was lost', async (who) => {
+          const email = address('lost'); if (who === 'a known') await staffAdds(email); const stripe = stubStripe();
+          const eventId = await newEvent({ price: 1500, capacity: 1 }); const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email }); const code = await codeOf(intentId);
+          const sent = { campusId: 1, intentId, publicId: await challengeOf(intentId), code, appOrigin: ORIGIN }; let lost = false;
+          await withDb(async (db) => {
+            const loses = { supportsRowLocks: db.supportsRowLocks, prepare: db.prepare.bind(db), async batch(statements: never) {
+              const answer = await db.batch(statements);
+              if (!lost && (await registrations(eventId)).length) { lost = true; throw new Error('connection lost'); }
+              return answer;
+            } } as unknown as AppDb;
+            expect((await completeRegistrationContinuation(loses, vars as never, sent)).status).toBe('waiting');
+          });
+          expect(lost).toBe(true); expect(stripe.sessions).toHaveLength(0);
+          expect(await visitor.enter(code)).toBe(stripe.sessions[0].url);
+          expect(await registrations(eventId)).toHaveLength(1);
         });
 
         it.each(['a known', 'an unknown'])('tells %s guest that the event is full, also with a waiting list', async (who) => {

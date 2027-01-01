@@ -11,7 +11,7 @@
 // whose mail then fails is rolled back, so a broken mail sender can never invalidate
 // working links. A token is never written to a log, a query string or email_log.
 import type { AppDb } from './appDb';
-import { campusIdForDatabase, unscopedDatabase, scopeDatabase } from './campusScope';
+import { scopeDatabase, unscopedDatabase } from './campusScope';
 import { getBackend, type DbEnv } from './dbProvider';
 import { getEffectiveCampusModules } from './campusDb';
 import { toUtcSql } from './dates';
@@ -88,7 +88,11 @@ async function deliver(
   built: BuiltRegEmail,
   hasLink: boolean,
 ): Promise<boolean> {
-  return sendEmail(env, db, {
+  // The mail has the name and logo of the campus of the event and is logged there, whatever campus is selected and wherever
+  // the registration is stored.
+  const everywhere = unscopedDatabase(db);
+  const campusId = await everywhere.prepare('SELECT campus_id FROM reg_events WHERE id = ?1').bind(summary.event.id).first<number>('campus_id');
+  return sendEmail(env, scopeDatabase(everywhere, campusId), {
     to: summary.registration.email,
     toName: summary.registration.name,
     kind,
@@ -121,9 +125,7 @@ export async function sendConfirmation(
   opts: { manageToken?: string | null } = {},
 ): Promise<boolean> {
   try {
-    // After a code or a payment no campus is selected: the mail still has the name and logo of the registration's campus, and is logged there.
-    const loaded = await loadSummary(campusIdForDatabase(givenDb) !== null ? givenDb : scopeDatabase(givenDb,
-      await givenDb.prepare('SELECT campus_id FROM registrations WHERE id = ?1').bind(registrationId).first<number>('campus_id')), registrationId);
+    const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded) return false;
     const { summary, locale, db } = loaded;
     // 'review' is the approval event's "received, waiting for approval" mail (no QR, never "confirmed").

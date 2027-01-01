@@ -669,12 +669,13 @@ const continuationLocale = async (db: AppDb, locale: ContinuationLocale): Promis
  * same request id, for which Stripe returns the same page, so there is never a second payment.
  */
 async function completeGuestGift(db: AppDb, env: IdentityBusinessContinuationEnv, intent: IntentRow, now?: string): Promise<GivingContinuationResult> {
-  const child = await db.prepare(`SELECT c.fund_id,c.amount_cents,c.currency,c.locale,c.checkout_request_id,op.requested_display_name typed_name
-    FROM identity_giving_checkout_continuations c LEFT JOIN identity_account_operations op ON op.operation_id=?2 WHERE c.intent_id=?1`)
-    .bind(intent.intent_id, intent.signup_operation_id)
-    .first<{ fund_id: number; amount_cents: number; currency: string; locale: ContinuationLocale; checkout_request_id: string; typed_name: string | null }>();
+  let child: { fund_id: number; amount_cents: number; currency: string; locale: ContinuationLocale; checkout_request_id: string; typed_name: string | null } | null;
   let fund;
   try {
+    child = await db.prepare(`SELECT c.fund_id,c.amount_cents,c.currency,c.locale,c.checkout_request_id,op.requested_display_name typed_name
+      FROM identity_giving_checkout_continuations c LEFT JOIN identity_account_operations op ON op.operation_id=?2 WHERE c.intent_id=?1`)
+      .bind(intent.intent_id, intent.signup_operation_id)
+      .first<{ fund_id: number; amount_cents: number; currency: string; locale: ContinuationLocale; checkout_request_id: string; typed_name: string | null }>();
     if (child) child.locale = await continuationLocale(db, child.locale);
     fund = child && await getFund(db, child.locale, child.fund_id);
   } catch { return { status: 'waiting' }; }
@@ -920,6 +921,9 @@ async function missingPlaces(db: AppDb, eventId: number, party?: RegistrationCon
 /** Why nothing was stored although the check before had passed. 'waiting': something else, so the same code can be sent again. */
 async function refusal(db: AppDb, intentId: string, now?: string): Promise<RegistrationRefusal | 'waiting'> {
   try {
+    // Stored after all, only the answer was lost: the same code finds it.
+    if (await db.prepare(`SELECT 1 found FROM identity_registration_continuations c JOIN registrations r ON r.event_id=c.event_id
+      AND r.submission_key IN ('continuation:' || c.intent_id, 'checkout:' || c.checkout_request_id) WHERE c.intent_id=?1`).bind(intentId).first() !== null) return 'waiting';
     const again = await checkedRegistration(db, intentId, now);
     return typeof again === 'string' ? again : await missingPlaces(db, again.child.event_id, again.party, again.child.amount_cents > 0) ?? 'waiting';
   } catch { return 'waiting'; }
@@ -1046,6 +1050,33 @@ async function completeGuestRegistration(
   return await stored() ?? { status: await refusal(db, intent.intent_id, now) };
 }
 
+/** The same code again, when the registration is stored already: a paid one goes on to its payment. */
+async function repeatedRegistration(
+  db: AppDb, env: IdentityBusinessContinuationEnv, intent: NonNullable<Awaited<ReturnType<typeof loadRegistrationContinuation>>>,
+  registrationId: number, auth: { personId: number; sessionEpoch: number },
+): Promise<RegistrationContinuationResult> {
+  let resolution = intent.checkout_request_id
+    ? await continueRegistrationCheckoutRequest(db, intent.checkout_request_id, intent.event_id)
+    : { kind: 'done', registrationId: registrationId } as CheckoutRequestResolution;
+  // A transport failure may leave the private request in `creating`. A
+  // replay retries that exact idempotency key through the same saga; it never
+  // creates a new request or Stripe session identity.
+  if (resolution.kind === 'create') {
+    resolution = await continuePaidRegistrationCheckout(db, env, resolution, intent.event_id);
+    // Stripe refused only now, and the place was given back: the code was right.
+    if (resolution.kind === 'expired' || resolution.kind === 'conflict') return { status: 'office' };
+  }
+  if (resolution.kind === 'expired') return { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, replay: true, registrationStatus: 'cancelled' };
+  if (resolution.kind === 'conflict') return { status: 'invalid' };
+  if (resolution.kind === 'review') return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution };
+  return resolution.kind === 'done' ? {
+    status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution, replay: true,
+    ...(intent.checkout_request_id ? {} : { registrationStatus: await savedRegistrationStatus(db, registrationId) }),
+  }
+    : resolution.kind === 'redirect' ? { status: 'redirect', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution, replay: true }
+      : { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution };
+}
+
 export async function completeRegistrationContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
   campusId: number; intentId: string; publicId: string; code: string; appOrigin: string; now?: string;
 }): Promise<RegistrationContinuationResult> {
@@ -1060,31 +1091,13 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
   if (auth.status === 'review') return completeGuestRegistration(db, env, intent, input.appOrigin, input.now);
   if (auth.status !== 'authenticated') return { status: auth.status };
   if (!await setReady(db, intent, auth.personId)) return { status: 'invalid' };
-  if (intent.registration_id !== null) {
-    let resolution = intent.checkout_request_id
-      ? await continueRegistrationCheckoutRequest(db, intent.checkout_request_id, intent.event_id)
-      : { kind: 'done', registrationId: intent.registration_id } as CheckoutRequestResolution;
-    // A transport failure may leave the private request in `creating`. A
-    // replay retries that exact idempotency key through the same saga; it never
-    // creates a new request or Stripe session identity.
-    if (resolution.kind === 'create') resolution = await continuePaidRegistrationCheckout(db, env, resolution, intent.event_id);
-    if (resolution.kind === 'expired') return { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, replay: true, registrationStatus: 'cancelled' };
-    if (resolution.kind === 'conflict') return { status: 'invalid' };
-    if (resolution.kind === 'review') return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution };
-    return resolution.kind === 'done' ? {
-      status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution, replay: true,
-      ...(intent.checkout_request_id ? {} : { registrationStatus: await savedRegistrationStatus(db, intent.registration_id) }),
-    }
-      : resolution.kind === 'redirect' ? { status: 'redirect', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution, replay: true }
-        : { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch, resolution };
-  }
+  if (intent.registration_id !== null) return repeatedRegistration(db, env, intent, intent.registration_id, auth);
   const claim = await claimContinuationChild(db, 'registration', input.intentId, input.now);
   if (claim.status === 'busy') return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
   if (claim.status === 'done') {
     const saved = await db.prepare('SELECT registration_id FROM identity_registration_continuations WHERE intent_id=?1').bind(input.intentId).first<{ registration_id: number | null }>();
     return saved?.registration_id !== null && saved?.registration_id !== undefined
-      ? { status: 'done', personId: auth.personId, sessionEpoch: auth.sessionEpoch, replay: true,
-        registrationStatus: await savedRegistrationStatus(db, saved.registration_id) }
+      ? repeatedRegistration(db, env, intent, saved.registration_id, auth)
       : { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
   }
   const release = () => db.prepare(`UPDATE identity_registration_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!);
@@ -1117,7 +1130,7 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
           // free, same currency). When the event is full and has no waitlist nothing
           // is inserted, and the foreign key on registration_id below aborts the
           // whole batch (counter included) - handled in the catch.
-          // Scoped, so that the rows belong to the campus of the event.
+          // Not scoped: the limits count every registration, and inEventCampus stores the rows in the campus of the event.
           ...registrationInsertStatements(db, { inEventCampus: true,
             id: registrationId, eventId: child.event_id, personId: auth.personId,
             name: owner.display_name, email: owner.email, status: 'confirmed',
