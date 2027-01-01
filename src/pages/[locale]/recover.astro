@@ -3,13 +3,14 @@ import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
 import { btn, lab, tin } from '../../lib/adminUi';
+import type { DbEnv } from '../../lib/dbProvider';
 import type { EmailEnv } from '../../lib/email';
 import { beginRecovery, completeRecoveryRequest } from '../../lib/identityAccount';
 import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
-import { scheduleIdentityDelivery } from '../../lib/identityDelivery';
+import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identityDelivery';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentityRecoveryOtp } from '../../lib/identityNotify';
-import { deliverIdentityRecoveryNotifications } from '../../lib/identityRecoveryOutbox';
+import { deliverNewIdentityRecoveryNotifications } from '../../lib/identityRecoveryOutbox';
 import { t } from '../../lib/i18n';
 import { parseLocale } from '../../lib/locales';
 import { badForm, readFormData } from '../../lib/http';
@@ -20,7 +21,7 @@ if (!locale) {
   return Astro.rewrite('/404');
 }
 
-type RecoveryEnv = EmailEnv & IdentityAuthEnv;
+type RecoveryEnv = DbEnv & EmailEnv & IdentityAuthEnv;
 const vars = env as unknown as RecoveryEnv;
 const db = Astro.locals.rawDb;
 const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
@@ -54,8 +55,8 @@ if (Astro.request.method === 'POST') {
         campusId: campus.id, operationId, publicId, code, source: 'web', notificationLocale: locale,
       });
       if (result.status === 'review') {
-        scheduleIdentityDelivery(Astro.locals.cfContext, async () => {
-          await deliverIdentityRecoveryNotifications(db, vars, { caseId: result.recoveryCaseId });
+        scheduleIdentityDelivery(Astro.locals.cfContext, vars, async (mailDb) => {
+          await deliverNewIdentityRecoveryNotifications(mailDb, vars, result.recoveryCaseId);
           return true;
         });
         state = 'received';
@@ -63,7 +64,7 @@ if (Astro.request.method === 'POST') {
         state = 'invalid';
       }
     } catch (error) {
-      console.error('identity recovery completion failed', error);
+      console.error('identity recovery completion failed', deliveryErrorLabel(error));
       state = 'invalid';
     }
   } else {
@@ -79,10 +80,10 @@ if (Astro.request.method === 'POST') {
       });
       operationId = begun.public.operationId;
       publicId = begun.delivery.publicId;
-      scheduleIdentityDelivery(Astro.locals.cfContext, () => sendIdentityRecoveryOtp(vars, db, begun.delivery, locale));
+      scheduleIdentityDelivery(Astro.locals.cfContext, vars, (mailDb) => sendIdentityRecoveryOtp(vars, mailDb, begun.delivery, locale));
       state = 'code';
     } catch (error) {
-      console.error('identity recovery start failed', error);
+      console.error('identity recovery start failed', deliveryErrorLabel(error));
       state = 'received';
     }
   }

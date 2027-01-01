@@ -422,8 +422,10 @@ registration cleanup/renewal. Transient provider `429`/`5xx` results use at most
 bounded backoff; permanent auth or permission failures require reconnect and preserve the last
 complete snapshot.
 
-Cloudflare D1 Free permits 50 queries per Worker invocation.
-Workers Free permits 50 external subrequests per invocation as of this release. The reconciliation
+Two separate Cloudflare limits apply to one Worker invocation. D1 allows 1,000 queries on the Free plan, and
+on Workers Paid 10,000 unless you configure another limit. Workers Free allows 50 external subrequests, which are
+requests to other services such as Google or Canvas; D1 queries do not count towards these 50. The Learning
+sync keeps its own, lower ceiling of 50 D1 queries. The reconciliation
 planner reserves cold middleware, route/receipt, identity, credential-refresh, and finalization
 work. Google reserves 12 D1 queries per attempt and Canvas 14; the two-attempt invocation tests
 remain at or below 50. The 47 Google pages plus three reserved provider/JWKS/refresh requests and
@@ -459,9 +461,9 @@ preflights the selected file on the server, then commits every person, household
 membership together or commits nothing. Do **not** work around a D1 limit by splitting one
 request into chunks; the importer intentionally never makes partial commits.
 
-D1 currently allows 50 queries per Worker invocation on the Free plan and 1,000 on Workers Paid,
+D1 currently allows 1,000 queries per Worker invocation on the Free plan and 10,000 by default on Workers Paid,
 and counts one atomic batch as a single query. The largest accepted CSV (200 people in 100
-households) is one batch of 1,100 statements. Its preflight reads every stored email and household
+households) is one batch of 1,100 statements on D1, and of 1,500 on PostgreSQL. Its preflight reads every stored email and household
 name in pages of 5,000, so the number of queries follows the size of the directory and not the
 size of the file: with 20,000 people and 8,000 households, a preview uses 12 queries and a commit 25.
 The Free plan also limits a request to 10 ms of CPU time, which a full file or an export of a large
@@ -699,7 +701,7 @@ The User-Agent must identify the application and include a contact URL or email,
 example `Church CMS (https://church.example/contact)`. The webhook secret must contain
 at least 16 non-space characters. After setting the secrets, a
 super-admin with a recent email step-up configures an active campus and numeric
-organization ID at **Admin → People → Identity → Planning Center**. The application
+organization ID at **Admin → People → Planning Center**. The application
 performs an authoritative `GET /people/v2` Organization check before creating or
 resuming a connection, so a PAT/org/campus mismatch fails closed; connections can be
 paused there without exposing credentials. An organization is pinned to one current
@@ -716,6 +718,40 @@ the receipt and durable jobs were committed together. Super-admin manual sync re
 a recent email step-up. Both hourly and manual enqueue are bounded and fair across current
 connections. Sync jobs use durable leases and persisted retry times; official rate headers
 and `Retry-After` delay the next attempt instead of causing a tight retry loop.
+
+What the synchronization does with a person:
+
+- **New or changed.** The name, email and phone that Planning Center has are kept as evidence, and a verified contact
+  that belongs to one active member of the campus links the two records. A change becomes a new version of the
+  evidence. It never changes the person's name, contacts, membership or campus here. Another campus or an inactive
+  profile in Planning Center therefore changes nothing here either. An answer older than the last one is ignored.
+- **Details that now belong to somebody else here.** The link is not moved. It goes to review, and a review case for the
+  two church people opens. No page shows the open cases yet, and none can decide them. The link comes back when the
+  details in Planning Center point to the first person again.
+- **Deleted.** Only the link is removed. The person's account, membership, contacts and records in the church stay. If
+  the person comes back in Planning Center, the next synchronization links them again, but only if the details still fit
+  the same church person. Otherwise the link waits in review, and somebody has to decide. If the details now belong to
+  somebody else here, a review case opens. This also holds when a connection was disabled and made again for the same
+  organization. To remove somebody from the church, do that under **People**.
+- **Merged.** Before the link of a missing person is removed, the application asks Planning Center for a merge. If both
+  profiles were linked to different church people, a review case opens. Nothing is merged here.
+
+Each hourly run asks for up to 10 people one by one and reads one list page of 25 people for each connection, so a first
+import of 1,000 people takes about 40 hours. People named by webhooks wait in line, also when several
+arrive within an hour. The line holds about 200 people with ids of nine digits, and fewer with longer ids; anybody beyond
+that is found by the next complete list. When a complete list has not shown somebody, the application asks for that person
+by id. It asks for at most 100 such people after each complete pass through the list, so very many deletions take several
+passes. Only a "not found" answer counts as deleted, never the absence from a list. This also finds changes and deletions whose
+webhook was lost. After an expired or replaced token, the synchronization goes on where it stopped once the new
+secret is set. The new token must belong to the same Planning Center organization. Otherwise the
+synchronization reads and deletes nobody, and the connection shows `sync_failed`. Subscribe the webhook to the person events (created, updated, destroyed) and, if offered, the person merger event.
+
+**Last success** on the Planning Center page means that the last run ended without an error. It does not mean that
+everybody has been processed: people can still wait in line or in review.
+
+With one connection, a run sends up to about 24 requests to Planning Center. Workers Free allows 50 external requests per
+run, and the synchronization shares them, and the limits on database queries and CPU time, with the other hourly jobs.
+Workers Paid is the safer choice if you use this synchronization.
 
 Planning Center person identifiers are namespaced by organization. If an identity merge
 preview references either person's PCO mappings, the exact opaque mapping set is sealed

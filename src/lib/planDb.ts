@@ -12,7 +12,7 @@
 // team_members has no deleted_at column. respondToAssignment is the slice-3
 // contract and is preserved verbatim below.
 
-import type { AppDb } from './appDb';
+import type { AppDb, AppStatement } from './appDb';
 import { i18nJoin } from './db';
 import { editorialEligible } from './editorialLocale';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
@@ -277,17 +277,49 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
     if (conflicts.length > 0) return 'conflicts';
   }
 
-  await db
+  const written = await inSlot(db, planId, positionId, db
     .prepare(
       `INSERT INTO roster_assignments (plan_id, position_id, person_id, status, assigned_by)
-       VALUES (?1, ?2, ?3, 'U', ?4)
+       SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'U', CAST(?4 AS TEXT)
+       FROM plan_positions pp
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET status = 'U', decline_reason = NULL, responded_at = NULL, notified_at = NULL,
-                     is_signup = 0, assigned_by = excluded.assigned_by, deleted_at = NULL`,
+                     is_signup = 0, assigned_by = excluded.assigned_by, deleted_at = NULL
+         WHERE roster_assignments.status = 'D' OR roster_assignments.deleted_at IS NOT NULL`,
     )
-    .bind(planId, positionId, personId, assignedBy)
-    .run();
-  return 'ok';
+    .bind(planId, positionId, personId, String(assignedBy)));
+  if (written) return 'ok';
+  return (await holdsSlot(db, args)) ? 'duplicate' : 'full';
+}
+
+/** The people who hold the slot of the plan `?1` and the position `?2`. */
+const TAKEN = `(SELECT COUNT(*) FROM roster_assignments
+              WHERE plan_id = ?1 AND position_id = ?2 AND status != 'D' AND deleted_at IS NULL)`;
+
+/**
+ * Runs a write that counts the places of a slot itself; true when it changed something. Such
+ * writes to one slot run one after another: D1 serializes batches, PostgreSQL locks the slot and
+ * counts in the next statement.
+ */
+async function inSlot(db: AppDb, planId: number, positionId: number, write: AppStatement): Promise<boolean> {
+  const lock = db.supportsRowLocks ? [
+    db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
+    db.prepare('SELECT needed FROM plan_positions WHERE plan_id = ?1 AND position_id = ?2 FOR UPDATE').bind(planId, positionId),
+  ] : [];
+  const results = await db.batch([...lock, write]);
+  return results[results.length - 1].meta.changes > 0;
+}
+
+async function holdsSlot(db: AppDb, slot: { planId: number; positionId: number; personId: number }): Promise<boolean> {
+  const mine = await db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM roster_assignments
+       WHERE plan_id = ?1 AND position_id = ?2 AND person_id = ?3 AND status != 'D' AND deleted_at IS NULL`,
+    )
+    .bind(slot.planId, slot.positionId, slot.personId)
+    .first<number>('n');
+  return Number(mine) > 0;
 }
 
 // ── Open-slot claim (volunteer-driven) ──
@@ -327,17 +359,21 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
   const conflicts = await getConflicts(db, personId, planId);
   if (conflicts.length > 0) return 'conflict';
 
-  await db
+  const claimed = await inSlot(db, planId, positionId, db
     .prepare(
       `INSERT INTO roster_assignments (plan_id, position_id, person_id, status, is_signup, assigned_by, responded_at)
-       VALUES (?1, ?2, ?3, 'C', 1, ?3, datetime('now'))
+       SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'C', 1, CAST(?4 AS TEXT), datetime('now')
+       FROM plan_positions pp
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND pp.open_signup = 1
+         AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
        DO UPDATE SET status = 'C', is_signup = 1, decline_reason = NULL,
                      responded_at = datetime('now'), deleted_at = NULL`,
     )
-    .bind(planId, positionId, personId)
-    .run();
-  return 'ok';
+    // assigned_by is text, person_id a number: PostgreSQL gives each parameter one type.
+    .bind(planId, positionId, personId, String(personId)));
+  if (claimed) return 'ok';
+  return (await holdsSlot(db, args)) ? 'taken' : 'full';
 }
 
 // ── Removal ──
@@ -670,7 +706,7 @@ export async function listPlans(
 // ── Response (slice 3 — preserved verbatim) ──
 
 export type RespondAction = 'accept' | 'decline';
-export type RespondResult = { ok: true } | { ok: false; reason: 'past' | 'notfound' };
+export type RespondResult = { ok: true } | { ok: false; reason: 'past' | 'notfound' | 'full' };
 
 /**
  * A volunteer accepts or declines a serving request via their single-use respond
@@ -679,7 +715,9 @@ export type RespondResult = { ok: true } | { ok: false; reason: 'past' | 'notfou
  * already happened — `plan_date` earlier than yesterday returns
  * `{ ok: false, reason: 'past' }` (a 1-day grace absorbs timezone slop). Accept
  * sets status 'C' and clears any prior decline reason; decline sets 'D' and
- * stores the reason. Returns `{ ok: false, reason: 'notfound' }` when no such
+ * stores the reason. Accepting after a decline needs a free place in the slot;
+ * without one it returns `{ ok: false, reason: 'full' }`. Returns
+ * `{ ok: false, reason: 'notfound' }` when no such
  * assignment belongs to the person.
  */
 export async function respondToAssignment(
@@ -694,27 +732,38 @@ export async function respondToAssignment(
 
   // The WHERE clause is the guard: right person, live assignment, and a plan
   // whose date is not in the past. changes>0 means all held and we mutated.
-  const res = await db
+  // Whoever declined has given the place back.
+  const owned = await db
+    .prepare(
+      `SELECT plan_id, position_id FROM roster_assignments WHERE id = ? AND person_id = ? AND deleted_at IS NULL`,
+    )
+    .bind(assignmentId, personId)
+    .first<{ plan_id: number; position_id: number }>();
+  if (!owned) return { ok: false, reason: 'notfound' };
+  const written = await inSlot(db, owned.plan_id, owned.position_id, db
     .prepare(
       `UPDATE roster_assignments
-       SET status = ?1, decline_reason = ?2, responded_at = datetime('now')
-       WHERE id = ?3 AND person_id = ?4 AND deleted_at IS NULL
+       SET status = ?3, decline_reason = ?4, responded_at = datetime('now')
+       WHERE id = ?5 AND person_id = ?6 AND deleted_at IS NULL
+         AND (CAST(?3 AS TEXT) = 'D' OR status != 'D'
+           OR ${TAKEN} < (SELECT needed FROM plan_positions WHERE plan_id = ?1 AND position_id = ?2))
          AND EXISTS (SELECT 1 FROM plans
                        WHERE plans.id = roster_assignments.plan_id
                          AND plans.deleted_at IS NULL
                          AND plans.plan_date >= date('now', '-1 day'))`,
     )
-    .bind(status, declineReason, assignmentId, personId)
-    .run();
-  if (res.meta.changes > 0) return { ok: true };
+    .bind(owned.plan_id, owned.position_id, status, declineReason, assignmentId, personId));
+  if (written) return { ok: true };
 
-  // Nothing changed: distinguish "belongs to someone else / gone" from "in the
-  // past" so the page can show the right message.
-  const owned = await db
+  // Nothing changed: say whether the assignment is gone, the service is past or the slot is full.
+  const now = await db
     .prepare(
-      `SELECT 1 AS x FROM roster_assignments WHERE id = ? AND person_id = ? AND deleted_at IS NULL`,
+      `SELECT CASE WHEN plans.deleted_at IS NULL AND plans.plan_date >= date('now', '-1 day') THEN 1 ELSE 0 END AS upcoming
+       FROM roster_assignments ra JOIN plans ON plans.id = ra.plan_id
+       WHERE ra.id = ? AND ra.person_id = ? AND ra.deleted_at IS NULL`,
     )
     .bind(assignmentId, personId)
-    .first<{ x: number }>();
-  return owned ? { ok: false, reason: 'past' } : { ok: false, reason: 'notfound' };
+    .first<{ upcoming: number }>();
+  if (!now) return { ok: false, reason: 'notfound' };
+  return { ok: false, reason: now.upcoming ? 'full' : 'past' };
 }

@@ -58,8 +58,9 @@ if (Astro.request.method === 'POST') {
         // Best-effort: notify the team's leaders of the decline.
         await sendDeclineNotice(env as unknown as EmailEnv, db, assignmentId, reason);
       }
+      if (!result.ok && result.reason === 'full') flashKey = 'serve.plans.slotFull';
     }
-    return Astro.redirect(localePath(locale, '/my/serving'), 303);
+    if (!flashKey) return Astro.redirect(localePath(locale, '/my/serving'), 303);
   }
   if (action === 'claim') {
     const planId = idOf(fd.get('plan_id'));

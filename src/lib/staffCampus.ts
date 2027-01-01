@@ -40,8 +40,8 @@ export async function staffCampus(
  */
 export async function recordCampusDb(
   db: AppDb,
-  table: 'pledge_campaigns' | 'pledges' | 'mission_trips' | 'funds' | 'groups',
-  id: number,
+  table: 'pledge_campaigns' | 'pledges' | 'mission_trips' | 'funds' | 'groups' | 'newcomer_submissions',
+  id: number | string,
 ): Promise<AppDb> {
   if (campusIdForDatabase(db) !== null) return db;
   const campusId = await db.prepare(`SELECT campus_id FROM ${table} WHERE id = ?1`).bind(id).first<number>('campus_id');

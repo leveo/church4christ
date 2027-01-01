@@ -6,6 +6,7 @@
 // target is derived from a sanitized Referer instead of a fixed home path.
 
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 
 const MAX_MESSAGE = 4000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -62,7 +63,7 @@ export async function submitPrayerRequest(db: AppDb, form: FormData): Promise<Pr
       .bind(name, email, message)
       .run();
   } catch (e) {
-    console.error('prayer-request D1 failure', e);
+    console.error('prayer-request D1 failure', errorText(e));
     return 'error';
   }
   return 'sent';
