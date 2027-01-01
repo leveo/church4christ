@@ -23,27 +23,27 @@ export const LANGUAGE_COLUMNS = [
   ['testimonies', 'locale'],
 ] as const;
 
-/** Tables with one row per language: [table, the rest of the key]. */
+/** Tables with one row per language: [table, the rest of the key, the texts]. */
 export const TRANSLATION_TABLES = [
-  ['announcement_i18n', ['announcement_id']],
-  ['custom_page_i18n', ['page_id']],
-  ['email_templates', ['template_key']],
-  ['event_i18n', ['event_id']],
-  ['ministry_i18n', ['ministry_id']],
-  ['mission_trip_i18n', ['trip_id']],
-  ['newcomer_field_i18n', ['field_id']],
-  ['newcomer_field_option_i18n', ['field_id', 'value']],
-  ['newcomer_status_i18n', ['status_id']],
-  ['pledge_campaign_i18n', ['campaign_id']],
-  ['position_i18n', ['position_id']],
-  ['reg_event_i18n', ['event_id']],
-  ['reg_question_i18n', ['question_id']],
-  ['reg_ticket_type_i18n', ['ticket_type_id']],
-  ['service_type_i18n', ['service_type_id']],
-  ['team_i18n', ['team_id']],
+  ['announcement_i18n', ['announcement_id'], ['title']],
+  ['custom_page_i18n', ['page_id'], ['title', 'body_md']],
+  ['email_templates', ['template_key'], ['subject', 'body']],
+  ['event_i18n', ['event_id'], ['title', 'blurb']],
+  ['ministry_i18n', ['ministry_id'], ['name', 'intro']],
+  ['mission_trip_i18n', ['trip_id'], ['title', 'location', 'summary', 'story_md', 'team_note']],
+  ['newcomer_field_i18n', ['field_id'], ['label', 'help']],
+  ['newcomer_field_option_i18n', ['field_id', 'value'], ['label']],
+  ['newcomer_status_i18n', ['status_id'], ['label']],
+  ['pledge_campaign_i18n', ['campaign_id'], ['title', 'intro_md']],
+  ['position_i18n', ['position_id'], ['name']],
+  ['reg_event_i18n', ['event_id'], ['title', 'description', 'notes']],
+  ['reg_question_i18n', ['question_id'], ['label', 'help', 'placeholder', 'option_labels']],
+  ['reg_ticket_type_i18n', ['ticket_type_id'], ['label', 'description']],
+  ['service_type_i18n', ['service_type_id'], ['name']],
+  ['team_i18n', ['team_id'], ['name']],
 ] as const;
 /** Postgres only. */
-export const SUPABASE_TRANSLATION_TABLES = [['fund_i18n', ['fund_id']]] as const;
+export const SUPABASE_TRANSLATION_TABLES = [['fund_i18n', ['fund_id'], ['name', 'description']]] as const;
 
 /** Rows that triggers keep unchanged once written. They keep `pt`, which
  *  `storedLocale` reads as Brazilian while the site does not offer European Portuguese. */
@@ -68,7 +68,7 @@ export const LANGUAGE_DOCUMENTS = [
 /** The ids of the people whose language the migration changed, as a JSON list. */
 const PEOPLE_KEY = 'locale.portuguese_people';
 
-const SITE_KEYS = "'site.name.pt', 'site.tagline.pt', 'site.service_times.pt'";
+const SITE_KEYS = "'site.name.pt', 'site.tagline.pt', 'site.service_times.pt', 'giving.statement_note.pt', 'giving.statement_no_goods.pt'";
 
 /** Move page layouts, menus, and rows stored as `pt` since the migration. Call with the unscoped database: it covers
  *  every campus. */
@@ -87,6 +87,8 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
   const people = backend === 'supabase'
     ? `SELECT CAST(j.value AS INTEGER) FROM jsonb_array_elements_text(CAST(${ids} AS jsonb)) AS j(value)`
     : `SELECT j.value FROM json_each(${ids}) j`;
+  const sibling = (table: string, keys: readonly string[], alias: string, locale: string) =>
+    `FROM ${table} ${alias} WHERE ${keys.map((key) => `${alias}.${key} = ${table}.${key}`).join(' AND ')} AND ${alias}.locale = '${locale}'`;
   await db.batch([
     db.prepare(`UPDATE people SET lang = 'pt-BR' WHERE lang IS NULL AND id IN (${people}) AND ${PENDING}`),
     db.prepare(`DELETE FROM settings WHERE key = '${PEOPLE_KEY}' AND ${PENDING}`),
@@ -100,13 +102,20 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
       db.prepare(`INSERT INTO campus_settings (campus_id, key, value) SELECT campus_id, key || '-BR', value FROM campus_settings WHERE key IN (${SITE_KEYS}) AND value <> '' AND ${PENDING}
         ON CONFLICT (campus_id, key) DO UPDATE SET value = excluded.value`),
       db.prepare(`DELETE FROM campus_settings WHERE key IN (${SITE_KEYS}) AND ${PENDING}`),
+      // The previous version showed a moved translation as an empty field and stored a row beside it: the
+      // texts that were typed there replace the moved ones, and the empty ones do not.
+      ...translations.flatMap(([table, keys, texts]) => [
+        db.prepare(`UPDATE ${table} SET ${texts.map((text) => `${text} = COALESCE((SELECT NULLIF(n.${text}, '') ${sibling(table, keys, 'n', 'pt')}), ${text})`).join(', ')}
+          WHERE locale = 'pt-BR' AND EXISTS (SELECT 1 ${sibling(table, keys, 'n', 'pt')}) AND ${PENDING}`),
+        db.prepare(`DELETE FROM ${table} WHERE locale = 'pt' AND EXISTS (SELECT 1 ${sibling(table, keys, 'b', 'pt-BR')}) AND ${PENDING}`),
+      ]),
     ] : []),
     ...(european ? [] : [
       ...LANGUAGE_COLUMNS.map(([table, column]) =>
         db.prepare(`UPDATE ${table} SET ${column} = 'pt-BR' WHERE ${column} = 'pt' AND ${PENDING}`)),
       ...translations.map(([table, keys]) =>
         db.prepare(`UPDATE ${table} SET locale = 'pt-BR' WHERE locale = 'pt'
-          AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE ${keys.map((key) => `b.${key} = ${table}.${key}`).join(' AND ')} AND b.locale = 'pt-BR')
+          AND NOT EXISTS (SELECT 1 ${sibling(table, keys, 'b', 'pt-BR')})
           AND ${PENDING}`)),
       ...LANGUAGE_DOCUMENTS.map(([table, column, condition]) =>
         db.prepare(`UPDATE ${table} SET ${column} = replace(${column}, '"pt":', '"pt-BR":')

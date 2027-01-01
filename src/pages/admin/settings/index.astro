@@ -74,7 +74,7 @@ let fd: FormData | null = null;
 if (Astro.request.method === 'POST') {
   fd = await readFormData(Astro.request);
   if (!fd) return Astro.redirect('/admin/settings?err=1', 303);
-  withBrazilianSettings(fd);
+  withBrazilianSettings(fd, Astro.locals.locales);
   // Member app panel: its own form and its own keys (app.enabled, app.tab.<tab>),
   // written in full like the Modules panel so an unchecked box really turns off.
   if (fd.get('action') === 'app') {

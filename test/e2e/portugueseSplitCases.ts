@@ -133,6 +133,35 @@ export function portugueseSplitCases(): void {
       expect((await sendOld('/admin/ministries', { action: 'saveTemplate', _action: 'saveTemplate', template_key: 'request', locale: 'pt', subject: 'Assunto antigo', body: 'Texto' })).status).toBe(303);
       expect(await all("SELECT locale FROM email_templates WHERE subject = 'Assunto antigo'")).toEqual([['pt-BR']]);
       await run("DELETE FROM email_templates WHERE subject = 'Assunto antigo'");
+
+      expect((await sendOld('/admin/ministries', { _action: 'sendTest', template_key: 'request', locale: 'pt', subject: 'Teste antigo', body: 'Texto' })).status).toBe(303);
+      expect(await all("SELECT detail FROM email_log WHERE kind = 'test' ORDER BY id DESC LIMIT 1")).toEqual([['request/pt-BR']]);
+      const person = { action: 'save', display_name: 'Old Page', first_name: 'Old', last_name: 'Page', email: 'old.page@example.test', role: 'member', active: 'on', lang: 'pt' };
+      expect((await sendOld('/admin/people/new', person)).status).toBe(303);
+      expect(await all("SELECT lang FROM people WHERE email = 'old.page@example.test'")).toEqual([['pt-BR']]);
+      await run("UPDATE people SET lang = NULL WHERE email = 'old.page@example.test'");
+      const { id } = (await first<{ id: number }>("SELECT id FROM people WHERE email = 'old.page@example.test'"))!;
+      expect((await sendOld(`/admin/people/${id}`, person)).status).toBe(303);
+      expect(await all('SELECT lang FROM people WHERE id = ?', id)).toEqual([['pt-BR']]);
+      const card = { name: 'Old Card', email: 'old.card@example.test', visit_date: '2032-05-02', locale: 'pt', contact_consent: 'true', card: crypto.randomUUID() };
+      const added = await sendOld('/admin/newcomers/new', card);
+      expect(added.status).toBe(303);
+      expect(await all("SELECT locale FROM newcomer_submissions WHERE id = ?", added.headers.get('location')!.split('/').pop())).toEqual([['pt-BR']]);
+    });
+
+    it('keeps stored Brazilian text and the language itself when an old page shows its Portuguese fields empty', async () => {
+      const event = { action: 'save', title_en: 'Empty fields', description_en: '', starts_at: '2032-05-02T10:00' };
+      expect((await sendOld('/admin/registration', { ...event, title_pt: 'Campos vazios', description_pt: 'Texto' })).status).toBe(303);
+      const { id } = (await first<{ id: number }>("SELECT event_id AS id FROM reg_event_i18n WHERE title = 'Campos vazios'"))!;
+      expect((await sendOld('/admin/registration', { ...event, id: String(id), title_en: 'Changed', title_pt: '', description_pt: '' })).status).toBe(303);
+      expect(await all('SELECT locale, title, description FROM reg_event_i18n WHERE event_id = ? ORDER BY locale', id))
+        .toEqual([['en', 'Changed', null], ['pt-BR', 'Campos vazios', 'Texto']]);
+      // The page of today shows the text, so an empty field clears it.
+      expect((await sendOld('/admin/registration', { ...event, id: String(id), title_pt: '', 'title_pt-BR': '' })).status).toBe(303);
+      expect(await all('SELECT locale FROM reg_event_i18n WHERE event_id = ?', id)).toEqual([['en']]);
+
+      expect((await sendOld('/admin/settings', { 'locale.enabled_form': '1', 'locale.enabled': 'en', 'locale.default': 'en', 'site.name.pt': '' })).status).toBe(303);
+      expect(await first("SELECT value FROM settings WHERE key = 'locale.enabled'")).toEqual({ value: '["en","pt-BR"]' });
     });
 
     it('stores the texts of both builders as Brazilian when they were opened before the split', async () => {

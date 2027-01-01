@@ -1570,9 +1570,14 @@ AI-assisted first version that no native speaker has checked yet.
    addresses to the default language. Other public pages and menus work as before. The list of newcomers and the people
    export do not open while they hold a Portuguese record.
    **Nobody should edit content, settings or the menu in this time:** saving an announcement, an event or a page there
-   deletes its Portuguese text for good, even if only the English was changed.
-3. After the deployment, reload admin pages that were open. If one is saved without that, its Portuguese text is still
-   stored as Brazilian.
+   deletes its Portuguese text, even if only the English was changed, and saving the settings turns Portuguese off. If that
+   happened, turn on **Português (Brasil)** under **Settings → Languages** after the deployment.
+3. After the deployment, reload every admin page that was open.
+   - A page opened before the migration is safe to save: its Portuguese text is stored as Brazilian. To clear a
+     Portuguese text, reload the page first.
+   - An announcement, event or page that was opened **between** the migration and the deployment shows no Portuguese
+     text, and saving it still deletes that text.
+   - On an open people import page, `pt` now means European Portuguese, so start the import again.
 4. Check **Settings → Languages**, the menu, the home page under `/pt-BR/`, and one saved email template.
 
 **What moves from `pt` to `pt-BR`.** The enabled languages and the default, the church's name, tagline and service times,
@@ -1587,7 +1592,8 @@ Portuguese while only that one is on.
 
 **If the older code saved something in Portuguese after the migration,** for example a registration in the minute before the
 deployment, the new code moves it once, with the first request. A member who saved a profile in that minute gets
-Portuguese back, and if somebody turned Portuguese on again in the older version, it becomes Brazilian Portuguese too.
+Portuguese back. If somebody turned Portuguese on again in the older version, it becomes Brazilian Portuguese too: texts
+typed there replace the earlier ones, and fields left empty keep them. Languages that somebody turned off there stay off.
 
 **Old addresses and links.** While only one kind of Portuguese is on, `/pt/…` and `/pt-BR/…` both lead to that one. Links in
 emails, private registration links, sign-in links, QR codes and calendar feeds keep working, with everything after the
@@ -1605,7 +1611,7 @@ already runs: they only record the first setup. If you saved onboarding answers 
 **Going back.** The older code does not know `pt-BR`. It runs on the migrated database without Portuguese, and **shows page-builder
 pages with a Portuguese text empty, in every language**; a menu with Portuguese labels is replaced by the standard one. The list of
 newcomers and the people export do not open while they hold a Portuguese record. **Do not edit announcements, events, pages, the menu or
-language settings there: saving one deletes its Portuguese text for good.** A person whose profile is saved there loses a Portuguese
+settings there: saving one deletes its Portuguese text, or turns Portuguese off.** A person whose profile is saved there loses a Portuguese
 language choice. Everything that nobody saved comes back when you deploy the new version again. To run the older version with
 Portuguese, or for more than a short time, restore the backup from before the migration.
 

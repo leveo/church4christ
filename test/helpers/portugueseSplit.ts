@@ -123,7 +123,7 @@ const settings = async (db: SplitDb) => sitePairs(await db.rows('SELECT key, val
 /** `seeded`: the demo data on the schema just before the migration. `empty`: that schema alone. */
 export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty(): Promise<SplitDb> }) {
   let db: SplitDb;
-  let translations: readonly (readonly [string, readonly string[]])[];
+  let translations: readonly (readonly [string, readonly string[], readonly string[]])[];
   const before: Record<string, number> = {};
 
   beforeAll(async () => {
@@ -255,7 +255,7 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
     await window.migrate();
     await window.exec(`UPDATE settings SET value = '["en","pt"]' WHERE key = 'locale.enabled';
       UPDATE settings SET value = 'pt' WHERE key = 'locale.default';
-      INSERT INTO settings (key, value) VALUES ('site.name.pt', 'Igreja Nova'), ('site.tagline.pt', '');
+      INSERT INTO settings (key, value) VALUES ('site.name.pt', 'Igreja Nova'), ('site.tagline.pt', ''), ('giving.statement_note.pt', 'Nota nova');
       INSERT INTO campus_settings (campus_id, key, value) VALUES (7, 'site.name.pt', ''), (7, 'site.tagline.pt', 'Norte em comunhão');
       UPDATE announcement_i18n SET locale = 'pt' WHERE locale = 'pt-BR'`);
     await catchUp(window);
@@ -263,6 +263,7 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
     expect(JSON.parse(s['locale.enabled'])).toEqual(['en', 'pt-BR']);
     expect(s['locale.default']).toBe('pt-BR');
     expect([s['site.name.pt-BR'], s['site.tagline.pt-BR'], s['site.service_times.pt-BR']]).toEqual(['Igreja Nova', 'Vida em comunhão', 'Domingos, 10h']);
+    expect(s['giving.statement_note.pt-BR']).toBe('Nota nova');
     expect(Object.keys(s).filter((key) => key.endsWith('.pt'))).toEqual([]);
     expect(JSON.parse(s['nav.items'])[0].labels).toEqual({ en: 'Visit', 'pt-BR': 'Visite' });
     const campus = sitePairs(await window.rows("SELECT key, value FROM campus_settings WHERE campus_id = 7 AND key LIKE 'site.%'"));
@@ -270,6 +271,34 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
     expect(String((await window.rows("SELECT layout_json FROM custom_pages WHERE id = 'split-page'"))[0].layout_json)).toContain('"pt-BR":');
     expect(await count(window, 'announcement_i18n', 'locale', 'pt')).toBe(0);
     expect(s['locale.portuguese_split']).toBe('done');
+  });
+
+  it('joins a translation typed again in the previous version with the one that the migration moved', async () => {
+    const window = await open.seeded();
+    await addPortuguese(window);
+    await window.migrate();
+    const text = (table: string, column: string, [key, ...rest]: readonly string[]) =>
+      `(SELECT ${column} FROM ${table} ORDER BY ${[key, ...rest].join(', ')} LIMIT 1)`;
+    // The fields were shown empty: in every table somebody fills in the first text of one record and leaves the rest.
+    // Newcomer tables refuse a row without a label, so every record there gets a new one.
+    const all = (table: string) => table.startsWith('newcomer_');
+    for (const [table, keys, texts] of translations) {
+      const columns = (await window.columns(table)).filter((c) => c !== 'locale' && !texts.includes(c));
+      await window.exec(`UPDATE ${table} SET ${texts.map((c) => `${c} = 'Antigo ${c}'`).join(', ')} WHERE locale = 'pt-BR';
+        INSERT INTO ${table} (locale, ${[...columns, ...texts].join(', ')})
+        SELECT 'pt', ${[...columns, ...texts.map((c, i) => (i === 0 ? (all(table) ? "'Novo'" : `CASE WHEN ${keys[0]} = ${text(table, keys[0], keys)} THEN 'Novo' ELSE '' END`) : all(table) ? 'NULL' : "''"))].join(', ')}
+        FROM ${table} WHERE locale = 'pt-BR'`);
+    }
+    await window.exec("UPDATE settings SET value = '[\"en\",\"pt\"]' WHERE key = 'locale.enabled'");
+    await catchUp(window);
+    for (const [table, keys, texts] of translations) {
+      const rows = await window.rows(`SELECT * FROM ${table} WHERE locale LIKE 'pt%' ORDER BY ${keys.join(', ')}`);
+      expect(rows.length, table).toBe(before[table]);
+      for (const row of rows) {
+        const typed = all(table) || row[keys[0]] === rows[0][keys[0]];
+        expect([row.locale, ...texts.map((c) => row[c])], table).toEqual(['pt-BR', ...texts.map((c, i) => (i === 0 && typed ? 'Novo' : `Antigo ${c}`))]);
+      }
+    }
   });
 
   it('also catches up where Portuguese is off but still in a menu', async () => {
