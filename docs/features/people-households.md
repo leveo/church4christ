@@ -158,7 +158,8 @@ authoritative.
 
 To bring people over from Planning Center with an AI agent, see
 [Move people out of Planning Center](../planning-center-mcp.md). Its converter produces files in
-this format.
+this format. Somebody who is later deleted in Planning Center stays in People; see
+[When somebody is deleted in Planning Center](member-identity.md#when-somebody-is-deleted-in-planning-center).
 
 #### Saved source-column mappings
 
