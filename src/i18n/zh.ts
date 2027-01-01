@@ -137,6 +137,7 @@ export default {
   'signup.codeLabel': '验证码',
   'signup.verify': '验证并继续',
   'signup.invalidCode': '验证码无效、已过期或已使用，请检查邮件后重试。',
+  'signup.retryCode': '暂时无法完成。验证码仍然有效，请再次输入。',
   'signup.reviewTitle': '账户正在审核中',
   'signup.reviewBody': '你的邮箱已验证，但账户匹配仍需人工审核。我们会联系你并说明下一步。',
   'signup.haveAccount': '已经有账户了？',

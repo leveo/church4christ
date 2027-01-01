@@ -100,12 +100,13 @@ record_type,display_name,email,first_name,last_name,phone,language,membership_st
 The limit for each file is 256 KiB, 200 data rows, and 100 households. The two record types work
 as follows:
 
-- A `person` row creates an account-bearing person. `display_name` and a valid, unique
+- A `person` row creates a person profile without a sign-in. `display_name` and a valid, unique
   `email` are required. Optional values include names, phone, `language` (any
   [supported language code](../i18n.md), such as `en` or `zh`),
   `membership_status` (`visitor`, `regular`, `member`, or `inactive`), `YYYY-MM-DD` dates,
-  address, and `active` (`true` or `false`). The person can sign in only while `active`
-  is `true`; the imported application role is always `member`.
+  address, and `active` (`true` or `false`). `active` marks the
+  profile as current; it does not give the person a sign-in. The imported application role is always `member`.
+  See [Imported people and sign-in](#imported-people-and-sign-in).
 - A `dependent` row creates a name-only household member, not a person or sign-in. It
   requires `display_name` and `household_key`; person fields such as email, phone,
   language, membership status, dates, address, and active must stay blank.
@@ -117,6 +118,22 @@ as follows:
   an explicit `adult` or `child` role and `household_primary=false`. Dependents cannot be
   primary. If household name, address, or phone is repeated on several rows for the same
   key, the non-empty values must agree.
+
+#### Imported people and sign-in
+
+An imported person cannot sign in, whether `active` is `true` or `false`. The same is true for a person whom staff
+add under **People**. The profile holds an email address that nobody has confirmed, and families often share one.
+
+- **Sign-in** sends nothing to such an address. **Account recovery** can send a code, but the page then says only that
+  the request was received. It does not open the profile.
+- **Sign-up** with the same address sends a code. After the code, the page says that the church needs to review the request,
+  because the address belongs to a profile. Staff have no page yet to finish that review.
+- **Sign-up with another address works.** It creates a separate account. The
+  church then has two profiles for this person: the imported one with its household and history, and the new one, which
+  can sign in. Use the new one for tasks that need a sign-in, such as serving. The two cannot be merged yet, because
+  a merge needs two profiles that can both sign in.
+
+Do not delete the imported profile to free its address: a deleted profile keeps it.
 
 This is deliberately a **create-only** operation. It does not update or merge people,
 revive soft-deleted people, change an existing person's email, attach rows to an existing
