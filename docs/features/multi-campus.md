@@ -76,6 +76,32 @@ requests may use any active campus and otherwise fall back to the active default
 Authenticated non-master users must have an active membership in the requested campus;
 unauthorized selection returns 403. Only a master admin may request the reserved `all` value.
 
+Links in emails that need no session are the exception, because they are opened in any browser.
+Where the selected campus or the signed-in person would be refused, such a link opens as for
+somebody who is signed out, for that one request, and the cookies stay as they are. The link to
+answer a serving date, the attendance link and the link that stops an account recovery find their campus through the
+code in the address. Sign-in, sign-up and account recovery links, calendar addresses, private registration links, invitations to
+serve and pledge campaigns name it with `campus=`; `src/lib/linkCampus.ts` has the list. Most links to
+pages behind a sign-in name their campus too; the weekly digest does not, because it can list dates of several.
+
+Under **Campus management → Links in emails**, a super administrator of a church with several campuses chooses what
+happens when the person who is signed in has no access to the campus that such a link names:
+
+- **Open it as for somebody who is signed out.** This is the default, and applies when nothing was chosen.
+- **Do not open it, and explain how to go on.** The page answers 403 and offers to sign out or to go on in one of the
+  person's own campuses. It names neither the campus of the link, nor the person, nor what the link is for. Calendar
+  programs and scripts get the word `Forbidden`. A form is refused in the same way, and nothing is saved.
+
+Visitors who are signed out and super administrators have access to every open campus, so the choice never refuses them. The three
+links that find their campus through a code always open. The choice applies to the whole church
+(setting `campus.email_links`: `open` or `refuse`).
+
+The same page, with its own words, answers a signed-in person whose browser remembers a campus that the person may not
+open, on every address that names no campus. A form sent in this state is refused too, and nothing is saved. Signing out and
+choosing another campus work in this state. Signing out keeps the selected campus, because a sign-in email is sent only to
+members of the campus in which it is asked for; a campus that was refused is replaced by the person's own, and All campuses
+is forgotten.
+
 Master admins default to all-campus mode. They can deliberately switch into one campus to
 preview exactly what that campus sees. This is the only unscoped application context.
 

@@ -1,3 +1,4 @@
+import type { AstroCookies } from 'astro';
 import type { GrantableArea } from './adminAreas';
 import { parseAdminAreasForRole } from './adminAreas';
 import type { AppDb } from './appDb';
@@ -5,6 +6,17 @@ import { MODULE_KEYS } from './modules';
 
 export type CampusRole = 'member' | 'editor' | 'admin';
 export const CAMPUS_COOKIE = 'c4c_campus';
+
+/** Remember a selected campus (or `all`) in this browser for a year. */
+export function rememberCampus(cookies: AstroCookies, value: string, requestUrl: string): void {
+  cookies.set(CAMPUS_COOKIE, value, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 365 * 24 * 60 * 60,
+    secure: new URL(requestUrl).protocol === 'https:',
+  });
+}
 
 export interface CampusRow {
   id: number;

@@ -44,7 +44,7 @@ printed magic-link URL without configuring remote email.
 - **Scheduling request** — sent to a volunteer when a leader assigns them, with an accept/decline
   link.
 - **Decline notice** — sent to a team's leaders when a volunteer declines, so they can find a
-  replacement.
+  replacement. It is sent and recorded in the campus of the team.
 - **Application received / result** — leaders are told when someone applies; the applicant is told
   whether they were approved.
 - **Reminders** — a nudge to anyone still unconfirmed as their service approaches.

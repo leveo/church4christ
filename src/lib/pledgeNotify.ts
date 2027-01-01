@@ -4,6 +4,8 @@
 // says plainly that planned gifts are intentions, not charges. Sending never
 // throws (email.ts); the outcome is recorded on the pledge and in its history.
 import type { AppDb } from './appDb';
+import { campusIdForDatabase } from './campusScope';
+import { linkCampus, withCampus } from './linkCampus';
 import { sendEmail, escapeHtml, type EmailEnv } from './email';
 import { formatDate } from './dates';
 import { t } from './i18n';
@@ -71,7 +73,9 @@ export async function sendPledgeConfirmation(
   // With Giving on and a linked fund, the email also offers the give page for that fund.
   if (opts.giveUrl) paragraphs.push(t(locale, 'pledges.email.giveOnline', { url: opts.giveUrl }));
   const origin = env.APP_ORIGIN?.replace(/\/+$/, '');
-  const link = origin ? `${origin}${localePath(locale, `/pledge/${campaign.slug}`)}` : '';
+  const campusId = campusIdForDatabase(db);
+  const campus = campusId === null ? null : await linkCampus(db, campusId);
+  const link = origin ? withCampus(`${origin}${localePath(locale, `/pledge/${campaign.slug}`)}`, campus) : '';
   const text = paragraphs.join('\n\n') + (link ? `\n\n${link}\n` : '\n');
   const html =
     paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('') +

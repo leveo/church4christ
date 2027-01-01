@@ -10,6 +10,7 @@ import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identity
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentitySigninLink } from '../../lib/identityNotify';
 import { t } from '../../lib/i18n';
+import { withCampus } from '../../lib/linkCampus';
 import { localePath, parseLocale } from '../../lib/locales';
 import { badForm, readFormData } from '../../lib/http';
 
@@ -24,6 +25,8 @@ const vars = env as unknown as SigninEnv;
 const db = Astro.locals.rawDb;
 const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
 const next = Astro.url.searchParams.get('next');
+// The links below stay in the campus that the address names.
+const named = Astro.url.searchParams.get('campus');
 const changed = Astro.url.searchParams.get('changed') === '1';
 let sent = false;
 
@@ -95,10 +98,10 @@ if (Astro.request.method === 'POST') {
         {Astro.locals.modules.has('groups') && (
           <p class="mt-4 text-sm text-ink-muted">
             {t(locale, 'signin.newHere')}{' '}
-            <a href={localePath(locale, '/signup')} class="font-semibold text-primary hover:underline">{t(locale, 'signin.createAccount')}</a>
+            <a href={withCampus(localePath(locale, '/signup'), named)} class="font-semibold text-primary hover:underline">{t(locale, 'signin.createAccount')}</a>
           </p>
         )}
-        <p class="mt-3 text-sm"><a href={localePath(locale, '/recover')} class="font-semibold text-primary hover:underline">{t(locale, 'signin.recover')}</a></p>
+        <p class="mt-3 text-sm"><a href={withCampus(localePath(locale, '/recover'), named)} class="font-semibold text-primary hover:underline">{t(locale, 'signin.recover')}</a></p>
       </>
     )}
   </WelcomeForm>

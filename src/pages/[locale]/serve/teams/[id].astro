@@ -17,6 +17,7 @@ import { ministryCopy } from '../../../../i18n/designMinistry';
 import { env } from 'cloudflare:workers';
 import Base from '../../../../layouts/Base.astro';
 import { localePath, parseLocale } from '../../../../lib/locales';
+import { withCampus } from '../../../../lib/linkCampus';
 import { t } from '../../../../lib/i18n';
 import {
   addTeamMember,
@@ -80,17 +81,18 @@ if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = fd.get('_action');
-  const back = () => Astro.redirect(localePath(locale, `/serve/teams/${teamId}`), 303);
+  // A link from an email names the campus; the page after the change stays in it.
+  const back = (query = '') => Astro.redirect(withCampus(localePath(locale, `/serve/teams/${teamId}`) + query, Astro.url.searchParams.get('campus')), 303);
 
   if (action === 'addMember') {
     const personId = idOf(fd.get('person_id'));
     const person = await getTeamCandidate(rawDb, { teamId }, personId);
     if (!person || (person.young && !anyAge)) {
-      return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?added=0`), 303);
+      return back('?added=0');
     }
     if (!person.young || fd.get('confirm') === '1') {
       const added = await addTeamMember(db, teamId, person.id, user.id, anyAge && fd.get('confirm') === '1');
-      return added ? back() : Astro.redirect(localePath(locale, `/serve/teams/${teamId}?added=0`), 303);
+      return added ? back() : back('?added=0');
     }
     young = { name: person.display_name, form: fd };
   }
@@ -113,7 +115,7 @@ if (Astro.request.method === 'POST') {
         applicationId: appId, teamId, approve, anyAge, confirmed: fd.get('confirm') === '1', decider: user,
       });
       if (outcome === 'staff' || outcome === 'inactive') {
-        return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?decided=${outcome}`), 303);
+        return back(`?decided=${outcome}`);
       }
       if (typeof outcome === 'object') young = { name: outcome.young, form: fd };
       // Best-effort application-result email to the applicant (approve → member).
@@ -129,7 +131,7 @@ if (Astro.request.method === 'POST') {
       suggestedOnly: true, confirmed: fd.get('confirm') === '1', backend: Astro.locals.dbBackend,
     });
     if (typeof outcome === 'string') {
-      return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?invited=${outcome}`), 303);
+      return back(`?invited=${outcome}`);
     }
     young = { name: outcome.confirm, form: fd };
   }

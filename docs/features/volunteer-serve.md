@@ -60,10 +60,15 @@ omitting optional Chinese editorial titles or series. Chinese pages show the ori
 subtitles. This display rule never changes stored titles, assignments, people's names,
 or response messages.
 
+To take a position off a date, set its needed number to 0 and save.
+
 ![A single plan's detail page](../images/serve/plan-detail.png)
 
 **Volunteers respond.** When a leader assigns someone, that volunteer gets an email with a
-single-use link to accept or decline — no sign-in required. A decline immediately emails the
+single-use link to accept or decline — no sign-in required. The link works in every browser: whichever
+campus is selected there, and also when somebody else is signed in. It shows and answers only this
+one date, and the selected campus stays as it is. Opening the link answers nothing; the volunteer
+presses **Accept** or **Decline** on the page. A decline immediately emails the
 team's leaders so they can find a replacement instead of discovering the gap on Sunday.
 Volunteers can also **claim** an open slot themselves from the serve page.
 

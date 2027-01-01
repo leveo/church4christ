@@ -20,6 +20,13 @@ than published to npm.
   a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
   waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
 
+- **Choose what links in emails do when somebody of another campus is signed in.** In a church with several campuses, links for
+  sign-in, sign-up, account recovery, calendars, managing a registration, invitations to serve and pledge campaigns open as for somebody
+  who is signed out when the person who is signed in does not belong to their campus. Under **Campus management → Links in emails**, a super
+  administrator can choose instead to refuse them; the page then says why and offers to sign out or to go on in another campus.
+  Links that answer a serving date, take attendance or stop an account recovery always open. The new texts were translated with
+  AI help in the languages other than English and Chinese. Operator impact: no database migration, and nothing to do to keep the default.
+
 ### Changed
 
 - **Brazilian and European Portuguese are now two languages.** `pt` meant Brazilian Portuguese until now. It is now `pt-BR`, and `pt` is
@@ -101,6 +108,22 @@ than published to npm.
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
   invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
   all twelve languages. Operator impact: none.
+- **Links in emails open in the right campus.** In a church with several campuses, the link to accept or decline a serving date did
+  not work when its campus was not selected in the browser, which is usual for a first visit: the page
+  called the link invalid. The link now works in every browser, whichever campus is selected and also when somebody else is
+  signed in. It answers only its own date and leaves the selected campus as it is; links that were already sent work too. The notice
+  about a declined date is recorded in the campus of the team. New invitations to serve, results of applications, notices to team leaders, notices
+  of Service Planning and the campaign link of pledge confirmations name their campus. After sign-up, the next page opens in the campus
+  of the sign-up, and the links between the sign-in, sign-up and account recovery pages keep it, also when a link to another page leads to
+  the sign-in page first. Sign-in, sign-up and account recovery links, private registration links and calendar
+  addresses are no longer refused when the person who is signed in does not belong to their campus, unless the church chooses so.
+  When the browser remembers a campus that the person who is signed in may not open, the page that refuses now offers to sign out or to go on
+  in one of the person's own campuses, and both work. Operator impact: no database migration.
+  Volunteers whose link did not work may not have answered: look for unconfirmed dates of the other campuses, and assign
+  the person again or ask them to sign in and answer under **My Schedule**.
+- **Saving on two serving pages.** The page of a plan says so when the needed number of people was not saved; an empty field no longer
+  removes the position, 0 does, and a negative number is refused. While only one campus is active and **All campuses** is selected, changes to a service type of a closed campus are saved.
+  The new texts were translated with AI help in the languages other than English and Chinese. Operator impact: none.
 
 ## [1.9.3] - 2027-01-01
 

@@ -7,6 +7,7 @@ import MinistryWorkspace from '../../../components/ministry/MinistryWorkspace.as
 import MinistryHeader from '../../../components/ministry/MinistryHeader.astro';
 import { ministryCopy } from '../../../i18n/designMinistry';
 import { localePath, parseLocale } from '../../../lib/locales';
+import { withCampus } from '../../../lib/linkCampus';
 import { t } from '../../../lib/i18n';
 import {
   listTeamPositions,
@@ -51,6 +52,9 @@ const idOf = (v: string | FormDataEntryValue | null): number | null =>
   /^\d+$/.test(String(v ?? '')) ? Number(v) : null;
 
 const teams = await listTeamSummaries(db, locale);
+// An invitation names the campus of its team; every step of the form stays in it.
+const linkedCampus = Astro.url.searchParams.get('campus');
+const here = (query = '') => withCampus(localePath(locale, '/serve/apply') + query, linkedCampus);
 
 let errorKeys: string[] = [];
 let postedTeamId: number | null = null;
@@ -96,7 +100,7 @@ if (Astro.request.method === 'POST') {
             id: delivery.personId, sessionEpoch: delivery.sessionEpoch,
           }, { authMethod: 'email_otp' });
           return new Response(null, { status: 303, headers: {
-            location: localePath(locale, '/serve/apply?sent=1'),
+            location: here('?sent=1'),
             'set-cookie': sessionCookie(jwt, import.meta.env.PROD),
             'cache-control': 'no-store',
             'referrer-policy': 'strict-origin',
@@ -128,7 +132,7 @@ if (Astro.request.method === 'POST') {
           });
           await sendApplicationReceived(vars, identityDb, result.applicationId);
           return new Response(null, { status: 303, headers: {
-            location: localePath(locale, '/serve/apply?sent=1'),
+            location: here('?sent=1'),
             'cache-control': 'no-store',
             'referrer-policy': 'strict-origin',
           } });
@@ -214,6 +218,7 @@ const copy = ministryCopy(locale);
 
           {!selectedTeam ? (
             <form method="get" class="mt-6 space-y-4">
+              {linkedCampus && <input type="hidden" name="campus" value={linkedCampus} />}
               <label class="block">
                 <span class={lab}>{t(locale, 'apply.team')}</span>
                 <select name="team" required class={tin}>
@@ -248,7 +253,7 @@ const copy = ministryCopy(locale);
               <p class="rounded-md border border-border bg-primary-soft px-4 py-2.5 font-semibold text-on-primary-soft">
                 {selectedTeam.ministry_name ? `${selectedTeam.ministry_name} — ` : ''}
                 {selectedTeam.name}
-                <a href={localePath(locale, '/serve/apply')} class="ml-2 text-sm font-normal underline">
+                <a href={here()} class="ml-2 text-sm font-normal underline">
                   {t(locale, 'apply.changeTeam')}
                 </a>
               </p>
