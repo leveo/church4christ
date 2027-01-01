@@ -699,7 +699,7 @@ The User-Agent must identify the application and include a contact URL or email,
 example `Church CMS (https://church.example/contact)`. The webhook secret must contain
 at least 16 non-space characters. After setting the secrets, a
 super-admin with a recent email step-up configures an active campus and numeric
-organization ID at **Admin → People → Identity → Planning Center**. The application
+organization ID at **Admin → People → Planning Center**. The application
 performs an authoritative `GET /people/v2` Organization check before creating or
 resuming a connection, so a PAT/org/campus mismatch fails closed; connections can be
 paused there without exposing credentials. An organization is pinned to one current

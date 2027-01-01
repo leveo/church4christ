@@ -1241,7 +1241,8 @@ appear only if the person was entered a second time in another way, for example 
 entry with the attendance history and remove the other one on the group's page. Attendance is not moved from one entry to the other.
 
 **What the correction does not move.** A group created while **All campuses** was selected belongs to the main campus, with all its
-records, and no query can tell that it was meant for another. A registration event created on a group's page under **All campuses**
+records, and no query can tell that it was meant for another.
+This is still so in 1.9.3: select the campus before you create a group. A registration event created on a group's page under **All campuses**
 stays in the main campus too, and one of another campus that was linked there stays in its own. The group does not show either. This
 query lists them:
 
@@ -1480,7 +1481,7 @@ comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created mean
 For churches that use the [synchronization](deploy.md#9-optional-configure-planning-center-synchronization), not the
 import plugin. This part needs no database migration, binding, or secret.
 
-- **Look at the connection** under **People → Identity → Planning Center** some hours after the update. It should not show
+- **Look at the connection** under **People → Planning Center** some hours after the update, as a super administrator. It should not show
   `sync_failed`, and **Last success** should be recent. That does not mean that everybody has been processed. A connection
   that had stopped continues by itself. With many people, reading the whole list again takes hours; see the limits in the
   deployment guide. No page shows the open review cases yet.

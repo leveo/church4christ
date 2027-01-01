@@ -117,7 +117,7 @@ synchronization look at its connection some hours after the update, and read
   Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
   over. A deletion removes only the link; the person's account, membership and records in the church stay. One
   connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
-  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
+  look at **People → Planning Center** some hours after the update, as a super administrator. The connection should no longer show
   `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
   connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
   Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
