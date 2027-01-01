@@ -60,9 +60,8 @@ describe.skipIf(!hasPg)('registration refunds (Postgres)', () => {
   }
   const charge = (pi: string, refunded: number, extra: Record<string, unknown> = {}) =>
     stripeEvent('charge.refunded', { id: 'ch_1', payment_intent: pi, amount: 5000, amount_refunded: refunded, refunded: refunded >= 5000, metadata: { kind: 'registration' }, ...extra });
-  const modules = new Set(['giving', 'registration'] as const);
-  const webhook = (event: Record<string, unknown>, mods: WebhookDeps['modules'] = modules) =>
-    dispatch({ db, env: ENV as never, modules: mods, fetcher: (async () => new Response(JSON.stringify({ data: [] }), { status: 200 })) as unknown as typeof fetch }, event);
+  const webhook = (event: Record<string, unknown>) =>
+    dispatch({ db, env: ENV as never, fetcher: (async () => new Response(JSON.stringify({ data: [] }), { status: 200 })) as unknown as typeof fetch }, event);
 
   it('refunds through Stripe with an idempotency key, then records it with the staff member as actor', async () => {
     const reg = await paid();
@@ -157,11 +156,10 @@ describe.skipIf(!hasPg)('registration refunds (Postgres)', () => {
     expect(h).toEqual([{ cents: 3500, source: 'stripe', total: 5000, webhook: true }, { cents: 1500, source: 'stripe', total: 1500, webhook: true }]);
   });
 
-  it('the webhook ignores what is not ours: unknown charges, a disabled module, a bad amount', async () => {
+  it('the webhook ignores what is not ours: unknown charges, a bad amount', async () => {
     const reg = await paid();
     expect(await webhook(charge('pi_nobody', 100, { metadata: {} }))).toMatchObject({ state: 'ignored' });
     expect(await webhook(charge('pi_nobody', 100))).toEqual({ state: 'deferred', outcome: 'registration_not_visible' }); // tagged as ours, row not visible yet
-    expect(await webhook(charge(reg.pi, 100), new Set(['giving']))).toEqual({ state: 'ignored', outcome: 'module_disabled' });
     expect(await webhook(charge(reg.pi, -5))).toMatchObject({ state: 'ignored' });
     expect((await state(reg.id)).refunded_cents).toBe(0);
   });

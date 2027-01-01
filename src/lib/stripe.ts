@@ -813,6 +813,15 @@ export async function retrieveSubscription(
   return stripeGet(env, `subscriptions/${encodeURIComponent(id)}`, {}, options);
 }
 
+/** GET /v1/payment_intents/<id> - a dispute names only its payment, and the payment carries our metadata. */
+export async function retrievePaymentIntent(
+  env: StripeEnv,
+  id: string,
+  options: StripeRequestOptions = {},
+): Promise<Record<string, unknown>> {
+  return stripeGet(env, `payment_intents/${encodeURIComponent(id)}`, {}, options);
+}
+
 /** GET /v1/invoices/<id> with `payments` expanded (Basil exposes payments only on expand). */
 export async function retrieveInvoiceWithPayments(
   env: StripeEnv,

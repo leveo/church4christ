@@ -166,8 +166,12 @@ How events change the ledger:
 Refunds and disputes are matched to **your** gifts by the database (PaymentIntent, charge,
 then invoice, then a Stripe invoice lookup), not by metadata, so a refund on a subscription
 payment is found. A charge that matches no gift (a registration payment, another app on the
-same Stripe account) is ignored. Every row records whether it is live or test, and an event
+same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
+before its gift waits until the gift is stored. Every row records whether it is live or test, and an event
 whose mode differs from the configured mode is rejected.
+
+Switching Giving or Registration off under **Settings → Modules** stops new payments only. What somebody paid
+on a page that was already open, and later refunds and disputes, is still recorded, so keep the Stripe webhook as it is.
 
 ## Setting it up
 

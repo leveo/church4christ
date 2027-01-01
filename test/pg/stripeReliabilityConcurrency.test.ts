@@ -482,7 +482,7 @@ describe.skipIf(!hasPg)('Stripe crash and concurrency reliability (Postgres)', (
     });
     try {
       await barrier.waitUntilReached('outbound recovery Checkout create after claim');
-      expect(await handleStripeEvent({ db: dbB, env: ENV, modules: new Set(['registration']) },
+      expect(await handleStripeEvent({ db: dbB, env: ENV },
         stripeEvent('checkout.session.completed', registrationSession(registrationId, {
           status: 'complete',
           payment_status: 'paid',
@@ -524,7 +524,6 @@ describe.skipIf(!hasPg)('Stripe crash and concurrency reliability (Postgres)', (
     const first = await handleStripeWebhookRequest(firstRequest, {
       db: dbA,
       env: ENV,
-      modules: new Set(['giving']),
       nowSeconds: NOW_SECONDS,
       process,
       waitUntil: (promise) => { background = promise; },
@@ -537,7 +536,6 @@ describe.skipIf(!hasPg)('Stripe crash and concurrency reliability (Postgres)', (
       const duplicate = await handleStripeWebhookRequest(duplicateRequest, {
         db: dbA,
         env: ENV,
-        modules: new Set(['giving']),
         nowSeconds: NOW_SECONDS,
         process,
         waitUntil: duplicateWaitUntil,

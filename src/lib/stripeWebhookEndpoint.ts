@@ -1,5 +1,6 @@
 import type { AppDb } from './appDb';
-import type { DbEnv } from './dbProvider';
+import { canTakePayments } from './backendCapabilities';
+import { getBackend, type DbEnv } from './dbProvider';
 import { livemodeMatches, verifyStripeWebhook, type StripeEnv } from './stripe';
 import {
   STRIPE_WEBHOOK_MAX_BYTES,
@@ -15,7 +16,6 @@ import { processStripeWebhookEvent } from './stripeWebhookProcessor';
 export interface StripeWebhookEndpointDeps {
   db: AppDb;
   env: StripeEnv & DbEnv;
-  modules: ReadonlySet<string>;
   waitUntil?: (promise: Promise<unknown>) => void;
   nowSeconds?: number;
   receive?: typeof receiveStripeEvent;
@@ -75,9 +75,8 @@ export async function handleStripeWebhookRequest(
   request: Request,
   deps: StripeWebhookEndpointDeps,
 ): Promise<Response> {
-  if (!(deps.modules.has('giving') || deps.modules.has('registration'))) {
-    return new Response('Not found', { status: 404 });
-  }
+  // Not gated by the modules: somebody can still be paying while one is switched off, and that payment must be recorded.
+  if (!canTakePayments(getBackend(deps.env))) return new Response('Not found', { status: 404 });
 
   const declared = request.headers.get('content-length');
   if (declared && /^\d+$/.test(declared) && Number(declared) > STRIPE_WEBHOOK_MAX_BYTES) {

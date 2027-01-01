@@ -65,7 +65,6 @@ function stripeFetcher(routes: Array<[RegExp, unknown]> = []): { fetcher: typeof
   return { fetcher, urls };
 }
 
-const MODULES = new Set(['giving', 'registration'] as const);
 const processed = (outcome: string) => ({ state: 'processed', outcome });
 const ignored = (outcome = 'ignored') => ({ state: 'ignored', outcome });
 
@@ -84,8 +83,8 @@ describe.skipIf(!hasPg)('production Giving (Postgres)', () => {
 
   const run = (script: string) =>
     execFileSync('node', [`scripts/db/${script}`], { env: { ...process.env, SUPABASE_DB_URL: DATABASE_URL }, encoding: 'utf8' });
-  const handle = (deps: Omit<WebhookDeps, 'modules'>, event: Record<string, unknown>) =>
-    dispatch({ ...deps, modules: MODULES }, event);
+  const handle = (deps: WebhookDeps, event: Record<string, unknown>) =>
+    dispatch(deps, event);
   const gift = async (col: string, val: string) => (await sql.unsafe(`SELECT * FROM gifts WHERE ${col} = $1`, [val]))[0];
   const uid = (prefix: string) => `${prefix}_${++seq}_${Math.random().toString(36).slice(2, 8)}`;
 

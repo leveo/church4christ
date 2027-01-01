@@ -17,13 +17,16 @@
 // kind === 'gift' is a donation (fund_id/person_id ride in metadata as strings);
 // kind === 'registration' is an event sign-up (confirm/cancel the pending row by
 // its attached Checkout session id). Every other kind resolves to 'ignored'.
+//
+// Switching a module off stops new payments only. What was paid through this site is still recorded here, so nothing in this
+// file asks which modules are on.
 import type { AppDb } from './appDb';
-import type { ModuleKey } from './modules';
 import { CHURCH_CURRENCY } from './money';
 import {
   findInvoiceIdsByPaymentIntent,
   livemodeMatches,
   retrieveInvoiceWithPayments,
+  retrievePaymentIntent,
   retrieveSubscription,
   StripeError,
   stripeMode,
@@ -62,7 +65,6 @@ import {
 export interface WebhookDeps {
   db: AppDb;
   env: StripeEnv;
-  modules: ReadonlySet<ModuleKey>;
   fetcher?: typeof fetch;
   checkpoint?: () => Promise<void>;
   /** Called once, after a Checkout session first moved a registration to confirmed (never on a redelivery). Must not throw. */
@@ -577,6 +579,35 @@ async function attributeGift(deps: WebhookDeps, ref: ChargeRef): Promise<GiftIde
   return gift;
 }
 
+/**
+ * Did a gift page of this site start the payment, although no gift with it is stored yet? Stripe does not keep the order of
+ * its events, so a refund or a dispute can come first. A one-time gift carries our metadata on the payment; a recurring one
+ * carries it on the subscription behind the payment's invoice.
+ */
+async function startedByGiving(deps: WebhookDeps, paymentIntentId: string | null): Promise<boolean> {
+  if (!paymentIntentId) return false;
+  const ours = async (object: Record<string, unknown>): Promise<boolean> => {
+    const meta = getMeta(object);
+    const fundId = intOrNull(meta.fund_id);
+    return metaKind(object) === 'gift' && fundId !== null && await resolveCampus(deps, fundId, meta.campus_id) !== null;
+  };
+  await checked(deps);
+  let payment: Record<string, unknown>;
+  try {
+    payment = await retrievePaymentIntent(deps.env, paymentIntentId, { fetcher: deps.fetcher });
+  } catch (error) {
+    if (error instanceof StripeError && error.status === 404) return false;
+    throw error;
+  }
+  if (metaKind(payment) !== undefined) return ours(payment);
+  for (const invoiceId of await findInvoiceIdsByPaymentIntent(deps.env, paymentIntentId, { fetcher: deps.fetcher })) {
+    await checked(deps);
+    const subscriptionId = invoiceSubscriptionId(await retrieveInvoiceWithPayments(deps.env, invoiceId, { fetcher: deps.fetcher }));
+    if (subscriptionId && await ours(await retrieveSubscription(deps.env, subscriptionId, { fetcher: deps.fetcher }))) return true;
+  }
+  return false;
+}
+
 function chargeRef(charge: Record<string, unknown>, lookup: boolean): ChargeRef {
   return {
     chargeId: strOrNull(charge.id),
@@ -604,7 +635,8 @@ async function onChargeRefunded(deps: WebhookDeps, charge: Record<string, unknow
   if (!gift) {
     // A charge we tagged as a gift whose row is not visible yet: replay later.
     // Anything else is foreign traffic and is ignored, never retried.
-    return metaKind(charge) === 'gift' ? deferred('gift_not_visible') : ignored('not_our_charge');
+    return metaKind(charge) === 'gift' || await startedByGiving(deps, paymentIntentIdOrNull(expandableId(charge.payment_intent)))
+      ? deferred('gift_not_visible') : ignored('not_our_charge');
   }
   const full = isFullRefund(charge);
   await checked(deps);
@@ -623,7 +655,6 @@ async function onRegistrationChargeRefunded(deps: WebhookDeps, charge: Record<st
   const pi = paymentIntentIdOrNull(expandableId(charge.payment_intent));
   const registrationId = pi ? await registrationIdByPaymentIntent(deps.db, pi) : null;
   if (registrationId === null) return kind === 'registration' ? deferred('registration_not_visible') : null;
-  if (!deps.modules.has('registration')) return ignored('module_disabled');
   if (typeof amountRefunded !== 'number' || !Number.isInteger(amountRefunded) || amountRefunded < 0) return ignored();
   await checked(deps);
   const synced = await syncRefundedTotal(deps.db, registrationId, amountRefunded);
@@ -635,13 +666,15 @@ async function onDispute(
   dispute: Record<string, unknown>,
   closed: boolean,
 ): Promise<StripeDispatchResult> {
+  const paymentIntentId = paymentIntentIdOrNull(expandableId(dispute.payment_intent));
   const gift = await attributeGift(deps, {
     chargeId: expandableId(dispute.charge),
-    paymentIntentId: paymentIntentIdOrNull(expandableId(dispute.payment_intent)),
+    paymentIntentId,
     invoiceId: null,
     lookup: true,
   });
-  if (!gift) return ignored('not_our_charge');
+  // Replayed later when the gift is only not stored yet; otherwise it would stay in the totals.
+  if (!gift) return await startedByGiving(deps, paymentIntentId) ? deferred('gift_not_visible') : ignored('not_our_charge');
   await checked(deps);
   if (!closed) {
     await markGiftDisputed(deps.db, gift.id);
@@ -724,26 +757,13 @@ export async function handleStripeEvent(deps: WebhookDeps, event: Record<string,
   const data = event.data as { object?: Record<string, unknown> } | undefined;
   const object = data?.object ?? {};
   const kind = metaKind(object);
-  const moduleAwareType = type === 'checkout.session.completed'
-    || type === 'checkout.session.async_payment_succeeded'
-    || type === 'checkout.session.async_payment_failed'
-    || type === 'checkout.session.expired'
-    || type === 'customer.subscription.updated'
-    || type === 'customer.subscription.deleted';
-  let requiredModule: ModuleKey | null = null;
   if (type === 'charge.refunded' && kind !== 'gift') {
     // A registration's refund (attributed by its stored PaymentIntent); anything else falls through to the gift path.
     const handled = await onRegistrationChargeRefunded(deps, object, kind);
     if (handled) return handled;
   }
-  if (type === 'invoice.paid' || type === 'invoice.payment_failed') requiredModule = 'giving';
-  else if (CHARGE_EVENT_TYPES.has(type)) {
-    // Registration charges are handled by the registration flow, never as gifts.
-    if (kind === 'registration') return ignored();
-    requiredModule = 'giving';
-  } else if (moduleAwareType && kind === 'gift') requiredModule = 'giving';
-  else if (moduleAwareType && kind === 'registration') requiredModule = 'registration';
-  if (requiredModule && !deps.modules.has(requiredModule)) return ignored('module_disabled');
+  // Registration charges are handled by the registration flow, never as gifts.
+  if (CHARGE_EVENT_TYPES.has(type) && kind === 'registration') return ignored();
 
   switch (type) {
     case 'checkout.session.completed':

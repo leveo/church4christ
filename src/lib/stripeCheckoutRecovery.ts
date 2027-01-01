@@ -29,7 +29,6 @@ import {
   type RegistrationCheckoutRecoveryClaim,
 } from './stripeCheckoutRequests';
 import { sanitizeStripeDiagnostic } from './stripeWebhookInbox';
-import { getEnabledModules } from './modules';
 
 const CHECKPOINT_MINUTES = [45, 90, 180, 480, 960, 1425] as const;
 const CREATE_CUTOFF_MS = 24 * 60 * 60_000;
@@ -289,7 +288,7 @@ export async function drainStripeCheckoutRecovery(
   let ids: string[];
   try {
     if (!canTakePayments(opened.backend)) return [];
-    if (!(await getEnabledModules(opened.db, 'supabase')).has('registration')) return [];
+    // Also while Registration is switched off: these payments were started before.
     ids = await listDueRegistrationCheckoutRequestIds(
       opened.db,
       toDbTime((deps.now ?? (() => new Date()))()),
