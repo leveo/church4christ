@@ -115,6 +115,18 @@ export function prayerCampusCases() {
       // The form was opened under All campuses, and another campus was selected since.
       const other = await send({ scope: 'church', campus_id: String(HILL), body: 'Campus other' }, await admin('main'));
       expect([other.status, (await other.text()).includes('>Campus other</textarea>')]).toEqual([409, true]);
+      // So is a group prayer from a form opened under All campuses, or for another campus; a private one is not.
+      for (const [opened_for, scope, status] of [['all', 'group', 409], [String(HILL), 'church', 409], ['1', 'church', 303], ['all', 'private', 303]] as const) {
+        const answer = await send({ scope, opened_for, group_id: String(GROUP), body: 'Campus swapped' }, await admin('main'));
+        expect([opened_for, scope, answer.status]).toEqual([opened_for, scope, status]);
+        if (status === 409) expect(await answer.text()).toContain('>Campus swapped</textarea>');
+      }
+      expect((await page('church', all)).includes('name="opened_for" value="all"')).toBe(true);
+      await run("DELETE FROM prayer_items WHERE body = 'Campus swapped'");
+
+      // The notice of an earlier prayer, still in the address, does not stand beside the refusal.
+      const again = await (await post(`${PAGE}?tab=church&ok=posted`, '_action=post&scope=church&campus_id=&body=Campus+again', all)).text();
+      expect([again.includes('Prayer request posted.'), again.includes('Nothing was saved.')]).toEqual([false, true]);
       // Nobody else can choose a campus this way.
       expect((await send({ scope: 'church', campus_id: '1', body: 'Campus other' }, await leader())).status).toBe(409);
       expect((await stored()).length).toBe(1);
@@ -136,6 +148,9 @@ export function prayerCampusCases() {
       const groups = await offered('/admin/groups');
       expect([groups.includes('Prayer Hill'), groups.includes('Prayer Dale')]).toEqual([true, false]);
       expect(await offered('/admin/missions/new')).toContain('Prayer Dale');
+      const community = await (await get('/admin/community', await admin('all'))).text();
+      const choice = community.split('data-choose-campus')[1].split('</section>')[0];
+      expect([choice.includes('Prayer Hill'), choice.includes('Prayer Dale')]).toEqual([true, false]);
       await run(...[1, HILL].map((campus) => `INSERT INTO campus_modules (campus_id, module_key, enabled) VALUES (${campus}, 'groups', 0)`));
       const none = await (await get('/admin/groups', await admin('all'))).text();
       expect([buttons(none), none.includes('This feature is switched off in every active campus.')]).toEqual([[], true]);

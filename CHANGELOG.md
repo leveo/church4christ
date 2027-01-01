@@ -35,7 +35,7 @@ than published to npm.
   active. People who may see a prayer now see it, with the name of its author, also when the author is not an active member of that campus, as is
   usual for super administrators; older prayers that were missing for this reason appear too. Authors see their private prayers whichever campus
   is selected. An event admin added under **All campuses** is stored in the campus of the event. Operator impact: no database
-  migration. Churches with several campuses should look through the waiting prayers and check older prayers and event admins; the
+  migration. Look through the waiting prayers after the upgrade. Churches with several campuses should also check older prayers and event admins; the
   [upgrade notes](docs/upgrade.md#new-groups-and-prayers) have a query and a correction for both.
 - **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
   invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In

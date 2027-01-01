@@ -63,6 +63,7 @@ const tabOf = (v: FormDataEntryValue | null): PrayerTab =>
 // Under All campuses (super administrators only) a church prayer needs one campus, unless only
 // one is active. Groups and events have their own; a private prayer needs none.
 const target = await staffCampus(db);
+const selectedCampus = String(campusIdForDatabase(db) ?? 'all');
 const campusChoices = target.choices && await campusesWithModule(db, target.choices, 'portal');
 
 // What was typed, when nothing was saved because of the campus. The form shows it again.
@@ -93,13 +94,15 @@ if (Astro.request.method === 'POST') {
       typed = { scope, groupId: idOf(fd.get('group_id')), regEventId: idOf(fd.get('reg_event_id')), campusId, body: str(fd.get('body')) };
       Astro.response.status = 409;
     };
+    // The browser remembers one campus for all its tabs, so the form says which one it was opened for.
+    const openedFor = fd.get('opened_for');
+    const outdated = (openedFor !== null && openedFor !== selectedCampus)
+      || (scope === 'church' && !campusChoices && campusId !== null && campusIdForDatabase(target.db!) !== campusId);
     let postDb = db;
-    if (scope === 'church' && campusChoices) {
+    if (scope !== 'private' && outdated) refuse('admin.pageCampus.body');
+    else if (scope === 'church' && campusChoices) {
       if (campusChoices.some((campus) => Number(campus.id) === campusId)) postDb = scopeDatabase(db, campusId);
       else refuse('admin.chooseCampus.refused');
-    } else if (scope === 'church' && fd.has('campus_id') && campusIdForDatabase(target.db!) !== campusId) {
-      // The form was opened under All campuses, and the campus selected since is not the one it names.
-      refuse('admin.pageCampus.body');
     }
     if (!refusedKey) try {
       await postPrayerItem(postDb, {
@@ -249,9 +252,9 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
       }
     </nav>
 
-    {okKey && <p class={`mt-6 ${noticeOk}`}>{t(locale, okKey)}</p>}
+    {okKey && !refusedKey && <p class={`mt-6 ${noticeOk}`}>{t(locale, okKey)}</p>}
     {refusedKey && <p class={`mt-6 ${noticeErr}`} role="alert">{refusedKey === 'admin.pageCampus.body' && `${t(locale, 'admin.pageCampus.title')} `}{t(locale, refusedKey)}</p>}
-    {errKey && <p class={`mt-6 ${noticeErr}`}>{t(locale, errKey)}</p>}
+    {errKey && !refusedKey && <p class={`mt-6 ${noticeErr}`}>{t(locale, errKey)}</p>}
 
     <div class="prayer-workspace">
     <section class="mt-8">
@@ -325,6 +328,7 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
       <summary class="cursor-pointer text-sm font-semibold text-primary">{t(locale, 'portal.prayer.postToggle')}</summary>
       <form method="post" class="mt-4 flex flex-col gap-3">
         <input type="hidden" name="_action" value="post" />
+        <input type="hidden" name="opened_for" value={selectedCampus} />
         <input type="hidden" name="tab" value={activeTab} />
         <label class="block">
           <span class={lab}>{t(locale, 'portal.prayer.scope')}</span>

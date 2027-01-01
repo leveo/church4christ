@@ -54,10 +54,11 @@ export function groupCreateCases() {
     });
 
     it('saves nothing when a second campus was opened in the meantime, and shows what was typed', async () => {
-      const refused = await post(PAGE, group('Create Later', { is_public: 'on' }), await as('all'));
+      const refused = await post(`${PAGE}?saved=1`, group('Create Later', { is_public: 'on' }), await as('all'));
       expect(refused.status).toBe(409);
       const html = await refused.text();
       expect(html).toContain('Nothing was saved. Choose one campus first.');
+      expect(html).not.toContain(t('en', 'admin.form.saved'));
       expect(html).toContain(CHOOSE);
       const shown = [...html.split('data-entered')[1].matchAll(/<textarea[^>]*>([^<]*)<\/textarea>/g)].map((match) => match[1]);
       expect(shown).toEqual(['Create Later', 'Dinner &lt;b&gt;&amp; study&lt;/b&gt;', 'Public', 'Sunday School', 'Spring term', '2027-02-01']);
