@@ -247,8 +247,9 @@ migration after it is merged into `main` or applied to a persistent, shared, or 
 installation. Before merge, applying a proposed migration only to disposable local or CI
 databases does not create a permanent freeze boundary: reset or rebuild those databases while
 the migration remains under review. Merge to `main` freezes the file even if no production
-deployment has used it. [CONTRIBUTING.md](../CONTRIBUTING.md) lists the
-frozen files. In particular, do not rewrite
+deployment has used it. Files `0001` through `0016` in `migrations/` and
+`migrations-supabase/` were the first frozen baseline; [CONTRIBUTING.md](../CONTRIBUTING.md) lists all
+frozen files of the current `main`. In particular, do not rewrite
 D1's `d1_migrations` table or the Supabase runner's `_migrations` table. Investigate a mismatch
 and add a new numbered forward migration when correction is needed.
 
