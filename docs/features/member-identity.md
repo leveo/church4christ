@@ -28,14 +28,16 @@ name are the same person.
    so an old code cannot survive a privilege reduction, logout, or concurrent change.
    A new account is compared by its confirmed email address only. If the address belongs to a
    profile or a household, also to a deleted one or in the past, or to a Planning Center
-   record, the request goes to review. Earlier gifts and registrations stay unattached: each
+   record, the request goes to review, and a super administrator decides under
+   [Sign-ups to check](people-households.md#sign-ups-to-check). Earlier gifts and registrations stay unattached: each
    needs its own proof, and an account that is newer than the record is not one. **My events**
    lists such a registration only if the account had its address when it was made; see
    [changes by the registrant](registration.md#changes-by-the-registrant). If the name and
    email index is not up to date, the page asks for the same code again.
    A guest who registers for a free event with such an address still gets the place: the registration is stored without a person,
    and the review case is closed as `guest_registration`, because nobody asked for an account. See
-   [Signing up](registration.md#signing-up). Paid registrations and gifts stay in review.
+   [Signing up](registration.md#signing-up). Paid registrations and gifts stay in review, but
+   they are not in that list: the page asks the guest to contact the church office.
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in

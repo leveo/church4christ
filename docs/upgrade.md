@@ -1551,6 +1551,20 @@ This part needs no database migration and no new setting.
 
 ## Unreleased changes after 1.9.3
 
+### Sign-ups to check
+
+**What to do.** There is no migration. After the deployment, open **People → Sign-ups to check** as a super administrator. The list
+also has sign-ups from before this version, but not event registrations or gifts, so it can be long at first. Decide the newest ones first: those people are
+waiting for an answer.
+
+**What each decision does** is described in
+[Sign-ups to check](features/people-households.md#sign-ups-to-check). Each one sends the person an email, except
+**Close**. Check that email works before you decide many requests.
+
+**Going back.** Deploy the older code. Decisions stay valid, and open requests keep waiting, but there is no page for them.
+A profile whose address went to a different person keeps its placeholder address; put the address back **before** you go back,
+if you want to undo that.
+
 ### Guest registrations with a known address
 
 **Who should check.** Churches that use Registration. There is no database migration.

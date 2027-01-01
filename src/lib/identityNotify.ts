@@ -44,6 +44,28 @@ export async function sendIdentitySigninLink(
   });
 }
 
+/** What staff decided about a sign-up that had to be checked (lib/signupReview.ts). It never says why or names a profile. */
+export async function sendIdentitySignupDecision(
+  env: EmailEnv,
+  db: AppDb,
+  input: Readonly<{ to: string; locale: Locale; notice: 'ready' | 'declined' | 'again'; campusSlug: string }>,
+): Promise<boolean> {
+  const { locale, notice } = input;
+  const key = { ready: 'signupReady', declined: 'signupDeclined', again: 'signupAgain' }[notice];
+  const subject = t(locale, `identity.email.${key}.subject`, { site: t(locale, 'site.name') });
+  const body = t(locale, `identity.email.${key}.body`);
+  const origin = env.APP_ORIGIN?.replace(/\/$/u, '') ?? '';
+  const link = notice === 'declined' ? null
+    : `${origin}/${locale}/${notice === 'ready' ? 'signin' : 'signup'}?campus=${encodeURIComponent(input.campusSlug)}`;
+  return sendEmail(env, db, {
+    to: input.to,
+    kind: 'identitySignupDecision',
+    subject,
+    text: link ? `${body}\n\n${link}\n` : `${body}\n`,
+    html: `<p>${body}</p>${link ? `<p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>` : ''}`,
+  });
+}
+
 /** Email proof for a logged-in member's sensitive action. The opaque challenge
  * id/code are delivery material only: neither is written to email_log detail. */
 export async function sendIdentityStepUpOtp(

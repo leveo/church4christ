@@ -52,6 +52,8 @@ const CORE_ADMIN_ROUTES: Record<string, string> = {
   '/admin/people/identity/planning-center': 'account identity source (super admin)',
   '/admin/people/identity/recovery': 'account recovery (super admin)',
   '/admin/people/identity/recovery/[id]': 'account recovery (super admin)',
+  '/admin/people/identity/signups': 'sign-ups to check (super admin)',
+  '/admin/people/identity/signups/[id]': 'sign-ups to check (super admin)',
   '/admin/stripe-events': 'shared by Giving and Registration; the page 404s unless one is on',
   '/admin/revisions/custom_page/[id]': 'history of the core /admin/pages; every other entity follows its module',
 };

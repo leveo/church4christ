@@ -1,0 +1,64 @@
+---
+import Admin from '../../../../../layouts/Admin.astro';
+import IdentityWorkspace from '../../../../../components/admin/care/IdentityWorkspace.astro';
+import { card, td, th } from '../../../../../lib/adminUi';
+import { formatDate, utcToDatetimeLocal } from '../../../../../lib/dates';
+import { t } from '../../../../../lib/i18n';
+import type { Locale } from '../../../../../lib/locales';
+import { listDecidedSignupReviews, listSignupReviews } from '../../../../../lib/signupReview';
+
+const user = Astro.locals.user!;
+if (!user.isSuperAdmin) return new Response(null, { status: 403 });
+const lang: Locale = user.lang ?? 'en';
+const campusId = Astro.locals.campusMode === 'campus' ? Astro.locals.campus!.id : null;
+const [open, decided] = await Promise.all([
+  listSignupReviews(Astro.locals.rawDb, campusId), listDecidedSignupReviews(Astro.locals.rawDb, campusId),
+]);
+const day = (utc: string) => formatDate(utcToDatetimeLocal(utc).slice(0, 10), lang);
+const link = 'font-semibold text-primary hover:underline';
+---
+
+<Admin title={t(lang, 'admin.signupReview.title')}>
+  <IdentityWorkspace locale={lang}>
+  <h1 class="font-display text-heading-md font-bold">{t(lang, 'admin.signupReview.title')}</h1>
+  <p class="mt-2 max-w-3xl text-sm text-ink-muted">{t(lang, 'admin.signupReview.intro')}</p>
+  <section class={`mt-6 ${card}`}>
+    {open.length === 0 ? <p class="text-ink-muted">{t(lang, 'admin.signupReview.empty')}</p> : (
+      <div class="overflow-x-auto"><table class="w-full min-w-3xl border-collapse">
+        <thead><tr>
+          <th class={th}>{t(lang, 'admin.signupReview.address')}</th><th class={th}>{t(lang, 'admin.signupReview.name')}</th>
+          <th class={th}>{t(lang, 'admin.signupReview.campus')}</th><th class={th}>{t(lang, 'admin.signupReview.requests')}</th>
+          <th class={th}>{t(lang, 'admin.signupReview.date')}</th>
+        </tr></thead>
+        <tbody>{open.map((row) => <tr class="border-t border-border">
+          <td class={td}><a class={link} href={`/admin/people/identity/signups/${row.caseId}`}>{row.address}</a></td>
+          <td class={td}>{row.names.join(', ')}</td>
+          <td class={td}>{row.campuses.join(', ')}</td>
+          <td class={td}>{row.requests}{row.application && ` · ${t(lang, 'admin.signupReview.application')}`}</td>
+          <td class={`${td} whitespace-nowrap`}>{day(row.latestAt)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    )}
+  </section>
+  {decided.length > 0 && (
+    <section class={`mt-6 ${card}`} aria-labelledby="decided-heading">
+      <h2 id="decided-heading" class="font-display text-heading-sm font-bold">{t(lang, 'admin.signupReview.decided')}</h2>
+      <div class="mt-4 overflow-x-auto"><table class="w-full min-w-3xl border-collapse">
+        <thead><tr>
+          <th class={th}>{t(lang, 'admin.signupReview.address')}</th><th class={th}>{t(lang, 'admin.signupReview.name')}</th>
+          <th class={th}>{t(lang, 'admin.signupReview.campus')}</th><th class={th}>{t(lang, 'admin.signupReview.decision')}</th>
+          <th class={th}>{t(lang, 'admin.signupReview.decidedBy')}</th><th class={th}>{t(lang, 'admin.signupReview.date')}</th>
+        </tr></thead>
+        <tbody>{decided.map((row) => <tr class="border-t border-border">
+          <td class={td}><a class={link} href={`/admin/people/identity/signups/${row.caseId}`}>{row.address}</a></td>
+          <td class={td}>{row.name}</td>
+          <td class={td}>{row.campus}</td>
+          <td class={td}>{t(lang, `admin.signupReview.resolution.${row.resolution}`)}</td>
+          <td class={td}>{row.decidedBy ?? '—'}</td>
+          <td class={`${td} whitespace-nowrap`}>{day(row.decidedAt)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>
+  )}
+  </IdentityWorkspace>
+</Admin>

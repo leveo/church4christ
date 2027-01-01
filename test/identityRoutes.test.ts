@@ -11,7 +11,7 @@ import recoveryAdminPage from '../src/pages/admin/people/identity/recovery/[id].
 import teamApplyPage from '../src/pages/[locale]/serve/apply.astro?raw';
 import continuationStartRoute from '../src/pages/api/identity/continuation/start.ts?raw';
 import continuationPage from '../src/pages/[locale]/identity/continue.astro?raw';
-import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice, sendIdentityRecoveryCompletedNotice, sendIdentitySigninLink, sendIdentitySignupOtp, sendIdentityStepUpOtp } from '../src/lib/identityNotify';
+import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice, sendIdentityRecoveryCompletedNotice, sendIdentitySigninLink, sendIdentitySignupDecision, sendIdentitySignupOtp, sendIdentityStepUpOtp } from '../src/lib/identityNotify';
 
 describe('identity route boundaries', () => {
   it('keeps signup profile creation behind verified OTP completion', () => {
@@ -150,6 +150,21 @@ describe('identity route boundaries', () => {
 describe('identity verification notifications', () => {
   beforeEach(async () => {
     await env.DB.prepare('DELETE FROM email_log').run();
+  });
+
+  it.each([
+    ['ready', 'Your account for', 'Please sign in with this email address.', 'https://church.example/en/signin?campus=a%26b'],
+    ['again', 'Please sign up again for', 'Please sign up again.', 'https://church.example/en/signup?campus=a%26b'],
+    ['declined', 'Your sign-up for', 'Please use your own address or contact the church office.', null],
+  ] as const)('tells the person what staff decided about a sign-up: %s', async (notice, subject, body, link) => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const sent = await sendIdentitySignupDecision({ ...env, APP_ORIGIN: 'https://church.example/' }, env.DB,
+      { to: 'decision-target@example.test', locale: 'en', notice, campusSlug: 'a&b' });
+    const output = spy.mock.calls.flat().join('\n');
+    spy.mockRestore();
+    expect(sent).toBe(true);
+    for (const text of ['to=decision-target@example.test', subject, body]) expect(output).toContain(text);
+    if (link) expect(output).toContain(link); else expect(output).not.toMatch(/sign(?:in|up)\?campus/);
   });
 
   it('delivers signup OTP only to the gateway instruction and never logs the code', async () => {

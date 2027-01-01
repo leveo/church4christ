@@ -170,7 +170,11 @@ type AmbiguityReason = 'legacy_contact_collision' | 'linked_contact' | 'househol
  * is linked to a person or comes from another system. A contact change also counts every other record with the
  * address. The clean guards in the database repeat these rules.
  */
-async function ambiguity(db: AppDb, op: OperationRow, contact: ContactPoint): Promise<AmbiguityReason | null> {
+async function ambiguity(
+  db: AppDb,
+  op: Pick<OperationRow, 'kind' | 'operation_id' | 'campus_id' | 'observation_id' | 'reserved_person_id'>,
+  contact: ContactPoint,
+): Promise<AmbiguityReason | null> {
   const registry = op.kind === 'signup'
     ? await reindexIdentityPersonCanonicalKeysWithin(db) : await refreshIdentityPersonCanonicalKeys(db);
   if (!registry.complete || registry.failed) return 'canonical_registry_stale';
@@ -199,6 +203,11 @@ async function ambiguity(db: AppDb, op: OperationRow, contact: ContactPoint): Pr
   if ((external ?? 0) > 0) reasons.push('external_collision');
   if (legacy === 1 || !identityIndexHolds(emailNfc)) reasons.push('legacy_contact_collision');
   return reasons.length > 1 ? 'multiple_signals' : reasons[0] ?? null;
+}
+
+/** What stands today against a new sign-up with this address, or null when the person can simply sign up. */
+export async function signupObstacle(db: AppDb, contact: ContactPoint): Promise<string | null> {
+  return ambiguity(db, { kind: 'signup', operation_id: '', campus_id: 0, observation_id: null, reserved_person_id: null }, contact);
 }
 
 const CLEAN_GUARD_ATTEMPTS = 3;

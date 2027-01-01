@@ -425,7 +425,7 @@ const ADDABLE_PERSON = `p.deleted_at IS NULL AND p.active = 1
   AND EXISTS (SELECT 1 FROM campus_memberships cm JOIN groups g ON g.campus_id = cm.campus_id
     WHERE g.id = ?1 AND cm.person_id = p.id AND cm.active = 1)`;
 
-function adultBirthday(): string {
+export function adultBirthday(): string {
   const [year, ...monthDay] = todayInTz().split('-');
   return [Number(year) - 18, ...monthDay].join('-');
 }
