@@ -1581,8 +1581,8 @@ Cards that already use it keep it. The campus number itself no longer has any ef
 ### New groups and prayers
 
 **Who should check.** Churches with several campuses that use Groups, Registration or the prayers of the member portal (**My Portal → Prayer**), if a super administrator worked while **All campuses** was
-selected. Churches that always had one campus have nothing to correct; they should only look through the **Pending** tab if they ended
-campus memberships or merged profiles, because older prayers of these people are shown again (see below). There is no database migration, and the upgrade changes no
+selected. Churches that always had one campus have nothing to correct. Every church that uses these prayers and ended
+campus memberships or merged profiles should look through the **Pending** tab, because older prayers of these people are shown again (see below). There is no database migration, and the upgrade changes no
 existing record.
 
 **What changes.** While **All campuses** is selected and more than one campus is active, **Admin → Groups** asks for one campus

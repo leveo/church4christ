@@ -59,8 +59,10 @@ settings API is transparently mapped to `campus_settings`; themes, identity text
 and other settings can therefore differ by campus. The Giving, Registration,
 member-portal, and private Stripe operation tables use the same boundary.
 
-The statuses and form fields of [newcomer cards](newcomers.md#several-campuses) are the exception:
+The statuses and form fields of [newcomer cards](newcomers.md#several-campuses) are one exception:
 every campus uses the same ones, and only master admins change them. The cards stay in their campus.
+The [prayers of the member portal](member-portal.md#share-and-moderate-prayers-by-scope) are the other: a prayer shows the name of
+its author even if the author is not a member of the campus, and authors see and can delete their own private prayers whichever campus is selected.
 
 The default `main` campus preserves an existing installation. Migration `0027_multi_campus`
 backfills all existing feature rows, users, permissions, and settings to campus 1; campuses
