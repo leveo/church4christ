@@ -13,10 +13,11 @@ than published to npm.
 ## [1.9.3] - 2027-01-01
 
 Upgrading from 1.9.2: see [Upgrading 1.9.2 to 1.9.3](docs/upgrade.md#upgrading-192-to-193).
-**Every church should update soon:** sign-up, group and newcomer records work better, and some pages show fewer contact
+**Every church should update soon:** signing up and group records work better, and some pages show fewer contact
 details. There is one new database migration, D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql`; apply
 it before you deploy. Churches with several campuses should then check their records for groups, giving, pledges and mission trips.
-People who were told that the church needs to review their request can sign up again. Churches that use the Planning Center
+People who were told that the church needs to review their request can sign up again, unless the church has already entered
+their address. Churches that use the Planning Center
 synchronization look at its connection some hours after the update, and read
 [the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version. Super
 administrators look at open [account recoveries](docs/upgrade.md#account-recoveries-and-serving-slots) after the update.
@@ -98,7 +99,7 @@ administrators look at open [account recoveries](docs/upgrade.md#account-recover
   own campus, with only that campus's funds. Check **Mission trips** in your main campus if a super administrator
   created trips while All campuses was selected. Operator impact: no database migration; see the
   [upgrade notes](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
-- **The Stripe comparison in Reconcile now follows the selected campus.** Select **All campuses** to compare every payment,
+- **The Stripe comparison in Reconciliation now follows the selected campus.** Select **All campuses** to compare every payment,
   also one that names no known fund. Operator impact: no database migration.
 - **Giving records stay with their campus when All campuses is selected.** A check or cash gift for a fund of
   another campus was stored under the main campus and was then missing from the totals by fund, the export and the
@@ -112,10 +113,10 @@ administrators look at open [account recoveries](docs/upgrade.md#account-recover
   preselects one fund and no longer offers funds of a closed campus. Under All campuses, a pledge that was stored under
   the wrong campus is found again when the online form is sent twice, for an additional pledge, and for its confirmation email.
   **Check your records if your church has, or had, several campuses** and a super administrator worked under All
-  campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
+  campuses, which is their normal view after signing in. **Giving → Reconciliation** lists the affected gifts,
   recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
   An online gift that was paid but not recorded in the last 90 days can be replayed after the upgrade; the upgrade notes
-  explain how, and what to do about older ones.
+  explain how, and what to do about older ones. Each Church4Christ installation needs its own Stripe account.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
 - **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
