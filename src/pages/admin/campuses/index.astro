@@ -17,6 +17,7 @@ import {
   upsertCampusMembership,
   type CampusRole,
 } from '../../../lib/campusDb';
+import { CAMPUS_LINK_RULES, getCampusLinkRule, saveCampusLinkRule } from '../../../lib/campusLinkRule';
 import { MODULE_GROUPS, MODULE_KEYS, getEnabledModules } from '../../../lib/modules';
 import { btn, card, lab, noticeErr, noticeOk, tin } from '../../../lib/adminUi';
 import { readFormData } from '../../../lib/http';
@@ -44,6 +45,12 @@ if (Astro.request.method === 'POST') {
         slug: String(form.get('slug') ?? ''),
       });
       return Astro.redirect('/admin/campuses?saved=create', 303);
+    }
+
+    // One choice for the whole church, so it is not about the selected campus.
+    if (action === 'links') {
+      if (!await saveCampusLinkRule(db, form.get('rule'))) throw new Error('invalid_campus_link_rule');
+      return Astro.redirect('/admin/campuses?saved=links', 303);
     }
 
     const campusId = positiveId(form.get('campusId'));
@@ -78,6 +85,7 @@ if (Astro.request.method === 'POST') {
 const campuses = await listCampusesForUser(db, user.id, true);
 const requestedId = Number(Astro.url.searchParams.get('manageCampus'));
 const selected = campuses.find(({ id }) => id === requestedId) ?? campuses.find(({ active }) => active === 1) ?? campuses[0];
+const linkRule = campuses.length > 1 ? await getCampusLinkRule(db) : null;
 const memberships = selected ? await listCampusMemberships(db, selected.id) : [];
 const people = await listPeople(db);
 const globalModules = await getEnabledModules(db, Astro.locals.dbBackend);
@@ -226,6 +234,28 @@ const failed = Astro.url.searchParams.has('error');
           </form>
         </section>
       </>
+    )}
+    {linkRule && (
+      <section class={`${card} space-y-4`} id="links">
+        <div>
+          <h2 class="font-display text-xl font-bold">{t(lang, 'admin.campuses.linksTitle')}</h2>
+          <p class="mt-1 text-sm text-ink-muted">{t(lang, 'admin.campuses.linksIntro')}</p>
+        </div>
+        <form method="post" class="space-y-4">
+          <input type="hidden" name="action" value="links" />
+          <fieldset class="space-y-2">
+            <legend class={lab}>{t(lang, 'admin.campuses.linksQuestion')}</legend>
+            {CAMPUS_LINK_RULES.map((rule) => (
+              <label class="flex items-start gap-2 text-sm">
+                <input class="mt-1" type="radio" name="rule" value={rule} checked={linkRule === rule} required />
+                <span>{t(lang, `admin.campuses.links.${rule}`)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p class="text-sm text-ink-muted">{t(lang, 'admin.campuses.linksAlways')}</p>
+          <button class={btn} type="submit">{t(lang, 'admin.campuses.linksSave')}</button>
+        </form>
+      </section>
     )}
     </div></div>
   </div>

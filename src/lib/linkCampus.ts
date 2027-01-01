@@ -23,12 +23,17 @@ const CODE_LINK = /^\/(?:respond|recovery-veto)\/[^/]+\/?$/;
 /** Open to everybody, and the address names the campus. */
 const NAMED_LINK = /^\/(?:auth\/[^/]+|cal\/[^/]+|register\/qr\/[^/]+\/[^/]+|(?:api\/)?register\/manage|signin|signup|recover|serve\/apply|pledge\/[^/]+)\/?$/;
 
+/** Signing out and choosing another campus: the way out when the remembered campus is refused. */
+export const isCampusExit = (pathname: string, method: string): boolean =>
+  method === 'POST' && /^\/(?:signout|campus\/switch)\/?$/.test(pathname);
+
 /**
  * For a link that needs no session: the campus with which to open it signed out when the browser's
  * own choice, or the person signed in there, has no access. `{ slug: null }` is the default campus,
- * which then only frames the page. Null for every other page, which stays refused.
+ * which then only frames the page. Null for every other page, which stays refused. The church can
+ * choose to refuse a link that names its campus (lib/campusLinkRule); `always` links open anyway.
  */
-export function signedOutCampus(rest: string, named: string | null): { slug: string | null } | null {
-  if (CODE_LINK.test(rest) || isAttendanceLink(rest)) return { slug: null };
-  return named !== null && NAMED_LINK.test(rest) ? { slug: named } : null;
+export function signedOutCampus(rest: string, named: string | null): { slug: string | null; always: boolean } | null {
+  if (CODE_LINK.test(rest) || isAttendanceLink(rest)) return { slug: null, always: true };
+  return named !== null && NAMED_LINK.test(rest) ? { slug: named, always: false } : null;
 }

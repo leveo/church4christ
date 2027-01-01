@@ -40,12 +40,14 @@ import { assertRowLockSupport } from './lib/appDb';
 import { openDb, type DbEnv } from './lib/dbProvider';
 import {
   CAMPUS_COOKIE,
+  listCampusesForUser,
   narrowCampusModules,
   resolveCampusContext,
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
-import { signedOutCampus } from './lib/linkCampus';
+import { getCampusLinkRule, refusedLink } from './lib/campusLinkRule';
+import { isCampusExit, signedOutCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
   carryPageCampus,
@@ -396,10 +398,25 @@ const handleRequest = (async (context, next) => {
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
     // A link in an email works in every browser. Where the remembered campus or the signed-in
     // person would be refused, it opens as for somebody signed out. The cookies stay as they are.
+    // A church can choose to refuse the links that name their campus; that page says how to go on.
     const signedOut = campusContext ? null : signedOutCampus(rest, linkedCampus);
     if (signedOut) {
       campusContext = await resolveCampusContext(db, signedOut.slug, null);
       if (campusContext) {
+        if (person && !signedOut.always && await getCampusLinkRule(db) === 'refuse') {
+          const language = locale ? context.locals.locale : person.lang ?? context.locals.locale;
+          return finish(refusedLink(context.request, language, await listCampusesForUser(db, person.id, false)));
+        }
+        person = null;
+        context.locals.assurance = null;
+      }
+    }
+    // Nobody may be held by a remembered campus that is refused: signing out and choosing another
+    // campus work without it, and signing out also for a person who belongs to no open campus.
+    if (!campusContext && isCampusExit(pathname, context.request.method)) {
+      campusContext = await resolveCampusContext(db, null, campusActor);
+      if (!campusContext && person && pathname.startsWith('/signout')) {
+        campusContext = await resolveCampusContext(db, null, null);
         person = null;
         context.locals.assurance = null;
       }

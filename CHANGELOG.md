@@ -20,6 +20,13 @@ than published to npm.
   a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
   waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
 
+- **Choose what links in emails do when somebody of another campus is signed in.** In a church with several campuses, links for
+  sign-in, sign-up, account recovery, calendars, private registration, invitations to serve and pledge campaigns open as for somebody
+  who is signed out when the person who is signed in does not belong to their campus. Under **Campus management → Links in emails**, a super
+  administrator can choose instead to refuse them; the page then says why and offers to sign out or to go on in another campus.
+  Links that answer a serving date, take attendance or stop an account recovery always open. The new texts were translated with
+  AI help in the languages other than English and Chinese. Operator impact: no database migration, and nothing to do to keep the default.
+
 ### Changed
 
 - **Brazilian and European Portuguese are now two languages.** `pt` meant Brazilian Portuguese until now. It is now `pt-BR`, and `pt` is
@@ -103,8 +110,9 @@ than published to npm.
   signed in. It answers only its own date and leaves the selected campus as it is; links that were already sent work too. The notice
   about a declined date is recorded in the campus of the team. New invitations to serve, results of applications, notices to team leaders, notices
   of Service Planning and the campaign link of pledge confirmations name their campus. After sign-up, the next page opens in the campus
-  of the sign-up, and the links between the sign-in, sign-up and account recovery pages keep it. Sign-in and sign-up links, private registration links and calendar
-  addresses are no longer refused when the person who is signed in does not belong to their campus. Operator impact: no database migration.
+  of the sign-up, and the links between the sign-in, sign-up and account recovery pages keep it. Sign-in, sign-up and account recovery links, private registration links and calendar
+  addresses are no longer refused when the person who is signed in does not belong to their campus, unless the church chooses so.
+  Signing out and choosing another campus now work while the browser remembers a campus that the person may not open. Operator impact: no database migration.
   Volunteers whose link did not work may not have answered: look for unconfirmed dates of the other campuses, and assign
   the person again or ask them to sign in and answer under **My Schedule**.
 - **Saving on two serving pages.** The page of a plan says so when the needed number of people was not saved; an empty field no longer

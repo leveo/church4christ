@@ -2,7 +2,7 @@
 // in every state of the browser, and the other links that name their campus. Run against the built
 // worker on D1 (test/e2e) and PostgreSQL (test/e2e-pg). Made-up data.
 import { env } from 'cloudflare:test';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { createRespondToken } from '../../src/lib/auth';
 import { beginSignin, beginSignup } from '../../src/lib/identityAccount';
@@ -24,6 +24,8 @@ const OTHER = 9_601; // another position of the same plan
 const VERA = 9_601; // volunteer, only in the hill campus
 const LENA = 9_602; // leads the team
 const OWEN = 9_603; // has the other position
+const NOAH = 9_604; // only in the main campus
+const NINA = 9_605; // in no open campus
 const DATE = '2031-05-04';
 
 async function withDb<T>(run: (db: AppDb) => Promise<T>): Promise<T> {
@@ -39,7 +41,7 @@ const run = (...statements: string[]) => withDb(async (db) => {
 });
 const rows = (sql: string) => withDb(async (db) => (await db.prepare(sql).all<Record<string, unknown>>()).results.map((row) => Object.values(row)));
 
-const EMAILS: Record<number, string> = { 1: 'admin@example.com', 3: 'sarah.johnson@example.com', 5: 'mark.liu@example.com', [VERA]: 'vera.hill@example.test', [LENA]: 'lena.hill@example.test' };
+const EMAILS: Record<number, string> = { 1: 'admin@example.com', 3: 'sarah.johnson@example.com', 5: 'mark.liu@example.com', [VERA]: 'vera.hill@example.test', [LENA]: 'lena.hill@example.test', [NOAH]: 'noah.main@example.test', [NINA]: 'nina.none@example.test' };
 async function browser(person: number | null, campus: string | null): Promise<Record<string, string>> {
   const jwt = person && await mintSession((env as unknown as { SESSION_SECRET: string }).SESSION_SECRET, { id: person, email: EMAILS[person], sessionEpoch: 0 });
   const cookie = [jwt && `${SESSION_COOKIE}=${jwt}`, campus && `${CAMPUS_COOKIE}=${campus}`].filter(Boolean).join('; ');
@@ -75,11 +77,17 @@ const used = async () => Number((await rows(`SELECT COUNT(*) AS n FROM tokens WH
 const text = async (res: Response) => (await res.text()).replaceAll('&#39;', "'");
 const keepsCampus = (res: Response) => expect(res.headers.get('set-cookie') ?? '').not.toContain(CAMPUS_COOKIE);
 
+const campuses = async () => Number((await rows('SELECT COUNT(*) AS n FROM campuses'))[0][0]);
+
 export function serveResponseCases() {
-  beforeAll(() => run(
+  let alone: [campuses: number, setting: boolean];
+  beforeAll(async () => {
+    alone = [await campuses(), (await text(await get('/admin/campuses', await browser(1, null)))).includes('value="refuse"')];
+    await run(
     `INSERT INTO campuses (id, slug, name, active) VALUES (${HILL}, 'response-hill', 'Response Hill', 1), (${PLAIN}, 'response-plain', 'Response Plain', 1) ON CONFLICT (id) DO UPDATE SET active = 1`,
     `INSERT INTO campus_modules (campus_id, module_key, enabled) VALUES (${PLAIN}, 'serve', 0)`,
-    `INSERT INTO people (id, home_campus_id, display_name, email, lang) VALUES (${VERA}, ${HILL}, 'Vera Hill', '${EMAILS[VERA]}', 'en'), (${LENA}, ${HILL}, 'Lena Hill', '${EMAILS[LENA]}', 'en'), (${OWEN}, ${HILL}, 'Owen Hill', 'owen.hill@example.test', 'en')`,
+    `INSERT INTO people (id, home_campus_id, display_name, email, lang) VALUES (${VERA}, ${HILL}, 'Vera Hill', '${EMAILS[VERA]}', 'en'), (${LENA}, ${HILL}, 'Lena Hill', '${EMAILS[LENA]}', 'en'), (${OWEN}, ${HILL}, 'Owen Hill', 'owen.hill@example.test', 'en'), (${NOAH}, 1, 'Noah Main', '${EMAILS[NOAH]}', 'en'), (${NINA}, 1, 'Nina None', '${EMAILS[NINA]}', 'en')`,
+    `UPDATE campus_memberships SET active = 0 WHERE person_id = ${NINA}`,
     `INSERT INTO teams (id, campus_id) VALUES (${ID}, ${HILL})`,
     `INSERT INTO team_i18n (team_id, campus_id, locale, name) VALUES (${ID}, ${HILL}, 'en', 'Hill Ushers')`,
     `INSERT INTO team_members (team_id, campus_id, person_id, is_leader) VALUES (${ID}, ${HILL}, ${VERA}, 0), (${ID}, ${HILL}, ${LENA}, 1), (${ID}, ${HILL}, ${OWEN}, 0)`,
@@ -90,7 +98,8 @@ export function serveResponseCases() {
     `INSERT INTO plans (id, campus_id, service_type_id, plan_date) VALUES (${ID}, ${HILL}, ${ID}, '${DATE}')`,
     `INSERT INTO plan_positions (campus_id, plan_id, position_id, needed) VALUES (${HILL}, ${ID}, ${ID}, 1), (${HILL}, ${ID}, ${OTHER}, 1)`,
     `INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status) VALUES (${HILL}, ${ID}, ${ID}, ${VERA}, 'U'), (${HILL}, ${ID}, ${OTHER}, ${OWEN}, 'U')`,
-  ));
+    );
+  });
   // The files share one PostgreSQL database, and others expect a single open campus.
   afterAll(() => run(`UPDATE campuses SET active = 0 WHERE id IN (${HILL}, ${PLAIN})`));
 
@@ -337,6 +346,134 @@ export function serveResponseCases() {
     });
   });
 
+  describe('the choice of the church for links of a campus without access', () => {
+    const KEY = 'campus.email_links';
+    const HTML = { accept: 'text/html,application/xhtml+xml' };
+    const own = (path: string) => `${path}?campus=response-hill`;
+    const NAMED = ['/auth/0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a.aaaaaaaaaaaaaaaaaaaaaaaa', '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/recover', '/en/pledge/hill-roof'];
+    const CODED = ['/attendance/unknown', '/en/recovery-veto/unknown', '/respond/unknown'];
+    const choose = (value: string | null) => run(`DELETE FROM settings WHERE key = '${KEY}'`, ...(value === null ? [] : [`INSERT INTO settings (key, value) VALUES ('${KEY}', '${value}')`]));
+    const stored = async () => (await rows(`SELECT value FROM settings WHERE key = '${KEY}'`)).flat();
+    const status = async (path: string, headers: Record<string, string>) => {
+      const res = await get(path, headers);
+      keepsCampus(res);
+      await res.text();
+      return [path, res.status];
+    };
+    const all = (paths: string[], headers: Record<string, string>) => Promise.all(paths.map((path) => status(path, headers)));
+    afterEach(() => choose(null));
+
+    it('a missing or unknown choice opens them', async () => {
+      const signedOut = await all(NAMED.map(own), {});
+      for (const value of [null, '', 'never', 'open']) {
+        await choose(value);
+        expect(await all(NAMED.map(own), await browser(NOAH, null))).toEqual(signedOut);
+      }
+    });
+
+    it.each([null, 'main', 'response-hill', 'all', 'gone'])('refused with a reason and a way out, remembered campus: %s', async (campus) => {
+      await choose('refuse');
+      const headers = { ...await browser(NOAH, campus), ...HTML };
+      for (const path of NAMED) {
+        for (const res of [await get(own(path), headers), await post(own(path), 'action=begin', headers)]) {
+          expect([path, res.status, res.headers.get('cache-control'), res.headers.get('referrer-policy')]).toEqual([path, 403, 'no-store', 'strict-origin']);
+          expect(res.headers.get('set-cookie')).toBeNull();
+          const html = await text(res);
+          for (const shown of [t('en', 'campusLink.title'), t('en', 'campusLink.body'), 'action="/signout"', 'name="campus" value="main"']) expect(html).toContain(shown);
+          for (const hidden of ['Response Hill', 'response-hill', 'Noah', 'noah.main@', path]) expect(html).not.toContain(hidden);
+        }
+      }
+      // A program that does not show pages gets one word.
+      const plain = await get(own('/cal/unknown.ics'), await browser(NOAH, campus));
+      expect([plain.status, plain.headers.get('content-type'), await plain.text()]).toEqual([403, 'text/plain; charset=utf-8', 'Forbidden']);
+      // These always open.
+      expect((await all(CODED, headers)).map(([, code]) => code)).not.toContain(403);
+      expect(await text(await get(await link(), headers))).toContain('Door usher');
+    });
+
+    it('nothing is sent or saved by a refused form', async () => {
+      await choose('refuse');
+      const counts = () => rows('SELECT (SELECT COUNT(*) FROM identity_account_operations) AS a, (SELECT COUNT(*) FROM identity_challenges) AS b, (SELECT COUNT(*) FROM team_applications) AS c');
+      const before = await counts();
+      const form = new URLSearchParams({ action: 'begin', first_name: 'New', email: EMAILS[VERA], account_email: EMAILS[VERA], reachable_email: 'x@example.test', name: 'New', team_id: String(ID), intent_id: crypto.randomUUID() }).toString();
+      for (const path of ['/en/signin', '/en/signup', '/en/recover', '/en/serve/apply']) expect((await post(own(path), form, await browser(NOAH, null))).status).toBe(403);
+      expect(await counts()).toEqual(before);
+    });
+
+    it('nobody who is signed out is refused, nor somebody with access', async () => {
+      const states = async () => {
+        const seen = [];
+        for (const [person, campus] of [[null, null], [null, 'main'], [null, 'all'], [null, 'gone'], [VERA, null], [VERA, 'main'], [1, null], [1, 'all'], [1, 'gone']] as const) {
+          seen.push([person, campus, await all(NAMED.map(own), await browser(person, campus))]);
+        }
+        return seen;
+      };
+      const opened = await states();
+      expect(opened.flatMap(([, , pages]) => pages as [string, number][]).map(([, code]) => code)).not.toContain(403);
+      await choose('refuse');
+      expect(await states()).toEqual(opened);
+      // A closed campus and one that does not exist look alike.
+      const html = { ...await browser(NOAH, null), ...HTML };
+      const unknown = await (await get('/en/signin?campus=gone', html)).text();
+      await run(`UPDATE campuses SET active = 0 WHERE id = ${HILL}`);
+      try {
+        expect(await (await get(own('/en/signin'), html)).text()).toBe(unknown);
+      } finally {
+        await run(`UPDATE campuses SET active = 1 WHERE id = ${HILL}`);
+      }
+    });
+
+    it.each(['response-hill', 'all', 'gone', 'main'])('signing out and choosing a campus work, remembered campus: %s', async (campus) => {
+      await choose('refuse');
+      for (const person of [NOAH, NINA]) {
+        const headers = await browser(person, campus);
+        const page = await text(await get(own('/en/signin'), { ...headers, ...HTML }));
+        expect(page.includes('action="/campus/switch"')).toBe(person === NOAH); // Nina belongs to none
+        const chosen = await post('/campus/switch', 'campus=main&next=/en/', headers);
+        expect(chosen.status === 303).toBe(person === NOAH);
+        if (person === NOAH) {
+          expect([chosen.headers.get('location'), chosen.headers.get('set-cookie')]).toEqual(['/en/', expect.stringContaining(`${CAMPUS_COOKIE}=main`)]);
+          expect((await post('/campus/switch', 'campus=response-hill&next=/en/', headers)).status).toBe(403);
+        }
+        const left = await post('/signout', '', headers);
+        expect([left.status, left.headers.get('set-cookie')]).toEqual([303, expect.stringMatching(new RegExp(`${SESSION_COOKIE}=;.*Max-Age=0`, 'i'))]);
+        if (person === NOAH) {
+          // The old session has ended everywhere, and then the link opens.
+          expect(await rows(`SELECT session_epoch FROM people WHERE id = ${NOAH}`)).toEqual([[1]]);
+          expect((await get(own('/en/signin'), { ...headers, ...HTML })).status).toBe(200);
+          await run(`UPDATE people SET session_epoch = 0 WHERE id = ${NOAH}`);
+        }
+      }
+    });
+
+    it('a super administrator chooses for the whole church, whichever campus is selected', async () => {
+      const checked = async (campus: string) => [...(await text(await get('/admin/campuses', await browser(1, campus)))).matchAll(/<input[^>]*name="rule"[^>]*>/g)].filter(([input]) => /\schecked/.test(input)).map(([input]) => /value="(\w+)"/.exec(input)![1]);
+      expect(await checked('all')).toEqual(['open']);
+      for (const [campus, value, code] of [['all', 'refuse', 403], ['main', 'open', 200], ['response-hill', 'refuse', 403]] as const) {
+        const saved = await post('/admin/campuses', `action=links&rule=${value}`, await browser(1, campus));
+        expect([saved.status, saved.headers.get('location')]).toEqual([303, '/admin/campuses?saved=links']);
+        expect(await stored()).toEqual([value]);
+        for (const other of ['all', 'main']) expect(await checked(other)).toEqual([value]);
+        expect((await status(own('/en/signin'), await browser(NOAH, 'main')))[1]).toBe(code);
+      }
+      for (const wrong of ['rule=maybe', 'rule=', '']) {
+        expect((await post('/admin/campuses', `action=links&${wrong}`, await browser(1, 'all'))).headers.get('location')).toBe('/admin/campuses?error=1');
+      }
+      // An administrator of one campus, a leader, a member and a visitor may not.
+      await run(`UPDATE campus_memberships SET role = 'admin' WHERE person_id = ${NOAH} AND campus_id = 1`);
+      for (const [person, campus] of [[NOAH, 'main'], [LENA, 'response-hill'], [3, 'main'], [null, null]] as const) {
+        expect((await post('/admin/campuses', 'action=links&rule=open', await browser(person, campus))).status).toBe(403);
+      }
+      await run(`UPDATE campus_memberships SET role = 'member' WHERE person_id = ${NOAH} AND campus_id = 1`);
+      expect(await stored()).toEqual(['refuse']);
+      expect(await rows(`SELECT value FROM campus_settings WHERE key = '${KEY}' AND value <> 'refuse'`)).toEqual([]);
+    });
+
+    it('the choice is shown only when the church has several campuses', () => {
+      expect(alone[1]).toBe(alone[0] > 1);
+    });
+  });
+
   describe('saving on the serving pages', () => {
     it('the plan page says when the needed number was not saved', async () => {
       const plan = `/en/serve/plans/${ID}`;
@@ -372,13 +509,15 @@ export function serveResponseCases() {
     });
 
     it('says it in every language', async () => {
-      for (const key of ['serve.plans.needNumber', 'serve.plans.needNotSaved']) {
+      for (const key of ['serve.plans.needNumber', 'serve.plans.needNotSaved', 'campusLink.title', 'campusLink.body', 'campusLink.signOut', 'campusLink.own', 'admin.campuses.linksTitle', 'admin.campuses.linksIntro', 'admin.campuses.linksQuestion', 'admin.campuses.links.open', 'admin.campuses.links.refuse', 'admin.campuses.linksAlways', 'admin.campuses.linksSave']) {
         const seen = new Set<string>();
         for (const lang of SUPPORTED_LOCALES) {
           await loadDict(lang);
           seen.add(t(lang, key));
+          if (lang !== 'en') expect([lang, t(lang, key)]).not.toEqual([lang, t('en', key)]);
         }
-        expect(seen.size).toBe(SUPPORTED_LOCALES.length);
+        // The two kinds of Portuguese may share a sentence.
+        expect(seen.size).toBeGreaterThanOrEqual(SUPPORTED_LOCALES.length - 1);
       }
     });
   });

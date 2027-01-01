@@ -11,11 +11,11 @@ describe('links in emails and their campus', () => {
 
   it('opens only links that need no session as for somebody signed out', () => {
     for (const path of ['/respond/abc', '/respond/abc/', '/attendance/abc', '/recovery-veto/abc']) {
-      expect(signedOutCampus(path, null)).toEqual({ slug: null });
-      expect(signedOutCampus(path, 'north')).toEqual({ slug: null });
+      expect(signedOutCampus(path, null)).toEqual({ slug: null, always: true });
+      expect(signedOutCampus(path, 'north')).toEqual({ slug: null, always: true });
     }
     for (const path of ['/auth/abc', '/cal/abc.ics', '/register/qr/1/A.png', '/register/manage', '/api/register/manage', '/signin', '/signup', '/recover', '/recover/', '/serve/apply', '/pledge/roof']) {
-      expect(signedOutCampus(path, 'north')).toEqual({ slug: 'north' });
+      expect(signedOutCampus(path, 'north')).toEqual({ slug: 'north', always: false });
       expect(signedOutCampus(path, null)).toBeNull();
     }
     for (const path of ['/', '/my', '/admin', '/respond', '/attendance/o/1', '/serve/plans/1', '/serve/apply/x', '/register/1', '/api/register/submit', '/kiosk/abc', '/give', '/recover/x', '/recovery', '/recover-veto', '/x/recover']) {
