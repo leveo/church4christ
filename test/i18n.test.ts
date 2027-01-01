@@ -346,7 +346,7 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
     expect(en['admin.peopleImportMapping.createOnly']).toMatch(/create only/i);
     expect(en['admin.peopleImportMapping.profileImmutable']).toMatch(/immutable|cannot be edited/i);
     expect(en['admin.peopleImportMapping.modeBoundary']).toMatch(/six|6/);
-    expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/\b50\b/);
+    expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/\b1,000 database queries\b/);
     expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/counts as a single query/);
     expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/\b10 ms\b/);
     expect(en['admin.peopleImportMapping.d1Notice']).toMatch(/atomic/i);
@@ -354,7 +354,7 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
     expect(zh['admin.peopleImportMapping.createOnly']).toContain('仅创建');
     expect(zh['admin.peopleImportMapping.profileImmutable']).toMatch(/不可变|不能编辑/);
     expect(zh['admin.peopleImportMapping.modeBoundary']).toContain('6');
-    expect(zh['admin.peopleImportMapping.d1Notice']).toContain('50');
+    expect(zh['admin.peopleImportMapping.d1Notice']).toContain('1,000 次数据库查询');
     expect(zh['admin.peopleImportMapping.d1Notice']).toContain('只算一次查询');
     expect(zh['admin.peopleImportMapping.d1Notice']).toContain('10 毫秒');
     expect(zh['admin.peopleImportMapping.d1Notice']).toContain('原子');
@@ -415,9 +415,19 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
     expect(zh['admin.peopleExport.notesAudit']).toMatch(/正文.*不会.*审计|不会.*正文.*审计/);
   });
 
+  it('names the D1 query limit of the Free plan in every language', async () => {
+    for (const lang of SUPPORTED_LOCALES) {
+      await loadDict(lang);
+      for (const key of ['admin.peopleImport.d1Notice', 'admin.peopleImportMapping.d1Notice'] as const) {
+        const notice = t(lang, key);
+        expect([lang, key, /(?<!\d)1[.,\u00a0]?000(?!\d)/.test(notice), /(?<!\d)50(?![\d.,\u00a0])/.test(notice)]).toEqual([lang, key, true, false]);
+      }
+    }
+  });
+
   it('discloses D1 Free and maximum-import atomicity limits in both locales', () => {
     const enNotice = en['admin.peopleImport.d1Notice'];
-    expect(enNotice).toMatch(/\b50\b/);
+    expect(enNotice).toMatch(/\b1,000 database queries\b/);
     // One batch is one query (Cloudflare's D1 limits page); the Free plan's CPU time is the limit.
     expect(enNotice).toMatch(/counts as a single query/);
     expect(enNotice).toMatch(/\b10 ms\b/);
@@ -425,7 +435,7 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
     expect(enNotice).toMatch(/no partial|never partially|never.*partial/i);
 
     const zhNotice = zh['admin.peopleImport.d1Notice'];
-    expect(zhNotice).toContain('50');
+    expect(zhNotice).toContain('1,000 次数据库查询');
     expect(zhNotice).toContain('只算一次查询');
     expect(zhNotice).toContain('10 毫秒');
     expect(zhNotice).toContain('原子');

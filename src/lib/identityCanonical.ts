@@ -62,7 +62,7 @@ const REINDEX_AFTER_CONFLICT = 8;
 
 /**
  * Refreshes up to 1,024 rows, so that a sign-up can finish the index after a large change instead of meeting it
- * again and again. Each round is one read and one batch, because D1 Free allows 50 queries per request. A batch
+ * again and again. Each round is one read and one batch, because D1 limits the queries of one request (1,000 on the Free plan). A batch
  * that meets a concurrent person edit is repeated row by row for a small part.
  */
 export async function reindexIdentityPersonCanonicalKeysWithin(db: AppDb): Promise<CanonicalRefreshResult> {

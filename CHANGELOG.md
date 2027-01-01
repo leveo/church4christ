@@ -30,6 +30,9 @@ than published to npm.
   the campus of that group or event, so the people there see it. With one active campus nothing changes. Operator impact: no database migration. Churches with several campuses should
   check older groups and prayers; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new text was
   translated with AI help in the ten languages other than English and Chinese.
+- **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
+  invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
+  all twelve languages. Operator impact: none.
 
 ## [1.9.3] - 2027-01-01
 
