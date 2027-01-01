@@ -886,10 +886,10 @@ export function defineAccountEmailCases(label: string, getDb: () => AppDb, getDb
       const between: AppDb = {
         supportsRowLocks: db.supportsRowLocks,
         prepare: (sql) => db.prepare(sql),
-        batch: async (writes) => {
-          if (writes.length <= 5) return db.batch(writes);
+        batch: async <T = unknown>(writes: AppStatement[]) => {
+          if (writes.length <= 5) return db.batch<T>(writes);
           const marking = await openTransaction!(statements);
-          const writing = Promise.allSettled([db.batch(writes)]);
+          const writing = Promise.allSettled([db.batch<T>(writes)]);
           await waiting(1);
           await marking.end();
           marked += 1;
