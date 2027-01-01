@@ -272,7 +272,7 @@ async function consumeTeam(db: AppDb, env: BusinessEnv, intent: TeamIntentRow, p
 export async function completeTeamApplicationIntent(db: AppDb, env: BusinessEnv, input: {
   campusId: number; intentId: string; publicId: string; code: string; now?: string;
 }): Promise<({ status: 'consumed'; applicationId: number; personId: number; createdIdentity: boolean })
-  | { status: 'review' } | { status: 'invalid' }> {
+  | { status: 'review' | 'retry' | 'invalid' }> {
   if (!validId(input.campusId) || !UUID.test(input.intentId)) return { status: 'invalid' };
   let intent = await teamIntent(db, input.campusId, input.intentId); if (!intent) return { status: 'invalid' };
   const prior = await consumedTeamResult(db, intent); if (prior) return { ...prior, createdIdentity: false };
@@ -289,7 +289,7 @@ export async function completeTeamApplicationIntent(db: AppDb, env: BusinessEnv,
       .bind(intent.intent_id).run(); } catch { /* durable account review remains authoritative */ }
     return { status: 'review' };
   }
-  if (result.status !== 'authenticated') return { status: 'invalid' };
+  if (result.status !== 'authenticated') return { status: result.status };
   intent = await teamIntent(db, input.campusId, input.intentId); if (!intent) return { status: 'invalid' };
   const consumed = await consumeTeam(db, env, intent, result.personId, result.sessionEpoch);
   return { ...consumed, createdIdentity: result.created };

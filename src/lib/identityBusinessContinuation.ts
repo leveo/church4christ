@@ -519,11 +519,11 @@ export async function beginRegistrationContinuation(db: AppDb, env: IdentityBusi
 
 async function authenticateAndAttach(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
   intent: IntentRow; publicId: string; code: string; now?: string;
-}): Promise<{ status: 'authenticated'; personId: number; sessionEpoch: number } | { status: 'review' } | { status: 'invalid' }> {
+}): Promise<{ status: 'authenticated'; personId: number; sessionEpoch: number } | { status: 'review' | 'retry' | 'invalid' }> {
   if (!input.intent.signup_operation_id) return { status: 'invalid' };
   const result = await completeVerifiedSignup(db, env, { campusId: input.intent.campus_id, operationId: input.intent.signup_operation_id,
     publicId: input.publicId, code: input.code, source: 'web', now: input.now });
-  if (result.status !== 'authenticated') return result.status === 'review' ? { status: 'review' } : { status: 'invalid' };
+  if (result.status !== 'authenticated') return { status: result.status };
   await attachIdentitySourceForSignedInSession(db, env, { campusId: input.intent.campus_id, source: input.intent.kind === 'giving_checkout' ? 'giving' : 'registration',
     sourceRecordKey: input.intent.intent_id, expectedSourceRecordId: input.intent.source_record_id,
     expectedVersion: input.intent.source_version, sourceDigest: input.intent.source_digest,
@@ -643,7 +643,7 @@ async function markGivingConsumed(db: AppDb, intent: IntentRow, personId: number
 export type GivingContinuationResult =
   | { status: 'redirect'; personId: number; sessionEpoch: number; sessionId: string; url: string; replay?: true }
   | { status: 'waiting'; personId: number; sessionEpoch: number; replay?: never }
-  | { status: 'review' | 'invalid'; replay?: never };
+  | { status: 'review' | 'retry' | 'invalid'; replay?: never };
 
 export async function completeGivingContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
   campusId: number; intentId: string; publicId: string; code: string; now?: string;
@@ -780,7 +780,7 @@ async function savedRegistrationStatus(db: AppDb, registrationId: number): Promi
 
 export async function completeRegistrationContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
   campusId: number; intentId: string; publicId: string; code: string; appOrigin: string; now?: string;
-}): Promise<{ status: 'done' | 'redirect' | 'waiting' | 'review' | 'invalid'; personId?: number; sessionEpoch?: number;
+}): Promise<{ status: 'done' | 'redirect' | 'waiting' | 'review' | 'retry' | 'invalid'; personId?: number; sessionEpoch?: number;
   resolution?: CheckoutRequestResolution; replay?: true;
   /** For a free 'done' result: the registration's status ('waitlist' when the event filled up first). */
   registrationStatus?: RegStatus;
@@ -797,7 +797,7 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
   const auth = await authenticateAndAttach(db, env, { intent, publicId: input.publicId, code: input.code, now: input.now });
   if (auth.status !== 'authenticated') {
     if (auth.status === 'review') await terminalizeContinuation(db, intent, 'review', input.now);
-    return auth.status === 'review' ? { status: 'review' } : { status: 'invalid' };
+    return { status: auth.status };
   }
   if (!await setReady(db, intent, auth.personId)) return { status: 'invalid' };
   if (intent.registration_id !== null) {

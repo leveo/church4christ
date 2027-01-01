@@ -77,6 +77,16 @@ than published to npm.
   explain how, and what to do about older ones.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+- **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
+  only. People who were told that the church needs to review their request can sign up again: they are let in, without
+  help from staff, unless a profile, a household, an account or a Planning Center record has the address. Earlier gifts and
+  registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
+  code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
+  card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
+  Operator impact: apply D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql` before deploying; see the
+  [upgrade notes](docs/upgrade.md#sign-up-and-people-the-church-already-knows).
+- **The import guide says what is true about sign-in.** An imported person cannot sign in, also when `active` is `true`. The guide now
+  explains [what the church can do](docs/features/people-households.md#imported-people-and-sign-in).
 - **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
   Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
   over. A deletion removes only the link; the person's account, membership and records in the church stay. One
@@ -85,7 +95,7 @@ than published to npm.
   `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
   connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
   Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
-  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). There is no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
 - **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
   in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
   read. Nobody counts as deleted only because a list left them out.

@@ -132,6 +132,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'signup.codeLabel': 'Bestätigungscode',
   'signup.verify': 'Bestätigen und weiter',
   'signup.invalidCode': 'Der Code ist ungültig, abgelaufen oder bereits verwendet. Prüfe die E-Mail und versuche es erneut.',
+  'signup.retryCode': 'Das konnte gerade nicht abgeschlossen werden. Dein Code ist weiterhin gültig: Bitte gib ihn noch einmal ein.',
   'signup.reviewTitle': 'Wir prüfen dein Konto',
   'signup.reviewBody': 'Deine E-Mail-Adresse wurde bestätigt, wir müssen aber vor der Anmeldung noch prüfen, ob das Konto zugeordnet werden kann. Wir melden uns mit dem nächsten Schritt.',
   'signup.haveAccount': 'Du hast schon ein Konto?',

@@ -132,6 +132,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'signup.codeLabel': '인증 코드',
   'signup.verify': '인증하고 계속하기',
   'signup.invalidCode': '코드가 올바르지 않거나, 만료되었거나, 이미 사용되었어요. 이메일을 확인하고 다시 시도해 주세요.',
+  'signup.retryCode': '지금은 완료하지 못했어요. 코드는 아직 유효하니 다시 입력해 주세요.',
   'signup.reviewTitle': '계정을 검토하고 있어요',
   'signup.reviewBody': '이메일은 인증되었지만 로그인 전에 계정 일치 여부를 검토해야 해요. 다음 단계를 안내해 드릴게요.',
   'signup.haveAccount': '이미 계정이 있으신가요?',

@@ -39,7 +39,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // continuation credential and do not consume the one-time session-delivery
     // claim; the member can submit the same OTP again without exposing a
     // checkout id or confusing a registration id with an event route id.
-    if (result.status === 'waiting') return redirect(`/${locale}/identity/continue?error=waiting`, headers);
+    if (result.status === 'waiting' || result.status === 'retry') return redirect(`/${locale}/identity/continue?error=waiting`, headers);
     // A freshly created free registration: mail its confirmation now, with the manage
     // link that only exists in this result. Awaited (the db client is drained once the
     // response returns) and never throws; the daily sweep retries a failed send.
