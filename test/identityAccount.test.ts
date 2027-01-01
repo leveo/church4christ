@@ -145,7 +145,7 @@ describe('identity account gateway', () => {
       publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'authenticated', created: true });
   });
 
-  it.each(['shared', 'name', 'soft_deleted', 'legacy', 'household', 'external'] as const)(
+  it.each(['shared', 'soft_deleted', 'legacy', 'household', 'external'] as const)(
     'routes %s signup ambiguity to review without creating a person', async (kind) => {
       const email = `ambiguous-${kind}-${++sequence}@example.test`; const displayName = `Ambiguous ${sequence}`;
       const candidate = await person(displayName, kind === 'soft_deleted' ? { deleted: true } : {});
@@ -173,14 +173,16 @@ describe('identity account gateway', () => {
   );
 
   it.each(['giving', 'registration', 'group', 'team', 'newcomer', 'import', 'signup'] as const)(
-    'treats a prior %s observation as global signup ambiguity', async (source) => {
+    'does not count a prior unlinked %s observation against a signup', async (source) => {
       const email = `prior-${source}-${++sequence}@example.test`;
+      const key = `prior-${source}-${sequence}`;
       await env.DB.prepare(`INSERT INTO identity_observations(campus_id,source,source_key,normalized_email,status)
-        VALUES(1,?1,?2,?3,'provisional')`).bind(source, `prior-${source}-${sequence}`, email).run();
+        VALUES(1,?1,?2,?3,'provisional')`).bind(source, key, email).run();
       const begun = await beginSignup(env.DB, authEnv, { campusId: 1, email, displayName: `Prior ${source} ${sequence}`, requestContext: requestContext(), now });
       expect(await completeVerifiedSignup(env.DB, authEnv, { campusId: 1, operationId: begun.public.operationId,
-        publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'review' });
-      expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE email=?1').bind(email).first<number>('n')).toBe(0);
+        publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'authenticated', created: true });
+      expect(await env.DB.prepare('SELECT status,linked_person_id FROM identity_observations WHERE source=?1 AND source_key=?2')
+        .bind(source, key).first()).toEqual({ status: 'provisional', linked_person_id: null });
     },
   );
 
@@ -272,12 +274,12 @@ describe('identity account gateway', () => {
       .bind(begun.delivery.publicId).first<string>('consumed_at')).toBeNull();
   });
 
-  it('keeps Unicode/NFKC name collisions in review while allowing a clean Chinese name', async () => {
+  it('creates an account for a name that another person has, also in another Unicode form, and for a Chinese name', async () => {
     await person('Alice\u0301 张');
     const collision = await beginSignup(env.DB, authEnv, { campusId: 1, email: `unicode-collision-${++sequence}@example.test`,
       displayName: 'Alicé 张', requestContext: requestContext(), now });
     expect(await completeVerifiedSignup(env.DB, authEnv, { campusId: 1, operationId: collision.public.operationId,
-      publicId: collision.delivery.publicId, code: collision.delivery.code, now: later })).toMatchObject({ status: 'review' });
+      publicId: collision.delivery.publicId, code: collision.delivery.code, now: later })).toMatchObject({ status: 'authenticated', created: true });
     const clean = await beginSignup(env.DB, authEnv, { campusId: 1, email: `unicode-clean-${++sequence}@example.test`,
       displayName: '宋雷欧', requestContext: requestContext(), now });
     expect(await completeVerifiedSignup(env.DB, authEnv, { campusId: 1, operationId: clean.public.operationId,
@@ -287,14 +289,18 @@ describe('identity account gateway', () => {
   it.each([
     ['Foo-Bar', 'Foo Bar'],
     ['张三·李', '张三 李'],
-  ])('uses exact application name normalization for %s', async (legacyName, signupName) => {
-    await person(legacyName);
+  ])('writes the exact normalized name of %s and of a new account to the index', async (legacyName, signupName) => {
+    const legacy = await person(legacyName);
     const refresh = await refreshIdentityPersonCanonicalKeys(env.DB);
     expect(refresh.complete).toBe(true);
     const begun = await beginSignup(env.DB, authEnv, { campusId: 1, email: `canonical-name-${++sequence}@example.test`,
       displayName: signupName, requestContext: requestContext(), now });
-    expect(await completeVerifiedSignup(env.DB, authEnv, { campusId: 1, operationId: begun.public.operationId,
-      publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'review' });
+    const result = await completeVerifiedSignup(env.DB, authEnv, { campusId: 1, operationId: begun.public.operationId,
+      publicId: begun.delivery.publicId, code: begun.delivery.code, now: later });
+    expect(result).toMatchObject({ status: 'authenticated', created: true });
+    const names = await env.DB.prepare('SELECT DISTINCT normalized_name_key name FROM identity_person_canonical_keys WHERE person_id IN (?1,?2)')
+      .bind(legacy.id, result.status === 'authenticated' ? result.personId : 0).all<{ name: string }>();
+    expect(names.results).toHaveLength(1);
   });
 
   it('uses exact NFC and Unicode casing for legacy email keys', async () => {
@@ -307,7 +313,7 @@ describe('identity account gateway', () => {
       publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'review' });
   });
 
-  it('refreshes only a bounded stale-key batch and reviews while untrusted rows remain', async () => {
+  it('finishes more stale keys than one contact-change batch within one signup', async () => {
     const statements = Array.from({ length: IDENTITY_CANONICAL_REFRESH_LIMIT + 1 }, (_, index) => {
       const id = ++sequence;
       return env.DB.prepare('INSERT INTO people(id,display_name,email) VALUES(?1,?2,?3)')
@@ -317,9 +323,9 @@ describe('identity account gateway', () => {
     const begun = await beginSignup(env.DB, authEnv, { campusId: 1, email: `stale-review-${++sequence}@example.test`,
       displayName: `Safe Unique ${sequence}`, requestContext: requestContext(), now });
     expect(await completeVerifiedSignup(env.DB, authEnv, { campusId: 1, operationId: begun.public.operationId,
-      publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'review' });
+      publicId: begun.delivery.publicId, code: begun.delivery.code, now: later })).toMatchObject({ status: 'authenticated', created: true });
     expect(await env.DB.prepare('SELECT count(*) n FROM identity_person_canonical_keys WHERE is_current=0 OR normalization_version<>1')
-      .first<number>('n')).toBeGreaterThan(0);
+      .first<number>('n')).toBe(0);
   });
 
   it('refuses sensitive account operations for a person outside the selected campus', async () => {
@@ -464,9 +470,10 @@ describe('identity account gateway', () => {
       const wrong = begun.delivery.code === '000000' ? '111111' : '000000';
       expect(await completeVerifiedSignup(interleavingDb(1).db, authEnv, { ...input, code: wrong })).toEqual({ status: 'invalid' });
       const { db, rejections } = interleavingDb(Number.POSITIVE_INFINITY);
-      expect(await completeVerifiedSignup(db, authEnv, { ...input, code: begun.delivery.code })).toEqual({ status: 'invalid' });
+      expect(await completeVerifiedSignup(db, authEnv, { ...input, code: begun.delivery.code })).toEqual({ status: 'retry' });
       expect(rejections).toHaveLength(3);
       expect(await env.DB.prepare('SELECT count(*) n FROM people WHERE email=?1').bind(email).first<number>('n')).toBe(0);
+      expect(await completeVerifiedSignup(env.DB, authEnv, { ...input, code: begun.delivery.code })).toMatchObject({ status: 'authenticated', created: true });
     });
 
     it('completes a contact change instead of calling a valid code invalid', async () => {

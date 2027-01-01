@@ -30,3 +30,5 @@ follow-up, and add a note with conflict-safe updates. Duplicate suggestions are 
 the server; linking is allowed only for an exact live contact match. Creating a visitor
 requires both Newcomers and full People access, the People module, and an email address.
 Phone-only records remain in the handoff workflow.
+
+An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.

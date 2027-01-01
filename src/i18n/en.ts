@@ -139,6 +139,7 @@ export default {
   'signup.codeLabel': 'Verification code',
   'signup.verify': 'Verify and continue',
   'signup.invalidCode': 'That code is invalid, expired, or already used. Check the email and try again.',
+  'signup.retryCode': 'We could not finish this just now. Your code is still valid: please enter it again.',
   'signup.reviewTitle': 'We’re reviewing your account',
   'signup.reviewBody': 'Your email was verified, but we need to review the account match before sign-in. We’ll contact you with the next step.',
   'signup.haveAccount': 'Already have an account?',
