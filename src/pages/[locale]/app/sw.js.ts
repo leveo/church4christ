@@ -3,7 +3,7 @@
 // Revalidated on every check (no-cache) so a new release reaches installed apps.
 import type { APIRoute } from 'astro';
 import pkg from '../../../../package.json';
-import { parseLocale } from '../../../lib/locales';
+import { parseLocale, servedLocale } from '../../../lib/locales';
 import { buildServiceWorker, resolveAppTabs } from '../../../lib/memberApp';
 
 export const prerender = false;
@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
   if (!locale || !(await resolveAppTabs(locals.db, locals.modules, null))) {
     return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
-  return new Response(buildServiceWorker(locale, pkg.version), {
+  return new Response(buildServiceWorker(locale, pkg.version, servedLocale(locale, locals.locales.enabled) ?? locale), {
     headers: {
       'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-cache',

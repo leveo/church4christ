@@ -63,7 +63,8 @@ import { campusIdForDatabase } from '../../../lib/campusScope';
 import YoungHelperConfirm from '../../../components/ministry/YoungHelperConfirm.astro';
 import { INVITE_MESSAGES, inviteOutcome, inviteToServe, manyInvites } from '../../../lib/teamInvite';
 import { type EmailEnv } from '../../../lib/email';
-import { LOCALES, localePath, type Locale } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
+import { LOCALES, localeMeta, localePath, type Locale } from '../../../lib/locales';
 import { paymentOperationsEnabled } from '../../../lib/modules';
 import { canTakePayments } from '../../../lib/backendCapabilities';
 import {
@@ -317,6 +318,8 @@ if (Astro.request.method === 'POST') {
       if (person.active === 1) fd.set('active', 'on');
       else fd.delete('active');
     }
+    const asked = formLocale(fd.get('lang'), Astro.locals.locales);
+    if (asked) fd.set('lang', asked);
     for (const [k, val] of fd.entries()) if (typeof val === 'string') values[k] = val;
     // The membership-depth fields only render (and are only parsed/persisted) when
     // the people module is on; while off, a core save leaves them untouched.
@@ -554,7 +557,7 @@ const copy = careCopy(lang);
       <select name="lang" class={tin}>
         <option value="" selected={v.lang === ''}>{t(lang, 'admin.person.langNone')}</option>
         {LOCALES.map((loc) => (
-          <option value={loc} selected={v.lang === loc}>{t(lang, `locale.${loc}`)}</option>
+          <option value={loc} selected={v.lang === loc}>{localeMeta(loc).nativeName}</option>
         ))}
       </select>
     </label>

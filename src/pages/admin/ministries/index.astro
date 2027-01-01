@@ -22,7 +22,8 @@ import EmailTab from '../../../components/admin/EmailTab.astro';
 import AvailabilityTab from '../../../components/admin/AvailabilityTab.astro';
 import { t } from '../../../lib/i18n';
 import { extraLocalePosted, extraLocaleTextsFromForm } from '../../../lib/i18nExtras';
-import { type Locale, isSupportedLocale, localeMeta, SUPPORTED_LOCALES } from '../../../lib/locales';
+import { type Locale, localeMeta, SUPPORTED_LOCALES } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
 import { addDays, todayInTz } from '../../../lib/dates';
 import { MINISTRY_CATEGORIES } from '../../../lib/ministryMeta';
 import { getStats, getNeedsAttention, type Scope } from '../../../lib/adminOverviewDb';
@@ -221,8 +222,8 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'saveTemplate' && canAdmin) {
     const key = String(fd.get('template_key') ?? '');
-    const locale = String(fd.get('locale') ?? '');
-    if (key && isSupportedLocale(locale)) {
+    const locale = formLocale(fd.get('locale'), Astro.locals.locales);
+    if (key && locale) {
       await saveTemplate(db, key, locale, String(fd.get('subject') ?? ''), String(fd.get('body') ?? ''));
     }
     return to('email', `&tpl=${key}&flash=templateSaved`);
@@ -230,7 +231,7 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'sendTest' && canAdmin) {
     const key = String(fd.get('template_key') ?? 'request') as TemplateKey;
-    const locale = String(fd.get('locale') ?? lang) as Locale;
+    const locale = formLocale(fd.get('locale'), Astro.locals.locales) ?? lang;
     const stored = await getTemplate(db, key, locale);
     const subject = String(fd.get('subject') ?? '').trim() || stored?.subject || '';
     const body = String(fd.get('body') ?? '').trim() || stored?.body || '';

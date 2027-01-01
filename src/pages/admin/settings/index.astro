@@ -51,6 +51,7 @@ import { tin, lab, card, errorText, btn, noticeOk, noticeErr } from '../../../li
 import { SUPPORTED_LOCALES, isSupportedLocale, localeMeta, localePath, type Locale } from '../../../lib/locales';
 import { LOCALE_DEFAULT_KEY, LOCALE_ENABLED_KEY, getLocaleSettings, saveLocaleSettings } from '../../../lib/localeSettings';
 import { readFormData } from '../../../lib/http';
+import { SETTINGS_FORM_VERSION, withBrazilianSettings } from '../../../lib/oldPortugueseForms';
 
 export const prerender = false;
 
@@ -73,6 +74,7 @@ let fd: FormData | null = null;
 if (Astro.request.method === 'POST') {
   fd = await readFormData(Astro.request);
   if (!fd) return Astro.redirect('/admin/settings?err=1', 303);
+  withBrazilianSettings(fd, Astro.locals.locales);
   // Member app panel: its own form and its own keys (app.enabled, app.tab.<tab>),
   // written in full like the Modules panel so an unchecked box really turns off.
   if (fd.get('action') === 'app') {
@@ -187,7 +189,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
 const badRequest = Astro.url.searchParams.get('err') === '1';
 
 // Echo submitted values on a failed save, else the stored settings.
-const g = (key: string): string => (fd ? String(fd.get(key) ?? '') : (cur[key] ?? ''));
+const g = (key: string): string => String(fd?.get(key) ?? cur[key] ?? '');
 const selectedTheme = g('theme.name') || 'sanctuary';
 const selectedMode = g('theme.default_mode') || 'light';
 const selectedLocale = (fd ? String(fd.get('locale.default') ?? '') : '') || localeSettings.default;
@@ -376,7 +378,7 @@ const appTabLabel = (tab: string): string => (tab === 'home' ? t(lang, 'app.tab.
     <section id="settings-languages" class={`${card} space-y-4`}>
       <h2 class={h2}>{t(lang, 'admin.settings.languagesTitle')}</h2>
       <p class="text-sm text-ink-muted">{t(lang, 'admin.settings.languagesIntro')}</p>
-      <input type="hidden" name="locale.enabled_form" value="1" />
+      <input type="hidden" name="locale.enabled_form" value={SETTINGS_FORM_VERSION} />
       <fieldset>
         <legend class={lab}>{t(lang, 'admin.settings.localeEnabled')}</legend>
         <div class="grid gap-2 sm:grid-cols-2">

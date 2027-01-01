@@ -41,6 +41,7 @@ let designVersion = 0;
 const LOADERS: Partial<Record<SupportedLocale, () => Promise<LocaleModule>>> = {
   es: () => import('../i18n/es'),
   pt: () => import('../i18n/pt'),
+  'pt-BR': () => import('../i18n/pt-BR'),
   fr: () => import('../i18n/fr'),
   de: () => import('../i18n/de'),
   ja: () => import('../i18n/ja'),

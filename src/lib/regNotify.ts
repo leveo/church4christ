@@ -17,7 +17,7 @@ import { toUtcSql } from './dates';
 import { sendEmail, type EmailEnv } from './email';
 import { getLocaleSettings, LEGACY_LOCALE_SETTINGS } from './localeSettings';
 import { loadDict } from './i18n';
-import { isSupportedLocale, type Locale } from './locales';
+import { servedLocale, type Locale } from './locales';
 import { getEnabledModules, logisticsModuleEnabled } from './modules';
 import { cancelRegistrationPromoting, hashManageToken } from './regDb';
 import type { DecisionResult } from './regAdmin';
@@ -39,9 +39,7 @@ export async function emailLocale(db: AppDb, registrationLocale: string | null):
   } catch {
     /* fail safe to the legacy en + zh state */
   }
-  const locale: Locale = isSupportedLocale(registrationLocale) && settings.enabled.includes(registrationLocale)
-    ? registrationLocale
-    : settings.default;
+  const locale: Locale = servedLocale(registrationLocale, settings.enabled) ?? settings.default;
   await loadDict(locale);
   return locale;
 }

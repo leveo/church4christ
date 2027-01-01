@@ -38,7 +38,7 @@ export function kioskLanguages() {
 
   for (const [url, label, status] of [
     [path.split('/household/')[0] + '?lang=de', 'Wähle zuerst einen Standort', 409],
-    [path + '2?lang=pt', 'Selecione um campus', 409],
+    [path + '2?lang=pt-BR', 'Selecione uma unidade', 409],
     [path.split('/household/')[0] + '?lang=es', '<title>Registro de entrada</title>', 200],
     [path + '2?lang=fr', '<title>Enregistrement</title>', 200],
   ] as const) {
@@ -48,7 +48,7 @@ export function kioskLanguages() {
       const previous = await db.prepare("SELECT value FROM settings WHERE key = 'locale.enabled'").first<string>('value');
       try {
         await db.prepare("INSERT INTO settings (key, value) VALUES ('locale.enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-          .bind(JSON.stringify(['en', 'zh', 'de', 'pt', 'es', 'fr'])).run();
+          .bind(JSON.stringify(['en', 'zh', 'de', 'pt-BR', 'es', 'fr'])).run();
         const headers: Record<string, string> = {};
         if (status === 409) {
           await db.prepare("INSERT INTO campuses (id, slug, name) VALUES (84, 'kiosk-west', 'West')").run();

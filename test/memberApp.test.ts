@@ -137,6 +137,12 @@ describe('service worker', () => {
     expect(sw).toContain('/app-icons/icon-192.png');
   });
 
+  it('keeps its old scope and reads the offline page from the language shown there now', () => {
+    const moved = buildServiceWorker('pt', '9.9.9', 'pt-BR');
+    expect(moved).toContain('"scope":"/pt/app/"');
+    expect(moved).toContain('"offline":"/pt-BR/app/offline","precache":["/pt-BR/app/offline"');
+  });
+
   it('never stores personal (no-store) pages', () => {
     expect(sw).toMatch(/no-store/);
     expect(sw).toContain("req.method !== 'GET'");

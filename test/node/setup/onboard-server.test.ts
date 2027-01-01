@@ -38,7 +38,7 @@ describe('onboarding local HTTP boundary', () => {
   it('offers every supported language by native name and reports translation status from config', async () => {
     const s = await session();
     const state = await (await fetch(`${s.origin}/api/state`, { headers: s.headers })).json() as { locales: { code: string; nativeName: string; inProgress: boolean }[] };
-    expect(state.locales.map((entry) => entry.code)).toEqual(['en', 'zh', 'es', 'pt', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi']);
+    expect(state.locales.map((entry) => entry.code)).toEqual(['en', 'zh', 'es', 'pt', 'pt-BR', 'fr', 'de', 'ja', 'ko', 'ms', 'id', 'vi', 'hi']);
     // inProgress mirrors config/i18n-status.json; every language is complete today.
     const inProgress = JSON.parse(readFileSync('config/i18n-status.json', 'utf8')).inProgress as string[];
     expect(state.locales.find((entry) => entry.code === 'ja')).toMatchObject({ nativeName: '日本語', inProgress: inProgress.includes('ja') });

@@ -1,5 +1,6 @@
 // Provider-neutral setup writes over the D1-shaped AppDb seam. This module is
 // deliberately runtime-agnostic so the same operations run in a Worker or Node.
+import localeConfig from '../../config/locales.json' with { type: 'json' };
 
 const EMAIL_LOCAL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
 const EMAIL_DOMAIN_LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
@@ -123,8 +124,8 @@ export async function bootstrapFirstAdmin(db, input) {
   const email = normalizedEmail(input?.email);
   const displayName = typeof input?.displayName === 'string' ? input.displayName.trim() : '';
   if (!displayName) throw new Error('first administrator display name is required');
-  if (input?.locale !== 'en' && input?.locale !== 'zh') {
-    throw new Error('first administrator locale must be en or zh');
+  if (!localeConfig.supported.some((entry) => entry.code === input?.locale)) {
+    throw new Error('first administrator locale is not supported');
   }
   if (input.promoteExisting !== undefined && typeof input.promoteExisting !== 'boolean') {
     throw new Error('promoteExisting must be a boolean');

@@ -29,6 +29,7 @@ import { getLogisticsSettings, saveLogisticsSettings } from '../../../lib/regLog
 import { logisticsSettingsFromForm, personChoiceQuestions } from '../../../lib/regLogisticsPage';
 import { listQuestions } from '../../../lib/regDb';
 import { readFormData } from '../../../lib/http';
+import { keepStoredBrazilian } from '../../../lib/oldPortugueseForms';
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || hasAreaAccess(user, 'registration'))) return new Response(null, { status: 403 });
@@ -72,6 +73,10 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(`/admin/registration?error=${result.error}${result.id !== null ? `&row=${result.id}` : ''}`, 303);
     }
     if (action === 'save') {
+      if (id !== null && !['title', 'description', 'notes'].every((field) => fd!.has(`${field}_pt-BR`))) {
+        const stored = (await listEventsAdmin(db)).find((event) => event.id === id);
+        keepStoredBrazilian(fd, { title: stored?.titles['pt-BR'], description: stored?.descriptions['pt-BR'], notes: stored?.notes['pt-BR'] });
+      }
       let poster: string | null | undefined;
       const file = fd.get('poster_file');
       if (file instanceof File && file.size > 0) {

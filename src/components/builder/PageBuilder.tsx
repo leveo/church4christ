@@ -7,6 +7,7 @@ import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from '@
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import type { AnyNode, PageLayout } from '../../lib/pageLayout';
 import type { SupportedLocale } from '../../lib/locales';
+import { SPLIT_PORTUGUESE } from '../../lib/oldPortugueseForms';
 import { staffFetch } from '../../lib/pageCampusClient';
 import { builderReducer, canDrop, findNode, initialState, type BuilderEvent, type ContainerRef } from './model';
 import { newBlock } from './newBlock';
@@ -110,7 +111,7 @@ export default function PageBuilder(props: PageBuilderProps) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           action: 'save', id: pageId, slug: meta.slug, published,
-          title_en: meta.titleEn, title_zh: meta.titleZh, layout: state.layout,
+          title_en: meta.titleEn, title_zh: meta.titleZh, layout: state.layout, ...SPLIT_PORTUGUESE,
         }),
       });
       const body = (await res.json()) as { ok: boolean; id?: string; slug?: string; error?: string };

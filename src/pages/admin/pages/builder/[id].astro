@@ -23,6 +23,7 @@ import { listAllEvents } from '../../../../lib/regDb';
 import { formatDate, utcToDatetimeLocal } from '../../../../lib/dates';
 import { saveImageUpload, uploadErrorKey, type MediaBucket } from '../../../../lib/mediaUpload';
 import { readFormData } from '../../../../lib/http';
+import { withBrazilianTexts } from '../../../../lib/oldPortugueseForms';
 
 const user = Astro.locals.user;
 if (!user || !(user.isEditor || user.isAdmin)) return new Response(null, { status: 403 });
@@ -38,7 +39,7 @@ if (Astro.request.method === 'POST') {
   if (ct.includes('application/json')) {
     let body: unknown;
     try {
-      body = await Astro.request.json();
+      body = withBrazilianTexts(await Astro.request.json());
     } catch {
       return json(400, { ok: false, error: 'bad_request' });
     }

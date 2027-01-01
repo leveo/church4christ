@@ -21,6 +21,7 @@ import { createLocalR2 } from './providers/r2-local.mjs';
 import { openPostgresSetupDb } from './providers/postgres.mjs';
 import { createStateStore, identityVerificationAttestationIsFresh } from './state.mjs';
 import { acquireApprovedContentLease, classifyConfig, writeAtomic } from './files.mjs';
+import { SITE_NAME_SQL, siteNameKeys } from './locales.mjs';
 import { manifestFromPlan, renderManifest, validateManifest } from './manifest.mjs';
 import { preservedStripeMode, renderWrangler } from './render-wrangler.mjs';
 import { collectStripeSetupRedactionValues, collectStripeTestSecrets, configureSecrets, listDeploySecrets,
@@ -393,7 +394,7 @@ async function applyDefaultSetup(plan, options, catalog) {
       try {
         const [moduleRows, siteName] = groupReads(db, [
           db.prepare("SELECT key, value FROM settings WHERE key LIKE 'module.%'"),
-          db.prepare('SELECT value FROM settings WHERE key=?').bind(`site.name.${activePlan.site.locale}`),
+          db.prepare(SITE_NAME_SQL).bind(...siteNameKeys(activePlan.site.locale)),
         ]);
         const rows = (await moduleRows.all()).results;
         const found = new Map(rows.map((row) => [row.key, row.value]));

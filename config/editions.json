@@ -8,7 +8,7 @@
       "preset": "checkin",
       "title": "Open-source church check-in",
       "tagline": "A kids check-in kiosk for your church. Parents check children in on a tablet, and your children's ministry team sees who checked in today. Your church chooses whether to record pickup with codes.",
-      "description": "Open-source church check-in: a kids check-in kiosk with optional pickup codes, a roster of today's check-ins, and attendance charts. Self-hosted on Cloudflare, 12 interface languages. A Church4Christ edition.",
+      "description": "Open-source church check-in: a kids check-in kiosk with optional pickup codes, a roster of today's check-ins, and attendance charts. Self-hosted on Cloudflare, 13 interface languages. A Church4Christ edition.",
       "topics": ["church", "church-checkin", "kids-checkin", "child-check-in", "childrens-ministry", "kiosk", "check-in", "church-management", "chms", "church4christ", "self-hosted", "nonprofit", "multilingual", "cloudflare-workers", "cloudflare-d1", "astro", "planning-center-alternative"],
       "features": [
         "**Self-serve kiosk on any tablet browser.** A parent searches by a child's name or their own phone number, taps the children they are dropping off, and checks in.",
@@ -19,7 +19,7 @@
         "**Your classes, your schedule.** Add a class or service, optionally tied to a weekday; retiring one removes it from the kiosk and keeps its history.",
         "**Lost tablet? Regenerate the link.** The kiosk runs from a private URL; regenerating it shuts the old device out immediately.",
         "**Families come from People & Households.** Every child recorded under a household can check in; CSV import brings your existing family list in.",
-        "**12 interface languages**, including English and Chinese; each church picks the ones it offers."
+        "**13 interface languages**, including English and Chinese; each church picks the ones it offers."
       ],
       "limits": [
         "There is no label printing. If you record pickup, the code is shown on screen.",
@@ -64,7 +64,7 @@
       "preset": "volunteer-scheduling",
       "title": "Open-source church volunteer scheduling",
       "tagline": "Schedule worship, kids, hospitality, and tech teams. Volunteers confirm or decline from an email link, block out dates, and subscribe to their serving calendar.",
-      "description": "Open-source church volunteer scheduling: teams, positions, a monthly scheduling matrix, confirm/decline emails, blockout dates, and a spiritual gifts quiz. Self-hosted, 12 interface languages. A Church4Christ edition.",
+      "description": "Open-source church volunteer scheduling: teams, positions, a monthly scheduling matrix, confirm/decline emails, blockout dates, and a spiritual gifts quiz. Self-hosted, 13 interface languages. A Church4Christ edition.",
       "topics": ["church", "volunteer-scheduling", "volunteer-management", "church-volunteers", "scheduling", "worship-team", "rota", "spiritual-gifts", "church-management", "chms", "church4christ", "self-hosted", "nonprofit", "multilingual", "cloudflare-workers", "cloudflare-d1", "astro", "planning-center-alternative"],
       "features": [
         "**Ministries, teams, positions, and plans.** A ministry holds teams, a team defines its positions, and a plan is one dated service. A new-ministry wizard sets up a whole area in a few minutes.",
@@ -75,7 +75,7 @@
         "**Reminders and a weekly digest.** Unconfirmed volunteers get a reminder before their service, and everyone who serves in the next seven days gets a weekly list.",
         "**Personal schedule and calendar feed.** Each volunteer has a schedule page and a private subscribe link for Apple Calendar, Google Calendar, or Outlook.",
         "**Apply to serve and a spiritual gifts quiz.** An opportunity board, team applications that leaders approve, and a 40-statement gifts quiz that recommends ministries.",
-        "**12 interface languages** throughout, including English and Chinese."
+        "**13 interface languages** throughout, including English and Chinese."
       ],
       "limits": [
         "Reminder, digest, and confirm/decline emails need an email provider when deployed. On your own computer, confirm/decline emails print to the terminal instead of being sent; reminders and the digest run on a schedule, only on a deployed site.",
@@ -118,7 +118,7 @@
       "preset": "small-groups",
       "title": "Open-source small group management for churches",
       "tagline": "A home for your church's small groups: a public directory, join requests, recurring meetings, and attendance taken from an emailed checklist.",
-      "description": "Open-source small group management for churches: public and private groups, join requests, group leaders, recurring meetings, and attendance tracking. Self-hosted, 12 interface languages. A Church4Christ edition.",
+      "description": "Open-source small group management for churches: public and private groups, join requests, group leaders, recurring meetings, and attendance tracking. Self-hosted, 13 interface languages. A Church4Christ edition.",
       "topics": ["church", "small-groups", "small-group-management", "church-groups", "bible-study", "group-management", "attendance-tracking", "fellowship", "church-management", "chms", "church4christ", "self-hosted", "nonprofit", "multilingual", "cloudflare-workers", "cloudflare-d1", "astro", "planning-center-alternative"],
       "features": [
         "**Public and private groups.** Public groups appear in the directory; private groups are invisible to anyone who is not a member.",
@@ -129,7 +129,7 @@
         "**Attendance without homework.** After a tracked meeting, leaders get an email link to a simple checklist; tick who came and save.",
         "**Involvement history.** Each person's profile shows their groups and attendance.",
         "**A fellowship directory** for larger fellowships alongside small groups. Its entries are Markdown files in the project, not edited in the admin area.",
-        "**12 interface languages** throughout, including English and Chinese."
+        "**13 interface languages** throughout, including English and Chinese."
       ],
       "limits": [
         "Group events with public sign-up use the Registration feature, which is off here; turn it on later in **Settings → Modules**. Free events run on the default Cloudflare D1 database; only paid events need Supabase and Stripe.",
@@ -171,7 +171,7 @@
       "preset": "event-registration",
       "title": "Open-source church event registration",
       "tagline": "Online sign-up for church events: your own questions, seat limits that hold, a waitlist, confirmation emails with a QR code, and a check-in desk on a phone at the door.",
-      "description": "Open-source church event registration: sign-up forms with your own questions, family sign-ups, seat limits, a waitlist, confirmation emails, a staff back office, and a phone check-in desk. Self-hosted, 12 interface languages. A Church4Christ edition.",
+      "description": "Open-source church event registration: sign-up forms with your own questions, family sign-ups, seat limits, a waitlist, confirmation emails, a staff back office, and a phone check-in desk. Self-hosted, 13 interface languages. A Church4Christ edition.",
       "topics": ["church", "event-registration", "church-events", "event-signup", "registration-form", "waitlist", "check-in", "retreat", "conference", "church-management", "chms", "church4christ", "self-hosted", "nonprofit", "multilingual", "cloudflare-workers", "cloudflare-d1", "astro"],
       "features": [
         "**A public page for every event.** Visitors see the date, the place, and the seats left. You choose when an event appears, when sign-up opens, and when it closes.",
@@ -182,7 +182,7 @@
         "**A back office for each event.** Numbers at a glance, a roster you can search and filter, answer tallies, approval when you want it, sign-ups added by hand, possible duplicates, reminder emails, and one message to everyone who registered. Download the roster as a spreadsheet.",
         "**A check-in desk on a phone.** Volunteers find people by name or scan the QR code, and several phones stay in step. Print name badges and a sign-in sheet.",
         "**Access for one event only.** Give a volunteer a role on one event, such as the check-in desk, without opening the rest of the admin area.",
-        "**12 interface languages**, including English and Chinese. Event titles, descriptions, and questions can be written in every language your site offers."
+        "**13 interface languages**, including English and Chinese. Event titles, descriptions, and questions can be written in every language your site offers."
       ],
       "limits": [
         "This edition runs on the default Cloudflare D1 database, where every event is free. Paid events need a Supabase (PostgreSQL) database and a Stripe account. If you plan to charge, install with Supabase from the start (`npm run setup -- --mode local --preset event-registration --backend supabase`); an existing D1 site is not moved to Supabase automatically.",
@@ -227,7 +227,7 @@
       "preset": "website",
       "title": "Open-source church website CMS",
       "tagline": "A multilingual church website your staff can update without a developer: sermons, events, bulletins, prayer requests, and a block page builder.",
-      "description": "Open-source church website CMS: sermon archive, events, weekly bulletins, articles, prayer wall, and a block page builder. 12 interface languages, three themes, self-hosted on Cloudflare. A Church4Christ edition.",
+      "description": "Open-source church website CMS: sermon archive, events, weekly bulletins, articles, prayer wall, and a block page builder. 13 interface languages, three themes, self-hosted on Cloudflare. A Church4Christ edition.",
       "topics": ["church", "church-website", "church-cms", "cms", "sermons", "sermon-archive", "church-bulletin", "events", "page-builder", "website-builder", "church4christ", "self-hosted", "nonprofit", "multilingual", "i18n", "cloudflare-workers", "cloudflare-d1", "astro"],
       "features": [
         "**Sermon archive** by year and month, with speakers, scripture, and series.",
@@ -237,7 +237,7 @@
         "**Prayer wall.** Visitors send prayer requests; staff receive and care for them in the admin area.",
         "**Fellowship directory.**",
         "**Block page builder** for custom pages, with images stored in Cloudflare R2.",
-        "**12 interface languages**, including English and Simplified Chinese; each church turns on the ones it needs, and readers can switch Chinese text to Traditional with one tap.",
+        "**13 interface languages**, including English and Simplified Chinese; each church turns on the ones it needs, and readers can switch Chinese text to Traditional with one tap.",
         "**Three themes with light and dark modes,** all from design tokens, so your colors stay consistent.",
         "**Staff sign in by magic link,** with no passwords to manage."
       ],

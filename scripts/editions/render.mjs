@@ -61,7 +61,7 @@ function readme(edition, { config, catalog, version }) {
 
 [![Release](https://img.shields.io/badge/release-${version}-317c67?labelColor=143c35)](${main}/releases/tag/${version})
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
-[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](${blob('docs/i18n.md')})
+[![13 languages](https://img.shields.io/badge/languages-13-317c67?labelColor=143c35)](${blob('docs/i18n.md')})
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
 
 **${edition.tagline}**

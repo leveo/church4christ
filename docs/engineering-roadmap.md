@@ -125,7 +125,7 @@ pays back fastest.
 
 ## 6. Languages
 
-Loading is sound: English and Chinese are bundled, the other ten are loaded on demand.
+Loading is sound: English and Chinese are bundled, the other eleven are loaded on demand.
 
 | Item | Status | Where |
 |---|---|---|

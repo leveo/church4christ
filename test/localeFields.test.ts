@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SUPPORTED_LOCALES } from '../src/lib/locales';
 import fields from '../src/components/admin/LocaleFields.astro?raw';
 import events from '../src/pages/admin/events/index.astro?raw';
 import announcements from '../src/pages/admin/announcements/index.astro?raw';
@@ -26,6 +27,17 @@ describe('LocaleFields component source', () => {
     expect(fields).not.toContain('overflow-x');
     expect(fields).toContain('form="locale-fields-ui"');
     expect(fields).not.toMatch(/\brequired\b[^\n]*\/>/);
+  });
+});
+
+describe('tabs', () => {
+  it('can open the tab of every supported language when all are enabled', () => {
+    for (let n = 1; n <= SUPPORTED_LOCALES.length; n++) {
+      const radio = `.lf-radio:nth-of-type(${n})`;
+      expect(fields).toContain(`${radio}:checked ~ .lf-tabs .lf-tab:nth-child(${n})`);
+      expect(fields).toContain(`${radio}:checked ~ .lf-panels .lf-panel:nth-child(${n})`);
+      expect(fields).toContain(`${radio}:focus-visible ~ .lf-tabs .lf-tab:nth-child(${n})`);
+    }
   });
 });
 

@@ -266,7 +266,7 @@ describe('settings upsert', () => {
     }>();
     expect(row?.value).toBe('Church4Christ Updated');
 
-    const count = await db.prepare('SELECT COUNT(*) AS n FROM settings').first<{ n: number }>();
+    const count = await db.prepare('SELECT COUNT(*) AS n FROM settings WHERE key = ?').bind('site.name.en').first<{ n: number }>();
     expect(count?.n).toBe(1);
   });
 });

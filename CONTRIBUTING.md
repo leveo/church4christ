@@ -2,7 +2,7 @@
 
 Thanks for helping — bug reports, translations, docs, and features are all welcome. We
 especially welcome native speakers who can review and validate the existing translations
-in the 12 interface languages for accuracy, natural phrasing, and church or theological
+in the 13 interface languages for accuracy, natural phrasing, and church or theological
 wording. This project aims to lower the starting and ongoing maintenance cost of a
 customized church-management system and website, and it stays focused by keeping a few
 rules tight. This guide gets you set up and explains those rules.
@@ -31,7 +31,7 @@ fits the project. Small, well-scoped fixes can go straight to a pull request.
 Include steps to reproduce, what you expected, and your environment. Use fictional data
 only. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
-**Translations and native-speaker review.** The interface ships in 12 languages. Beyond
+**Translations and native-speaker review.** The interface ships in 13 languages. Beyond
 feature requests and bug reports, we especially welcome native speakers to review and
 validate the existing translations for accuracy, natural phrasing, and theological or
 church terminology. There are two ways to submit a language update.
@@ -86,7 +86,7 @@ to adjust after feedback. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md
 
 If you are new to the project, start with a small, well-defined task:
 
-- **Native-speaker translation review.** Check existing wording in any of the 12
+- **Native-speaker translation review.** Check existing wording in any of the 13
   interface languages for accuracy, natural phrasing, and church or theological terms.
   Use the
   [Translation review & update](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)
@@ -197,9 +197,9 @@ Once a migration is merged into `main` or applied to a persistent, shared, or de
 installation, never edit, rename, delete, or reorder it. Before merge, a disposable local or
 CI database may be reset and rebuilt while its proposed migration remains under review; that
 does not establish a permanent freeze boundary. Merge to `main` does. The current `main`
-baseline is already frozen: D1 files `0001` through `0060` in `migrations/`, and Supabase
-files `0001` through `0050` and `0052` through `0054` in `migrations-supabase/`. Add a new numbered forward migration
-for every correction. Supabase number `0051` is reserved, so the next one is `0055`; see
+baseline is already frozen: D1 files `0001` through `0061` in `migrations/`, and Supabase
+files `0001` through `0050` and `0052` through `0055` in `migrations-supabase/`. Add a new numbered forward migration
+for every correction. Supabase number `0051` is reserved, so the next one is `0056`; see
 [the one exception](docs/release-process.md#the-one-exception-supabase-0051). A change to both
 backends is a pair of files, and the opening comment of each names the other
 (`-- Postgres twin: migrations-supabase/0049_sms.sql.`, `-- D1 twin: migrations/0057_sms.sql.`);

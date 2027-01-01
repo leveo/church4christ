@@ -9,7 +9,7 @@ import {
 import { resolveSignupSessionDelivery } from '../../../../lib/identityAccount';
 import { IDENTITY_CONTINUATION_COOKIE, clearIdentityContinuationCookieHeader, openIdentityContinuationCookie } from '../../../../lib/identityContinuationCookie';
 import { mintSession, sessionCookie } from '../../../../lib/session';
-import { parseLocale } from '../../../../lib/locales';
+import { formLocale, recordLocale } from '../../../../lib/localeSettings';
 import { sendConfirmation } from '../../../../lib/regNotify';
 import { manageLanding } from '../../../../lib/regPublic';
 import { readFormData } from '../../../../lib/http';
@@ -24,11 +24,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!locals.modules.has('giving') && !locals.modules.has('registration')) return new Response(null, { status: 404, headers });
   const form = await readFormData(request);
   if (!form) return redirect(`/${locals.locale}/identity/continue?error=invalid`, headers);
-  const locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
+  const locale = formLocale(form.get('locale'), locals.locales) ?? locals.locale;
   const pending = await openIdentityContinuationCookie(String(vars.IDENTITY_VERIFICATION_SECRET ?? ''), continuationCookieValue(request.headers.get('cookie')));
   const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
   const code = String(form.get('code') ?? '').trim();
-  if (!pending || !campusId || pending.locale !== locale || !/^\d{6}$/u.test(code)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
+  if (!pending || !campusId || recordLocale(pending.locale, locals.locales) !== locale || !/^\d{6}$/u.test(code)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
   if (!locals.modules.has(pending.kind)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
   try {
     const result = pending.kind === 'giving'

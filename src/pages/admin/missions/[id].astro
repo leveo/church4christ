@@ -36,6 +36,7 @@ import {
 import { parseTripForm } from '../../../lib/missionForms';
 import { SUPPORTED_LOCALES, localePath, type Locale, type SupportedLocale } from '../../../lib/locales';
 import { badForm, readFormData } from '../../../lib/http';
+import { keepStoredBrazilian } from '../../../lib/oldPortugueseForms';
 import { staffCampus } from '../../../lib/staffCampus';
 
 export const prerender = false;
@@ -106,6 +107,7 @@ if (target.choices && Astro.request.method === 'POST') {
     }
     return Astro.redirect(problem ? `${here}?photoErr=${encodeURIComponent(problem)}#photos` : `${here}?saved=1#photos`, 303);
   }
+  keepStoredBrazilian(fd, texts['pt-BR'] ?? {});
   values = Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v)]));
   const parsed = parseTripForm(fd);
   if (parsed.ok && !givingOn) delete parsed.value.fundId;
