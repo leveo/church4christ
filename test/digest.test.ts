@@ -56,6 +56,14 @@ describe('sendWeeklyDigest', () => {
     expect(sent.sort()).toEqual(['a@example.com', 'd@example.com']);
   });
 
+  it('names a failed email in the log by the person, without the address', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error('refused <a@example.com>'));
+    await sendWeeklyDigest(ENV, env.DB, NOW);
+    expect(log.mock.calls).toEqual([['digest send failed for person 1', 'Error refused <[address]>']]);
+    log.mockRestore();
+  });
+
   it('HTML-escapes leader-editable names in the HTML body (plain text stays raw)', async () => {
     vi.mocked(sendEmail).mockClear();
     await sendWeeklyDigest(ENV, env.DB, NOW);

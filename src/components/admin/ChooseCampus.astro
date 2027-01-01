@@ -2,6 +2,8 @@
 // Shown instead of a form that needs one campus while All campuses is selected.
 import { t } from '../../lib/i18n';
 import { btn } from '../../lib/adminUi';
+import { campusesWithModule } from '../../lib/campusDb';
+import { moduleForPath } from '../../lib/modules';
 import type { Locale } from '../../lib/locales';
 import type { CampusChoice } from '../../lib/staffCampus';
 
@@ -13,13 +15,16 @@ interface Props {
   hint: string;
 }
 const { lang, choices, next, hint } = Astro.props;
+// Where the feature of that page is switched off, the page would not be found.
+const offered = await campusesWithModule(Astro.locals.db, choices, moduleForPath(next.replace(/[?#].*$/, '')));
 ---
 
 <section class="space-y-4" data-choose-campus>
   <h2>{t(lang, 'admin.learning.page.chooseCampus')}</h2>
   <p class="text-sm text-ink-muted">{hint}</p>
+  {offered.length === 0 && <p class="text-sm">{t(lang, 'admin.chooseCampus.none')}</p>}
   <form method="post" action="/campus/switch" class="flex flex-wrap gap-3">
     <input type="hidden" name="next" value={next} />
-    {choices.map((campus) => <button class={btn} type="submit" name="campus" value={campus.slug}>{campus.name}</button>)}
+    {offered.map((campus) => <button class={btn} type="submit" name="campus" value={campus.slug}>{campus.name}</button>)}
   </form>
 </section>

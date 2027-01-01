@@ -13,6 +13,8 @@ const EXACT_PERSON_PATH = /^\/people\/v2\/people\/([0-9]{1,32})$/u;
 
 export class PlanningCenterBadResponseError extends Error { constructor(message = 'planning_center_bad_response') { super(message); this.name = 'PlanningCenterBadResponseError'; } }
 export class PlanningCenterNotFoundError extends Error { constructor() { super('planning_center_not_found'); this.name = 'PlanningCenterNotFoundError'; } }
+/** Asked for one person and got another one, as after a merge that answers with the profile that was kept. */
+export class PlanningCenterOtherPersonError extends PlanningCenterBadResponseError { constructor() { super(); this.name = 'PlanningCenterOtherPersonError'; } }
 export class PlanningCenterTimeoutError extends Error { constructor() { super('planning_center_timeout'); this.name = 'PlanningCenterTimeoutError'; } }
 export class PlanningCenterRateLimitError extends Error {
   readonly retryAt: number | null;
@@ -48,8 +50,13 @@ export function parsePlanningCenterWebhookEnvelope(body: string, maxBytes = 256 
   if (typeof payload === 'string' && new TextEncoder().encode(payload).byteLength <= 128 * 1024) {
     try {
       const parsed = JSON.parse(payload) as { data?: unknown };
-      const person = parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data) ? parsed.data as { type?: unknown; id?: unknown } : null;
-      if (person?.type === 'Person' && typeof person.id === 'string' && /^[0-9]{1,32}$/u.test(person.id)) providerPersonId = person.id;
+      const data = parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)
+        ? parsed.data as { type?: unknown; id?: unknown; attributes?: { person_to_remove_id?: unknown }; relationships?: { person?: { data?: { type?: unknown; id?: unknown } } } } : null;
+      // An event about an email address or phone number names its person; one about a merge names who was removed.
+      const related = data?.relationships?.person?.data;
+      const id = data?.type === 'Person' ? data.id : data?.type === 'PersonMerger' ? data.attributes?.person_to_remove_id
+        : related?.type === 'Person' ? related.id : null;
+      if ((typeof id === 'string' || typeof id === 'number') && /^[0-9]{1,32}$/u.test(String(id))) providerPersonId = String(id);
     } catch { /* authoritative sync will handle a malformed provider payload */ }
   }
   if (typeof eventType !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/u.test(eventType)
@@ -198,6 +205,7 @@ function parsePage(value: unknown, headers: Headers, expectedSingletonId: string
     return { type: row.type, id: row.id, attributes: row.attributes as Record<string, unknown>, relationships: row.relationships as Record<string, unknown> | undefined };
   };
   const normalized = rows.map(normalizeRow);
+  if (expectedSingletonId !== null && normalized.length === 1 && normalized[0].type === 'Person' && normalized[0].id !== expectedSingletonId) throw new PlanningCenterOtherPersonError();
   if (expectedSingletonId !== null && (normalized.length !== 1 || normalized[0].type !== 'Person' || normalized[0].id !== expectedSingletonId)) {
     throw new PlanningCenterBadResponseError();
   }

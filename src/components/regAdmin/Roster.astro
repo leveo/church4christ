@@ -9,6 +9,8 @@ import { formatCents } from '../../lib/money';
 import { tin, lab, btnSecondary, btn } from '../../lib/adminUi';
 import { t } from '../../lib/i18n';
 import type { Locale } from '../../lib/locales';
+import type { KnownAddress as Known } from '../../lib/regKnown';
+import KnownAddress from './KnownAddress.astro';
 
 interface Props {
   page: RosterPage;
@@ -18,8 +20,9 @@ interface Props {
   eventId: number;
   lang: Locale;
   selected: number | null;
+  known: Map<number, Known[]>;
 }
-const { page, state, questions, types, eventId, lang, selected } = Astro.props;
+const { page, state, questions, types, eventId, lang, selected, known } = Astro.props;
 const base = `/admin/registration/${eventId}`;
 const href = (changes: Partial<Record<keyof RosterState, unknown>>, hash = 'roster') => {
   const qs = rosterQuery(state, changes);
@@ -130,6 +133,7 @@ const th = 'px-3 py-2 text-left';
                 <span class="font-medium">{r.name}</span>
                 <span class="block break-all text-xs text-ink-muted">{r.email}</span>
                 {r.phone && <span class="block text-xs text-ink-muted">{r.phone}</span>}
+                {known.has(r.id) && <KnownAddress known={known.get(r.id)!} lang={lang} />}
                 {r.admin_note && <span class="mt-1 block text-xs italic text-ink-muted" data-note>{r.admin_note}</span>}
               </td>
               <td data-people>

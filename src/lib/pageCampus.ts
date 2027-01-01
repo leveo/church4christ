@@ -33,7 +33,7 @@ export const isLearningSetup = (pathname: string): boolean =>
 
 /** Pages that belong to one campus: while only one is active, they use it even under All campuses. */
 export const followsSoleCampus = ({ pathname, searchParams }: URL): boolean =>
-  pathname.startsWith('/kiosk/') || isLearningSetup(pathname)
+  pathname.startsWith('/kiosk/') || isLearningSetup(pathname) || /^\/[^/]+\/new-here\/?$/.test(pathname)
   || (/^\/admin\/children\/?$/.test(pathname) && ['events', 'kiosk'].includes(searchParams.get('tab') ?? ''));
 
 /** The emailed attendance link. It names no campus, so the page checks the campus of its group. */
@@ -116,7 +116,7 @@ export function carryPageCampus(response: Response, page: URL, campus: string): 
 // test/node/pageCampusCoverage.test.ts names every hidden field that is missing here.
 const PAGE_VALUE = /^_|^(?:[^.]*_)?id$|Id$|_created$/;
 const PAGE_FIELDS = new Set([
-  'action', 'op', 'intent', 'next', 'version', 'expectedVersion', 'rev', 'revision', 'stamp', 'request_key', 'visitCode', 'visitTime',
+  'action', 'op', 'intent', 'next', 'version', 'expectedVersion', 'rev', 'revision', 'stamp', 'request_key', 'card', 'visitCode', 'visitTime', 'profile', 'profile_state',
   'back', 'tab', 'scope', 'limit', 'idx', 'dir', 'make', 'find', 'force', 'decision', 'leader', 'provider', 'campus',
   'rule_key', 'template_key', 'image_key', 'poster', 'table_ids', 'pos_open', 'participant', 'reg_answers', 'logistics_section', 'locale.enabled_form', 'link_version', 'courses_page',
 ]);

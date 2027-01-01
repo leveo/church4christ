@@ -15,7 +15,8 @@ import { findVerifiedContactOwner, normalizeIdentityContact, type ContactPoint, 
 import { hasIdentityControlCharacters, normalizeName } from './identityNormalize';
 import { hasRecentStepUp, RECENT_STEP_UP_SECONDS, type SessionAssurance } from './sessionAssurance';
 import { databaseErrorMentions } from './dbErrors';
-import { exactIdentityPersonCanonicalKeyStatement, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
+import { exactIdentityPersonCanonicalKeyStatement, identityIndexHolds, reindexIdentityPersonCanonicalKeysWithin, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
+import { expireEndedRecoveries } from './identityRecoveryExpiry';
 import type { IdentityRecoveryKeyEnv } from './identityRecoveryKey';
 import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
 import type { Locale } from './locales';
@@ -45,6 +46,7 @@ type OperationRow = {
 function validId(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) > 0; }
 function operationId(): string { return crypto.randomUUID(); }
 function databaseId(): number { return 1_000_000_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000_000); }
+function currentTime(): string { return new Date().toISOString().slice(0, 19).replace('T', ' '); }
 function epochSeconds(value: string): number {
   const epoch = Math.floor(new Date(`${value.replace(' ', 'T')}Z`).getTime() / 1000);
   if (!Number.isSafeInteger(epoch) || epoch <= 0) throw new Error('identity_clock_invalid');
@@ -163,20 +165,29 @@ export async function beginSignup(db: AppDb, env: IdentityAuthEnv, input: {
 }
 
 type AmbiguityReason = 'legacy_contact_collision' | 'linked_contact' | 'household_contact' | 'name_collision' | 'external_collision' | 'owned_contact' | 'stale_target' | 'canonical_registry_stale' | 'multiple_signals';
-async function ambiguity(db: AppDb, op: OperationRow, contact: ContactPoint, includeName: boolean): Promise<AmbiguityReason | null> {
-  const registry = await refreshIdentityPersonCanonicalKeys(db);
+/**
+ * What stands against using this confirmed address: a profile, a household or an owner with it, and a record that
+ * is linked to a person or comes from another system. A contact change also counts every other record with the
+ * address. The clean guards in the database repeat these rules.
+ */
+async function ambiguity(
+  db: AppDb,
+  op: Pick<OperationRow, 'kind' | 'operation_id' | 'campus_id' | 'observation_id' | 'reserved_person_id'>,
+  contact: ContactPoint,
+): Promise<AmbiguityReason | null> {
+  const registry = op.kind === 'signup'
+    ? await reindexIdentityPersonCanonicalKeysWithin(db) : await refreshIdentityPersonCanonicalKeys(db);
   if (!registry.complete || registry.failed) return 'canonical_registry_stale';
   const emailNfc = contact.normalizedValue.normalize('NFC'); const emailNfd = emailNfc.normalize('NFD');
-  const nameNfc = op.requested_normalized_name?.normalize('NFC') ?? ''; const nameNfd = nameNfc.normalize('NFD');
-  const [legacy, name, links, households, external, anyOwner] = await Promise.all([
+  const [legacy, links, households, external, anyOwner] = await Promise.all([
     db.prepare(`SELECT 1 ok FROM identity_person_canonical_keys
       WHERE normalization_version=1 AND is_current=1 AND person_id<>?1 AND legacy_email_key IN (?2,?3) LIMIT 1`).bind(op.reserved_person_id ?? 0, emailNfc, emailNfd).first<number>('ok'),
-    includeName && nameNfc ? db.prepare(`SELECT 1 ok FROM identity_person_canonical_keys
-      WHERE normalization_version=1 AND is_current=1 AND person_id<>?1 AND normalized_name_key IN (?2,?3) LIMIT 1`).bind(op.reserved_person_id ?? 0, nameNfc, nameNfd).first<number>('ok') : Promise.resolve(null),
     db.prepare('SELECT count(*) n FROM person_contact_links WHERE contact_point_id=?1').bind(contact.id).first<number>('n'),
     db.prepare('SELECT count(*) n FROM household_contact_links WHERE contact_point_id=?1').bind(contact.id).first<number>('n'),
     db.prepare(`SELECT count(*) n FROM identity_observations o
-      WHERE o.id<>?1 AND o.normalized_email=?2
+      WHERE o.id<>?1 AND o.normalized_email=?2${op.kind === 'signup' ? `
+        AND (o.linked_person_id IS NOT NULL
+          OR o.source NOT IN ('signup','giving','registration','team','group','newcomer','import'))` : ''}
         AND NOT EXISTS (
           SELECT 1 FROM identity_business_intents bi
           JOIN identity_source_records s ON s.id=bi.source_record_id
@@ -190,9 +201,13 @@ async function ambiguity(db: AppDb, op: OperationRow, contact: ContactPoint, inc
   if ((links ?? 0) > 0) reasons.push('linked_contact');
   if ((households ?? 0) > 0) reasons.push('household_contact');
   if ((external ?? 0) > 0) reasons.push('external_collision');
-  if (legacy === 1) reasons.push('legacy_contact_collision');
-  if (name === 1) reasons.push('name_collision');
+  if (legacy === 1 || !identityIndexHolds(emailNfc)) reasons.push('legacy_contact_collision');
   return reasons.length > 1 ? 'multiple_signals' : reasons[0] ?? null;
+}
+
+/** What stands today against a new sign-up with this address, or null when the person can simply sign up. */
+export async function signupObstacle(db: AppDb, contact: ContactPoint): Promise<string | null> {
+  return ambiguity(db, { kind: 'signup', operation_id: '', campus_id: 0, observation_id: null, reserved_person_id: null }, contact);
 }
 
 const CLEAN_GUARD_ATTEMPTS = 3;
@@ -233,9 +248,29 @@ async function createReview(db: AppDb, op: OperationRow, reason: AmbiguityReason
   return { status: 'review', reviewCaseId: caseId };
 }
 
+type SignupResult =
+  | { status: 'authenticated'; personId: number; created: boolean; sessionEpoch: number }
+  | { status: 'review'; reviewCaseId: number }
+  /** Nothing was decided or stored: the same code works again until it expires. */
+  | { status: 'retry' }
+  | { status: 'invalid' };
+
+/** The answer to a confirmed address that cannot become a new account now, or null when nothing stands against it. */
+async function refusedSignup(db: AppDb, op: OperationRow, contact: ContactPoint): Promise<SignupResult | null> {
+  const reason = await ambiguity(db, op, contact);
+  if (reason === null) return null;
+  // An index that is not up to date says nothing about this person, so it must not become a review.
+  if (reason === 'canonical_registry_stale') return { status: 'retry' };
+  // Another sign-up with this address finished after this code was sent. There is nothing to review: with a new
+  // code the person signs in to that account.
+  const owner = await findVerifiedContactOwner(db, { kind: contact.kind, value: contact.normalizedValue });
+  if (owner && await activeCampusMember(db, op.campus_id, owner.personId)) return { status: 'invalid' };
+  return createReview(db, op, reason);
+}
+
 export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, input: {
   campusId: number; operationId: string; publicId: string; code: string; source?: IdentityChallengeSource; now?: string;
-}): Promise<{ status: 'authenticated'; personId: number; created: boolean; sessionEpoch: number } | { status: 'review'; reviewCaseId: number } | { status: 'invalid' }> {
+}): Promise<SignupResult> {
   const op = await operation(db, input.campusId, input.operationId, 'signup'); if (!op || op.public_id !== input.publicId) return { status: 'invalid' };
   const priorResult = await savedSignupResult(db, env, op, input); if (priorResult) return priorResult;
   const verified = await consumeOrRecover(db, env, { campusId: input.campusId, publicId: input.publicId, purpose: 'signup', code: input.code, source: input.source, now: input.now });
@@ -261,10 +296,16 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
     }
     return { status: 'authenticated', personId: op.challenge_person_id, created: false, sessionEpoch: verified.sessionEpoch! };
   }
-  const reason = await ambiguity(db, op, verified.contact, true); if (reason) return createReview(db, op, reason);
+  const refused = await refusedSignup(db, op, verified.contact);
+  if (refused) {
+    // The owner may be this very sign-up, finished by another request with the same code.
+    const saved = refused.status === 'invalid' ? await operation(db, input.campusId, input.operationId, 'signup') : null;
+    return (saved && await savedSignupResult(db, env, saved, input)) ?? refused;
+  }
   const mutation = await db.prepare(`SELECT COALESCE(MAX(generation),0) generation FROM contact_owner_mutation_claims WHERE contact_point_id=?1`)
     .bind(verified.contact.id).first<number>('generation');
   const statements = [
+    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO people(id,display_name,email,role,active,home_campus_id,membership_status,identity_state,auth_disabled_at,provisional_source)
       VALUES(?1,?2,?3,'member',0,?4,'visitor','provisional',datetime('now'),'verified_signup')`)
       .bind(op.reserved_person_id, op.requested_display_name, verified.contact.normalizedValue, op.campus_id),
@@ -304,8 +345,9 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
     } catch (error) {
       const saved = await operation(db, input.campusId, input.operationId, 'signup');
       const result = saved && await savedSignupResult(db, env, saved, input); if (result) return result;
-      const lateReason = await ambiguity(db, op, verified.contact, true); if (lateReason) return createReview(db, op, lateReason);
-      if (attempt >= CLEAN_GUARD_ATTEMPTS || !rejectedByCleanGuard(error, 'identity_signup_review_required')) return { status: 'invalid' };
+      const lateRefusal = await refusedSignup(db, op, verified.contact); if (lateRefusal) return lateRefusal;
+      if (!rejectedByCleanGuard(error, 'identity_signup_review_required')) return { status: 'invalid' };
+      if (attempt >= CLEAN_GUARD_ATTEMPTS) return { status: 'retry' };
     }
   }
 }
@@ -484,7 +526,7 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
   if (!await challengeTargets(db, input.campusId, input.publicId, 'contact_change', input.personId)) return { status: 'invalid' };
   const verified = await consumeOrRecover(db, env, { campusId: input.campusId, publicId: input.publicId, purpose: 'contact_change', code: input.code, source: input.source, now: input.now });
   if (!verified.ok) return { status: 'invalid' };
-  const reason = await ambiguity(db, op, verified.contact, false); if (reason) return createReview(db, op, reason);
+  const reason = await ambiguity(db, op, verified.contact); if (reason) return createReview(db, op, reason);
   const oldContact = await db.prepare('SELECT display_value FROM contact_points WHERE id=?1').bind(op.prior_contact_point_id).first<string>('display_value');
   const person = await db.prepare(`SELECT p.session_epoch,p.display_name FROM people p JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?2 AND cm.active=1
     LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
@@ -502,6 +544,7 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
     .bind(verified.contact.id).first<number>('generation');
   const nextEpoch = op.expected_session_epoch + 1;
   const statements = [
+    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO identity_account_proof_uses(challenge_id,operation_id,contact_point_id,person_id,proof_category)
       VALUES(?1,?2,?3,?4,'contact_change')`).bind(op.challenge_id, op.operation_id, verified.contact.id, input.personId),
     db.prepare(`INSERT INTO identity_session_epoch_claims(operation_id,person_id,expected_epoch,resulting_epoch)
@@ -540,7 +583,7 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
       if (saved) {
         const result = await savedContactChangeResult(db, env, saved, input); if (result) return result;
       }
-      const lateReason = await ambiguity(db, op, verified.contact, false); if (lateReason) return createReview(db, op, lateReason);
+      const lateReason = await ambiguity(db, op, verified.contact); if (lateReason) return createReview(db, op, lateReason);
       if (attempt >= CLEAN_GUARD_ATTEMPTS || !rejectedByCleanGuard(error, 'identity_contact_change_review_required')) return { status: 'invalid' };
     }
   }

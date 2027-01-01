@@ -231,6 +231,20 @@ export function narrowCampusModules(
     .map(({ module_key }) => module_key));
 }
 
+/** The campuses where a feature is switched on; `module` null means a page that is always on. */
+export async function campusesWithModule<T extends { id: number }>(
+  db: AppDb,
+  campuses: readonly T[],
+  module: string | null,
+): Promise<T[]> {
+  if (module === null) return [...campuses];
+  const { results } = await db.prepare('SELECT campus_id, module_key, enabled FROM campus_modules')
+    .all<CampusModuleSwitch & { campus_id: number }>();
+  return campuses.filter((campus) => narrowCampusModules(
+    results.filter((row) => Number(row.campus_id) === Number(campus.id)), new Set([module]),
+  ).has(module));
+}
+
 interface CampusDbRow {
   id: number;
   slug: string;

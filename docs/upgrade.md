@@ -248,7 +248,8 @@ installation. Before merge, applying a proposed migration only to disposable loc
 databases does not create a permanent freeze boundary: reset or rebuild those databases while
 the migration remains under review. Merge to `main` freezes the file even if no production
 deployment has used it. Files `0001` through `0016` in `migrations/` and
-`migrations-supabase/` are the frozen current `main` baseline. In particular, do not rewrite
+`migrations-supabase/` were the first frozen baseline; [CONTRIBUTING.md](../CONTRIBUTING.md) lists all
+frozen files of the current `main`. In particular, do not rewrite
 D1's `d1_migrations` table or the Supabase runner's `_migrations` table. Investigate a mismatch
 and add a new numbered forward migration when correction is needed.
 
@@ -865,8 +866,8 @@ See [Planning Center](planning-center-mcp.md#install-the-plugin).
 ## Upgrading after 1.9.2: Portuguese locales
 
 This unreleased change splits Brazilian Portuguese from European Portuguese. Apply the new
-forward migration before deploying the new code: D1 `0060_pt_br_locale.sql`, Supabase
-`0054_pt_br_locale.sql`. There is no new binding, secret, or cron trigger.
+forward migration before deploying the new code: D1 `0061_pt_br_locale.sql`, Supabase
+`0055_pt_br_locale.sql`. There is no new binding, secret, or cron trigger.
 
 - Existing `pt` data was Brazilian. The migration inserts `pt-BR` into `supported_locales` and
   rewrites `pt` to `pt-BR` on person languages, translation rows, `locale.enabled` /
@@ -1126,7 +1127,59 @@ with the normal migrate command, even if they already ran a later number.
   authorized again for v1.9.1 must then be authorized once more, and Google Classroom connections only if you want
   the email suggestions. Back up the database before you upgrade, and prefer a fix in this version to going back.
 
-## Unreleased changes after 1.9.2
+## Upgrading 1.9.2 to 1.9.3
+
+**Every church should update soon.** Signing up and group records work better, and some pages show fewer contact
+details.
+
+Version 1.9.3 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
+the minimum. On a day without a children's program:
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+2. **If you use Giving,** let queued annual statements finish first; see
+   [Giving](#giving-pledges-and-mission-trips-under-all-campuses).
+3. **Check your mail service:** in Cloudflare, **Drop suppressed recipients** must be off for your sending domain, as it
+   is by default; see [Account recoveries](#account-recoveries-and-serving-slots).
+4. **Get the 1.9.3 source** and run `npm ci`.
+5. **Apply the migration before you deploy.** First check that the command will reach the right database, as in
+   [section 4](#4-apply-the-reviewed-production-upgrade). It applies every file your database does not have yet, in the
+   right order:
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0060_signup_email_guard.sql`. Check that the command lists it:
+     the setup doctor does not notice a missing migration on D1.
+   - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
+     `0054_signup_email_guard.sql`.
+6. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site,
+   then run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are left.
+   The update is fine if it lists no errors and no warnings.
+7. **Reload** every open staff page.
+8. **Try it:** sign up with an email address that the church does not have yet. This creates a real account, so use an address
+   that nobody needs later.
+9. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows). It works
+   if the church has not entered their address itself.
+10. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
+    **Invite to serve** for suggested volunteers. Tell group leaders about the
+    [new people search](features/groups.md#how-your-team-uses-it).
+11. **Only with several campuses:** check and correct the records of
+    [groups](#members-and-events-of-groups-in-another-campus) and of
+    [giving, pledges and mission trips](#giving-pledges-and-mission-trips-under-all-campuses).
+12. **Only on Supabase:** read the [corrected backup advice](#backup-and-restore-advice-on-supabase) once.
+13. **Only if you use the Planning Center synchronization:** look at the
+    [connection](#planning-center-synchronization) some hours later.
+14. **Look at open account recoveries** under **People → Recovery queue**, as a super administrator. With several
+    campuses, select **All campuses** first; see
+    [Account recoveries](#account-recoveries-and-serving-slots).
+
+**Going back to 1.9.2.** First read [what this means for open account recoveries](#account-recoveries-and-serving-slots).
+If you use the Planning Center synchronization, [pause the connection](#planning-center-synchronization)
+first. Deploy the 1.9.2 code and leave the migration in place.
+Only the deployed code goes back: the backup and restore commands of 1.9.2 refuse a database with the new migration. Keep a
+1.9.3 checkout, and use it for manual backups and for restores. Nothing is lost, and records that you corrected
+stay corrected. But the older code again stores some new records in the main campus: those made under **All campuses**, and, for
+groups of another campus, people added by email or phone and the event dates that are added automatically. Check the records
+again after you return to 1.9.3. New people may also get the review message again, a group page may again say **Saved**
+when nobody was added, and team leaders see contact details as in 1.9.2.
+
+From a version older than 1.9.2, also read the section for each version after yours.
 
 ### Members and events of groups in another campus
 
@@ -1176,12 +1229,21 @@ WHERE events + dates + attendance + attendance_links + join_requests + files + r
 ORDER BY group_id;
 ```
 
-If both return nothing, you are done. Otherwise look through the members first. Remove nobody yet, but note who should no longer be
-in the group. Somebody with `is_admin` 1 and an empty `removed_at` can manage the group again after
-the correction.
+If both return nothing, and the query `find-group-registrations` below returns nothing too, you are done.
 
-**Correct them.** [Make a backup](#2-back-up-before-staging-and-production) and install the upgrade first. Then run all of this, in
-this order. It changes only records whose campus differs from the campus of their group, so running it again changes nothing:
+**Correct them** in this order:
+
+1. [Make a backup](#2-back-up-before-staging-and-production) and install the upgrade.
+2. Look through the members that the first query lists. Everybody with an empty `removed_at` belongs to the group again after the
+   correction, and with `is_admin` 1 can manage it again.
+3. Select **All campuses**, open each of these groups under **Admin → Groups**, and remove the people who should no longer be in it.
+   Before the correction, the page lists them only under **All campuses**. Run the first query again: each person you removed now has
+   a date in `removed_at`.
+4. Run the correction below. An entry that was removed stays removed.
+5. Select the campus of the group and check its member list.
+
+Run all of this correction, in the order shown. It changes only records whose campus differs from the campus of their group, so
+running it again changes nothing:
 
 ```sql
 -- correct-group-campus
@@ -1203,8 +1265,7 @@ UPDATE group_attendance_tokens SET campus_id = (SELECT o.campus_id FROM group_ev
 WHERE campus_id <> (SELECT o.campus_id FROM group_event_occurrences o WHERE o.id = group_attendance_tokens.occurrence_id);
 ```
 
-Run both queries above again: they return nothing. Then select the campus of the group, open its member list,
-and remove the people you noted.
+Run both queries above again: they return nothing. Then check the member list, as in step 5.
 
 **If the same person is already in the group.** The database allows one active entry for each profile in a group, whatever campus it
 is stored under. The correction can therefore not create a second one, and an entry that was removed stays removed. Two entries
@@ -1212,7 +1273,8 @@ appear only if the person was entered a second time in another way, for example 
 entry with the attendance history and remove the other one on the group's page. Attendance is not moved from one entry to the other.
 
 **What the correction does not move.** A group created while **All campuses** was selected belongs to the main campus, with all its
-records, and no query can tell that it was meant for another. A registration event created on a group's page under **All campuses**
+records, and no query can tell that it was meant for another.
+This is so up to 1.9.3; later versions [ask for the campus first](#new-groups-and-prayers). A registration event created on a group's page under **All campuses**
 stays in the main campus too, and one of another campus that was linked there stays in its own. The group does not show either. This
 query lists them:
 
@@ -1246,21 +1308,21 @@ had one campus have nothing to check. There is no database migration, and the up
 **What changes.** Recording a check or cash gift, adding or changing a fund, queueing statements, saving the statement
 details, and creating a pledge campaign or a mission trip ask for one campus first. Reading under **All campuses** works
 as before. An existing pledge, campaign or trip stays in its own campus, also when it is edited under **All campuses**.
-While one campus is selected, **Giving → Reconcile** compares only that campus's payments with Stripe.
+While one campus is selected, **Giving → Reconciliation** compares only that campus's payments with Stripe.
 
 **What may be wrong from before the upgrade:**
 
 | Record | What happened | How to find it |
 | --- | --- | --- |
-| Check and cash gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconcile** lists every such gift |
+| Check and cash gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconciliation** lists every such gift |
 | Annual statements | Queued for the main campus only. Donors of other campuses got none, or a wrong amount | Not marked in the database: ask who queued them, and whether a campus was selected |
 | Default fund | Only one campus kept its default | Look at **Giving → Funds** in each campus |
 | New funds, new pledge campaigns, statement details | Saved for the main campus | Look at them in the main campus. No list shows them; see below for campaigns |
 | Names of funds | A name added in another language was stored under the main campus | The name and description are missing in **Giving → Funds** of the fund's campus. Do not enter them again: saving would replace the stored description with an empty one. Correct them in the database, see below |
 | Online gifts to another campus's fund | Paid in Stripe, not recorded | Select **All campuses** and open `/admin/stripe-events`: the status is ignored, the outcome `campus_mismatch`. Compare with the Stripe dashboard |
-| Pledges | Stored under the main campus although the campaign belongs to another | **Giving → Reconcile**, or the query below on D1. Run the correction right after the upgrade |
-| Recurring gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconcile** lists them by subscription number |
-| Mission trips | New trips, texts and photos stored under the main campus | **Giving → Reconcile** lists some of them; see below |
+| Pledges | Stored under the main campus although the campaign belongs to another | **Giving → Reconciliation**, or the query below on D1. Run the correction right after the upgrade |
+| Recurring gifts | Stored under the main campus although the fund belongs to another | **Giving → Reconciliation** lists them by subscription number |
+| Mission trips | New trips, texts and photos stored under the main campus | **Giving → Reconciliation** lists some of them; see below |
 
 **Online gifts that were not recorded.** This happened only when a super administrator gave while **All campuses** was
 selected. The money arrived in Stripe, the donor got Stripe's receipt if you send them, and the gift is missing here.
@@ -1272,9 +1334,10 @@ payments of such a recurring gift are recorded without any change in Stripe. The
    outcome `campus_mismatch` with the types `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed` and `invoice.paid`. Find each one in the Stripe dashboard by the event's
    number, or by the day and time if Stripe no longer shows the event. The metadata of the checkout or the subscription
-   names the fund (`fund_id`): the number after `edit=` in the address when you edit the fund. If another website uses the
-   same Stripe account, make sure that the payment was made on this one.
-   **Giving → Reconcile** lists single gifts only if the optional Stripe tables are connected, for at most the last 90
+   names the fund (`fund_id`): the number after `edit=` in the address when you edit the fund. Each
+   Church4Christ installation needs its own Stripe account. If another website uses this one too, make sure that the payment was
+   made on this site.
+   **Giving → Reconciliation** lists single gifts only if the optional Stripe tables are connected, for at most the last 90
    days, and never recurring ones.
 2. *Check that nobody entered the payment by hand.* Select the campus of the fund and look through its gifts. Never do both for
    one payment: the software cannot tell that they are the same, and the gift would count twice. If you have
@@ -1300,7 +1363,7 @@ payments of such a recurring gift are recorded without any change in Stripe. The
      and Stripe's payment number (`pi_…`) in the note. Leave it out when you compare cash and checks with a bank deposit.
    - It then counts once, in the totals and in the donor's annual statement. Saving it sends no email.
    - A later refund or dispute in Stripe does not reach this gift. It has to be corrected in the database.
-   - **Reconcile** keeps listing the payment as missing while it is in the chosen period. Do not enter it again.
+   - **Reconciliation** keeps listing the payment as missing while it is in the chosen period. Do not enter it again.
 
 **Move a recurring gift to a fund of another campus.** No page here can do that. In Stripe, change `fund_id` in the
 subscription's metadata to the number of the new fund, and `campus_id` to the number of its campus: select that campus, and the
@@ -1317,12 +1380,12 @@ campus has to be made active again in the database for that time.
 
 **Before every correction in the database:** [make a backup](#2-back-up-before-staging-and-production). Write down who
 corrected which records, when, and why, and keep that note with your financial records, because such a correction leaves
-no entry in the audit log. Afterwards, select **All campuses** and check the result in **Giving → Reconcile**. That page only
+no entry in the audit log. Afterwards, select **All campuses** and check the result in **Giving → Reconciliation**. That page only
 reads. While a single campus is selected, it shows only records that belong to that campus.
 
 **Correct a gift.** No page can move, edit or delete a gift. Someone with access to the PostgreSQL database has to do it:
 
-1. Select **All campuses**, open **Giving → Reconcile**, and write down the gift numbers. A listed gift is missing from
+1. Select **All campuses**, open **Giving → Reconciliation**, and write down the gift numbers. A listed gift is missing from
    the totals by fund, the export and the statements of both campuses.
 2. Compare each gift with your paper records. Usually the fund is right and the campus is wrong. If the wrong fund was
    chosen, the correction below does not apply: the fund has to be changed instead.
@@ -1335,12 +1398,12 @@ reads. While a single campus is selected, it shows only records that belong to t
    WHERE id IN (0);
    ```
 
-5. Open **Giving → Reconcile** again under **All campuses**. The corrected gifts are gone from the list.
+5. Open **Giving → Reconciliation** again under **All campuses**. The corrected gifts are gone from the list.
 6. A statement lists only people who belong to the campus. Select the campus of the fund and look the donor up under
    **People**. If they are missing, add the campus to them under **Admin → Campuses**.
 
 **Make statements again.** Statements already sent for a year with such a gift, or queued under **All campuses**, may be
-wrong. After the correction, select each affected campus and queue the year again under **Giving → Statements**. **This
+wrong. After the correction, select each affected campus and queue the year again under **Giving → Giving statements**. **This
 sends a new email to all donors of that campus** who have an email address and tax-deductible gifts in that year, also to
 those whose statement was right. One donor cannot be picked. The email contains no amounts, and the statement page
 always shows the current records, so an earlier link shows the corrected amount too. Links sent before the upgrade do
@@ -1380,10 +1443,17 @@ plan can fail without changing anything, sending the same online form again can 
 be refused because the earlier one is not found.
 
 A new campaign that was meant for another campus: if it has no pledges, set it to **Archived** and create it again in the
-right campus. If it has pledges, move it before the correction below. Put the number of the right campus in place of the first
-zero and the number of the campaign (from its address, `/admin/pledges/…`) in place of the second, and choose a fund of that
-campus afterwards. A campus number that does not exist changes nothing. If the campus already has a campaign with the same
-web address, the database refuses the change; give one of them another address first:
+right campus. If it has pledges, move it in this order:
+
+1. [Make a backup](#2-back-up-before-staging-and-production).
+2. Run `move-campaign`, with the number of the right campus in place of the first zero and the number of the campaign (from its
+   address, `/admin/pledges/…`) in place of the second.
+3. Run `correct-pledge-campus` below immediately. It moves the texts, pledges, planned gifts and history to the new campus.
+4. Only then open the campaign in its new campus, check its texts in every language, and choose a fund of that campus.
+
+Nobody should open or save the campaign between steps 2 and 3: its texts are missing in the new campus until then, and saving
+would replace the stored texts with empty ones. A campus number that does not exist changes nothing. If the campus already
+has a campaign with the same web address, the database refuses the change; give one of them another address first:
 
 ```sql
 -- move-campaign
@@ -1392,8 +1462,7 @@ FROM campuses c
 WHERE c.id = 0 AND pledge_campaigns.id = 0 AND pledge_campaigns.campus_id <> c.id;
 ```
 
-A campaign listed in **Reconcile** may instead be linked to a fund of another campus: open it in its campus and choose
-a fund. A campaign belongs to one campus, so its pledges, planned gifts and history follow it. After a backup, run:
+A campaign belongs to one campus, so its texts, pledges, planned gifts and history follow it. After a backup, run:
 
 ```sql
 -- correct-pledge-campus
@@ -1403,8 +1472,11 @@ UPDATE pledge_installments SET campus_id = (SELECT p.campus_id FROM pledges p WH
 UPDATE pledge_events SET campus_id = (SELECT p.campus_id FROM pledges p WHERE p.id = pledge_events.pledge_id);
 ```
 
+A campaign listed in **Giving → Reconciliation** may instead be linked to a fund of another campus. After this
+correction, open it in its campus and choose a fund.
+
 **Mission trips** (D1 and PostgreSQL). A trip created under **All campuses** was stored under the main campus, complete
-with its texts and photos. **Reconcile** lists it only if it is linked to a fund of another campus, so look at
+with its texts and photos. **Reconciliation** lists it only if it is linked to a fund of another campus, so look at
 **Mission trips** in the main campus. The simplest correction is to select the right campus, create the trip there again, and delete the other one.
 
 A trip of another campus that was edited under **All campuses** can miss new texts or photos in its own campus. Do not type
@@ -1418,3 +1490,296 @@ UPDATE mission_trip_photos SET campus_id = (SELECT t.campus_id FROM mission_trip
 
 A trip can also be linked to a fund of another campus. Its page then has no **Support this mission** button. Open the trip
 in its campus, choose a fund, and save.
+
+### Sign-up and people the church already knows
+
+**What to do.** Apply the migration **before** you deploy: D1 `migrations/0060_signup_email_guard.sql`
+(`npm run db:migrate:remote`), or Supabase `migrations-supabase/0054_signup_email_guard.sql`
+(`npm run db:migrate:supabase`). It replaces one trigger on D1 and one function on Supabase. It changes no table and no row.
+
+**What changes.** A sign-up no longer waits for a check that nobody can finish. A new account is compared by its confirmed
+email address only. An address that belongs to a profile, a household or a Planning Center record still goes to review, also
+when the profile is deleted or the address was used in the past. If the address belongs to an active account in the
+same campus, the code signs the person in. A deactivated account, or one that belongs only to another campus, goes to review.
+
+**People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
+household or Planning Center record has the address. Their old request stays in the database and needs no action.
+People whom staff added or imported still cannot sign in with that address; see
+[Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
+An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+
+**The name and email index.** This release improves index maintenance. Nothing has to be done: the next sign-up brings the
+index up to date. If more than about 1,000 people are waiting, some
+sign-ups are asked for the same code again until it is ready.
+
+**If the code is deployed without the migration.** Sign-up works, but some people are asked for the same code
+again and again. Apply the migration; a new deployment is not needed.
+
+**Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter
+comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created meanwhile stay valid.
+
+### Planning Center synchronization
+
+For churches that use the [synchronization](deploy.md#9-optional-configure-planning-center-synchronization), not the
+import plugin. This part needs no database migration, binding, or secret.
+
+- **Look at the connection** under **People → Planning Center** some hours after the update, as a super administrator. It should not show
+  `sync_failed`, and **Last success** should be recent. That does not mean that everybody has been processed. A connection
+  that had stopped continues by itself. With many people, reading the whole list again takes hours; see the limits in the
+  deployment guide. No page shows the open review cases yet.
+- **Before you go back to 1.9.2 or an earlier version,** pause the connection and let a running synchronization end; it
+  takes a few minutes at most. Sign in again right before: pausing works only for ten minutes after signing in. Otherwise the page
+  says **Unable to update**, and the connection is not paused. Check that its state is `paused`. Keep the connection paused for as long as the old version is installed. Those versions stop
+  when several people wait in line, and again at the next changed or deleted person. They also ignore open questions and can link the
+  other person even when nothing changes. Resume the connection once a later version is installed again. Then check in
+  Planning Center that the webhook subscription is still active: a paused connection answers "not found" (404), and
+  Planning Center may switch the subscription off.
+
+### Account recoveries and serving slots
+
+This part needs no database migration and no new setting.
+
+- **Before the upgrade,** check in Cloudflare that **Drop suppressed recipients** is off for your sending domain, as it is by
+  default. With it, a notice that Cloudflare drops counts as sent.
+- **Open account recoveries** follow the [rule for the waiting period](features/member-identity.md#waiting-period-between-the-two-approvals)
+  from the upgrade on. Open the case page: after the first approval, it shows when the second approval is possible, or what is
+  missing. Answers of the mail service from before the upgrade do not count, so for an address that Cloudflare refuses, a new request may be needed.
+- **Notices that are still waiting** go out when somebody opens the case page, or in the first hourly job after the upgrade, also
+  if the first approval was given earlier. The waiting
+  period then counts from that email. Recoveries completed in the last seven days get their completion notice too.
+- **Check completed recoveries once after the upgrade.** Recoveries completed more than seven days before it get no notice
+  afterwards. Ask each of these people once whether they requested the new address. This query lists all completed recoveries, the
+  newest first. It only reads:
+
+  ```sql
+  SELECT c.id, p.display_name AS name, c.state, c.resolved_at
+  FROM identity_recovery_cases c LEFT JOIN people p ON p.id = c.person_id
+  WHERE c.state = 'approved' ORDER BY c.resolved_at DESC;
+  ```
+
+- **Ended recovery requests** leave the recovery queue in the first hourly job after the upgrade and get an entry in the audit history.
+- **Serving slots.** To schedule more people than a slot needs, first raise its number of people needed. A slot that
+  already holds more people keeps them.
+- **Going back to 1.9.2.** Complete open recovery requests before, or leave them without a further approval until a later version is
+  installed again; a request ends after seven days. 1.9.2 applies other rules to the waiting period and its notices,
+  so give no approval there. Requests that 1.9.3 marked as expired stay expired.
+
+## Unreleased changes after 1.9.3
+
+### Sign-ups to check
+
+**What to do.** There is no migration. After the deployment, open **People → Sign-ups to check** as a super administrator. The list
+also has sign-ups from before this version, but not event registrations or gifts, so it can be long at first. Decide the newest ones first: those people are
+waiting for an answer.
+
+**What each decision does** is described in
+[Sign-ups to check](features/people-households.md#sign-ups-to-check). Each one sends the person an email, except
+**Close**. Check that email works before you decide many requests.
+
+**Going back.** Deploy the older code. Decisions stay valid, and open requests keep waiting, but there is no page for them.
+A profile whose address went to a different person keeps its placeholder address; put the address back **before** you go back,
+if you want to undo that.
+
+### Guest registrations with a known address
+
+**Who should check.** Churches that use Registration. There is no database migration.
+
+**What changes.** A guest who registered with an address that the church already had, for example from People, an import or a visitor
+card, was told that the right code was invalid, and nothing was stored. A registration for a free event is now stored
+without a link to a person, and staff who may open People see **May be somebody you know** on it. See the
+[registration guide](features/registration.md#signing-up). For a paid event or a gift, the page now asks such a guest to
+contact the church office.
+
+**What to do once.** Earlier tries cannot be brought back. This query only reads, and counts them for each event (D1 and
+PostgreSQL). `addresses` counts each email address once and leaves out addresses that have a registration for the event.
+
+```sql
+-- count-unstored-registrations
+SELECT e.id AS event_id, e.starts_at, t.title,
+  COUNT(DISTINCT o.normalized_email) AS addresses, COUNT(*) AS tries
+FROM identity_registration_continuations c
+JOIN identity_business_intents i ON i.intent_id = c.intent_id
+JOIN identity_source_records s ON s.id = i.source_record_id
+JOIN identity_observations o ON o.id = s.observation_id
+JOIN reg_events e ON e.id = c.event_id
+LEFT JOIN reg_event_i18n t ON t.event_id = e.id AND t.locale = 'en'
+WHERE c.state = 'review' AND NOT EXISTS (
+  SELECT 1 FROM registrations r WHERE r.event_id = c.event_id
+    AND (lower(r.email) = o.normalized_email OR r.submission_key = 'continuation:' || c.intent_id))
+GROUP BY e.id, e.starts_at, t.title
+ORDER BY e.starts_at, e.id;
+```
+
+If it returns nothing, you are done. For an event that is still to come, expect that some people believe they are registered: ask at
+the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
+turned away, so the number can include them. After the upgrade, the query also counts guests of paid events who were asked
+to contact the office, and guests who were told that the event is full.
+
+**Several campuses.** Registrations of guests who confirmed their address with a code were stored under the main campus, also for an
+event of another campus, so staff of that campus did not see them. New ones are stored under the campus of the event. This query only reads, and
+lists earlier ones (D1 and PostgreSQL):
+
+```sql
+-- find-registrations-in-another-campus
+SELECT r.id AS registration_id, r.event_id, r.confirmation_no, r.campus_id AS stored_campus, e.campus_id AS event_campus
+FROM registrations r JOIN reg_events e ON e.id = r.event_id
+WHERE r.campus_id <> e.campus_id
+ORDER BY r.event_id, r.id;
+```
+
+If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected and can tell
+the staff of that campus. The upgrade does not change them. They still count for the limits of the event and its ticket types when a guest
+registers. The staff of that campus do not see them until they are corrected, so its list can show free places although the event is full.
+
+As long as an event has such earlier registrations and a waitlist, a cancellation can move up the next person of one campus only,
+and may go over the limit of the event or of a ticket type. This was so before. Until the registrations are corrected, a super
+administrator should check the waitlist of such an event with **All campuses** selected.
+
+### Newcomer cards
+
+**Who should check.** Churches that use Newcomers. There is no database migration.
+
+**What changes.** A card whose contact details need a check was not stored. It is now stored without a link to a person and marked
+**Not linked** in the queue. The form also says when a card was not received; before, it thanked the visitor. Cards that were not
+stored before the upgrade cannot be brought back, so ask your welcome team whether somebody waited for an answer.
+
+**What to do once.** Outside the US and Canada, set the default country calling code in the
+[text message settings](sms.md). It completes phone numbers typed without `+`, also when text messages are off.
+
+**Several campuses.** The form and the queue did not work in campuses other than the main one, because the statuses and fields belonged
+to the main campus. They are now shared by all campuses. Changes that a super administrator made to them while another campus was
+selected may carry that campus's number. These rows now count everywhere: an active field appears on the form of every campus, and a
+required one has to be answered there. This query only reads and lists them (D1 and PostgreSQL):
+
+```sql
+-- find-newcomer-settings
+SELECT 'status' AS kind, id, key, active, campus_id FROM newcomer_statuses WHERE campus_id <> 1
+UNION ALL
+SELECT 'field' AS kind, id, key, active, campus_id FROM newcomer_fields WHERE campus_id <> 1
+ORDER BY kind, id;
+```
+
+If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
+Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
+
+### New groups and prayers
+
+**Who should check.** Churches with several campuses that use Groups, Registration or the prayers of the member portal (**My Portal → Prayer**), if a super administrator worked while **All campuses** was
+selected. Churches that always had one campus have nothing to correct. Every church that uses these prayers and ended
+campus memberships or merged profiles should look through the **Pending** tab, because older prayers of these people are shown again (see below). There is no database migration, and the upgrade changes no
+existing record.
+
+**What changes.** While **All campuses** is selected and more than one campus is active, **Admin → Groups** asks for one campus
+before a new group is entered. Before, the group was stored in the main campus. A group that exists is edited in its own campus, as before.
+The campus buttons there, and on the other staff pages that ask for a campus, leave out campuses where the feature is switched off.
+
+Prayers in the member portal:
+
+- A prayer for a group or a registration event is stored in the campus of that group or event. Before, one posted under **All campuses**
+  was stored in the main campus, so people in another campus did not see it.
+- A prayer for the whole church belongs to one campus. Under **All campuses** the form asks for it when several campuses are active; if
+  only one is active, that one is used. Before, it always went to the main campus, even to a closed one.
+- A prayer is shown in its campus also when its author is not, or no longer, an active member there. Before, such a prayer was missing from the
+  lists, and from the waiting list. **This also brings back older ones**, with the name of the author, to those who may
+  see them: approved prayers in the lists, and waiting ones for the leaders. Look through the **Pending** tab after the upgrade.
+- Authors see and can delete their private prayers whichever campus is selected. Nobody else sees them, as before.
+
+An event admin added under **All campuses** is stored in the campus of the event. Before, the entry was stored in the main campus, and
+the person could not see or approve the prayers of the event in its own campus.
+
+**Groups that were meant for another campus.** Select the main campus and look through **Admin → Groups**; no query can tell which
+ones were meant for another. If such a group has no members, join requests, events, files or prayers yet, select the
+right campus, create it there again, and delete the old one. Otherwise keep it: it works in the main campus. No page can move a
+group with its members.
+
+**Prayers.** This query finds the ones stored in another campus than their group or event. It only reads (D1 and PostgreSQL):
+
+```sql
+-- find-prayers
+SELECT p.id, p.scope, p.group_id, p.reg_event_id AS event_id, p.status, p.created_at, p.campus_id AS stored_campus,
+  COALESCE(g.campus_id, e.campus_id) AS right_campus
+FROM prayer_items p LEFT JOIN groups g ON g.id = p.group_id LEFT JOIN reg_events e ON e.id = p.reg_event_id
+WHERE p.campus_id <> COALESCE(g.campus_id, e.campus_id) AND p.deleted_at IS NULL
+ORDER BY p.id;
+```
+
+If it returns nothing, no prayer needs the correction. Otherwise [make a backup](#2-back-up-before-staging-and-production), install the upgrade and
+run the correction. Approved prayers then appear for the people of the group or event, and waiting ones for its leaders. Running it again
+changes nothing:
+
+```sql
+-- correct-prayers
+UPDATE prayer_items SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = prayer_items.reg_event_id)
+WHERE reg_event_id IS NOT NULL AND campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = prayer_items.reg_event_id);
+UPDATE prayer_items SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id)
+WHERE group_id IS NOT NULL AND campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id);
+```
+
+No query can tell for which campus an older prayer for the whole church was meant. If one is missing in a campus, select that campus and
+post it again.
+
+**Event admins.** This query lists the entries stored in another campus than their event. It only reads (D1 and PostgreSQL):
+
+```sql
+-- find-event-admins
+SELECT a.id, a.reg_event_id AS event_id, a.person_id, p.display_name AS name, a.campus_id AS stored_campus, e.campus_id AS right_campus
+FROM event_admins a JOIN reg_events e ON e.id = a.reg_event_id JOIN people p ON p.id = a.person_id
+WHERE a.campus_id <> e.campus_id
+ORDER BY a.id;
+```
+
+If it returns nothing, no entry needs the correction. Otherwise read the list first: after the correction these people can read and approve the prayers of the event in
+its campus. Remove anybody who should not on the page of the event under **All campuses**. Then make a backup, install the upgrade and
+run the correction. Running it again changes nothing:
+
+```sql
+-- correct-event-admins
+UPDATE event_admins SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = event_admins.reg_event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = event_admins.reg_event_id);
+```
+
+Only a super administrator can select a campus without belonging to it. Any other event admin must also be an active member of the campus of
+the event; add them under **Admin → Campuses**.
+
+### Registrations under My events
+
+**Who should read this.** Churches that use Registration with the Member Portal. There is no database migration, no setting,
+and the upgrade changes no record.
+
+**What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
+
+- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked, except a guest whose address
+  the church already had.
+- A registration without a linked person is shown to a member if the account has had its address, confirmed and
+  without a break, since before the registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
+  of this kind. So are the registrations of guests whose address the church already had: a guest who gets an account later does not see
+  such a registration under **My events** and uses its private link.
+- A declined registration no longer counts for the event prayers.
+
+Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.
+For accounts from before version 1.2.0 the site does not know since when they had their address. It uses the time of the upgrade to
+1.2.0, so registrations without a linked person from before that upgrade are not listed.
+This concerns Supabase only: Registration runs on D1 since version 1.7.0.
+
+**What to tell them.** The newest private link from the emails of the registration still works. Registrations from before version 1.7.0, and
+those that staff entered without sending a confirmation, have no link yet. Staff can send a new link with **Resend confirmation** in the
+registration's detail panel, if the registration is confirmed, on the waitlist, or waiting for approval. It goes to the address on the
+registration. Before staff correct an old address or send the link, they should check that the person who asks is really the one who
+registered: whoever has the link can open the registration. Correcting the address does not always bring the registration back under **My events**: it is
+listed only if the account already had the new address when the registration was made. A note under **My events** tells members about the link and the church office.
+
+**See how many it concerns** (D1 and PostgreSQL). This query only reads. It lists registrations without a linked person that have
+the address of an active profile but are not listed for it:
+
+```sql
+-- find-member-registrations
+SELECT r.id AS registration_id, r.event_id, r.status, r.created_at, p.id AS person_id
+FROM registrations r JOIN people p ON LOWER(p.email) = LOWER(r.email) AND p.active = 1 AND p.deleted_at IS NULL
+WHERE r.person_id IS NULL AND r.status IN ('pending', 'review', 'confirmed', 'waitlist')
+  AND NOT EXISTS (SELECT 1 FROM verified_contact_owners o
+    JOIN contact_points c ON c.id = o.contact_point_id AND c.kind = 'email'
+    WHERE o.person_id = p.id AND c.normalized_value = LOWER(r.email) AND o.verified_at <= r.created_at)
+ORDER BY r.created_at, r.id;
+```
+
+It also finds profiles that cannot sign in, such as imported people. For them nothing changes.

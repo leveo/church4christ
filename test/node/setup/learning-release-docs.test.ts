@@ -43,9 +43,9 @@ const retentionSection = learning.slice(learning.indexOf('## Retention, deletion
 
 describe('v1.1.0 Learning release contract', () => {
   it('keeps current package metadata and README release copy in sync', () => {
-    expect(packageMetadata).toMatchObject({ version: '1.9.2', private: true });
-    expect(lockMetadata.version).toBe('1.9.2');
-    expect(lockMetadata.packages['']?.version).toBe('1.9.2');
+    expect(packageMetadata).toMatchObject({ version: '1.9.3', private: true });
+    expect(lockMetadata.version).toBe('1.9.3');
+    expect(lockMetadata.packages['']?.version).toBe('1.9.3');
     expect(readme).toContain('The **current source release is 1.9**.');
     expect(readme).not.toMatch(/\b1\.0(?:\.0)?\b/);
     expect(changelog.indexOf('## [Unreleased]')).toBeLessThan(changelog.indexOf('## [1.1.0] - 2026-08-18'));
@@ -121,7 +121,9 @@ describe('v1.1.0 Learning release contract', () => {
     expect(deploy).toContain('15,45 * * * *');
     expect(deploy).toMatch(/:15[^\n]*(cleanup|registration)/i);
     expect(deploy).toMatch(/:45[^\n]*(reconciliation|sync)/i);
-    expect(deploy).toMatch(/D1 Free[^\n]*50 (?:queries|query)/i);
+    // Cloudflare's limit on the Free plan, and the lower one that the sync keeps for itself.
+    expect(syncBudgetSection).toMatch(/D1 allows 1,000 queries on the Free plan/i);
+    expect(syncBudgetSection).toMatch(/lower ceiling of 50 D1 queries/i);
     expect(deploy).toMatch(/50[^\n]*(provider|external)?[^\n]*subrequests|subrequests[^\n]*50/i);
   });
 
@@ -162,9 +164,9 @@ describe('v1.1.0 Learning release contract', () => {
     expect(learning).toMatch(/corresponding source/i);
   });
 
-  it('updates the maintainer process for 1.9.2 without creating a release automatically', () => {
-    expect(release).toMatch(/v1\.9\.2/);
-    expect(release).toMatch(/npm version 1\.9\.2 --no-git-tag-version/);
+  it('updates the maintainer process for 1.9.3 without creating a release automatically', () => {
+    expect(release).toMatch(/v1\.9\.3/);
+    expect(release).toMatch(/npm version 1\.9\.3 --no-git-tag-version/);
     expect(release).toMatch(/0017[\s\S]{0,160}0026/);
     expect(release).toMatch(/no release is created|does not authorize/i);
     expect(release).toMatch(/do not (?:push|create)[^\n]*(?:tag|release)|never[^\n]*force-push/i);

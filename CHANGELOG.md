@@ -10,12 +10,22 @@ than published to npm.
 
 ## [Unreleased]
 
+### Added
+
+- **Sign-ups to check.** When a person confirms an email address that a profile, a household or a Planning Center record already
+  has, a super administrator now decides under **People → Sign-ups to check**: the same person, a different person with a new
+  account, or decline. An account of another campus can be added to the campus where the person signed up. The page shows
+  what each profile holds, says why a decision is not possible and what to do then, and the person gets an email. An address
+  given to a different person can be put back while the new account is empty. Decisions need
+  a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
+  waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
+
 ### Changed
 
 - **European Portuguese (`pt`) and Brazilian Portuguese (`pt-BR`) are separate interface languages.**
   The previous `pt` locale was Brazilian. Existing `/pt/` links redirect to `/pt-BR/` when Brazilian
-  is enabled and European Portuguese is not. Apply D1 migration `0060_pt_br_locale.sql` or Supabase
-  migration `0054_pt_br_locale.sql` before deploying: saved `pt` language settings, person languages,
+  is enabled and European Portuguese is not. Apply D1 migration `0061_pt_br_locale.sql` or Supabase
+  migration `0055_pt_br_locale.sql` before deploying: saved `pt` language settings, person languages,
   and translation rows move to `pt-BR`. Brazilian copy uses the native-review terms, including
   `unidade` for a church location. The European `pt` files are an AI-assisted adaptation and need
   native review. Operator impact: apply the new forward migration before deploying; see
@@ -23,9 +33,97 @@ than published to npm.
 
 ### Fixed
 
+- **Adding a person whose address an account recovery has reserved** now shows the same message as for another address that is
+  in use, instead of an error page. The people import names the row. A recovery that has ended no longer holds the address.
+- **Guests can register for a free event with an address that the church already has.** When staff had added or imported the
+  person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
+  right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,
+  a sign-in or a link to the known person, and the guest gets the usual confirmation. Staff who may open People see
+  **May be somebody you know** on it. If the event filled up in the meantime, the page says so. Paid events and gifts cannot be finished
+  online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
+  Registrations of guests who confirm their address with a code now also belong to the campus of the event. Before, they were stored under the main
+  campus, so staff of another campus did not see them and the private link did not open.
+  Operator impact: no database migration. Earlier tries were not stored; the
+  [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
+- **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
+  the personal calendar and its feed, and the event prayers go by the linked person. A registration
+  without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to
+  the account that had its address when it was made. Such a guest who gets an account later does not see it there and uses the private link. A
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
+  Whoever signed up several people keeps access to all of them, and the
+  private links in emails work as before. Operator impact: no database migration and no setting; see the
+  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
+- **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
+  or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
+  queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
+  longer reads that a card was received when it was not. A double click stores one card. The form, the queue
+  and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
+  changing the status of a card and creating a visitor from it work again, and cards can be assigned to people who have the
+  Newcomers grant in that campus. On Cloudflare D1, a card that is assigned to somebody can be given to another person;
+  before, this failed. The form names the country code that it adds to a phone number. A contact with many cards shows its
+  first 25 matches, and a required question that was added while the form was open is asked before the card is stored.
+  Operator impact: no database migration.
+  Churches outside the US and Canada should set the default country calling code; see the
+  [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
+  **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
+  was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave
+  out campuses where the feature is switched off. Operator impact: no database migration. Churches with several campuses should
+  check older groups; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new texts of this and the next entry were
+  translated with AI help in the ten languages other than English and Chinese.
+- **Prayers in the member portal appear in the right campus.** A prayer for a group or a registration event that is posted under
+  **All campuses** is stored in the campus of that group or event. For a prayer for the whole church the form asks for the campus, unless only one is
+  active. People who may see a prayer now see it, with the name of its author, also when the author is not an active member of that campus, as is
+  usual for super administrators; older prayers that were missing for this reason appear too. Authors see their private prayers whichever campus
+  is selected. An event admin added under **All campuses** is stored in the campus of the event. Operator impact: no database
+  migration. Look through the waiting prayers after the upgrade. Churches with several campuses should also check older prayers and event admins; the
+  [upgrade notes](docs/upgrade.md#new-groups-and-prayers) have a query and a correction for both.
+- **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
+  invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
+  all twelve languages. Operator impact: none.
+
+## [1.9.3] - 2027-01-01
+
+Upgrading from 1.9.2: see [Upgrading 1.9.2 to 1.9.3](docs/upgrade.md#upgrading-192-to-193).
+**Every church should update soon:** signing up and group records work better, and some pages show fewer contact
+details. There is one new database migration, D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql`; apply
+it before you deploy. Churches with several campuses should then check their records for groups, giving, pledges and mission trips.
+People who were told that the church needs to review their request can sign up again, unless the church has already entered
+their address. Churches that use the Planning Center
+synchronization look at its connection some hours after the update, and read
+[the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version. Super
+administrators look at open [account recoveries](docs/upgrade.md#account-recoveries-and-serving-slots) after the update.
+
+### Changed
+
+- **Account emails and their log entries follow one path on D1 and Supabase.** Sign-in, verification and recovery
+  emails appear in the email log. Recovery notices go out the same way on D1 and Supabase.
+  They go out while they are current: request and waiting-period notices while the request is open, the completion notice for seven days after
+  the approval. A recovery notice or background delivery that fails has its own line in the Worker log, without an
+  address. Operator impact: no database migration and no new setting. See
+  [the feature page](docs/features/member-identity.md#recovery-notices).
+- **The waiting period of an account recovery counts from the sending of the notice.** The second approval is possible once
+  the waiting period is over for every earlier verified email address, counted from the moment its notice with the block
+  link was sent. An address stops counting only when the mail service says for more than a day that it refuses this address,
+  while other email of the site goes out, and not before 48 hours after the first approval. The case page shows the time, or
+  says that a notice is still waiting, what to do about a refused address, that no attempt is left, or that the request has ended.
+  Operator impact: recoveries need a working mail service; keep Cloudflare's setting **Drop suppressed recipients** off for the sending
+  domain; open requests follow the same rule. The new text on the case page was translated with AI help in the ten languages other
+  than English and Chinese. See [the rule](docs/features/member-identity.md#waiting-period-between-the-two-approvals)
+  and the [upgrade notes](docs/upgrade.md#account-recoveries-and-serving-slots).
+- **A recovery request that has ended releases its new address** for a sign-up, a change of email or a new request. It is
+  marked as expired, leaves the recovery queue and gets an entry in the audit history. Operator impact: none.
+- **A serving slot takes as many people as it needs,** also when several take it at the same moment, a leader assigns
+  somebody, or a volunteer accepts again after declining; that volunteer is told when the place is taken. To schedule more people, a leader
+  raises the number of people needed. On D1 and Supabase. Operator impact: none.
+- **Email problems in the Worker log name the kind or the reason, not the address.** The email log records
+  the recipient and, for a failed email, the code of the mail service. Operator impact: none.
+
+### Fixed
+
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
   phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
-  was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  was not added, keeps what was typed, and lists what to do.
   The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
   A phone number without a country code, and adding by email or phone under **All campuses**, no longer end in an error page.
   If the profile was deleted in the meantime, adding or approving somebody says that nobody was added, and
@@ -61,33 +159,75 @@ than published to npm.
   no longer promise a sermon search, an event calendar or a live check-in roster. The Chinese part of every edition README now
   has the same limits as the English, such as when paid events need Supabase and Stripe. The small groups texts now say
   how to add a member who has no active profile.
+- **Team leaders see the contact details of the people they work with.** On a person's profile, a team leader sees email
+  and phone for active members of a team they lead, and for people with a pending application or an upcoming assignment
+  there. Teams, serving history and dates away are shown as before, and administrators keep what they see. On a team's page the
+  site sends the invitation to a suggested volunteer, also when the People module is off, and that list shows names only.
+  Operator impact: no database migration. Tell team leaders to use **Invite to serve**; see the
+  [people guide](docs/features/people-households.md#how-your-team-uses-it).
 - **Mission trips stay with their campus when All campuses is selected.** A new trip was stored under the main campus,
   and texts or photos added to another campus's trip were missing on that campus's site. The form also offered
   the giving funds of every campus. A new trip now asks for one campus first, and an existing trip is edited in its
   own campus, with only that campus's funds. Check **Mission trips** in your main campus if a super administrator
   created trips while All campuses was selected. Operator impact: no database migration; see the
   [upgrade notes](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
-- **The Stripe comparison in Reconcile now follows the selected campus.** Select **All campuses** to compare every payment,
+- **The Stripe comparison in Reconciliation now follows the selected campus.** Select **All campuses** to compare every payment,
   also one that names no known fund. Operator impact: no database migration.
 - **Giving records stay with their campus when All campuses is selected.** A check or cash gift for a fund of
   another campus was stored under the main campus and was then missing from the totals by fund, the export and the
   annual statements of both campuses. Statements queued under All campuses went out for the main campus only, so
   a donor of another campus could get none, or one with a wrong amount. Making a fund the default removed the
   default of every other campus. Recording a gift, changing funds, and statements now ask for one campus first, and
-  the server refuses the change without one. A gift always takes the campus of its fund. A page left open for another
-  campus can no longer rename that campus's fund. Two related faults are fixed: an online gift made under All
+  the server refuses the change without one. A gift always takes the campus of its fund. A fund is now changed only in its own campus. Two related faults are fixed: an online gift made under All
   campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
   under the main campus. A payment from Stripe now always takes the campus of its fund, also when Stripe names another
   one. With several campuses, the link in a statement email now names the campus the statement is for. The give page
   preselects one fund and no longer offers funds of a closed campus. Under All campuses, a pledge that was stored under
   the wrong campus is found again when the online form is sent twice, for an additional pledge, and for its confirmation email.
   **Check your records if your church has, or had, several campuses** and a super administrator worked under All
-  campuses, which is their normal view after signing in. **Giving → Reconcile** lists the affected gifts,
+  campuses, which is their normal view after signing in. **Giving → Reconciliation** lists the affected gifts,
   recurring gifts and pledges; nothing is corrected automatically, and statements already sent may be wrong. Churches with one campus have nothing to do.
   An online gift that was paid but not recorded in the last 90 days can be replayed after the upgrade; the upgrade notes
-  explain how, and what to do about older ones.
+  explain how, and what to do about older ones. Each Church4Christ installation needs its own Stripe account.
   Operator impact: no database migration; see
   [how to check and correct](docs/upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
+- **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
+  only. People who were told that the church needs to review their request can sign up again: they are let in, without
+  help from staff, unless a profile, a household or a Planning Center record has the address. As before, the code signs in a person who already has an
+  active account in the same campus. Earlier gifts and
+  registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
+  code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
+  card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
+  Operator impact: apply D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql` before deploying; see the
+  [upgrade notes](docs/upgrade.md#sign-up-and-people-the-church-already-knows).
+- **The import guide says what is true about sign-in.** An imported person cannot sign in, also when `active` is `true`. The guide now
+  explains [what the church can do](docs/features/people-households.md#imported-people-and-sign-in).
+- **The people search in groups shows a shortened email address.** On a group's manage page and on its admin page,
+  search by name, with at least two letters (one character for Chinese, Japanese and Korean), or by a complete email
+  address, up to 60 times in ten minutes. Only people the search can list (active adults of the group's campus) can be
+  added as an existing person. Add a child, known by household role or birthday, by name only.
+  A group leader can enter up to 30 new people with an email or phone number in an hour, staff who manage groups up to
+  300; adding by name only has no limit. Operator impact: no database migration. Tell
+  group leaders about the new search; see the [groups guide](docs/features/groups.md#how-your-team-uses-it).
+- **An attendance link stops working when the person no longer leads the group**, when the group is deleted, or when the
+  person's account is switched off. Otherwise it works for 72 hours as before.
+  The signed-in attendance sheet of a deleted group is closed too. Operator impact: no database migration.
+- **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
+  Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
+  over. A deletion removes only the link; the person's account, membership and records in the church stay. One
+  connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
+  look at **People → Planning Center** some hours after the update, as a super administrator. The connection should no longer show
+  `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
+  connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
+  Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version.
+- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
+  in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
+  read. Nobody counts as deleted only because a list left them out.
+- **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
+  case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
+  in review instead of moving, also after a deletion or with a new connection. No page shows or decides such cases yet, see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
 
 ## [1.9.2] - 2026-12-31
 

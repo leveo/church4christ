@@ -1,5 +1,5 @@
 -- Split Brazilian Portuguese (`pt-BR`) from European Portuguese (`pt`).
--- Postgres twin: migrations-supabase/0054_pt_br_locale.sql.
+-- D1 twin: migrations/0061_pt_br_locale.sql.
 -- Existing `pt` rows were Brazilian. Insert `pt-BR`, rewrite stored Brazilian
 -- selections and translations to `pt-BR`, and keep `pt` for European Portuguese.
 
@@ -31,13 +31,14 @@ UPDATE registrations SET locale = 'pt-BR' WHERE locale = 'pt';
 UPDATE service_type_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
 UPDATE team_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
 UPDATE testimonies SET locale = 'pt-BR' WHERE locale = 'pt';
+UPDATE fund_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
 
 UPDATE settings SET value = 'pt-BR' WHERE key = 'locale.default' AND value = 'pt';
-UPDATE settings SET value = replace(value, '"pt"', '"pt-BR"') WHERE key = 'locale.enabled' AND instr(value, '"pt"') > 0;
+UPDATE settings SET value = replace(value, '"pt"', '"pt-BR"') WHERE key = 'locale.enabled' AND position('"pt"' in value) > 0;
 UPDATE settings SET key = replace(key, '.pt', '.pt-BR') WHERE key LIKE 'site.%.pt';
-UPDATE settings SET value = replace(value, '"pt":', '"pt-BR":') WHERE key = 'nav.items' AND instr(value, '"pt":') > 0;
+UPDATE settings SET value = replace(value, '"pt":', '"pt-BR":') WHERE key = 'nav.items' AND position('"pt":' in value) > 0;
 
 UPDATE campus_settings SET key = replace(key, '.pt', '.pt-BR') WHERE key LIKE 'site.%.pt';
-UPDATE campus_settings SET value = replace(value, '"pt":', '"pt-BR":') WHERE key = 'nav.items' AND instr(value, '"pt":') > 0;
+UPDATE campus_settings SET value = replace(value, '"pt":', '"pt-BR":') WHERE key = 'nav.items' AND position('"pt":' in value) > 0;
 
-UPDATE custom_pages SET layout_json = replace(layout_json, '"pt":', '"pt-BR":') WHERE layout_json IS NOT NULL AND instr(layout_json, '"pt":') > 0;
+UPDATE custom_pages SET layout_json = replace(layout_json, '"pt":', '"pt-BR":') WHERE layout_json IS NOT NULL AND position('"pt":' in layout_json) > 0;

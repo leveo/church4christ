@@ -5,6 +5,7 @@
 // best-effort (email_log records the attempt) and module-gated on 'groups'.
 import { emailLanguagesFor } from './emailLocales';
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { hasAreaAccess } from './adminAreas';
 import { sha256Hex } from './auth';
 import { addDays, todayInTz, CHURCH_TZ } from './dates';
@@ -71,14 +72,24 @@ export interface AttendanceTokenRow {
  * Verify an attendance token WITHOUT consuming it: valid (unexpired) tokens are
  * multi-use until expiry so an admin can correct a mistake. `used_at` is stamped
  * on first use for audit only (never a gate). Returns the bound occurrence +
- * person, or null when the token is unknown or expired.
+ * person, or null when the token is unknown or expired, the person no longer leads
+ * the occurrence's group, the group is deleted, or the person's account is off.
+ * `people` stands behind a comma on purpose: campusScope.ts narrows FROM and JOIN people to
+ * members of one campus, and a leader need not be a member of the campus of the group.
  */
 export async function verifyAttendanceToken(db: AppDb, rawToken: string): Promise<AttendanceTokenRow | null> {
   const hash = await sha256Hex(rawToken);
   const row = await db
     .prepare(
-      `SELECT id, occurrence_id, person_id FROM group_attendance_tokens
-       WHERE token_hash = ?1 AND expires_at > datetime('now')`,
+      `SELECT gat.id AS id, gat.occurrence_id AS occurrence_id, gat.person_id AS person_id
+       FROM group_attendance_tokens gat, people p
+       WHERE p.id = gat.person_id AND p.active = 1 AND p.deleted_at IS NULL
+         AND gat.token_hash = ?1 AND gat.expires_at > datetime('now')
+         AND EXISTS (SELECT 1 FROM group_event_occurrences geo
+           JOIN group_events ge ON ge.id = geo.event_id
+           JOIN groups g ON g.id = ge.group_id AND g.deleted_at IS NULL
+           JOIN group_members gm ON gm.group_id = g.id AND gm.person_id = gat.person_id AND gm.is_admin = 1 AND gm.removed_at IS NULL
+           WHERE geo.id = gat.occurrence_id)`,
     )
     .bind(hash)
     .first<{ id: number; occurrence_id: number; person_id: number }>();
@@ -296,14 +307,14 @@ export async function sendAttendanceEmails(env: EmailEnv, db: AppDb, now: Date =
         });
         if (delivered) sent++;
       } catch (e) {
-        console.error(`attendance email failed for occurrence ${occ.id} admin ${admin.person_id}`, e);
+        console.error(`attendance email failed for occurrence ${occ.id} admin ${admin.person_id}`, errorText(e));
       }
       if (delivered) continue;
       try {
         if (raw) await deleteAttendanceToken(db, raw);
         retry = true;
       } catch (e) {
-        console.error(`attendance email for occurrence ${occ.id} admin ${admin.person_id} will not be retried`, e);
+        console.error(`attendance email for occurrence ${occ.id} admin ${admin.person_id} will not be retried`, errorText(e));
       }
     }
     if (retry) await releaseOccurrenceClaim(db, occ.id);

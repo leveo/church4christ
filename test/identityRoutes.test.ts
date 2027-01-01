@@ -11,7 +11,7 @@ import recoveryAdminPage from '../src/pages/admin/people/identity/recovery/[id].
 import teamApplyPage from '../src/pages/[locale]/serve/apply.astro?raw';
 import continuationStartRoute from '../src/pages/api/identity/continuation/start.ts?raw';
 import continuationPage from '../src/pages/[locale]/identity/continue.astro?raw';
-import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice, sendIdentityRecoveryCompletedNotice, sendIdentitySigninLink, sendIdentitySignupOtp, sendIdentityStepUpOtp } from '../src/lib/identityNotify';
+import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice, sendIdentityRecoveryCompletedNotice, sendIdentitySigninLink, sendIdentitySignupDecision, sendIdentitySignupOtp, sendIdentityStepUpOtp } from '../src/lib/identityNotify';
 
 describe('identity route boundaries', () => {
   it('keeps signup profile creation behind verified OTP completion', () => {
@@ -55,6 +55,27 @@ describe('identity route boundaries', () => {
     expect(continuationStartRoute).not.toContain('await sendIdentitySignupOtp');
     expect(continuationPage).toContain("Astro.response.headers.set('cache-control', 'no-store')");
     expect(continuationPage).toContain("Astro.response.headers.set('referrer-policy', 'no-referrer')");
+  });
+
+  it('gives every background delivery its own database client', () => {
+    const sources = import.meta.glob<string>('../src/pages/**/*.{astro,ts}', { query: '?raw', import: 'default', eager: true });
+    const calls = Object.values(sources).flatMap((source) => source.split('scheduleIdentityDelivery(').slice(1).map((rest) => {
+      let depth = 1; let end = 0;
+      while (depth > 0) { if (rest[end] === '(') depth += 1; else if (rest[end] === ')') depth -= 1; end += 1; }
+      return rest.slice(0, end);
+    }));
+    expect(calls).toHaveLength(9);
+    for (const call of calls) {
+      expect(call).toMatch(/\(mailDb\) =>/u);
+      expect(call).not.toMatch(/\b(?:db|rawDb|identityDb)\b/u);
+    }
+  });
+
+  it('logs a failed account request without the text of the error', () => {
+    const pages = import.meta.glob<string>('../src/pages/*/{recover,signin,signup}.astro', { query: '?raw', import: 'default', eager: true });
+    const lines = Object.values(pages).flatMap((source) => source.match(/console\.error\(.*/gu) ?? []);
+    expect(lines).toHaveLength(5);
+    for (const line of lines) expect(line).toMatch(/', deliveryErrorLabel\(error\)\);$/u);
   });
 
   it('supports scanner-safe bound identity links and the legacy grace path', () => {
@@ -102,9 +123,16 @@ describe('identity route boundaries', () => {
     expect(legacyEmailChangePage).toContain('privateMetadata');
   });
 
+  it('makes only the first attempt for a new notice from the recovery pages', () => {
+    const pages = import.meta.glob<string>(['../src/pages/*/recover.astro', '../src/pages/admin/people/identity/recovery/*.astro'],
+      { query: '?raw', import: 'default', eager: true });
+    const calls = Object.values(pages).flatMap((source) => source.match(/deliver\w*Notifications\(/gu) ?? []);
+    expect(calls).toEqual(['deliverNewIdentityRecoveryNotifications(', 'deliverNewIdentityRecoveryNotifications(']);
+  });
+
   it('sends the completed recovery warning instead of the pending-request notice after execution', () => {
     expect(recoveryAdminPage).toContain('notificationLocale: lang');
-    expect(recoveryAdminPage).toContain('deliverIdentityRecoveryNotifications');
+    expect(recoveryAdminPage).toContain('deliverNewIdentityRecoveryNotifications');
     expect(recoveryAdminPage).not.toContain('enqueueIdentityRecoveryNotification');
     expect(recoveryAdminPage).not.toContain('sendIdentityRecoveryNotice');
   });
@@ -122,6 +150,21 @@ describe('identity route boundaries', () => {
 describe('identity verification notifications', () => {
   beforeEach(async () => {
     await env.DB.prepare('DELETE FROM email_log').run();
+  });
+
+  it.each([
+    ['ready', 'Your account for', 'Please sign in with this email address.', 'https://church.example/en/signin?campus=a%26b'],
+    ['again', 'Please sign up again for', 'Please sign up again.', 'https://church.example/en/signup?campus=a%26b'],
+    ['declined', 'Your sign-up for', 'Please use your own address or contact the church office.', null],
+  ] as const)('tells the person what staff decided about a sign-up: %s', async (notice, subject, body, link) => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const sent = await sendIdentitySignupDecision({ ...env, APP_ORIGIN: 'https://church.example/' }, env.DB,
+      { to: 'decision-target@example.test', locale: 'en', notice, campusSlug: 'a&b' });
+    const output = spy.mock.calls.flat().join('\n');
+    spy.mockRestore();
+    expect(sent).toBe(true);
+    for (const text of ['to=decision-target@example.test', subject, body]) expect(output).toContain(text);
+    if (link) expect(output).toContain(link); else expect(output).not.toMatch(/sign(?:in|up)\?campus/);
   });
 
   it('delivers signup OTP only to the gateway instruction and never logs the code', async () => {

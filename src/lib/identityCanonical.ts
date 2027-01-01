@@ -7,6 +7,14 @@ export const IDENTITY_CANONICAL_REFRESH_LIMIT = 32;
 type StalePerson = { person_id: number; email: string; display_name: string };
 export type CanonicalRefreshResult = Readonly<{ complete: boolean; refreshed: number; failed: boolean }>;
 
+/** The index holds at most 512 bytes. A longer value gets no key, so that every row can be brought up to date. */
+function indexKey(value: string | null): string | null {
+  return value !== null && new TextEncoder().encode(value).byteLength <= 512 ? value : null;
+}
+
+/** False for an address that has no key: nobody can tell from the index whether a profile has it. */
+export function identityIndexHolds(value: string): boolean { return indexKey(value) !== null; }
+
 function exactKeyStatement(db: AppDb, row: StalePerson) {
   return db.prepare(`INSERT INTO identity_person_canonical_keys
     (person_id,legacy_email_key,normalized_name_key,normalization_version,is_current,source_email,source_display_name,updated_at)
@@ -14,7 +22,7 @@ function exactKeyStatement(db: AppDb, row: StalePerson) {
     ON CONFLICT(person_id) DO UPDATE SET legacy_email_key=excluded.legacy_email_key,
       normalized_name_key=excluded.normalized_name_key,normalization_version=excluded.normalization_version,is_current=1,
       source_email=excluded.source_email,source_display_name=excluded.source_display_name,updated_at=datetime('now')`)
-    .bind(row.person_id, normalizeEmail(row.email), normalizeName(row.display_name), IDENTITY_CANONICAL_NORMALIZATION_VERSION,
+    .bind(row.person_id, indexKey(normalizeEmail(row.email)), indexKey(normalizeName(row.display_name)), IDENTITY_CANONICAL_NORMALIZATION_VERSION,
       row.email, row.display_name);
 }
 
@@ -46,6 +54,45 @@ export async function refreshIdentityPersonCanonicalKeys(
   } catch {
     return Object.freeze({ complete: false, refreshed: 0, failed: true });
   }
+}
+
+const REINDEX_BATCH = 256;
+const REINDEX_ROUNDS = 4;
+const REINDEX_AFTER_CONFLICT = 8;
+
+/**
+ * Refreshes up to 1,024 rows, so that a sign-up can finish the index after a large change instead of meeting it
+ * again and again. Each round is one read and one batch, because D1 limits the queries of one request (1,000 on the Free plan). A batch
+ * that meets a concurrent person edit is repeated row by row for a small part.
+ */
+export async function reindexIdentityPersonCanonicalKeysWithin(db: AppDb): Promise<CanonicalRefreshResult> {
+  let refreshed = 0;
+  try {
+    for (let round = 0; round < REINDEX_ROUNDS; round++) {
+      const stale = await db.prepare(`SELECT k.person_id,p.email,p.display_name FROM identity_person_canonical_keys k
+        JOIN people p ON p.id=k.person_id WHERE k.is_current=0 ORDER BY k.person_id LIMIT ?1`)
+        .bind(REINDEX_BATCH + 1).all<StalePerson>();
+      const selected = stale.results.slice(0, REINDEX_BATCH);
+      if (selected.length > 0) await db.batch(selected.map((row) => exactKeyStatement(db, row)));
+      refreshed += selected.length;
+      if (stale.results.length <= REINDEX_BATCH) return Object.freeze({ complete: true, refreshed, failed: false });
+    }
+    return Object.freeze({ complete: false, refreshed, failed: false });
+  } catch {
+    const rest = await refreshIdentityPersonCanonicalKeys(db, { limit: REINDEX_AFTER_CONFLICT });
+    return Object.freeze({ ...rest, refreshed: refreshed + rest.refreshed });
+  }
+}
+
+/**
+ * Completes the index row of a person created earlier in the same batch, whose id is not known yet. The insert
+ * trigger on people has already written the row with its source values.
+ */
+export function newIdentityPersonCanonicalKeyStatement(db: AppDb, input: { email: string; displayName: string }) {
+  return db.prepare(`UPDATE identity_person_canonical_keys SET legacy_email_key=?1,normalized_name_key=?2,
+      normalization_version=?3,is_current=1,updated_at=datetime('now')
+    WHERE person_id=(SELECT id FROM people WHERE email=?4)`)
+    .bind(indexKey(normalizeEmail(input.email)), indexKey(normalizeName(input.displayName)), IDENTITY_CANONICAL_NORMALIZATION_VERSION, input.email);
 }
 
 /** Maintenance entrypoint for setup/admin jobs; request paths use one bounded batch. */

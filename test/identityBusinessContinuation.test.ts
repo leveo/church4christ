@@ -325,7 +325,7 @@ describe('identity business continuations', () => {
     expect((await run(crypto.randomUUID(), 'a')).status).toBe('done');
     const counter = await env.DB.prepare('SELECT next_confirmation n FROM reg_events WHERE id=?1').bind(eventId).first<number>('n');
     const losing = crypto.randomUUID();
-    expect(await run(losing, 'b')).toEqual({ status: 'invalid' });
+    expect(await run(losing, 'b')).toEqual({ status: 'full' });
     expect(await env.DB.prepare('SELECT count(*) n FROM registrations WHERE event_id=?1').bind(eventId).first<number>('n')).toBe(1);
     expect(await env.DB.prepare('SELECT count(*) n FROM reg_attendees a JOIN registrations r ON r.id=a.registration_id WHERE r.event_id=?1')
       .bind(eventId).first<number>('n')).toBe(1);
@@ -352,7 +352,7 @@ describe('identity business continuations', () => {
       });
     }));
 
-    expect(results.map((result) => result.status).sort()).toEqual(['done', 'invalid']);
+    expect(results.map((result) => result.status).sort()).toEqual(['done', 'full']);
     expect(await env.DB.prepare(`SELECT count(*) n FROM registrations WHERE event_id=?1 AND status='confirmed'`)
       .bind(eventId).first<number>('n')).toBe(1);
     expect(await env.DB.prepare(`SELECT count(*) n FROM identity_business_intent_receipts WHERE intent_id IN (?1,?2)`)
@@ -902,5 +902,28 @@ describe('identity business continuations', () => {
       eventId: 9, name: 'Ada', email: 'ada@example.test', amountCents: 0, currency: 'usd', locale: 'zh', answers: [],
       party: { phone: null, attendees: [] },
     })).rejects.toThrow('identity_continuation_party_invalid');
+  });
+});
+
+describe('a registration while the name and email index is not up to date', () => {
+  it('keeps the form and the code, and finishes when the same code is entered again', async () => {
+    const eventId = 991_201; const intentId = crypto.randomUUID(); const email = `index-wait-${intentId}@example.test`;
+    await createD1RegistrationSchema(eventId, null);
+    await env.DB.prepare(`INSERT INTO people(display_name,email)
+      WITH RECURSIVE rows_to_add(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM rows_to_add WHERE i<1100)
+      SELECT 'Index Wait ' || i, 'index-wait-' || i || '@example.test' FROM rows_to_add`).run();
+    const begun = await beginRegistrationContinuation(env.DB, continuationEnv, {
+      campusId: 1, intentId, event: freeEvent(eventId), name: 'Maria Muster', email, locale: 'en', answers: [],
+      requestContext: identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': '203.0.113.121' }), intentId),
+    });
+    if (begun.status !== 'verification_required') throw new Error('expected a code');
+    const input = { kind: 'registration' as const, intentId, publicId: begun.delivery.publicId, code: begun.delivery.code, returnPath: `/en/register/${eventId}` };
+    const waiting = await replayThroughCompletionRoute(input);
+    expect(waiting.headers.get('location')).toBe('/en/identity/continue?error=waiting');
+    expect(waiting.headers.get('set-cookie')).toBeNull();
+    expect(await env.DB.prepare('SELECT state FROM identity_business_intents WHERE intent_id=?1').bind(intentId).first('state')).toBe('pending_verification');
+    const done = await replayThroughCompletionRoute(input);
+    expect(done.headers.get('location')).not.toContain('error=');
+    expect(await env.DB.prepare('SELECT count(*) n FROM registrations WHERE event_id=?1').bind(eventId).first('n')).toBe(1);
   });
 });

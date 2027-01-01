@@ -33,6 +33,7 @@ import { canTakePayments } from '../../../lib/backendCapabilities';
 import { getEventAdmin, listQuestions, listQuestionsAdmin, listTicketTypes, listTicketTypesAdmin } from '../../../lib/regDb';
 import { canEditEvent, canRefund, eventOfRegistration, listEventRoles, regRoleAllows, requireRegRole, searchPeopleForAccess } from '../../../lib/regAccess';
 import { eventOverview, getRegistrationAdmin, listDuplicates, listRoster } from '../../../lib/regAdmin';
+import { knownAddresses, mayKnowPeople } from '../../../lib/regKnown';
 import { parseRosterState, rosterOptions, rosterQuery, runBuilderSave, runRegAdminAction, safeBack, type ActionOutcome } from '../../../lib/regAdminPage';
 import { failureKey, noticeKey, reasonKey } from '../../../lib/regAdminView';
 import { submissionErrorKey } from '../../../lib/regViewHtml';
@@ -129,6 +130,10 @@ const [overview, roster, questions, tickets, detail, duplicates, counts] = isTem
       listDuplicates(db, eventId),
       canManage ? outboxCounts(db, eventId) : Promise.resolve(null),
     ]);
+
+// Who has the address of a registration without a person: only for staff who may open People.
+const shownIds = [...new Set([...(roster && state.view === 'registration' ? roster.rows.map((row) => row.registration.id) : []), ...(detail ? [detail.summary.registration.id] : [])])];
+const known = mayKnowPeople(user) ? await knownAddresses(Astro.locals.rawDb, shownIds, Astro.locals.campusMode === 'all') : new Map();
 
 const lxOverview = !lxTab && lxTabs.length > 0 && overview ? await logisticsOverview(db, eventId) : null;
 const lxAssignments = !lxTab && lxTabs.length > 0 && detail ? await assignmentsForAttendees(db, eventId, detail.summary.attendees.map((a) => a.id)) : null;
@@ -265,11 +270,12 @@ const openSection = (name: string) => tabParam === name || (outcome !== null && 
         isPg={isPg}
         requiresApproval={event.requires_approval === 1}
         assignments={lxAssignments}
+        known={known.get(detail.summary.registration.id) ?? []}
       />
     )}
     {regId !== null && !detail && <p class={`mt-6 ${noticeErr}`}>{t(lang, 'register.manage.notAllowed')}</p>}
 
-    <Roster page={roster} state={state} questions={questions} types={tickets} eventId={eventId} lang={lang} selected={regId} />
+    <Roster page={roster} state={state} questions={questions} types={tickets} eventId={eventId} lang={lang} selected={regId} known={known} />
 
     <div class="mt-6">
       {canManage && <ManualAdd questions={questions} types={tickets} lang={lang} maxParty={event.max_party_size} paid={priced} open={openSection('add')} echo={echo.action === 'create' ? echo : {}} />}

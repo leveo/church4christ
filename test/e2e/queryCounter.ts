@@ -42,6 +42,14 @@ function install(): void {
   }
 }
 
+/** How many statements `run` sends. Unlike `measure`, it runs once, so it also fits a change. */
+export async function countQueries(run: () => Promise<void>): Promise<number> {
+  install();
+  log.length = 0;
+  await run();
+  return log.length;
+}
+
 export interface MeasuredRequest {
   status: number;
   headers: Headers;

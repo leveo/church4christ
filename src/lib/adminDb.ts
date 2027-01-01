@@ -21,8 +21,9 @@ import { LOCALES, type Locale, type SupportedLocale } from './locales';
 import { parseAdminAreasForRole } from './adminAreas';
 import { normalizeEmail } from './identityNormalize';
 import { hasRecentStepUp, type SessionAssurance } from './sessionAssurance';
-import { hasEmailIdentityCollision } from './identityCollision';
-import { isUniqueViolation } from './dbErrors';
+import { ADDRESS_RESERVED, hasEmailIdentityCollision, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
+import { databaseErrorMentions, isUniqueViolation } from './dbErrors';
+import { expireEndedRecoveries } from './identityRecoveryExpiry';
 
 type Role = PersonInput['role'];
 
@@ -235,12 +236,15 @@ export async function savePerson(
       'admin_people',
     ];
     appendMembershipColumns(cols, binds, input);
+    const contact = { normalized: normalizedEmail, display: input.email.trim() };
     await db.batch([
-      // Plain INSERT (rather than ON CONFLICT) makes a contact-only race fail
-      // closed and rolls the whole batch back.
-      db.prepare(`INSERT INTO contact_points(kind, normalized_value, display_value)
-        VALUES('email', ?1, ?2)`).bind(normalizedEmail, input.email.trim()),
+      // A recovery that has ended no longer reserves its address.
+      ...expireEndedRecoveries(db, new Date().toISOString().slice(0, 19).replace('T', ' ')),
+      // Fails and rolls the whole batch back if somebody started to use the
+      // address after the check above.
+      staffContactPointStatement(db, contact),
       db.prepare(`INSERT INTO people (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...binds),
+      ...staffContactRecheckStatements(db, contact),
       db.prepare(`INSERT INTO person_contact_links(person_id, contact_point_id, kind, source, notification_enabled)
         SELECT p.id, c.id, 'email', 'admin_people', 1
         FROM people p JOIN contact_points c ON c.kind='email' AND c.normalized_value=?1
@@ -250,7 +254,7 @@ export async function savePerson(
     if (!created) throw new Error('person_create_failed');
     return { ok: true, id: created.id };
   } catch (e) {
-    if (isUniqueViolation(e)) return reviewRequired;
+    if (isUniqueViolation(e) || databaseErrorMentions(e, ADDRESS_RESERVED)) return reviewRequired;
     throw e;
   }
 }

@@ -582,13 +582,15 @@ export interface NewcomerQueueRow {
   version: number;
   createdAt: string;
   updatedAt: string;
+  /** Null while staff have not linked the card to anybody. */
+  linkedPersonId: number | null;
 }
 
 function queueRow(value: unknown): NewcomerQueueRow {
   const row = plainRow(value, [
     'id', 'name', 'email', 'phone', 'locale', 'visit_date', 'service_type_id', 'service_label',
     'contact_consent_at', 'source', 'status_id', 'status_label', 'assignee_person_id',
-    'next_follow_up_date', 'version', 'created_at', 'updated_at',
+    'next_follow_up_date', 'version', 'created_at', 'updated_at', 'linked_person_id',
   ]);
   const id = row && validUuid(row.id) ? row.id : null;
   const name = row ? normalizedText(row.name, 200) : null;
@@ -605,6 +607,7 @@ function queueRow(value: unknown): NewcomerQueueRow {
   const statusId = row ? positiveId(row.status_id) : null;
   const statusLabel = row ? normalizedText(row.status_label, 100) : null;
   const assigneePersonId = row?.assignee_person_id === null ? null : positiveId(row?.assignee_person_id);
+  const linkedPersonId = row?.linked_person_id === null ? null : positiveId(row?.linked_person_id);
   const nextFollowUpDate = row?.next_follow_up_date === null
     ? null
     : typeof row?.next_follow_up_date === 'string' && isValidDateStr(row.next_follow_up_date)
@@ -621,13 +624,14 @@ function queueRow(value: unknown): NewcomerQueueRow {
     || (row?.email !== null && (email === null || !normalizedEmail?.ok || normalizedEmail.value !== email))
     || (row?.phone !== null && (phone === null || !normalizedPhone?.ok || normalizedPhone.value !== phone))
     || (row?.assignee_person_id !== null && assigneePersonId === null)
+    || (row?.linked_person_id !== null && linkedPersonId === null)
     || (row?.next_follow_up_date !== null && nextFollowUpDate === null)
     || (row?.contact_consent_at !== null && consentAt === null)
   ) throw new NewcomerPersistenceError();
   return {
     id, name, email, phone, locale: selectedLocale, visitDate, serviceTypeId, serviceLabel,
     consent: consentAt !== null, source, statusId, statusLabel, assigneePersonId,
-    nextFollowUpDate, version, createdAt, updatedAt,
+    nextFollowUpDate, version, createdAt, updatedAt, linkedPersonId,
   };
 }
 
@@ -697,7 +701,7 @@ export async function listNewcomerQueue(
              submission.contact_consent_at,submission.source,submission.status_id,
              COALESCE(status_local.label,status_en.label,status.key) AS status_label,
              submission.assignee_person_id,submission.next_follow_up_date,submission.version,
-             submission.created_at,submission.updated_at
+             submission.created_at,submission.updated_at,submission.linked_person_id
       FROM newcomer_submissions submission
       JOIN newcomer_statuses status ON status.id=submission.status_id
       LEFT JOIN newcomer_status_i18n status_local
@@ -735,7 +739,7 @@ export async function listNewcomerQueue(
 }
 
 export interface NewcomerDetail {
-  submission: NewcomerQueueRow & { linkedPersonId: number | null; closedAt: string | null };
+  submission: NewcomerQueueRow & { closedAt: string | null };
   answers: Array<{ fieldId: number; fieldLabel: string; value: string }>;
   notes: NewcomerHistoryPage<NewcomerNote>;
   activity: NewcomerHistoryPage<NewcomerActivity>;
@@ -938,12 +942,11 @@ export async function getNewcomerDetail(
     for (const key of [
       'id', 'name', 'email', 'phone', 'locale', 'visit_date', 'service_type_id', 'service_label',
       'contact_consent_at', 'source', 'status_id', 'status_label', 'assignee_person_id',
-      'next_follow_up_date', 'version', 'created_at', 'updated_at',
+      'next_follow_up_date', 'version', 'created_at', 'updated_at', 'linked_person_id',
     ]) baseValue[key] = rawSubmission[key];
     const base = queueRow(baseValue);
-    const linkedPersonId = rawSubmission.linked_person_id === null ? null : positiveId(rawSubmission.linked_person_id);
     const closedAt = timestamp(rawSubmission.closed_at, true);
-    if ((rawSubmission.linked_person_id !== null && linkedPersonId === null) || (rawSubmission.closed_at !== null && closedAt === null)) {
+    if (rawSubmission.closed_at !== null && closedAt === null) {
       throw new NewcomerPersistenceError();
     }
     const answerRows = resultRows(results[1], 101);
@@ -1008,7 +1011,7 @@ export async function getNewcomerDetail(
     const noteLast = noteItems.at(-1);
     const activityLast = activityItems.at(-1);
     return {
-      submission: { ...base, linkedPersonId, closedAt },
+      submission: { ...base, closedAt },
       answers,
       notes: {
         items: noteItems,
@@ -1096,16 +1099,15 @@ export async function findNewcomerDuplicateHints(
             OR (CAST(? AS TEXT) IS NOT NULL AND submission.phone=?))
       ) hints
       ORDER BY kind_order,record_id
-      LIMIT 26
+      LIMIT ${NEWCOMER_DB_LIMITS.duplicateHints}
     `).bind(
       ...binds,
       ...binds,
       inputRow.excludeSubmissionId, inputRow.excludeSubmissionId,
       ...binds,
     ).all<unknown>();
-    const rows = resultRows(result, 26);
-    if (rows.length > NEWCOMER_DB_LIMITS.duplicateHints) throw new NewcomerLimitError();
-    const decoded = rows.map((value) => {
+    // A contact can have any number of cards. People come first, so cards are left out before people.
+    const decoded = resultRows(result, NEWCOMER_DB_LIMITS.duplicateHints).map((value) => {
       const row = plainRow(value, ['kind_order', 'kind', 'record_id', 'status_id']);
       const order = row ? integer(row.kind_order) : null;
       const recordId = row && typeof row.record_id === 'string' ? row.record_id : null;
@@ -1867,6 +1869,8 @@ function casClaim(
   `).bind(mutationId, now, captured.submissionId, captured.expectedVersion);
 }
 
+// No WHERE inside a SET list here or below: campusScope.ts adds the campus to the first WHERE
+// after SET, which has to be the one of the UPDATE itself.
 function statusCasClaim(
   db: AppDb,
   captured: CapturedCas,
@@ -1878,10 +1882,8 @@ function statusCasClaim(
     UPDATE newcomer_submissions
     SET version=version+1,last_mutation_id=CASE
       WHEN closed_at IS NOT NULL
-        AND EXISTS (SELECT 1 FROM newcomer_statuses old_status
-          WHERE old_status.id=newcomer_submissions.status_id AND old_status.category='closed')
-        AND EXISTS (SELECT 1 FROM newcomer_statuses target_status
-          WHERE target_status.id=?5 AND target_status.active=1 AND target_status.category='closed')
+        AND status_id IN (SELECT CASE WHEN category='closed' THEN id END FROM newcomer_statuses)
+        AND ?5 IN (SELECT CASE WHEN category='closed' AND active=1 THEN id END FROM newcomer_statuses)
       THEN ?1 || '|' || closed_at
       ELSE ?1
     END,updated_at=?2
@@ -1918,12 +1920,19 @@ function finalizeClaim(
   `).bind(claimId, captured.operationId, captured.submissionId, captured.expectedVersion + 1);
 }
 
-const AUTHORIZED_NEWCOMER_PERSON_SQL = `
+/** Whether `person` may work on the card: the grant counts in the campus of the card. */
+function mayFollowUp(submissionParameter: string): string {
+  return `
   person.active=1 AND person.deleted_at IS NULL AND (
-    (person.role='admin' AND person.super_admin=1) OR
-    (',' || person.admin_areas || ',') LIKE '%,newcomers,%'
+    (person.role='admin' AND person.super_admin=1) OR EXISTS (
+      SELECT 1 FROM newcomer_submissions card
+      JOIN campus_memberships membership ON membership.campus_id=card.campus_id
+      WHERE card.id=${submissionParameter} AND membership.person_id=person.id AND membership.active=1
+        AND (',' || membership.admin_areas || ',') LIKE '%,newcomers,%'
+    )
   )
 `;
+}
 
 function actorPredicate(parameter: string): string {
   const typed = `CAST(${parameter} AS INTEGER)`;
@@ -1969,7 +1978,7 @@ export async function assignNewcomer(
       db.prepare(`
         UPDATE people AS person SET updated_at=person.updated_at
         WHERE person.id=CAST(?1 AS INTEGER) AND CAST(?1 AS INTEGER) IS NOT NULL
-          AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+          AND ${mayFollowUp('?2')}
           AND EXISTS (
             SELECT 1 FROM newcomer_submissions submission
             WHERE submission.id=?2 AND submission.last_mutation_id=?3
@@ -1992,7 +2001,7 @@ export async function assignNewcomer(
         WHERE submission.id=?7 AND submission.last_mutation_id=?8 AND ${changed('?3')}
           AND (CAST(?3 AS INTEGER) IS NULL OR EXISTS (
             SELECT 1 FROM people person WHERE person.id=CAST(?3 AS INTEGER)
-              AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+              AND ${mayFollowUp('?7')}
           ))
       `).bind(
         activityId, user.id, target, captured.operationId, captured.expectedVersion + 1,
@@ -2003,7 +2012,7 @@ export async function assignNewcomer(
         WHERE submission.id=?2 AND submission.last_mutation_id=?3 AND ${changed('?1')}
           AND (CAST(?1 AS INTEGER) IS NULL OR EXISTS (
             SELECT 1 FROM people person WHERE person.id=CAST(?1 AS INTEGER)
-              AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+              AND ${mayFollowUp('?2')}
           ))
           AND EXISTS (
             SELECT 1 FROM newcomer_activity activity
@@ -2028,6 +2037,13 @@ export async function assignNewcomer(
         target, captured.submissionId, mutationId, activityId, user.id, generated.now,
         captured.operationId, captured.expectedVersion + 1,
       ),
+      // Waits for a grant that is being taken away; the check below reads it again.
+      db.prepare(`
+        UPDATE campus_memberships AS membership SET updated_at=membership.updated_at
+        WHERE membership.person_id=CAST(?1 AS INTEGER) AND membership.campus_id=(
+          SELECT card.campus_id FROM newcomer_submissions card WHERE card.id=?2
+        )
+      `).bind(target, captured.submissionId),
       finalizeClaim(db, captured, mutationId),
       mutationGuard(db, `
         NOT EXISTS (
@@ -2039,7 +2055,7 @@ export async function assignNewcomer(
                 AND submission.assignee_person_id=CAST(?4 AS INTEGER)))
             AND (CAST(?4 AS INTEGER) IS NULL OR EXISTS (
               SELECT 1 FROM people person
-              WHERE person.id=CAST(?4 AS INTEGER) AND ${AUTHORIZED_NEWCOMER_PERSON_SQL}
+              WHERE person.id=CAST(?4 AS INTEGER) AND ${mayFollowUp('?1')}
             ))
         ) OR
         NOT EXISTS (
@@ -2053,8 +2069,8 @@ export async function assignNewcomer(
               (CAST(?4 AS INTEGER) IS NOT NULL AND (
                 metadata_json='{"to_assignee_person_id":'
                   || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}' OR
-                (metadata_json LIKE '{"from_assignee_person_id":%,"to_assignee_person_id":'
-                  || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}'
+                (metadata_json LIKE '{"from_assignee_person_id":%' -- two parts: D1 refuses a pattern over 50 bytes
+                  AND metadata_json LIKE '%,"to_assignee_person_id":' || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}'
                   AND metadata_json<>'{"from_assignee_person_id":'
                     || CAST(CAST(?4 AS INTEGER) AS TEXT) || ',"to_assignee_person_id":'
                     || CAST(CAST(?4 AS INTEGER) AS TEXT) || '}')
@@ -2137,8 +2153,8 @@ export async function changeNewcomerStatus(
         UPDATE newcomer_submissions AS submission SET
           status_id=?1,
           closed_at=CASE
-            WHEN (SELECT category FROM newcomer_statuses WHERE id=?1)='open' THEN NULL
-            WHEN (SELECT category FROM newcomer_statuses WHERE id=submission.status_id)='open' THEN ?2
+            WHEN ?1 IN (SELECT CASE WHEN category='open' THEN id END FROM newcomer_statuses) THEN NULL
+            WHEN submission.status_id IN (SELECT CASE WHEN category='open' THEN id END FROM newcomer_statuses) THEN ?2
             ELSE submission.closed_at
           END
         WHERE submission.id=?3 AND ${statusClaimPredicate('submission', '?4')}
@@ -2581,9 +2597,9 @@ export async function createNewcomerVisitor(
       `).bind(generated.now, captured.submissionId, mutationId),
       db.prepare(`
         UPDATE newcomer_submissions AS submission SET linked_person_id=(
-          SELECT person.id FROM people person
-          WHERE person.calendar_token=?3 AND person.email=submission.email
-            AND person.deleted_at IS NULL
+          SELECT person.id FROM newcomer_submissions card
+          JOIN people person ON person.calendar_token=?3 AND person.email=card.email
+            AND person.deleted_at IS NULL AND card.id=submission.id
         )
         WHERE submission.id=?1 AND submission.last_mutation_id=?2
           AND submission.email IS NOT NULL AND submission.linked_person_id IS NULL

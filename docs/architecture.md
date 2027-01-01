@@ -83,6 +83,12 @@ are calculated from historical Children's check-ins through date-effective links
 per-person attendance remains a separate data model and authorization surface. See
 [`docs/features/service-attendance.md`](features/service-attendance.md).
 
+A sign-up whose confirmed address is already known waits for a decision of staff (`src/lib/signupReview.ts`). The row in
+`identity_account_review_cases` carries that decision, who made it, and when. A volunteer application that came with the
+sign-up also has an internal record in `identity_business_intents`. That record **stays at `review` for good**, also after the
+decision: the database lets it go on only with a code from the mailbox, and a staff decision is no such proof. To see what
+became of an application, read the case with the same `signup_operation_id` (`operation_id` in the case), not the record.
+
 Activity Score computes explainable member and church-wide results live from bounded,
 person-linked evidence. It stores only one scoring configuration, never calculated score
 snapshots, and excludes sensitive or non-attributable sources. Its optional Learning bridge
@@ -210,6 +216,7 @@ reading the switches; "per campus" means it also obeys the switch of each record
 | `0 * * * *` | D1 and Supabase | `community-workflows` | `groups`, per campus | Workflow enrollment, and task reminders when `WORKFLOW_EMAIL_ENABLED=1` |
 | `0 * * * *` | D1 and Supabase | `planning-center-sync` | - | Queues and runs due Planning Center syncs; skips without credentials |
 | `0 * * * *` | D1 and Supabase | `identity-recovery-notices` | - | Queued account-recovery notices |
+| `0 * * * *` | D1 and Supabase | `identity-recovery-expiry` | - | Marks account-recovery requests that have ended as expired |
 | `0 * * * *` | D1 and Supabase | `identity-continuation-expiry` | - | Clears abandoned sign-up continuations |
 | `0 * * * *` | D1 and Supabase | `registration-bulk-email` | `registration`, per campus | Queued bulk email, up to 60 per run |
 | `0 * * * *` | D1 and Supabase | `announcements` | `announcements`, per campus | Queued announcement emails and texts, up to 60 per run |
