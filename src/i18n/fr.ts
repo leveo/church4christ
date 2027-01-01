@@ -3257,7 +3257,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.campuses.modulesIntro": "Un site peut désactiver des fonctionnalités disponibles globalement, mais ne peut pas activer une fonctionnalité désactivée pour toute l'installation ou indisponible sur ce type de base de données.",
   "admin.campuses.saveModules": "Enregistrer les fonctionnalités du site",
   "admin.campuses.linksTitle": "Liens dans les e-mails",
-  "admin.campuses.linksIntro": "Pour toute l’église. Les liens de connexion, de création de compte, de récupération de compte, de calendrier, d’inscription privée, d’invitation à servir et de campagne de promesses de don ne demandent pas de connexion, mais chacun appartient à un site.",
+  "admin.campuses.linksIntro": "Pour toute l’église. Les liens de connexion, de création de compte, de récupération de compte, de calendrier, de gestion d’une inscription, d’invitation à servir et de campagne de promesses de don ne demandent pas de connexion, mais chacun appartient à un site.",
   "admin.campuses.linksQuestion": "Quand la personne connectée n’a pas accès au site d’un tel lien",
   "admin.campuses.links.open": "L’ouvrir comme pour une personne non connectée (par défaut)",
   "admin.campuses.links.refuse": "Ne pas l’ouvrir et expliquer comment continuer",

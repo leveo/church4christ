@@ -3256,7 +3256,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.campuses.modulesIntro': 'Kampus boleh mematikan ciri yang tersedia secara global, tetapi tidak boleh mendayakan ciri yang dilumpuhkan untuk seluruh pemasangan atau tidak tersedia pada bahagian belakang pangkalan data ini.',
   'admin.campuses.saveModules': 'Simpan ciri kampus',
   'admin.campuses.linksTitle': 'Pautan dalam e-mel',
-  'admin.campuses.linksIntro': 'Untuk seluruh gereja. Pautan untuk log masuk, daftar akaun, pemulihan akaun, kalendar, pendaftaran peribadi, jemputan melayani dan kempen ikrar tidak memerlukan log masuk, tetapi setiap satunya milik satu kampus.',
+  'admin.campuses.linksIntro': 'Untuk seluruh gereja. Pautan untuk log masuk, daftar akaun, pemulihan akaun, kalendar, pengurusan pendaftaran acara sendiri, jemputan melayani dan kempen ikrar tidak memerlukan log masuk, tetapi setiap satunya milik satu kampus.',
   'admin.campuses.linksQuestion': 'Apabila orang yang dilog masuk tiada akses kepada kampus pautan seperti itu',
   'admin.campuses.links.open': 'Buka seperti untuk orang yang telah log keluar (lalai)',
   'admin.campuses.links.refuse': 'Jangan buka, dan terangkan cara untuk meneruskan',

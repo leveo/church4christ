@@ -95,7 +95,7 @@ happens when the person who is signed in has no access to the campus that such a
 Visitors who are signed out and super administrators have access to every open campus, so the choice never refuses them. The three
 links that find their campus through a code always open. The choice applies to the whole church
 (setting `campus.email_links`: `open` or `refuse`). Signing out, and choosing another campus, also work while the browser
-remembers a campus that the person may not open.
+remembers a campus that the person may not open. Signing out forgets the remembered campus.
 
 Master admins default to all-campus mode. They can deliberately switch into one campus to
 preview exactly what that campus sees. This is the only unscoped application context.

@@ -3256,7 +3256,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.campuses.modulesIntro": "キャンパスは、全体で利用可能な機能をオフにできますが、インストール全体で無効にされている機能や、このデータベースのバックエンドで利用できない機能をオンにすることはできません。",
   "admin.campuses.saveModules": "キャンパスの機能を保存",
   "admin.campuses.linksTitle": "メール内のリンク",
-  "admin.campuses.linksIntro": "教会全体に適用されます。ログイン、アカウント登録、アカウント復旧、カレンダー、個人用の申し込み、奉仕への招待、誓約献金キャンペーンのリンクはログインなしで使えますが、それぞれ一つのキャンパスに属しています。",
+  "admin.campuses.linksIntro": "教会全体に適用されます。ログイン、アカウント登録、アカウント復旧、カレンダー、自分の申し込みの管理、奉仕への招待、誓約献金キャンペーンのリンクはログインなしで使えますが、それぞれ一つのキャンパスに属しています。",
   "admin.campuses.linksQuestion": "ログイン中の人がリンクのキャンパスにアクセスできない場合",
   "admin.campuses.links.open": "ログアウトしている人と同じように開く(既定)",
   "admin.campuses.links.refuse": "開かずに、次にどうすればよいかを説明する",

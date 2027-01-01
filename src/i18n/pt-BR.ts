@@ -3256,7 +3256,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.campuses.modulesIntro": "Uma unidade pode desativar recursos disponíveis globalmente, mas não pode ativar um recurso desativado em toda a instalação ou indisponível neste banco de dados.",
   "admin.campuses.saveModules": "Salvar recursos da unidade",
   "admin.campuses.linksTitle": "Links nos e-mails",
-  "admin.campuses.linksIntro": "Para toda a igreja. Os links de login, cadastro, recuperação de conta, calendários, inscrições privadas, convites para servir e campanhas de promessas de fé não exigem login, mas cada um pertence a uma unidade.",
+  "admin.campuses.linksIntro": "Para toda a igreja. Os links de login, cadastro, recuperação de conta, calendários, gestão da própria inscrição, convites para servir e campanhas de promessas de fé não exigem login, mas cada um pertence a uma unidade.",
   "admin.campuses.linksQuestion": "Quando a pessoa conectada não tem acesso à unidade de um link desses",
   "admin.campuses.links.open": "Abrir como para alguém que não está conectado (padrão)",
   "admin.campuses.links.refuse": "Não abrir e explicar como continuar",

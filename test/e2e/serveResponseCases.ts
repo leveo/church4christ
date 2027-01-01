@@ -301,6 +301,11 @@ export function serveResponseCases() {
       expect(await links(own('/en/signin'), away)).toEqual([own('/en/signup'), own('/en/recover')]);
       expect(await links(own('/en/signup'), away)).toEqual([own('/en/signin')]);
       expect(await links('/en/signin', away)).toEqual(['/en/signup', '/en/recover']);
+      // A link to a page behind the sign-in leads there first.
+      const first = await get(own('/en/my'), away);
+      expect([first.status, first.headers.get('location')]).toEqual([303, own(`/en/signin?next=${encodeURIComponent(own('/en/my'))}`)]);
+      expect(await links(first.headers.get('location')!, away)).toEqual([own('/en/signup'), own('/en/recover')]);
+      expect((await get('/en/my', away)).headers.get('location')).toBe(`/en/signin?next=${encodeURIComponent('/en/my')}`);
       const other = await browser(3, null);
       expect(await links(own('/en/signin'), other)).toEqual([own('/en/signup'), own('/en/recover')]);
       for (const headers of [away, other]) {
@@ -438,6 +443,7 @@ export function serveResponseCases() {
         const left = await post('/signout', '', headers);
         expect([left.status, left.headers.get('set-cookie')]).toEqual([303, expect.stringMatching(new RegExp(`${SESSION_COOKIE}=;.*Max-Age=0`, 'i'))]);
         if (person === NOAH) {
+          expect(left.headers.get('set-cookie')).toContain(`${CAMPUS_COOKIE}=deleted`); // for the next person here
           // The old session has ended everywhere, and then the link opens.
           expect(await rows(`SELECT session_epoch FROM people WHERE id = ${NOAH}`)).toEqual([[1]]);
           expect((await get(own('/en/signin'), { ...headers, ...HTML })).status).toBe(200);

@@ -3257,7 +3257,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.campuses.modulesIntro": "Kampus dapat mematikan fitur yang tersedia secara global, tetapi tidak dapat mengaktifkan fitur yang dinonaktifkan untuk seluruh instalasi atau tidak tersedia pada backend basis data ini.",
   "admin.campuses.saveModules": "Simpan fitur kampus",
   "admin.campuses.linksTitle": "Tautan dalam email",
-  "admin.campuses.linksIntro": "Untuk seluruh gereja. Tautan untuk masuk, mendaftar akun, pemulihan akun, kalender, pendaftaran pribadi, undangan melayani, dan kampanye janji iman tidak memerlukan proses masuk, tetapi masing-masing milik satu kampus.",
+  "admin.campuses.linksIntro": "Untuk seluruh gereja. Tautan untuk masuk, mendaftar akun, pemulihan akun, kalender, pengelolaan pendaftaran acara sendiri, undangan melayani, dan kampanye janji iman tidak memerlukan proses masuk, tetapi masing-masing milik satu kampus.",
   "admin.campuses.linksQuestion": "Jika orang yang sedang masuk tidak punya akses ke kampus tautan seperti itu",
   "admin.campuses.links.open": "Buka seperti untuk orang yang belum masuk (bawaan)",
   "admin.campuses.links.refuse": "Jangan buka, dan jelaskan cara melanjutkan",

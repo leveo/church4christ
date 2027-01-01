@@ -3401,7 +3401,7 @@ export default {
   'admin.campuses.modulesIntro': '堂点可以关闭全局已启用的功能，但不能启用全站已关闭或当前数据库后端不支持的功能。',
   'admin.campuses.saveModules': '保存堂点功能',
   'admin.campuses.linksTitle': '邮件中的链接',
-  'admin.campuses.linksIntro': '适用于整个教会。登录、注册、账户找回、日历、私人报名、服事邀请和认献活动的链接不需要登录，但每个链接都属于一个堂点。',
+  'admin.campuses.linksIntro': '适用于整个教会。登录、注册、账户找回、日历、管理自己的报名、服事邀请和认献活动的链接不需要登录，但每个链接都属于一个堂点。',
   'admin.campuses.linksQuestion': '当已登录的人无权进入这类链接所在的堂点时',
   'admin.campuses.links.open': '像未登录的人一样打开（默认）',
   'admin.campuses.links.refuse': '不打开，并说明接下来怎么做',

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { CAMPUS_COOKIE } from '../lib/campusDb';
 import { clearSessionCookie } from '../lib/session';
 import { pathWithoutLocale, type Locale } from '../lib/locales';
 import { userLocale } from '../lib/localeSettings';
@@ -17,7 +18,7 @@ function localeFromReferer(referer: string | null): Locale | null {
   }
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cookies }) => {
   const userId = locals.user?.id;
   if (userId) {
     try {
@@ -31,6 +32,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   // A referrer without a language (an admin page, or none sent): the person's, else the site default.
   const locale = localeFromReferer(request.headers.get('referer')) ?? userLocale(locals.user?.lang, locals.locales);
+  // The next person to sign in on this computer may not belong to the campus chosen here.
+  cookies.delete(CAMPUS_COOKIE, { path: '/' });
   return new Response(null, {
     status: 303,
     headers: {

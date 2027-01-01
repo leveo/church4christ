@@ -3406,7 +3406,7 @@ export default {
   'admin.campuses.modulesIntro': 'A campus can turn off globally available features, but cannot enable a feature disabled for the whole installation or unavailable on this database backend.',
   'admin.campuses.saveModules': 'Save campus features',
   'admin.campuses.linksTitle': 'Links in emails',
-  'admin.campuses.linksIntro': 'For the whole church. Links for sign-in, sign-up, account recovery, calendars, private registrations, invitations to serve and pledge campaigns need no sign-in, but each belongs to one campus.',
+  'admin.campuses.linksIntro': 'For the whole church. Links for sign-in, sign-up, account recovery, calendars, managing a registration, invitations to serve and pledge campaigns need no sign-in, but each belongs to one campus.',
   'admin.campuses.linksQuestion': 'When the person who is signed in has no access to the campus of such a link',
   'admin.campuses.links.open': 'Open it as for somebody who is signed out (default)',
   'admin.campuses.links.refuse': 'Do not open it, and explain how to go on',

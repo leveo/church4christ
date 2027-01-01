@@ -3256,7 +3256,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.campuses.modulesIntro': 'Ein Standort kann global verfügbare Funktionen abschalten, aber keine Funktion aktivieren, die für die ganze Installation deaktiviert oder in diesem Datenbank-Backend nicht verfügbar ist.',
   'admin.campuses.saveModules': 'Standortfunktionen speichern',
   'admin.campuses.linksTitle': 'Links in E-Mails',
-  'admin.campuses.linksIntro': 'Gilt für die ganze Gemeinde. Links für Anmeldung, Registrierung, Kontowiederherstellung, Kalender, private Anmeldungen zu Veranstaltungen, Einladungen zum Dienst und Zusage-Aktionen brauchen keine Anmeldung, gehören aber jeweils zu einem Standort.',
+  'admin.campuses.linksIntro': 'Gilt für die ganze Gemeinde. Links für Anmeldung, Registrierung, Kontowiederherstellung, Kalender, die Verwaltung der eigenen Veranstaltungsanmeldung, Einladungen zum Dienst und Zusage-Aktionen brauchen keine Anmeldung, gehören aber jeweils zu einem Standort.',
   'admin.campuses.linksQuestion': 'Wenn die angemeldete Person keinen Zugriff auf den Standort eines solchen Links hat',
   'admin.campuses.links.open': 'Wie für eine abgemeldete Person öffnen (Standard)',
   'admin.campuses.links.refuse': 'Nicht öffnen und erklären, wie es weitergeht',

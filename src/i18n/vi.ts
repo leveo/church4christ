@@ -3255,7 +3255,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.campuses.modulesIntro": "Một cơ sở có thể tắt các tính năng khả dụng toàn cục, nhưng không thể bật tính năng đã bị tắt cho toàn bộ hệ thống hoặc không khả dụng trên nền tảng cơ sở dữ liệu này.",
   "admin.campuses.saveModules": "Lưu tính năng của cơ sở",
   "admin.campuses.linksTitle": "Liên kết trong email",
-  "admin.campuses.linksIntro": "Áp dụng cho toàn hội thánh. Các liên kết đăng nhập, đăng ký tài khoản, khôi phục tài khoản, lịch, đăng ký riêng tư, lời mời hầu việc và chiến dịch cam kết dâng hiến không cần đăng nhập, nhưng mỗi liên kết thuộc về một cơ sở.",
+  "admin.campuses.linksIntro": "Áp dụng cho toàn hội thánh. Các liên kết đăng nhập, đăng ký tài khoản, khôi phục tài khoản, lịch, quản lý đăng ký của mình, lời mời hầu việc và chiến dịch cam kết dâng hiến không cần đăng nhập, nhưng mỗi liên kết thuộc về một cơ sở.",
   "admin.campuses.linksQuestion": "Khi người đang đăng nhập không có quyền truy cập cơ sở của liên kết như vậy",
   "admin.campuses.links.open": "Mở như đối với người chưa đăng nhập (mặc định)",
   "admin.campuses.links.refuse": "Không mở và giải thích cách tiếp tục",

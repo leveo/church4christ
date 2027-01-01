@@ -47,7 +47,7 @@ import {
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
 import { getCampusLinkRule, refusedLink } from './lib/campusLinkRule';
-import { isCampusExit, signedOutCampus } from './lib/linkCampus';
+import { isCampusExit, signedOutCampus, withCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
   carryPageCampus,
@@ -532,7 +532,8 @@ const handleRequest = (async (context, next) => {
     if (!canAccess(cls, context.locals.user)) {
       if (!context.locals.user && context.request.method === 'GET') {
         const nextPath = encodeURIComponent(pathname + context.url.search);
-        const redirect = context.redirect(`/${context.locals.locale}/signin?next=${nextPath}`, 303);
+        // Signing in works only in the person's own campus, so a link that names one keeps it.
+        const redirect = context.redirect(withCampus(`/${context.locals.locale}/signin?next=${nextPath}`, linkedCampus), 303);
         applySecurityHeaders(redirect.headers);
         return finish(redirect);
       }

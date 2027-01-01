@@ -3256,7 +3256,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'admin.campuses.modulesIntro': '캠퍼스는 전체에서 사용 가능한 기능을 끌 수 있지만, 설치 전체에서 꺼져 있거나 이 데이터베이스 백엔드에서 사용할 수 없는 기능은 켤 수 없어요.',
   'admin.campuses.saveModules': '캠퍼스 기능 저장',
   'admin.campuses.linksTitle': '이메일의 링크',
-  'admin.campuses.linksIntro': '교회 전체에 적용돼요. 로그인, 가입, 계정 복구, 캘린더, 개인 등록, 봉사 초대, 작정헌금 캠페인 링크는 로그인이 필요 없지만 각각 한 캠퍼스에 속해요.',
+  'admin.campuses.linksIntro': '교회 전체에 적용돼요. 로그인, 가입, 계정 복구, 캘린더, 본인 등록 관리, 봉사 초대, 작정헌금 캠페인 링크는 로그인이 필요 없지만 각각 한 캠퍼스에 속해요.',
   'admin.campuses.linksQuestion': '로그인한 사람이 이런 링크의 캠퍼스에 접근할 수 없을 때',
   'admin.campuses.links.open': '로그아웃한 사람에게처럼 열기(기본값)',
   'admin.campuses.links.refuse': '열지 않고 다음에 할 일을 안내하기',

@@ -3256,7 +3256,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.campuses.modulesIntro": "Una sede puede desactivar funciones disponibles globalmente, pero no puede activar una función desactivada para toda la instalación o no disponible en este respaldo de base de datos.",
   "admin.campuses.saveModules": "Guardar funciones de la sede",
   "admin.campuses.linksTitle": "Enlaces en los correos",
-  "admin.campuses.linksIntro": "Para toda la iglesia. Los enlaces de inicio de sesión, registro de cuenta, recuperación de cuenta, calendarios, inscripciones privadas, invitaciones a servir y campañas de promesas de fe no requieren iniciar sesión, pero cada uno pertenece a una sede.",
+  "admin.campuses.linksIntro": "Para toda la iglesia. Los enlaces de inicio de sesión, registro de cuenta, recuperación de cuenta, calendarios, gestión de la propia inscripción, invitaciones a servir y campañas de promesas de fe no requieren iniciar sesión, pero cada uno pertenece a una sede.",
   "admin.campuses.linksQuestion": "Cuando la persona con la sesión iniciada no tiene acceso a la sede de un enlace así",
   "admin.campuses.links.open": "Abrirlo como para alguien sin sesión iniciada (predeterminado)",
   "admin.campuses.links.refuse": "No abrirlo y explicar cómo continuar",
