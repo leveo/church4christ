@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { savePerson } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { beginGivingContinuation, beginRegistrationContinuation, completeGivingContinuation, completeRegistrationContinuation } from '../../src/lib/identityBusinessContinuation';
@@ -10,6 +11,9 @@ import { beginTeamApplicationIntent, completeTeamApplicationIntent, createNewcom
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
 import { deliverIdentityRecoveryNotifications } from '../../src/lib/identityRecoveryOutbox';
+import { listRegistrationsForPerson } from '../../src/lib/regDb';
+import { knownAddresses } from '../../src/lib/regKnown';
+import { findRegistrationForPerson } from '../../src/lib/regManage';
 import { commitPeopleImport, preflightPeopleImport, PeopleImportConflictError } from '../../src/lib/peopleImportDb';
 import { parsePeopleImport, PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
 import {
@@ -106,6 +110,26 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       [PEOPLE_IMPORT_HEADERS.join(','), ...file.map((item) => PEOPLE_IMPORT_HEADERS.map((header) => item[header] ?? '').join(','))].join('\n')), { today: '2026-12-31' }));
     return (await value('SELECT id n FROM people WHERE email=?1', email))!;
   };
+
+  /** A guest registers for a free event with an address that the church already has: stored without a person. */
+  async function guestRegisters(email: string, campusId = 1) {
+    const event = next(); const starts = '2036-01-01 00:00:00';
+    await run("INSERT INTO reg_events(id,campus_id,starts_at,price_cents,currency,active) VALUES(?1,?2,?3,0,'usd',1)", event, campusId, starts);
+    const begun = await beginRegistrationContinuation(db, { ...vars, STRIPE_MODE: 'test' }, { campusId, intentId: crypto.randomUUID(), name: 'Typed Name', email, locale: 'en', answers: [], requestContext: context(),
+      event: { id: event, title: 'Suite Event', price_cents: 0, currency: 'usd', active: 1, closes_at: null, starts_at: starts } });
+    if (begun.status !== 'verification_required') throw new Error(begun.status);
+    const done = await completeRegistrationContinuation(db, { ...vars, STRIPE_MODE: 'test' }, { campusId, intentId: begun.intentId, publicId: begun.delivery.publicId, code: begun.delivery.code, appOrigin: vars.APP_ORIGIN });
+    expect(done).toMatchObject({ status: 'done', guest: true });
+    expect(await row('SELECT person_id,campus_id FROM registrations WHERE id=?1', done.registrationId)).toEqual({ person_id: null, campus_id: campusId });
+    return { id: done.registrationId!, event, operationId: begun.operationId };
+  }
+  async function guestGives(email: string) {
+    const begun = await beginGivingContinuation(db, { ...vars, STRIPE_MODE: 'test' }, { campusId: 1, intentId: crypto.randomUUID(), fundId: 1, fundName: 'General', amountCents: 1_000, currency: 'usd', frequency: 'once',
+      name: 'Typed Name', email, locale: 'en', requestContext: context() });
+    if (begun.status !== 'verification_required') throw new Error(begun.status);
+    await completeGivingContinuation(db, { ...vars, STRIPE_MODE: 'test' }, { campusId: 1, intentId: begun.intentId, publicId: begun.delivery.publicId, code: begun.delivery.code });
+    return begun.operationId;
+  }
 
   /** An account recovery that wants the address and has a first approval. It ends seven days after `at`. */
   async function reserve(email: string, at = '2036-01-01') {
@@ -223,29 +247,25 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     });
 
     it('leaves out event registrations and gifts, which did not ask for an account', async () => {
-      const email = address('guest'); await person(email); const event = next();
-      await run("INSERT INTO reg_events(id,starts_at,price_cents,currency,active) VALUES(?1,'2036-01-01 00:00:00',0,'usd',1)", event);
-      const guest = { campusId: 1, name: 'Maria Muster', email, locale: 'en' as const, requestContext: context() };
-      const env = { ...vars, STRIPE_MODE: 'test' }; const origin = 'https://church.example';
-      const place = await beginRegistrationContinuation(db, env, { ...guest, intentId: crypto.randomUUID(), answers: [],
-        event: { id: event, title: 'Suite Event', price_cents: 0, currency: 'usd', active: 1, closes_at: null, starts_at: '2036-01-01 00:00:00' } });
-      if (place.status !== 'verification_required') throw new Error(place.status);
-      await completeRegistrationContinuation(db, env, { campusId: 1, intentId: place.intentId, publicId: place.delivery.publicId, code: place.delivery.code, appOrigin: origin });
-      const gift = await beginGivingContinuation(db, env, { ...guest, intentId: crypto.randomUUID(), fundId: 1, fundName: 'General', amountCents: 1_000, currency: 'usd', frequency: 'once', requestContext: context() });
-      if (gift.status !== 'verification_required') throw new Error(gift.status);
-      await completeGivingContinuation(db, env, { campusId: 1, intentId: gift.intentId, publicId: gift.delivery.publicId, code: gift.delivery.code });
-      const cases = (await db.prepare('SELECT id FROM identity_account_review_cases WHERE operation_id IN (?1,?2) ORDER BY id').bind(place.operationId, gift.operationId).all<{ id: number }>()).results;
-      expect(cases).toHaveLength(2);
-      const listed = async () => (await listSignupReviews(db, null)).filter((item) => item.address === email);
-      expect(await listed()).toEqual([]);
-      for (const item of cases) expect(await getSignupReview(db, { caseId: item.id, campusId: null })).toBeNull();
+      const email = address('guest'); await person(email);
+      const place = await guestRegisters(email); const old = await guestRegisters(email); const gift = await guestGives(email);
+      const caseFor = async (operation: string) => (await value('SELECT id n FROM identity_account_review_cases WHERE operation_id=?1', operation))!;
+      const [stored, earlier, given] = [await caseFor(place.operationId), await caseFor(old.operationId), await caseFor(gift)];
+      expect(await caseOf(stored)).toEqual({ state: 'dismissed', resolution: 'guest_registration' });
+      // Before 1.9.4 the record of a registration stayed open, as the one of a gift still does.
+      await run("UPDATE identity_account_review_cases SET state='open',resolution=NULL,resolved_at=NULL WHERE id=?1", earlier);
+      expect(await caseOf(given)).toEqual({ state: 'open', resolution: null });
+      const mine = <T extends { address: string }>(rows: T[]) => rows.filter((item) => item.address === email);
+      for (const campusId of [null, 1]) {
+        expect(mine(await listSignupReviews(db, campusId))).toEqual([]); expect(mine(await listDecidedSignupReviews(db, campusId))).toEqual([]);
+        for (const caseId of [stored, earlier, given]) expect(await getSignupReview(db, { caseId, campusId })).toBeNull();
+      }
       // A sign-up with the same address is one request and is decided alone.
-      const caseId = await review(email); expect(await listed()).toMatchObject([{ caseId, requests: 1 }]);
-      await run("UPDATE identity_account_review_cases SET state='dismissed',resolution='guest_registration',resolved_at=datetime('now') WHERE id=?1", cases[0].id);
-      expect((await listDecidedSignupReviews(db, null)).filter((item) => item.address === email)).toEqual([]);
+      await run('DELETE FROM identity_rate_limits');
+      const caseId = await review(email); expect(mine(await listSignupReviews(db, null))).toMatchObject([{ caseId, requests: 1 }]);
       expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done' });
-      expect(await caseOf(cases[1].id)).toEqual({ state: 'open', resolution: null });
-      expect((await listDecidedSignupReviews(db, null)).filter((item) => item.address === email)).toMatchObject([{ caseId, resolution: 'same_person' }]);
+      for (const open of [earlier, given]) expect(await caseOf(open)).toEqual({ state: 'open', resolution: null });
+      expect(mine(await listDecidedSignupReviews(db, null))).toMatchObject([{ caseId, resolution: 'same_person' }]);
     });
 
     it('has one row for each address and shows a campus only its own requests', async () => {
@@ -527,6 +547,70 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       expect(await decide(caseId, 'add_campus')).toEqual({ status: 'refused', reason: 'not_offered' });
       expect(await decide(caseId, 'close')).toMatchObject({ status: 'done', notice: null }); expect(await caseOf(caseId)).toEqual({ state: 'dismissed', resolution: 'has_account' });
       expect(await signsIn(email)).toBe(account.status === 'authenticated' ? account.personId : -1);
+    });
+  });
+
+  describe('event registrations after a decision', () => {
+    const LONG_AGO = '2026-01-05 10:00:00'; const LATER = '2036-01-01 10:00:00';
+    /** A registration that staff entered, or one linked to a profile. */
+    const registration = async (email: string, personId: number | null, made: string) => {
+      const event = next(); const id = next();
+      await run("INSERT INTO reg_events(id,starts_at,price_cents,currency,active) VALUES(?1,'2036-06-01 00:00:00',0,'usd',1)", event);
+      await run("INSERT INTO registrations(id,event_id,person_id,name,email,status,amount_cents,currency,submission_key,created_at) VALUES(?1,?2,?3,'Entered Name',?4,'confirmed',0,'usd',?5,?6)",
+        id, event, personId, email, `suite-${id}`, made);
+      return id;
+    };
+    const made = (id: number, at: string) => run('UPDATE registrations SET created_at=?1 WHERE id=?2', at, id);
+    /** What the account reaches under My events: the list and each page. Both have to agree. */
+    const sees = async (personId: number, email: string, ids: number[], campusId = 1) => {
+      const scoped = scopeDatabase(db, campusId); const listed = (await listRegistrationsForPerson(scoped, 'en', personId, email)).map((item) => item.id);
+      const opened: number[] = []; for (const id of ids) if (await findRegistrationForPerson(scoped, id, personId, email)) opened.push(id);
+      expect([...listed].sort((a, b) => a - b)).toEqual([...opened].sort((a, b) => a - b));
+      return opened;
+    };
+    const hint = async (id: number) => ((await knownAddresses(db, [id], false)).get(id) ?? []).map((known) => known.personId);
+
+    it('shows the same person what is linked to the profile, and by address only what came later', async () => {
+      const email = address('events-same'); const id = await person(email); const guest = await guestRegisters(email); await made(guest.id, LONG_AGO);
+      const linked = await registration(email, id, LONG_AGO); const caseId = await review(email);
+      expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done', personId: id });
+      const later = await registration(email, null, LATER);
+      expect(await sees(id, email, [guest.id, linked, later])).toEqual([linked, later]);
+      expect(await hint(guest.id)).toEqual([id]);
+    });
+
+    it('shows a different person nothing of the time before, and the hint follows the address there and back', async () => {
+      const email = address('events-other'); const id = await person(email); const guest = await guestRegisters(email); await made(guest.id, LONG_AGO);
+      await run('UPDATE people SET active=1 WHERE id=?1', id); await run('UPDATE campus_memberships SET active=1 WHERE person_id=?1', id);
+      const linked = await registration(email, id, LONG_AGO); const linkedLater = await registration(email, id, LATER); const caseId = await review(email);
+      expect(await hint(guest.id)).toEqual([id]);
+      const done = await decide(caseId, 'new_account'); const account = done.status === 'done' ? done.personId! : 0;
+      expect(account).toBeGreaterThan(0); expect(account).not.toBe(id);
+      const all = [guest.id, linked, linkedLater];
+      expect(await sees(account, email, all)).toEqual([]); expect(await hint(guest.id)).toEqual([account]);
+      const former = (await db.prepare('SELECT email FROM people WHERE id=?1').bind(id).first<string>('email'))!;
+      expect(await sees(id, former, all)).toEqual([linked, linkedLater]);
+      expect(await putBack(caseId)).toMatchObject({ status: 'done' });
+      expect(await hint(guest.id)).toEqual([id]);
+      expect(await sees(id, email, all)).toEqual([linked, linkedLater]); expect(await sees(account, email, all)).toEqual([]);
+    });
+
+    it('shows an account, once it has the campus, the registrations there since it confirmed the address', async () => {
+      const email = address('events-campus'); const other = await campus(); const account = await signUp(email, 'Max Muster', other); const id = account.status === 'authenticated' ? account.personId : 0;
+      const before = await guestRegisters(email); await made(before.id, LONG_AGO); const after = await guestRegisters(email); await made(after.id, LATER);
+      expect(await hint(after.id)).toEqual([]);
+      expect(await decide(await review(email), 'add_campus')).toMatchObject({ status: 'done', personId: id });
+      expect(await sees(id, email, [before.id, after.id])).toEqual([after.id]); expect(await sees(id, email, [before.id, after.id], other)).toEqual([]);
+      expect(await hint(after.id)).toEqual([id]);
+    });
+
+    it('does not let a stored guest registration change what staff can decide', async () => {
+      const email = address('events-first'); const id = await person(email); await guestRegisters(email); const caseId = await review(email);
+      expect(await getSignupReview(db, { caseId, campusId: 1 })).toMatchObject({ requests: [{ caseId }], profiles: [{ id, blocks: [] }], decisions: { same_person: [], new_account: [], decline: [] } });
+      // The profile gets another address: nothing uses this one any more, so a new sign-up finishes by itself.
+      await run('UPDATE people SET email=?1 WHERE id=?2', address('corrected'), id);
+      expect((await getSignupReview(db, { caseId, campusId: 1 }))!.decisions).toEqual({ sign_up_again: [] });
+      expect(await decide(caseId, 'sign_up_again')).toMatchObject({ status: 'done', notice: 'again' }); expect(await signUp(email)).toMatchObject({ status: 'authenticated' });
     });
   });
 

@@ -100,6 +100,27 @@ export function signupReviewCases() {
     expect(await emails(email)).toHaveLength(2);
   });
 
+  it('keeps an earlier registration out of My events of a new account, and staff see who has the address now', async () => {
+    const { id, email, caseId } = await waiting({ profile: '' }); const event = 97_800;
+    await withDb(async (db) => {
+      await db.prepare("INSERT INTO reg_events(id,starts_at,price_cents,currency,active) VALUES(?1,'2036-06-01 00:00:00',0,'usd',1)").bind(event).run();
+      for (const [registration, person] of [[event, null], [event + 1, id]]) await db.prepare(`INSERT INTO registrations(id,event_id,person_id,name,email,status,amount_cents,currency,submission_key,created_at)
+        VALUES(?1,?2,?3,'Typed Name',?4,'confirmed',0,'usd',?5,'2026-01-05 10:00:00')`).bind(registration, event, person, email, `pages-${registration}`).run();
+    });
+    const hint = async () => { const html = await page(`/admin/registration/${event}`); expect(html).toContain('May be somebody you know'); return /href="\/admin\/people\/(\d+)"/.exec(html.slice(html.indexOf('May be somebody you know')))?.[1]; };
+    await decide(caseId, 'new_account', [id]);
+    const account = (await withDb((db) => db.prepare('SELECT id FROM people WHERE email=?1').bind(email).first<number>('id')))!;
+    expect(account).not.toBe(id); expect(await hint()).toBe(String(account));
+    const as = await session(account);
+    for (const registration of [event, event + 1]) {
+      expect(await page('/en/my/events', as)).not.toContain(`/en/my/events/${registration}"`);
+      expect((await get(`/en/my/events/${registration}`, as)).status).toBe(404);
+    }
+    await decide(caseId, 'put_back');
+    expect(await withDb((db) => db.prepare('SELECT email FROM people WHERE id=?1').bind(id).first<string>('email'))).toBe(email);
+    expect(await page(`/admin/registration/${event}`)).not.toContain(`href="/admin/people/${account}"`);
+  });
+
   it('says why a decision is refused and what staff can do', async () => {
     const { id, caseId } = await waiting({ profile: ",'admin',1" });
     const html = await page(`${LIST}/${caseId}`);
