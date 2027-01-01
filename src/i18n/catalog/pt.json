@@ -6,11 +6,11 @@
     },
     "sermons": {
       "label": "Mensagens",
-      "description": "Publique um ficheiro de mensagens organizado por ano."
+      "description": "Publique um arquivo de mensagens organizado por ano."
     },
     "prayer-sheets": {
-      "label": "Folhas de oração",
-      "description": "Prepare e publique folhas de oração."
+      "label": "Listas de pedidos de oração",
+      "description": "Prepare e publique listas de pedidos de oração."
     },
     "prayer-wall": {
       "label": "Mural de oração",
@@ -26,15 +26,15 @@
     },
     "gifts": {
       "label": "Dons espirituais",
-      "description": "Ajude as pessoas a descobrir seus dons e encontrar onde servir."
+      "description": "Ajude as pessoas a descobrir os seus dons e encontrar onde servir."
     },
     "testimonies": {
       "label": "Testemunhos",
-      "description": "Colete e publique testemunhos de serviço."
+      "description": "Recolha e publique testemunhos de serviço."
     },
     "articles": {
       "label": "Artigos",
-      "description": "Publique artigos bilíngues."
+      "description": "Publique artigos bilingues."
     },
     "fellowships": {
       "label": "Comunhões",
@@ -42,11 +42,11 @@
     },
     "groups": {
       "label": "Grupos",
-      "description": "Gerencie membros, eventos, inscrições e presença dos grupos."
+      "description": "Gira membros, eventos, inscrições e presença dos grupos."
     },
     "people": {
       "label": "Pessoas e famílias",
-      "description": "Gerencie pessoas, famílias e notas pastorais."
+      "description": "Gira pessoas, famílias e notas pastorais."
     },
     "children": {
       "label": "Check-in infantil",
@@ -54,7 +54,7 @@
     },
     "attendance": {
       "label": "Presença nos cultos",
-      "description": "Registre a presença agregada de adultos nos cultos e acompanhe os check-ins de crianças."
+      "description": "Registe a presença agregada de adultos nos cultos e acompanhe os check-ins de crianças."
     },
     "newcomers": {
       "label": "Acompanhamento de visitantes",
@@ -62,11 +62,11 @@
     },
     "activity-score": {
       "label": "Índice de atividade",
-      "description": "Acompanhe a atividade explicável dos membros e o engajamento de toda a igreja."
+      "description": "Acompanhe a atividade explicável dos membros e o envolvimento de toda a igreja."
     },
     "page-builder": {
       "label": "Editor de páginas",
-      "description": "Crie páginas bilíngues personalizadas com blocos."
+      "description": "Crie páginas bilingues personalizadas com blocos."
     },
     "portal": {
       "label": "Portal de membros",
@@ -74,31 +74,31 @@
     },
     "giving": {
       "label": "Contribuições",
-      "description": "Registre contribuições e, se quiser, aceite pagamentos pelo Stripe."
+      "description": "Registe contribuições e, se quiser, aceite pagamentos pelo Stripe."
     },
     "registration": {
       "label": "Inscrições",
       "description": "Realize inscrições em eventos gratuitas ou pagas."
     },
     "learning": {
-      "label": "Aprendizado",
+      "label": "Cursos",
       "description": "Continue os cursos do ministério além do horário da aula."
     },
     "planning": {
-      "label": "Planejamento de cultos",
-      "description": "Planeje roteiros, ensaios, disponibilidade e calendários para cultos e eventos."
+      "label": "Planeamento de cultos",
+      "description": "Planeie roteiros, ensaios, disponibilidade e calendários para cultos e eventos."
     },
     "event-logistics": {
       "label": "Logística de eventos",
-      "description": "Distribua hospedagem, mesas e pequenos grupos para as pessoas inscritas em um evento."
+      "description": "Distribua alojamento, mesas e pequenos grupos para as pessoas inscritas num evento."
     },
     "pledges": {
       "label": "Promessas de fé",
-      "description": "Gerencie campanhas de promessas com cronogramas de contribuição, metas e registo de cartões em papel."
+      "description": "Gira campanhas de promessas com calendários de contribuição, metas e registo de cartões em papel."
     },
     "missions": {
       "label": "Missões",
-      "description": "Mostre as viagens missionárias em um mapa-múndi com linha do tempo e histórias de cada viagem."
+      "description": "Mostre as viagens missionárias num mapa-múndi com linha do tempo e histórias de cada viagem."
     },
     "announcements": {
       "label": "Avisos",
@@ -120,7 +120,7 @@
     },
     "checkin": {
       "label": "Check-in infantil",
-      "description": "Famílias, um totem de check-in de autoatendimento e um console do ministério infantil."
+      "description": "Famílias, um quiosque de check-in de autoatendimento e uma consola do ministério infantil."
     },
     "volunteer-scheduling": {
       "label": "Escala de voluntários",
@@ -132,49 +132,49 @@
     },
     "event-registration": {
       "label": "Inscrições em eventos",
-      "description": "Inscrições em eventos com suas próprias perguntas, lista de espera, gestão para a equipa e recepção na entrada."
+      "description": "Inscrições em eventos com as suas próprias perguntas, lista de espera, gestão para a equipa e receção à entrada."
     }
   },
   "readiness": {
     "identity": {
       "title": "Identidade da igreja",
       "description": "Confirme o manifesto da instalação e a identidade pública da igreja.",
-      "remediation": "Conclua a configuração e revise as configurações de identidade."
+      "remediation": "Conclua a configuração e reveja as definições de identidade."
     },
     "locales": {
       "title": "Textos em inglês e chinês",
-      "description": "Revise os textos públicos nos dois idiomas compatíveis.",
-      "remediation": "Revise as configurações e páginas em inglês e chinês."
+      "description": "Reveja os textos públicos nos dois idiomas compatíveis.",
+      "remediation": "Reveja as definições e páginas em inglês e chinês."
     },
     "service-times": {
       "title": "Horários dos cultos",
       "description": "Confirme que os horários dos cultos estão atualizados nos dois idiomas.",
-      "remediation": "Atualize os horários dos cultos em Configurações."
+      "remediation": "Atualize os horários dos cultos em Definições."
     },
     "admin-grants": {
       "title": "Permissões da equipa",
-      "description": "Revise o acesso de administradores limitados e da equipa com escopo.",
-      "remediation": "Revise as permissões de função e de área em Pessoas."
+      "description": "Reveja o acesso de administradores limitados e da equipa com escopo.",
+      "remediation": "Reveja as permissões de função e de área em Pessoas."
     },
     "people-migration": {
       "title": "Decisão sobre a migração de Pessoas",
-      "description": "Registre se os dados de Pessoas foram importados ou se começam vazios de propósito.",
+      "description": "Registe se os dados de Pessoas foram importados ou se começam vazios de propósito.",
       "remediation": "Conclua a importação ou confirme a decisão de não importar."
     },
     "newcomer-owner": {
       "title": "Responsável pelos visitantes",
       "description": "Atribua a responsabilidade pela fila de visitantes.",
-      "remediation": "Escolha um responsável e revise o fluxo da fila."
+      "remediation": "Escolha um responsável e reveja o fluxo da fila."
     },
     "attendance-checkin-mapping": {
       "title": "Mapeamento de presença e check-in",
       "description": "Confirme que a presença nos cultos corresponde aos eventos de check-in.",
-      "remediation": "Revise os tipos de culto e os vínculos de check-in."
+      "remediation": "Reveja os tipos de culto e os vínculos de check-in."
     },
     "origin-domain-email": {
       "title": "Origem, domínio e entrega",
-      "description": "Verifique os vínculos de execução e a entrega em produção fora do aplicação.",
-      "remediation": "Verifique o domínio, os vínculos, o e-mail, o armazenamento e o modo de pagamento do Stripe (teste ou ao vivo, após o checklist de entrada em produção)."
+      "description": "Verifique os vínculos de execução e a entrega em produção fora da aplicação.",
+      "remediation": "Verifique o domínio, os vínculos, o e-mail, o armazenamento e o modo de pagamento do Stripe (teste ou ao vivo, após a lista de verificação de entrada em produção)."
     },
     "routes-jobs": {
       "title": "Rotas e tarefas agendadas",
@@ -182,26 +182,26 @@
       "remediation": "Teste as rotas públicas e verifique todas as tarefas agendadas."
     },
     "learning-provider-operations": {
-      "title": "Operações do provedor de aprendizado",
-      "description": "Verifique o OAuth e os escopos do Google Classroom ou Canvas, as notificações autenticadas, a sincronização manual, a manutenção aos :15, a conciliação aos :45, a rotação de credenciais, a exclusão ao desconectar, a retenção e a restauração correspondente.",
-      "remediation": "Siga o runbook de Aprendizado e registre as evidências de mapeamento e sincronização do provedor, Pub/Sub ou Live Events assinados, limpeza, retenção e exclusão, e restauração."
+      "title": "Operações do fornecedor de cursos",
+      "description": "Verifique o OAuth e os escopos do Google Classroom ou Canvas, as notificações autenticadas, a sincronização manual, a manutenção aos :15, a conciliação aos :45, a rotação de credenciais, a eliminação ao desligar, a retenção e o restauro correspondente.",
+      "remediation": "Siga o guia de operação de Cursos e registe as evidências de mapeamento e sincronização do fornecedor, Pub/Sub ou Live Events assinados, limpeza, retenção e eliminação, e restauro."
     },
     "database-schema": {
-      "title": "Esquema do banco de dados",
+      "title": "Esquema da base de dados",
       "description": "Verifique a conectividade, as migrações e as tabelas necessárias.",
       "remediation": "Aplique as migrações e execute o doctor novamente."
     },
     "backups": {
-      "title": "Backups",
-      "description": "Credenciais configuradas não provam que existe um backup utilizável.",
-      "remediation": "Execute um backup, verifique o destino protegido dele e guarde junto o ficheiro .manifest.json. Consulte docs/restore.md.",
-      "supabaseRemediation": "Faça as três exportações próprias do Supabase (papéis, esquema e dados) ou confirme que seu plano inclui backups gerenciados, e guarde as exportações em um local protegido. Em outro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, secção 10."
+      "title": "Cópias de segurança",
+      "description": "Credenciais configuradas não provam que existe uma cópia de segurança utilizável.",
+      "remediation": "Execute uma cópia de segurança, verifique o respetivo destino protegido e guarde junto o ficheiro .manifest.json. Consulte docs/restore.md.",
+      "supabaseRemediation": "Faça as três exportações próprias do Supabase (papéis, esquema e dados) ou confirme que o seu plano inclui cópias de segurança geridas, e guarde as exportações num local protegido. Noutro servidor PostgreSQL, use npm run backup. Consulte docs/supabase-setup.md, secção 10."
     },
     "restore-drill": {
-      "title": "Simulado de restauração",
-      "description": "Um simulado de restauração deve ser repetido a cada 90 dias.",
-      "remediation": "Restaure um backup com npm run restore em um banco de dados vazio e isolado (consulte docs/restore.md), verifique-o e depois confirme esta verificação.",
-      "supabaseRemediation": "Restaure as exportações próprias do Supabase ou um backup gerenciado em um projeto separado com o procedimento de restauração do Supabase e depois compare o número de linhas com o original. Use npm run restore somente para um ficheiro PostgreSQL em formato personalizado compatível e um banco de dados novo e vazio. Consulte docs/upgrade.md, secção 2, e depois confirme esta verificação."
+      "title": "Simulado de restauro",
+      "description": "Um simulado de restauro deve ser repetido a cada 90 dias.",
+      "remediation": "Restaure uma cópia de segurança com npm run restore numa base de dados vazia e isolada (consulte docs/restore.md), verifique-a e depois confirme esta verificação.",
+      "supabaseRemediation": "Restaure as exportações próprias do Supabase ou uma cópia de segurança gerida num projeto separado com o procedimento de restauro do Supabase e depois compare o número de linhas com o original. Use npm run restore apenas para um ficheiro PostgreSQL em formato personalizado compatível e uma base de dados nova e vazia. Consulte docs/upgrade.md, secção 2, e depois confirme esta verificação."
     }
   }
 }
