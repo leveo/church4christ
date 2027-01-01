@@ -11,6 +11,7 @@
 //
 // Nothing in a guarded batch may touch registrations.version except the claim and the release.
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
+import { EVERY_CAMPUS } from './campusScope';
 import { SEAT_STATUSES, seatsTakenSql, ticketTakenSql } from './regDb';
 
 /** A soft failure: the caller shows `reason` and resends with confirm:true to override. */
@@ -119,6 +120,12 @@ export interface GuardedWrite {
   work: AppDbResult[];
 }
 
+const markerOf = (expected: number): number => -(intLit(expected) + 1);
+
+/** `held` for registration `id` claimed at `expected`: for a statement that is built before the batch. */
+export const heldBy = (id: number, expected: number): string =>
+  `EXISTS (SELECT 1 FROM ${EVERY_CAMPUS.registrations} hv WHERE hv.id = ${intLit(id)} AND hv.version = ${markerOf(expected)})`;
+
 /**
  * Run `build(held)` under the version guard for registration `reg` at `expected`. `held` is a SQL
  * predicate that is true only inside this batch after a successful claim: AND it into the WHERE of every
@@ -133,8 +140,8 @@ export async function guardedWrite(
   claimSql = '1 = 1',
 ): Promise<GuardedWrite> {
   const id = intLit(reg.id);
-  const marker = -(intLit(expected) + 1);
-  const held = `EXISTS (SELECT 1 FROM registrations hv WHERE hv.id = ${id} AND hv.version = ${marker})`;
+  const marker = markerOf(expected);
+  const held = heldBy(reg.id, expected);
   const work = build(held);
   const results = await db.batch([
     db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ${intLit(reg.event_id)}`),

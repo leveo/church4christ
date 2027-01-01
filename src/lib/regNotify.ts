@@ -63,18 +63,18 @@ const originOf = (env: RegNotifyEnv): string => env.APP_ORIGIN ?? '';
 
 /** Rotate the manage token; returns the new plaintext and a function that restores the old link. */
 async function rotateToken(db: AppDb, id: number): Promise<{ token: string; restore: () => Promise<void> } | null> {
-  const before = await db.prepare(`SELECT manage_token_hash FROM registrations WHERE id = ?1`).bind(id).first<{ manage_token_hash: string | null }>();
+  const before = await db.prepare(`SELECT manage_token_hash, updated_at FROM registrations WHERE id = ?1`).bind(id).first<{ manage_token_hash: string | null; updated_at: string }>();
   if (!before) return null;
   const token = await issueManageToken(db, id);
   if (!token) return null;
   const issued = await hashManageToken(token);
   return {
     token,
-    // Only if nobody rotated again in between.
+    // Only if nobody rotated again in between. The time goes back too, so that the next sweep does not wait for this try.
     restore: async () => {
       await db
-        .prepare(`UPDATE registrations SET manage_token_hash = ?1 WHERE id = ?2 AND manage_token_hash = ?3`)
-        .bind(before.manage_token_hash, id, issued)
+        .prepare(`UPDATE registrations SET manage_token_hash = ?1, updated_at = ?4 WHERE id = ?2 AND manage_token_hash = ?3`)
+        .bind(before.manage_token_hash, id, issued, before.updated_at)
         .run();
     },
   };
@@ -313,7 +313,9 @@ export async function cancelAndNotify(env: RegNotifyEnv, db: AppDb, registration
  * The durable-send backstop: confirmations that were never sent (the mail failed, or the
  * process stopped after the write). Up to SWEEP_LIMIT confirmed/waitlisted registrations
  * with `confirmation_sent_at IS NULL`, older than 15 minutes, for events that have not
- * ended, whose campus has registration on; each is mailed (rotating its link). Rows from
+ * ended, whose campus has registration on; each is mailed (rotating its link). One that was promoted from the
+ * waitlist counts again (waitlistPromotion clears the stamp); `updated_at`, set by the promotion, leaves the immediate mail
+ * those 15 minutes, so the two do not both go out. Rows from
  * before the manage link existed (no token hash) are never swept, so an upgrade does not
  * mail old registrants. Returns how many mails went out.
  */
@@ -329,7 +331,7 @@ export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now
          WHERE r.confirmation_sent_at IS NULL
            AND r.status IN ('confirmed', 'waitlist', 'review')
            AND r.manage_token_hash IS NOT NULL
-           AND r.created_at < ?1
+           AND r.created_at < ?1 AND r.updated_at < ?1
            AND COALESCE(e.ends_at, e.starts_at) > ?2
          ORDER BY r.id
          LIMIT ${SWEEP_LIMIT}`,

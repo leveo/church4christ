@@ -1467,7 +1467,7 @@ export async function cancelClaimedRegistrationCheckoutRequest(
  * Cancel a registration by id (admin action, or the createRegistration backstop's
  * compensating undo) — any status becomes 'cancelled'. Idempotent: an
  * already-cancelled row does not move and returns false. On a FREE event the
- * released seats go to the waitlist (promoteWaitlist); the promoted registration
+ * released seats go to the waitlist (waitlistPromotion); the promoted registration
  * ids are in `promoted` for the caller to email.
  */
 export async function cancelRegistration(db: AppDb, id: number): Promise<boolean> {
@@ -1479,12 +1479,13 @@ export async function cancelRegistrationPromoting(
   db: AppDb,
   id: number,
 ): Promise<{ cancelled: boolean; promoted: number[] }> {
-  const event = await db.prepare(`SELECT event_id FROM registrations WHERE id = ?1`).bind(id).first<{ event_id: number }>();
-  if (!event) return { cancelled: false, promoted: [] };
+  const reg = await db.prepare(`SELECT event_id, status FROM registrations WHERE id = ?1`).bind(id).first<{ event_id: number; status: RegStatus }>();
+  if (!reg || reg.status === 'cancelled') return { cancelled: false, promoted: [] };
   const release = await logisticsReleaseNeeded(db, id);
+  const promotion = await waitlistPromotion(db, reg.event_id);
   const results = await db.batch([
     // Serializes with every other seat-changing batch on this event.
-    db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(event.event_id),
+    db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(reg.event_id),
     db
       .prepare(
         `UPDATE registrations SET status = 'cancelled', cancelled_at = datetime('now'), version = version + 1, updated_at = datetime('now')
@@ -1501,78 +1502,87 @@ export async function cancelRegistrationPromoting(
       .bind(id),
     // Rooms, seats and groups (event logistics) are given up in the same batch.
     ...(release ? releaseLogisticsStatements(db, id, null) : []),
+    ...promotion.statements,
   ]);
-  if (results[1].meta.changes === 0) return { cancelled: false, promoted: [] };
-  return { cancelled: true, promoted: await promoteWaitlist(db, event.event_id) };
+  return { cancelled: results[1].meta.changes > 0, promoted: promotion.promoted(results) };
+}
+
+export interface WaitlistPromotion {
+  /** Goes at the END of the batch that frees the places, after the lock on the event row. */
+  statements: AppStatement[];
+  /** The promoted registration ids in their order, from the results of that whole batch. */
+  promoted: (results: AppDbResult[]) => number[];
 }
 
 /**
- * Move waitlisted registrations onto freed seats, FREE registrations only (amount 0: a paid
- * registration never waitlists, and its seat is released by Stripe session expiry instead).
+ * The statements that move waitlisted registrations onto freed seats. They belong in the same transaction as the release, so
+ * that nobody else can take the place in between. FREE registrations only (amount 0: a paid registration never waitlists).
  * "Free" is the registration's own amount, not the event price, so it holds for ticket-typed
  * events too. A party is promoted only when the event capacity AND every ticket type's limit
- * hold its people. Runs after any seat is released. On an event that requires approval the promoted party
- * becomes 'review' (it holds the seats, staff still decide), not 'confirmed'. Candidates are read first (oldest first:
- * created_at, id), then ONE batch runs: a row lock on the event (so two
- * concurrent releases serialize and each candidate is promoted once), then one
- * guarded UPDATE per candidate - still waitlisted AND the whole party fits in the
- * seats left. Later statements in the batch see earlier promotions, so a party
+ * hold its people. On an event that requires approval the promoted party
+ * becomes 'review' (it holds the seats, staff still decide), not 'confirmed'. Candidates are read before the batch (oldest first:
+ * created_at, id); then there is one guarded UPDATE per candidate - still waitlisted AND the whole party fits in the
+ * seats left. Later statements see earlier promotions, so a party
  * that does not fit is skipped and a smaller later one may take the seats; a
- * skipped party stays first in line for the next release. Returns the promoted
- * registration ids in promotion order.
+ * skipped party stays first in line for the next release.
  * It counts the seats and takes the waiting people of the event in every campus, because up to 1.9.3 guests of another
  * campus were stored under the main one. The ids are for the emails only, not for a page.
+ * A promotion clears confirmation_sent_at: the waitlist mail is not the news that there is a place. So when the immediate
+ * mail (sendPromoted) is not sent, the daily sweep (sweepUnsentConfirmations) sends it.
+ * `exclude`: registrations staff just moved to the waitlist, which must not be promoted straight back.
+ * `guard`: a SQL predicate that says that the release happened.
  */
-export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclude?: number[] } = {}): Promise<number[]> {
+export async function waitlistPromotion(db: AppDb, eventId: number, opts: { exclude?: number[]; guard?: string } = {}): Promise<WaitlistPromotion> {
+  const none: WaitlistPromotion = { statements: [], promoted: () => [] };
   const event = await db.prepare(`SELECT id, requires_approval FROM reg_events WHERE id = ?1`).bind(eventId).first<{ id: number; requires_approval: number }>();
-  if (!event) return [];
+  if (!event) return none;
   // On an event that requires approval a freed seat only brings the waitlisted party up to 'review'.
   const target: RegStatus = event.requires_approval === 1 ? 'review' : 'confirmed';
   const { results: everyone } = await db
     .prepare(`SELECT id FROM ${ALL_REGISTRATIONS} WHERE event_id = ?1 AND status = 'waitlist' ORDER BY created_at, id`)
     .bind(eventId)
     .all<{ id: number }>();
-  // `exclude`: registrations staff just moved to the waitlist, which must not be promoted straight back.
   const skip = new Set(opts.exclude ?? []);
   const candidates = everyone.filter((c) => !skip.has(c.id));
-  if (candidates.length === 0) return [];
-  const stmts: AppStatement[] = [
-    // The lock only; it must not take a confirmation number.
-    db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(eventId),
-  ];
-  for (const candidate of candidates) {
-    stmts.push(
-      db
-        .prepare(
-          `UPDATE ${ALL_REGISTRATIONS} SET status = ?3, version = version + 1, updated_at = datetime('now')
-           WHERE id = ?1 AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
-             AND EXISTS (
-               SELECT 1 FROM reg_events e
-               WHERE e.id = ?2
-                 AND (e.capacity IS NULL
-                      OR ${seatsTakenSql('e.id')} + registrations.party_size <= e.capacity)
-             )
-             AND NOT EXISTS (
-               SELECT 1 FROM ${ALL_ATTENDEES} w
-               JOIN reg_ticket_types tt ON tt.id = w.ticket_type_id
-               WHERE w.registration_id = registrations.id AND w.status = 'active' AND tt.capacity IS NOT NULL
-                 AND ${ticketTakenSql('tt.id')}
-                     + (SELECT COUNT(*) FROM ${ALL_ATTENDEES} mine
-                        WHERE mine.registration_id = registrations.id AND mine.status = 'active' AND mine.ticket_type_id = tt.id)
-                     > tt.capacity
-             )
-           RETURNING id`,
-        )
-        .bind(candidate.id, eventId, target),
-    );
-  }
-  const results = await db.batch(stmts);
-  const promoted: number[] = [];
-  for (let i = 1; i < results.length; i++) {
-    const row = results[i].results?.[0] as { id: number } | undefined;
-    if (row) promoted.push(row.id);
-  }
-  return promoted;
+  const statements = candidates.map((candidate) =>
+    db
+      .prepare(
+        `UPDATE ${ALL_REGISTRATIONS} SET status = ?3, confirmation_sent_at = NULL, version = version + 1, updated_at = datetime('now')
+         WHERE id = ?1 AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
+           AND EXISTS (
+             SELECT 1 FROM reg_events e
+             WHERE e.id = ?2
+               AND (e.capacity IS NULL
+                    OR ${seatsTakenSql('e.id')} + registrations.party_size <= e.capacity)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM ${ALL_ATTENDEES} w
+             JOIN reg_ticket_types tt ON tt.id = w.ticket_type_id
+             WHERE w.registration_id = registrations.id AND w.status = 'active' AND tt.capacity IS NOT NULL
+               AND ${ticketTakenSql('tt.id')}
+                   + (SELECT COUNT(*) FROM ${ALL_ATTENDEES} mine
+                      WHERE mine.registration_id = registrations.id AND mine.status = 'active' AND mine.ticket_type_id = tt.id)
+                   > tt.capacity
+           )${opts.guard ? ` AND ${opts.guard}` : ''}
+         RETURNING id`,
+      )
+      .bind(candidate.id, eventId, target));
+  if (statements.length === 0) return none;
+  return {
+    statements,
+    promoted: (results) => results.slice(-statements.length)
+      .map((result) => (result.results?.[0] as { id: number } | undefined)?.id)
+      .filter((id): id is number => id !== undefined),
+  };
+}
+
+/** waitlistPromotion by itself, for places that became free in another way than through a release. */
+export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclude?: number[] } = {}): Promise<number[]> {
+  const promotion = await waitlistPromotion(db, eventId, opts);
+  if (promotion.statements.length === 0) return [];
+  // The lock only; it must not take a confirmation number.
+  const lock = db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(eventId);
+  return promotion.promoted(await db.batch([lock, ...promotion.statements]));
 }
 
 // ── Admin ────────────────────────────────────────────────────────────────────

@@ -4,9 +4,10 @@
 // (test/pg/regNotify.pg.test.ts); each file mocks src/lib/email with test/shared/regMail.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
-import { createRegistration, saveEvent } from '../../src/lib/regDb';
+import { cancelRegistrationPromoting, createRegistration, saveEvent } from '../../src/lib/regDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
-import { findRegistrationByToken, registrationDatabase, registrationSummary } from '../../src/lib/regManage';
+import { adminCancelRegistration, adminMoveStatus, adminRemovePerson, decideRegistration } from '../../src/lib/regAdmin';
+import { cancelAttendee, cancelRegistrationSelf, findRegistrationByToken, registrationDatabase, registrationSummary } from '../../src/lib/regManage';
 import {
   SWEEP_LIMIT,
   cancelAndNotify,
@@ -35,7 +36,8 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
     getDb().prepare(`SELECT confirmation_sent_at, manage_token_hash, status FROM registrations WHERE id = ?1`).bind(id)
       .first<{ confirmation_sent_at: string | null; manage_token_hash: string | null; status: string }>();
   const age = (id: number, ms: number) =>
-    getDb().prepare(`UPDATE registrations SET created_at = ?1 WHERE id = ?2`).bind(ts(-ms), id).run();
+    getDb().prepare(`UPDATE registrations SET created_at = ?1, updated_at = ?1 WHERE id = ?2`).bind(ts(-ms), id).run();
+  const person = (id: number) => getDb().prepare('SELECT id FROM reg_attendees WHERE registration_id = ?1').bind(id).first<number>('id');
   const tokenIn = (html: string): string => /#t=([A-Za-z0-9_-]{43})/.exec(html)?.[1] ?? '';
 
   describe(`registration mail (${label})`, () => {
@@ -182,6 +184,38 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
       expect(mail.sent[0].subject).toContain('Registration updated');
     });
 
+    // Nothing may come between a place that is given back and the person who waits for it, also when the worker stops there.
+    describe('gives a free place to the waitlist in the same step', () => {
+      const stopsAfterTheRelease = (db: AppDb): AppDb => {
+        let stopped = false;
+        const go = () => { if (stopped) throw new Error('worker stopped'); };
+        return { prepare: (sql: string) => { go(); return db.prepare(sql); }, batch: async (statements: never) => { go(); const results = await db.batch(statements); stopped = true; return results; } } as unknown as AppDb;
+      };
+      it.each<[string, { requires_approval?: number }, (db: AppDb, first: number) => Promise<unknown>]>([
+        ['the guest cancels', {}, (db, id) => cancelRegistrationSelf(db, id)],
+        ['the guest takes the last person off', {}, async (db, id) => cancelAttendee(db, id, (await person(id))!)],
+        ['staff cancel', {}, (db, id) => adminCancelRegistration(db, id, {}, { actor: null })],
+        ['staff remove the last person', {}, async (db, id) => adminRemovePerson(db, id, { version: 1, attendeeId: (await person(id))! }, { actor: null })],
+        ['staff move somebody to the waitlist', {}, (db, id) => adminMoveStatus(db, id, { version: 1, to: 'waitlist' }, { actor: null })],
+        ['staff decline', { requires_approval: 1 }, (db, id) => decideRegistration(db, id, 'decline', null)],
+      ])('%s', async (_what, event, release) => {
+        const eventId = await newEvent({ capacity: 1, allow_self_edit: 1, ...event } as never);
+        const first = await register(eventId); const second = await register(eventId, { email: 'second@example.com' });
+        expect((await row(second.id))!.status).toBe('waitlist');
+        await release(stopsAfterTheRelease(getDb()), first.id).catch(() => undefined);
+        expect((await row(second.id))!.status).toBe(event.requires_approval ? 'review' : 'confirmed');
+        expect((await row(first.id))!.status).not.toBe('confirmed');
+      });
+
+      it('moves nobody up when the release was refused', async () => {
+        const eventId = await newEvent({ capacity: 1 });
+        const first = await register(eventId); const second = await register(eventId, { email: 'second@example.com' });
+        await getDb().prepare('UPDATE reg_events SET capacity = 2 WHERE id = ?1').bind(eventId).run();
+        expect(await adminCancelRegistration(getDb(), first.id, { version: 9 }, { actor: null })).toMatchObject({ ok: false, code: 'version_conflict' });
+        expect((await row(second.id))!.status).toBe('waitlist');
+      });
+    });
+
     describe('the retry sweep', () => {
       it('mails only unsent confirmed/waitlist registrations older than 15 minutes, once', async () => {
         const eventId = await newEvent({ capacity: 10 });
@@ -192,7 +226,7 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
         await age(sent.id, 20 * MIN);
         await getDb().prepare(`UPDATE registrations SET confirmation_sent_at = datetime('now') WHERE id = ?1`).bind(sent.id).run();
         const legacy = await register(eventId, { email: 'legacy@example.com' });
-        await getDb().prepare(`UPDATE registrations SET manage_token_hash = NULL, created_at = ?1 WHERE id = ?2`).bind(ts(-DAY), legacy.id).run();
+        await getDb().prepare(`UPDATE registrations SET manage_token_hash = NULL, created_at = ?1, updated_at = ?1 WHERE id = ?2`).bind(ts(-DAY), legacy.id).run();
         const pastEvent = await newEvent({ starts_at: ts(-3 * DAY), ends_at: ts(-3 * DAY + 3600_000) });
         const past = await register(pastEvent, { email: 'past@example.com' });
         await age(past.id, 2 * DAY);
@@ -215,6 +249,42 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
         // Once the fresh one is old enough, it goes out too.
         await age(fresh.id, 16 * MIN);
         expect(await sweepUnsentConfirmations(env, getDb())).toBe(1);
+      });
+
+      // The waitlist mail went out long ago; what is missing is the news that there is a place.
+      const promotedWithoutMail = async (release: (first: number) => Promise<unknown>) => {
+        const eventId = await newEvent({ capacity: 1 });
+        const first = await register(eventId, { email: 'first@example.com' });
+        const second = await register(eventId, { email: 'second@example.com' });
+        for (const id of [first.id, second.id]) await getDb().prepare(`UPDATE registrations SET confirmation_sent_at = datetime('now') WHERE id = ?1`).bind(id).run();
+        await age(second.id, DAY);
+        await release(first.id);
+        expect((await row(second.id))!.status).toBe('confirmed');
+        mail.sent.length = 0; mail.fail = false;
+        // The immediate mail has its 15 minutes.
+        expect(await sweepUnsentConfirmations(env, getDb())).toBe(0);
+        await age(second.id, 16 * MIN);
+        expect(await sweepUnsentConfirmations(env, getDb())).toBe(1);
+        expect(mail.sent.map((m) => [m.kind, m.to])).toEqual([['regConfirm', 'second@example.com']]);
+        expect((await findRegistrationByToken(getDb(), tokenIn(mail.sent[0].html)))?.id).toBe(second.id);
+        await age(second.id, 16 * MIN);
+        expect(await sweepUnsentConfirmations(env, getDb())).toBe(0);
+      };
+
+      it('mails somebody who moved up from the waitlist when the worker stopped before the mail', () =>
+        promotedWithoutMail((first) => cancelRegistrationPromoting(getDb(), first)));
+
+      it('mails somebody who moved up from the waitlist when the mail failed', () =>
+        promotedWithoutMail(async (first) => { mail.fail = true; await cancelAndNotify(env, getDb(), first); }));
+
+      it('mails nobody again who moved up and got the mail at once', async () => {
+        const eventId = await newEvent({ capacity: 1 });
+        const first = await register(eventId); const second = await register(eventId, { email: 'second@example.com' });
+        await getDb().prepare(`UPDATE registrations SET confirmation_sent_at = datetime('now') WHERE event_id = ?1`).bind(eventId).run();
+        await cancelAndNotify(env, getDb(), first.id);
+        await age(second.id, DAY); mail.sent.length = 0;
+        expect(await sweepUnsentConfirmations(env, getDb())).toBe(0);
+        expect(mail.sent).toHaveLength(0);
       });
 
       it('mails nothing while registration is off for the registration\'s campus', async () => {

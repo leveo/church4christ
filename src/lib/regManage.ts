@@ -28,7 +28,7 @@ import {
   MAX_EMAIL_LENGTH,
   MAX_PHONE_LENGTH,
   PHONE_RE,
-  promoteWaitlist,
+  waitlistPromotion,
   storedAnswerSql,
   TERMS_ACCEPTED,
   type RegQuestion,
@@ -781,6 +781,7 @@ export async function cancelAttendee(
   // predicate to the first WHERE after SET.
   const activeCount = `(SELECT COUNT(*) FROM reg_attendees a WHERE a.registration_id = ?1 AND a.status = 'active')`;
   const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = await waitlistPromotion(db, row.event_id);
   const results = await db.batch([
     // Serializes with every other seat-changing batch on this event.
     db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(row.event_id),
@@ -809,12 +810,13 @@ export async function cancelAttendee(
       .bind(registrationId),
     // The cancelled person leaves their room, table and group (event logistics) in the same batch.
     ...(release ? releaseLogisticsStatements(db, registrationId, null) : []),
+    ...promotion.statements,
   ]);
   if (results[1].meta.changes === 0) return { ok: false, reason: 'not_found' };
   return {
     ok: true,
     registrationCancelled: (results[3].results?.length ?? 0) > 0,
-    promoted: await promoteWaitlist(db, row.event_id),
+    promoted: promotion.promoted(results),
   };
 }
 

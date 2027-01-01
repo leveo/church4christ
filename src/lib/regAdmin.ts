@@ -16,11 +16,11 @@ import type { AppDb, AppStatement } from './appDb';
 import { type Locale } from './db';
 import { getRuntimeDefaultLocale } from './locales';
 import {
-  activityStatement, claimFailure, demandOf, fitSql, guardedWrite, intLit, likeSql, likeTerm, shortfall,
+  activityStatement, claimFailure, demandOf, fitSql, guardedWrite, heldBy, intLit, likeSql, likeTerm, shortfall,
   type NeedsConfirm, type OpFailure,
 } from './regAdminCore';
 import {
-  decodeChoices, listQuestions, listTicketTypes, newSubmissionKey, promoteWaitlist, readRegistrationInsert,
+  decodeChoices, listQuestions, listTicketTypes, newSubmissionKey, readRegistrationInsert, waitlistPromotion,
   registrationInsertStatements, registrationPricing, SEAT_STATUSES, seatsTakenSql, storedAnswerSql, TERMS_ACCEPTED, generateManageToken,
   EMAIL_RE, MAX_EMAIL_LENGTH, CONTROL_RE,
   type RegQuestion, type RegStatus,
@@ -707,6 +707,7 @@ export async function adminRemovePerson(
 
   const activeCount = `(SELECT COUNT(*) FROM reg_attendees ca WHERE ca.registration_id = ?1 AND ca.status = 'active')`;
   const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = isSeat(reg.status) ? await waitlistPromotion(db, reg.event_id, { guard: heldBy(reg.id, input.version) }) : null;
   const write = await guardedWrite(db, reg, input.version, (held) => [
     db
       .prepare(`UPDATE reg_attendees SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?2 AND registration_id = ?1 AND status = 'active' AND ${held}`)
@@ -721,11 +722,11 @@ export async function adminRemovePerson(
     activityStatement(db, registrationId, opts.actor, 'person_removed', { attendeeId: input.attendeeId }, held),
     // A removed person leaves their room, table and group in the same batch.
     ...(release ? releaseLogisticsStatements(db, registrationId, opts.actor, held) : []),
+    ...(promotion?.statements ?? []),
   ]);
   if (!write.claimed) return claimFailure(db, registrationId, input.version);
   const registrationCancelled = (write.work[2].results?.length ?? 0) > 0;
-  const promoted = isSeat(reg.status) ? await promoteWaitlist(db, reg.event_id) : [];
-  return { ok: true, version: input.version + 1, registrationCancelled, promoted };
+  return { ok: true, version: input.version + 1, registrationCancelled, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 /** Cancel a whole registration (and every person on it). Freed seats go to the waitlist. Refunds are separate. */
@@ -740,8 +741,8 @@ export async function adminCancelRegistration(
   if (reg.status === 'cancelled') return { ok: false, code: 'not_editable' };
   if (input.version !== undefined && badVersion(input.version)) return { ok: false, code: 'invalid', errors: [{ path: 'version', code: 'invalid' }] };
   const expected = input.version ?? reg.version;
-  const wasSeat = isSeat(reg.status);
   const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = isSeat(reg.status) ? await waitlistPromotion(db, reg.event_id, { guard: heldBy(reg.id, expected) }) : null;
   const write = await guardedWrite(db, reg, expected, (held) => [
     db.prepare(`UPDATE registrations SET status = 'cancelled', cancelled_at = datetime('now') WHERE id = ?1 AND status != 'cancelled' AND ${held}`).bind(registrationId),
     db
@@ -749,9 +750,10 @@ export async function adminCancelRegistration(
       .bind(registrationId),
     activityStatement(db, registrationId, opts.actor, 'cancelled', { from: reg.status }, held),
     ...(release ? releaseLogisticsStatements(db, registrationId, opts.actor, held) : []),
+    ...(promotion?.statements ?? []),
   ]);
   if (!write.claimed) return claimFailure(db, registrationId, expected);
-  return { ok: true, version: expected + 1, registrationCancelled: true, promoted: wasSeat ? await promoteWaitlist(db, reg.event_id) : [] };
+  return { ok: true, version: expected + 1, registrationCancelled: true, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 // ── Status moves and approval ────────────────────────────────────────────────
@@ -777,6 +779,7 @@ export async function adminMoveStatus(
     const reason = await shortfall(db, reg.event_id, demand);
     if (reason) return { ok: false, code: 'NEEDS_CONFIRM', reason };
   }
+  const promotion = entering ? null : await waitlistPromotion(db, reg.event_id, { exclude: [registrationId], guard: heldBy(reg.id, input.version) });
   const write = await guardedWrite(
     db,
     reg,
@@ -784,12 +787,12 @@ export async function adminMoveStatus(
     (held) => [
       db.prepare(`UPDATE registrations SET status = ?2 WHERE id = ?1 AND status = ?3 AND ${held}`).bind(registrationId, input.to, from),
       activityStatement(db, registrationId, opts.actor, 'moved', { from, to: input.to }, held),
+      ...(promotion?.statements ?? []),
     ],
     entering && !opts.confirm ? fitSql(reg.event_id, demand) : '1 = 1',
   );
   if (!write.claimed) return claimFailure(db, registrationId, input.version);
-  const promoted = entering ? [] : await promoteWaitlist(db, reg.event_id, { exclude: [registrationId] });
-  return { ok: true, version: input.version + 1, status: input.to, promoted };
+  return { ok: true, version: input.version + 1, status: input.to, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 export type Decision = 'accept' | 'waitlist' | 'decline';
@@ -833,6 +836,8 @@ export async function decideRegistration(
     const reason = await shortfall(db, reg.event_id, demand);
     if (reason) return { ok: false, code: 'NEEDS_CONFIRM', reason };
   }
+  const freed = isSeat(reg.status) && !isSeat(target);
+  const promotion = freed ? await waitlistPromotion(db, reg.event_id, { exclude: [registrationId], guard: heldBy(reg.id, expected) }) : null;
   const write = await guardedWrite(
     db,
     reg,
@@ -847,13 +852,12 @@ export async function decideRegistration(
       activityStatement(db, registrationId, actor, DECISION_ACTION[decision], { from: reg.status }, held),
       // A declined registration gives up its rooms, seats and groups.
       ...(release ? releaseLogisticsStatements(db, registrationId, actor, held) : []),
+      ...(promotion?.statements ?? []),
     ],
     takesSeat && !opts.confirm ? fitSql(reg.event_id, demand) : '1 = 1',
   );
   if (!write.claimed) return claimFailure(db, registrationId, expected);
-  const freed = isSeat(reg.status) && !isSeat(target);
-  const promoted = freed ? await promoteWaitlist(db, reg.event_id, { exclude: [registrationId] }) : [];
-  return { ok: true, version: expected + 1, decision, registrationId, status: target, promoted };
+  return { ok: true, version: expected + 1, decision, registrationId, status: target, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 // ── Manual add ───────────────────────────────────────────────────────────────
