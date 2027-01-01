@@ -7,7 +7,10 @@ import {
   LANGUAGE_COLUMNS,
   SUPABASE_TRANSLATION_TABLES,
   TRANSLATION_TABLES,
+  finishPortugueseSplit,
 } from '../../src/lib/portugueseSplit';
+
+import type { AppDb } from '../../src/lib/appDb';
 
 type Row = Record<string, unknown>;
 
@@ -24,6 +27,19 @@ export interface SplitDb {
   languageColumns(): Promise<string[]>;
   /** Runs the split migration file, in one transaction like the real runners. */
   migrate(): Promise<void>;
+}
+
+/** What the first request of the new version does after the migration. */
+async function catchUp(db: SplitDb) {
+  const prepare = (sql: string) => ({
+    sql,
+    bind: (...values: string[]) => prepare(sql.replace(/\?/g, () => `'${values.shift()}'`)),
+    all: async () => ({ results: await db.rows(sql) }),
+  });
+  await finishPortugueseSplit({
+    prepare,
+    batch: (list: { sql: string }[]) => db.exec(list.map((s) => `${s.sql};`).join('\n')),
+  } as unknown as AppDb, db.backend);
 }
 
 const LAYOUT = { type: 'doc', blocks: [{ type: 'heading', text: { en: 'Welcome', pt: 'Bem-vindo à unidade' } }] };
@@ -140,6 +156,13 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
     for (const table of FIXED_LANGUAGE_TABLES) expect(await count(db, table, 'locale', 'pt'), table).toBe(1);
   });
 
+  it('leaves menus and page layouts as the previous version can read them, until the first request of the new one', async () => {
+    expect(JSON.parse((await settings(db))['nav.items'])[0].labels).toEqual({ en: 'Visit', pt: 'Visite' });
+    expect(JSON.parse(String((await db.rows("SELECT layout_json FROM custom_pages WHERE id = 'split-page'"))[0].layout_json))).toEqual(LAYOUT);
+    expect((await settings(db))['locale.portuguese_split']).toBe('catch_up');
+    await catchUp(db);
+  });
+
   it('moves the language settings, the site identity and the menu labels', async () => {
     const s = await settings(db);
     expect(JSON.parse(s['locale.enabled'])).toEqual(['en', 'pt-BR', 'es']);
@@ -149,7 +172,7 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
     expect(s['site.service_times.pt-BR']).toBe('Domingos, 10h');
     expect(Object.keys(s).filter((key) => key.endsWith('.pt'))).toEqual([]);
     expect(JSON.parse(s['nav.items'])).toEqual([{ type: 'link', url: '/pt/visit', labels: { en: 'Visit', 'pt-BR': 'Visite' } }]);
-    expect(s['locale.portuguese_split']).toBe('catch_up');
+    expect(s['locale.portuguese_split']).toBe('done');
     const campus = sitePairs(await db.rows('SELECT key, value FROM campus_settings WHERE campus_id = 7'));
     expect(campus['site.name.pt-BR']).toBe('Igreja da Graça Norte');
     expect(JSON.parse(campus['nav.items'])[0].labels).toEqual({ 'pt-BR': 'Contribuir' });
@@ -203,6 +226,16 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
       AND ministry_id = (SELECT MIN(ministry_id) FROM ministry_i18n) ORDER BY locale`)).toMatchObject([
       { locale: 'pt' }, { locale: 'pt-BR', name: 'Já brasileiro' },
     ]);
+  });
+
+  it('also catches up where Portuguese is off but still in a menu', async () => {
+    const off = await open.seeded();
+    await off.exec(`INSERT INTO settings (key, value) VALUES ('locale.enabled', '["en"]') ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+      INSERT INTO settings (key, value) VALUES ('nav.items', '[{"labels":{"pt":"Visite"}}]') ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+    await off.migrate();
+    expect((await settings(off))['locale.portuguese_split']).toBe('catch_up');
+    await catchUp(off);
+    expect((await settings(off))['nav.items']).toBe('[{"labels":{"pt-BR":"Visite"}}]');
   });
 
   it('leaves a new installation, and a church without Portuguese, with nothing to catch up', async () => {

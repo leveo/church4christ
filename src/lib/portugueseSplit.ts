@@ -4,8 +4,8 @@
 // form or a saved profile can store `pt` once more. The migration leaves a marker when the
 // site offered Portuguese, and the first request of this version moves those rows too, once.
 //
-// Settings, page layouts and history are not touched here: the previous version could not
-// offer Portuguese after the migration, so nobody could edit them in that language.
+// Page layouts and menus move only here, not in the migration: the previous version refuses a
+// whole layout or menu that names a language it does not know, and would show empty pages.
 import type { AppDb } from './appDb';
 import type { DbBackend } from './dbProvider';
 import { errorText } from './errorText';
@@ -56,7 +56,15 @@ export const FIXED_LANGUAGE_TABLES = [
 // after the first one finished, changes nothing.
 const PENDING = `EXISTS (SELECT 1 FROM settings m WHERE m.key = '${PORTUGUESE_SPLIT_KEY}' AND m.value = 'catch_up')`;
 
-/** Move rows stored as `pt` since the migration. Call with the unscoped database: it covers
+/** JSON texts with one key per language: [table, column, condition]. One that already has both
+ *  languages stays as it is. */
+export const LANGUAGE_DOCUMENTS = [
+  ['settings', 'value', "key = 'nav.items'"],
+  ['campus_settings', 'value', "key = 'nav.items'"],
+  ['custom_pages', 'layout_json', 'layout_json IS NOT NULL'],
+] as const;
+
+/** Move page layouts, menus, and rows stored as `pt` since the migration. Call with the unscoped database: it covers
  *  every campus. */
 export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Promise<void> {
   const rows = await getSettings(db, [PORTUGUESE_SPLIT_KEY, LOCALE_ENABLED_KEY]);
@@ -74,6 +82,10 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
         db.prepare(`UPDATE ${table} SET locale = 'pt-BR' WHERE locale = 'pt'
           AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE ${keys.map((key) => `b.${key} = ${table}.${key}`).join(' AND ')} AND b.locale = 'pt-BR')
           AND ${PENDING}`)),
+      ...LANGUAGE_DOCUMENTS.map(([table, column, condition]) =>
+        db.prepare(`UPDATE ${table} SET ${column} = replace(${column}, '"pt":', '"pt-BR":')
+          WHERE ${condition} AND replace(${column}, '"pt":', '') <> ${column}
+            AND replace(${column}, '"pt-BR":', '') = ${column} AND ${PENDING}`)),
     ]),
     db.prepare(`UPDATE settings SET value = 'done' WHERE key = '${PORTUGUESE_SPLIT_KEY}'`),
   ]);

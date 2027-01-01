@@ -7,15 +7,19 @@
 --
 -- The settings row `locale.portuguese_split` makes that happen only once. It is
 -- `migrating_*` while this file runs and ends as
---   catch_up  the site offered Portuguese: the first request of the new version moves rows
---             that the previous version still stored as `pt` in between, then sets `done`
---             (src/lib/portugueseSplit.ts);
+--   catch_up  the site offered Portuguese, or has it in a page or menu: the first request of
+--             the new version moves page layouts and menus, and rows that the previous version
+--             still stored as `pt` in between, then sets `done` (src/lib/portugueseSplit.ts);
 --   done      nothing is left to move.
 -- Every statement below checks it, so running this file again changes nothing, also when the
 -- site has stored European `pt` text since.
 --
 -- Where a `pt-BR` value already exists beside the `pt` one, it stays and so does the `pt`
 -- one: nothing is overwritten or deleted.
+--
+-- Page layouts and menus wait for that first request because the previous version refuses a
+-- whole layout or menu with a language it does not know: pages would be empty in every
+-- language until the deployment.
 --
 -- Three tables keep `pt`, because their rows cannot change once written (triggers refuse it,
 -- and a digest covers the language): identity_giving_checkout_continuations,
@@ -28,6 +32,12 @@ INSERT INTO settings (key, value)
 SELECT 'locale.portuguese_split',
   CASE WHEN EXISTS (
     SELECT 1 FROM settings e WHERE e.key = 'locale.enabled' AND replace(e.value, '"pt"', '') <> e.value
+  ) OR EXISTS (
+    SELECT 1 FROM settings n WHERE n.key = 'nav.items' AND replace(n.value, '"pt":', '') <> n.value
+  ) OR EXISTS (
+    SELECT 1 FROM campus_settings n WHERE n.key = 'nav.items' AND replace(n.value, '"pt":', '') <> n.value
+  ) OR EXISTS (
+    SELECT 1 FROM custom_pages c WHERE replace(c.layout_json, '"pt":', '') <> c.layout_json
   ) THEN 'migrating_catch_up' ELSE 'migrating_done' END
 WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = 'locale.portuguese_split');
 
@@ -105,23 +115,12 @@ UPDATE settings SET value = replace(replace(replace(replace(value, '"pt", ', '')
 WHERE key = 'locale.enabled' AND replace(value, '"pt-BR"', '') <> value
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
--- Site identity per language, and the labels of the navigation menu, for the installation and per campus.
+-- Site identity per language, for the installation and per campus.
 UPDATE settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
   AND NOT EXISTS (SELECT 1 FROM settings b WHERE b.key = settings.key || '-BR')
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 UPDATE campus_settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
   AND NOT EXISTS (SELECT 1 FROM campus_settings b WHERE b.campus_id = campus_settings.campus_id AND b.key = campus_settings.key || '-BR')
-  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
-UPDATE settings SET value = replace(value, '"pt":', '"pt-BR":')
-WHERE key = 'nav.items' AND replace(value, '"pt":', '') <> value AND replace(value, '"pt-BR":', '') = value
-  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
-UPDATE campus_settings SET value = replace(value, '"pt":', '"pt-BR":')
-WHERE key = 'nav.items' AND replace(value, '"pt":', '') <> value AND replace(value, '"pt-BR":', '') = value
-  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
-
--- Page builder texts.
-UPDATE custom_pages SET layout_json = replace(layout_json, '"pt":', '"pt-BR":')
-WHERE replace(layout_json, '"pt":', '') <> layout_json AND replace(layout_json, '"pt-BR":', '') = layout_json
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
 -- Earlier versions of content, which an editor can restore. A builder page keeps its layout as

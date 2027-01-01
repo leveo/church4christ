@@ -1567,15 +1567,17 @@ AI-assisted first version that no native speaker has checked yet.
    (`npm run db:migrate:remote`), or Supabase `migrations-supabase/0055_pt_br_locale.sql`
    (`npm run db:migrate:supabase`). There is no new setting, binding, secret, or cron trigger.
 2. **Deploy right after the migration.** Until then the older code does not know `pt-BR`: it hides Portuguese, sends `/pt/`
-   addresses to the default language and can show the standard menu instead of your own one. It deletes nothing.
+   addresses to the default language. Other languages, pages and menus work as before. It deletes nothing.
    Nobody should edit content, settings or the menu in this time.
 3. After the deployment, reload admin pages that were open, before you save anything in them.
 4. Check **Settings → Languages**, the menu, the home page under `/pt-BR/`, and one saved email template.
 
-**What the migration moves from `pt` to `pt-BR`.** The enabled languages and the default, the church's name, tagline and service times,
+**What moves from `pt` to `pt-BR`.** The enabled languages and the default, the church's name, tagline and service times,
 menu labels, page-builder texts and their saved versions, all translated content, the language of people, registrations,
 newcomer cards, pledges, prayer sheets and testimonies, and the language in saved import mappings. Where a text exists under both codes,
 the `pt-BR` text stays in use and the `pt` text is kept beside it. Running the migration again changes nothing.
+Menus and page-builder texts move with the first request after the deployment, because the older code cannot read a page
+that names `pt-BR`.
 
 Three tables with sign-in and payment steps in progress may not be changed afterwards. Their rows keep `pt`, and the site reads them as Brazilian
 Portuguese while only that one is on.
@@ -1597,8 +1599,9 @@ Brazilian members write `pt-BR`. Do not change `pt` in the `church.config.json` 
 already runs: they only record the first setup. If you saved onboarding answers with Portuguese but have not installed yet, run
 `npm run onboard` again and choose the Portuguese you want.
 
-**Going back.** The older code runs on the migrated database, but without Portuguese: it does not know `pt-BR`. Do not save
-language settings or the menu there. Going forward again then brings everything back. To run the older version with Portuguese, restore the backup from before the migration.
+**Going back.** The older code does not know `pt-BR`. It runs on the migrated database without Portuguese, and **shows page-builder
+pages with a Portuguese text empty, in every language**; a menu with Portuguese labels is replaced by the standard one. Do not save
+pages, the menu or language settings there: that would replace them with what the older code shows. Going forward again then brings everything back. To run the older version with Portuguese, restore the backup from before the migration.
 
 ### Sign-ups to check
 

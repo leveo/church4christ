@@ -3025,7 +3025,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "admin.children.pickup.onHint": "As famílias recebem um código para buscar a criança, e a saída de cada criança é feita com esse código ou pela equipe.",
   "admin.children.pickup.off": "Somente check-in",
   "admin.children.pickup.offHint": "O totem registra apenas quem fez o check-in. Não há código para buscar a criança nem saída. Este site não confere quem busca a criança: a sua igreja entrega as crianças do seu próprio jeito.",
-  "admin.children.pickup.codes": "Códigos para buscar crianças entregues e ainda não usados: {count}. Se você continuar, o totem não os aceitará mais. Por pelo menos 12 horas após o check-in, a aba Hoje mostra esses códigos para a equipe conferir pessoalmente.",
+  "admin.children.pickup.codes": "Códigos já entregues para buscar crianças e ainda não usados: {count}. Se você continuar, o totem não os aceitará mais. Por pelo menos 12 horas após o check-in, a aba Hoje mostra esses códigos para a equipe conferir pessoalmente.",
   "admin.children.pickup.confirm": "Parar de registrar a retirada",
   "admin.children.kiosk.heading": "Link do totem",
   "admin.children.kiosk.url": "URL do totem",

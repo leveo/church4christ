@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { afterAll, describe } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { portugueseSplitSuite, type SplitDb } from '../helpers/portugueseSplit';
 import { hasPg, pgClient, resetSchema } from './helpers';
 
@@ -39,4 +39,19 @@ describe.skipIf(!hasPg)('Portuguese split on PostgreSQL (0055)', () => {
     seeded: () => open(['dev-seed', 'giving-seed', 'registration-seed', 'portal-seed']),
     empty: () => open([]),
   });
+
+  it('moves the language of many people in one transaction, and nothing else about them', async () => {
+    const db = await open([]);
+    // Writing people takes a lock per person as well, so the test adds them in parts.
+    for (let from = 1; from < 20_000; from += 2000) {
+      await db.exec(`INSERT INTO people (display_name, email, role, lang)
+        SELECT 'Membro ' || g, 'membro' || g || '@example.test', 'member', 'pt' FROM generate_series(${from}, ${from + 1999}) g`);
+      await db.exec(`UPDATE identity_person_canonical_keys
+        SET normalized_name_key = 'x', legacy_email_key = source_email, normalization_version = 1, is_current = 1 WHERE is_current = 0`);
+    }
+    await db.migrate();
+    expect(await db.rows("SELECT COUNT(*)::int AS n FROM people WHERE lang = 'pt-BR'")).toEqual([{ n: 20000 }]);
+    expect(await db.rows('SELECT COUNT(*)::int AS n FROM identity_person_canonical_keys WHERE is_current = 1')).toEqual([{ n: 20000 }]);
+    expect(await db.rows(`SELECT COUNT(*)::int AS n FROM pg_trigger WHERE tgrelid = 'people'::regclass AND tgenabled = 'D'`)).toEqual([{ n: 0 }]);
+  }, 60_000);
 });
