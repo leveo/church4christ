@@ -32,6 +32,9 @@ import {
   type PrayerItem,
   type PrayerScope,
 } from '../../../lib/prayerDb';
+import { campusesWithModule } from '../../../lib/campusDb';
+import { campusIdForDatabase, scopeDatabase } from '../../../lib/campusScope';
+import { CampusRequiredError, staffCampus } from '../../../lib/staffCampus';
 import { listGroupsForPerson } from '../../../lib/groupDb';
 import { listRegistrationsForPerson } from '../../../lib/regDb';
 import { badge, badgeActive, badgeInactive, badgeScheduled, btn, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../../lib/adminUi';
@@ -57,6 +60,16 @@ const TABS: readonly PrayerTab[] = registration ? ALL_TABS : ALL_TABS.filter((tb
 const tabOf = (v: FormDataEntryValue | null): PrayerTab =>
   (TABS as readonly string[]).includes(String(v ?? '')) ? (v as PrayerTab) : 'church';
 
+// Under All campuses (super administrators only) a church prayer needs one campus, unless only
+// one is active. Groups and events have their own; a private prayer needs none.
+const target = await staffCampus(db);
+const campusChoices = target.choices && await campusesWithModule(db, target.choices, 'portal');
+
+// What was typed, when nothing was saved because of the campus. The form shows it again.
+interface Typed { scope: PrayerScope; groupId: number | null; regEventId: number | null; campusId: number | null; body: string }
+let typed = null as Typed | null;
+let refusedKey = null as string | null;
+
 if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
@@ -74,8 +87,22 @@ if (Astro.request.method === 'POST') {
     if (scope === null) return fail('generic');
     const groupId = scope === 'group' ? idOf(fd.get('group_id')) : null;
     const regEventId = scope === 'event' ? idOf(fd.get('reg_event_id')) : null;
-    try {
-      await postPrayerItem(db, {
+    const campusId = idOf(fd.get('campus_id'));
+    const refuse = (key: string) => {
+      refusedKey = key;
+      typed = { scope, groupId: idOf(fd.get('group_id')), regEventId: idOf(fd.get('reg_event_id')), campusId, body: str(fd.get('body')) };
+      Astro.response.status = 409;
+    };
+    let postDb = db;
+    if (scope === 'church' && campusChoices) {
+      if (campusChoices.some((campus) => Number(campus.id) === campusId)) postDb = scopeDatabase(db, campusId);
+      else refuse('admin.chooseCampus.refused');
+    } else if (scope === 'church' && fd.has('campus_id') && campusIdForDatabase(target.db!) !== campusId) {
+      // The form was opened under All campuses, and the campus selected since is not the one it names.
+      refuse('admin.pageCampus.body');
+    }
+    if (!refusedKey) try {
+      await postPrayerItem(postDb, {
         authorPersonId: user.id,
         authorEmail: user.email,
         scope,
@@ -87,10 +114,11 @@ if (Astro.request.method === 'POST') {
       return done('posted');
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
-      return fail(msg === 'not_eligible' || msg === 'too_long' ? msg : 'generic');
+      if (!(e instanceof CampusRequiredError)) return fail(msg === 'not_eligible' || msg === 'too_long' ? msg : 'generic');
+      refuse('admin.chooseCampus.refused');
     }
   }
-  if (action === 'approve' || action === 'reject') {
+  else if (action === 'approve' || action === 'reject') {
     const itemId = idOf(fd.get('item_id'));
     if (itemId !== null) {
       try {
@@ -101,7 +129,7 @@ if (Astro.request.method === 'POST') {
     }
     return done(action === 'approve' ? 'approved' : 'rejected');
   }
-  if (action === 'delete') {
+  else if (action === 'delete') {
     const itemId = idOf(fd.get('item_id'));
     if (itemId !== null) {
       try {
@@ -112,8 +140,10 @@ if (Astro.request.method === 'POST') {
     }
     return done('deleted');
   }
-  return fail('generic');
+  else return fail('generic');
 }
+
+const shown: Typed = typed ?? { scope: 'church', groupId: null, regEventId: null, campusId: null, body: '' };
 
 // Data for the post form's selects, needed on every tab since the form is
 // always present. "Events I admin" has no existing helper (event_admins
@@ -220,6 +250,7 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
     </nav>
 
     {okKey && <p class={`mt-6 ${noticeOk}`}>{t(locale, okKey)}</p>}
+    {refusedKey && <p class={`mt-6 ${noticeErr}`} role="alert">{refusedKey === 'admin.pageCampus.body' && `${t(locale, 'admin.pageCampus.title')} `}{t(locale, refusedKey)}</p>}
     {errKey && <p class={`mt-6 ${noticeErr}`}>{t(locale, errKey)}</p>}
 
     <div class="prayer-workspace">
@@ -298,18 +329,30 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
         <label class="block">
           <span class={lab}>{t(locale, 'portal.prayer.scope')}</span>
           <select name="scope" required class={tin}>
-            <option value="church">{t(locale, 'portal.prayer.scope.church')}</option>
-            <option value="group">{t(locale, 'portal.prayer.scope.group')}</option>
-            {registration && <option value="event">{t(locale, 'portal.prayer.scope.event')}</option>}
-            <option value="private">{t(locale, 'portal.prayer.scope.private')}</option>
+            <option value="church" selected={shown.scope === 'church'}>{t(locale, 'portal.prayer.scope.church')}</option>
+            <option value="group" selected={shown.scope === 'group'}>{t(locale, 'portal.prayer.scope.group')}</option>
+            {registration && <option value="event" selected={shown.scope === 'event'}>{t(locale, 'portal.prayer.scope.event')}</option>}
+            <option value="private" selected={shown.scope === 'private'}>{t(locale, 'portal.prayer.scope.private')}</option>
           </select>
         </label>
+        {campusChoices && (
+          <label class="block">
+            <span class={lab}>{t(locale, 'admin.campuses.campus')}</span>
+            <select name="campus_id" class={tin} aria-describedby="prayer-campus-hint">
+              <option value="">{t(locale, 'portal.prayer.campusNone')}</option>
+              {campusChoices.map((campus) => (
+                <option value={campus.id} selected={Number(campus.id) === shown.campusId}>{campus.name}</option>
+              ))}
+            </select>
+            <span class="mt-1 block text-xs text-ink-muted" id="prayer-campus-hint">{t(locale, 'portal.prayer.campusHint')}</span>
+          </label>
+        )}
         <label class="block">
           <span class={lab}>{t(locale, 'portal.prayer.group')}</span>
           <select name="group_id" class={tin}>
             <option value="">{t(locale, 'portal.prayer.groupNone')}</option>
             {myGroups.map((g) => (
-              <option value={g.id}>{g.name}</option>
+              <option value={g.id} selected={Number(g.id) === shown.groupId}>{g.name}</option>
             ))}
           </select>
         </label>
@@ -319,14 +362,14 @@ const errKey = errParam ? (ERR_MSG[errParam] ?? null) : null;
             <select name="reg_event_id" class={tin}>
               <option value="">{t(locale, 'portal.prayer.eventNone')}</option>
               {eventOptionsList.map(([id, title]) => (
-                <option value={id}>{title}</option>
+                <option value={id} selected={Number(id) === shown.regEventId}>{title}</option>
               ))}
             </select>
           </label>
         )}
         <label class="block">
           <span class={lab}>{t(locale, 'portal.prayer.body')}</span>
-          <textarea name="body" required maxlength="2000" rows="4" class={tin} />
+          <textarea name="body" required maxlength="2000" rows="4" class={tin} set:text={shown.body} />
         </label>
         <div>
           <button type="submit" class={btn}>

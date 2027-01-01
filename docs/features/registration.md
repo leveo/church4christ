@@ -601,7 +601,9 @@ available on D1 too, once Registration is enabled. A person who is an event admi
 merged away into another person in the identity merge tool. The tool reports it as a conflict.
 
 Event admins are separate from the roles in **Access to this event**. An event admin approves
-prayer requests for the event. It does not open the event's roster or check-in desk.
+prayer requests for the event. It does not open the event's roster or check-in desk. With several campuses, an event
+admin belongs to the campus of the event, also when added under **All campuses**. To work there, the person must be an active member of that campus
+(**Admin → Campuses**) or a super administrator.
 
 ### Rooms, tables, and small groups
 

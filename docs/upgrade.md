@@ -1580,14 +1580,27 @@ Cards that already use it keep it. The campus number itself no longer has any ef
 
 ### New groups and prayers
 
-**Who should check.** Churches with several campuses that use Groups or the prayer wall of the member portal, if a super administrator worked while **All campuses** was
+**Who should check.** Churches with several campuses that use Groups, Registration or the prayers of the member portal (**My Portal → Prayer**), if a super administrator worked while **All campuses** was
 selected. Churches that always had one campus have nothing to do. There is no database migration, and the upgrade changes no
 existing record.
 
 **What changes.** While **All campuses** is selected and more than one campus is active, **Admin → Groups** asks for one campus
 before a new group is entered. Before, the group was stored in the main campus. A group that exists is edited in its own campus, as before.
-A prayer for a group or a registration event on the prayer wall is stored in the campus of that group or event. Before, one posted
-under **All campuses** was stored in the main campus, so people in another campus did not see it.
+The campus buttons there, and on the other staff pages that ask for a campus, leave out campuses where the feature is switched off.
+
+Prayers in the member portal:
+
+- A prayer for a group or a registration event is stored in the campus of that group or event. Before, one posted under **All campuses**
+  was stored in the main campus, so people in another campus did not see it.
+- A prayer for the whole church belongs to one campus. Under **All campuses** the form asks for it when several campuses are active; if
+  only one is active, that one is used. Before, it always went to the main campus, even to a closed one.
+- A prayer is shown in its campus also when its author is not, or no longer, an active member there. Before, such a prayer was missing from the
+  lists, and from the waiting list. **This also brings back older ones**, with the name of the author, to those who may
+  see them: approved prayers in the lists, and waiting ones for the leaders. Look through the **Pending** tab after the upgrade.
+- Authors see and can delete their private prayers whichever campus is selected. Nobody else sees them, as before.
+
+An event admin added under **All campuses** is stored in the campus of the event. Before, the entry was stored in the main campus, and
+the person could not see or approve the prayers of the event in its own campus.
 
 **Groups that were meant for another campus.** Select the main campus and look through **Admin → Groups**; no query can tell which
 ones were meant for another. If such a group has no members, join requests, events, files or prayers yet, select the
@@ -1605,7 +1618,7 @@ WHERE p.campus_id <> COALESCE(g.campus_id, e.campus_id) AND p.deleted_at IS NULL
 ORDER BY p.id;
 ```
 
-If it returns nothing, you are done. Otherwise [make a backup](#2-back-up-before-staging-and-production), install the upgrade and
+If it returns nothing, no prayer needs the correction. Otherwise [make a backup](#2-back-up-before-staging-and-production), install the upgrade and
 run the correction. Approved prayers then appear for the people of the group or event, and waiting ones for its leaders. Running it again
 changes nothing:
 
@@ -1616,3 +1629,29 @@ WHERE reg_event_id IS NOT NULL AND campus_id <> (SELECT e.campus_id FROM reg_eve
 UPDATE prayer_items SET campus_id = (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id)
 WHERE group_id IS NOT NULL AND campus_id <> (SELECT g.campus_id FROM groups g WHERE g.id = prayer_items.group_id);
 ```
+
+No query can tell for which campus an older prayer for the whole church was meant. If one is missing in a campus, select that campus and
+post it again.
+
+**Event admins.** This query lists the entries stored in another campus than their event. It only reads (D1 and PostgreSQL):
+
+```sql
+-- find-event-admins
+SELECT a.id, a.reg_event_id AS event_id, a.person_id, p.display_name AS name, a.campus_id AS stored_campus, e.campus_id AS right_campus
+FROM event_admins a JOIN reg_events e ON e.id = a.reg_event_id JOIN people p ON p.id = a.person_id
+WHERE a.campus_id <> e.campus_id
+ORDER BY a.id;
+```
+
+If it returns nothing, no entry needs the correction. Otherwise read the list first: after the correction these people can read and approve the prayers of the event in
+its campus. Remove anybody who should not on the page of the event under **All campuses**. Then make a backup, install the upgrade and
+run the correction. Running it again changes nothing:
+
+```sql
+-- correct-event-admins
+UPDATE event_admins SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = event_admins.reg_event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = event_admins.reg_event_id);
+```
+
+Only a super administrator can select a campus without belonging to it. Any other event admin must also be an active member of the campus of
+the event; add them under **Admin → Campuses**.

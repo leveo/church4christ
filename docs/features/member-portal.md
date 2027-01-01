@@ -155,6 +155,12 @@ see only pending requests inside their authority: a group administrator cannot m
 another group, an event administrator cannot moderate another event, and a limited admin
 does not gain church-wide prayer access merely by having an admin role.
 
+**With several campuses**, every prayer belongs to one campus and is shown only there. A group or event prayer takes the campus of its
+group or event. A church prayer goes to the selected campus; a super administrator who works under **All campuses** chooses one in the form,
+unless only one is active. If the choice is missing, nothing is saved and the form keeps what was typed. The prayer and the
+name of its author are shown to the people above even if the author is not a member of that campus. Authors see their
+private prayers under **Mine** whichever campus is selected.
+
 This scoped portal prayer flow is separate from the public Prayer Wall intake module and
 its admin board.
 
