@@ -1,10 +1,11 @@
 // With "All campuses" selected the database is not scoped to a campus. What is stored for a registration still belongs to the campus of
 // its event. Run against D1 (test/regOffice.d1.test.ts) and Postgres (test/pg/regOffice.pg.test.ts), unscoped and scoped.
 import { beforeAll, describe, expect, it } from 'vitest';
+import upgradeGuide from '../../docs/upgrade.md?raw';
 import type { AppDb } from '../../src/lib/appDb';
 import { scopeDatabase } from '../../src/lib/campusScope';
 import { adminAddPerson, adminCreateRegistration, adminUpdateRegistration } from '../../src/lib/regAdmin';
-import { createRegistration, saveEvent, waitlistPromotion } from '../../src/lib/regDb';
+import { cloneEvent, createFromTemplate, createRegistration, saveAsTemplate, saveEvent, saveEventForm, saveQuestions, waitlistPromotion } from '../../src/lib/regDb';
 import { updateRegistrationSelf } from '../../src/lib/regManage';
 import { tsAt } from './regOfficeCases';
 
@@ -40,6 +41,70 @@ export function defineRegAllCampusesCases(label: string, getDb: () => AppDb): vo
       expect([late.status, later.status]).toEqual(['waitlist', 'waitlist']);
       const results = await db.batch([db.prepare("UPDATE registrations SET status = 'cancelled' WHERE id = ?1").bind(first.id), ...promotion.statements]);
       expect(promotion.promoted(results)).toEqual([late.id]);
+    });
+
+    const FORM = { questions: [
+      { key: 'a', type: 'select', labels: { en: 'Size' }, options: [{ key: 's', labels: { en: 'Small' } }, { key: 'l', labels: { en: 'Large' } }] },
+      { key: 'b', type: 'text', labels: { en: 'Why large' }, condition: { q: 'a', op: 'eq', value: 'l' } },
+    ], tickets: [{ labels: { en: 'Adult' } }] };
+    /** The campus of each row of an event form, by table. */
+    async function formCampuses(eventId: number) {
+      const found: Record<string, number[]> = {};
+      for (const [table, where] of [['reg_events', 'id = ?1'], ['reg_event_i18n', 'event_id = ?1'], ['reg_questions', 'event_id = ?1'], ['reg_ticket_types', 'event_id = ?1'],
+        ['reg_question_i18n', 'question_id IN (SELECT id FROM reg_questions WHERE event_id = ?1)'], ['reg_ticket_type_i18n', 'ticket_type_id IN (SELECT id FROM reg_ticket_types WHERE event_id = ?1)']]) {
+        found[table] = (await getDb().prepare(`SELECT campus_id FROM ${table} WHERE ${where}`).bind(eventId).all<{ campus_id: number }>()).results.map((row) => Number(row.campus_id));
+      }
+      return found;
+    }
+    async function westForm() {
+      const db = getDb(); const eventId = await saveEvent(db, { title_en: 'West Camp', starts_at: tsAt(30 * 24 * 3600_000), active: 1 });
+      await db.prepare(`UPDATE reg_event_i18n SET campus_id = ${CAMPUS} WHERE event_id = ?1`).bind(eventId).run();
+      await db.prepare(`UPDATE reg_events SET campus_id = ${CAMPUS} WHERE id = ?1`).bind(eventId).run();
+      return eventId;
+    }
+    const inWest = { reg_events: every(1), reg_event_i18n: every(1), reg_questions: every(2), reg_ticket_types: every(1), reg_question_i18n: every(2), reg_ticket_type_i18n: every(1) };
+
+    for (const [mode, handle] of [['all campuses', getDb], ['the campus', () => scopeDatabase(getDb(), CAMPUS)]] as const) {
+      it(`stores the form of an event, its texts and its copies in the campus of the event (${mode})`, async () => {
+        const eventId = await westForm();
+        expect(await saveEventForm(handle(), eventId, FORM)).toEqual({ ok: true });
+        await saveEvent(handle(), { id: eventId, title_en: 'West Camp', title_zh: '西区营会', starts_at: tsAt(30 * 24 * 3600_000), active: 1 });
+        expect(await formCampuses(eventId)).toEqual({ ...inWest, reg_event_i18n: every(2) });
+        const template = await saveAsTemplate(handle(), eventId);
+        for (const copy of [template, await cloneEvent(handle(), eventId), await createFromTemplate(handle(), template)]) expect(await formCampuses(copy)).toEqual({ ...inWest, reg_event_i18n: every(2) });
+        await saveQuestions(handle(), eventId, [{ sort: 0, type: 'text', required: 0, label_en: 'Only one' }]);
+        expect(await formCampuses(eventId)).toMatchObject({ reg_questions: every(1), reg_question_i18n: every(1) });
+      });
+    }
+
+    it('corrects earlier event forms with the statements of the upgrade notes, and a second run changes nothing', async () => {
+      const db = getDb(); const eventId = await westForm(); const other = await westForm();
+      for (const id of [eventId, other]) expect(await saveEventForm(scopeDatabase(db, CAMPUS), id, FORM)).toEqual({ ok: true });
+      // As it was stored before: one question of two and its text, the ticket type and its text, and a translation, under the main campus.
+      const misplace = async () => {
+        await db.prepare("UPDATE reg_questions SET campus_id = 1 WHERE event_id = ?1 AND sort = 1").bind(eventId).run();
+        await db.prepare('UPDATE reg_question_i18n SET campus_id = 1 WHERE question_id IN (SELECT id FROM reg_questions WHERE event_id = ?1 AND sort = 1)').bind(eventId).run();
+        await db.prepare('UPDATE reg_ticket_types SET campus_id = 1 WHERE event_id = ?1').bind(eventId).run();
+        await db.prepare('UPDATE reg_ticket_type_i18n SET campus_id = 1 WHERE ticket_type_id IN (SELECT id FROM reg_ticket_types WHERE event_id = ?1)').bind(eventId).run();
+        await db.prepare('UPDATE reg_event_i18n SET campus_id = 1 WHERE event_id = ?1').bind(eventId).run();
+      };
+      await misplace();
+      const guide = (name: string) => new RegExp(`-- ${name}\\s+([\\s\\S]*?)\`\`\``).exec(upgradeGuide)![1].split(';').map((part) => part.trim()).filter(Boolean);
+      const check = async () => Object.fromEntries(Object.entries((await db.prepare(guide('check-event-form-campus')[0]).first<Record<string, unknown>>())!).map(([name, count]) => [name, Number(count)]));
+      const listed = async () => (await db.prepare(guide('list-event-forms-to-check')[0]).all<{ event_id: number }>()).results.map((row) => Number(row.event_id));
+      const tables = ['reg_events', 'reg_event_i18n', 'reg_questions', 'reg_question_i18n', 'reg_ticket_types', 'reg_ticket_type_i18n'];
+      const stored = () => Promise.all(tables.map(async (table) => (await db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()).results));
+      const counts = await check(); for (const [name, count] of Object.entries(counts)) expect(count, name).toBeGreaterThan(0);
+      expect(await listed()).toContain(eventId); expect(await listed()).not.toContain(other);
+      const correction = guide('correct-event-form-campus'); expect(correction).toHaveLength(5);
+      const run = async () => { for (const statement of correction) await db.prepare(statement).run(); };
+      await run();
+      expect(await formCampuses(eventId)).toEqual(inWest); expect(Object.values(await check())).toEqual([0, 0, 0, 0, 0]); expect(await listed()).toEqual([]);
+      const corrected = await stored(); await run(); expect(await stored()).toEqual(corrected);
+      // A question that the campus added again in the meantime stays, next to the one that was hidden.
+      await misplace();
+      await db.prepare(`INSERT INTO reg_questions (campus_id, event_id, type, required, sort, scope) VALUES (${CAMPUS}, ?1, 'text', 0, 1, 'registration')`).bind(eventId).run();
+      await run(); expect((await formCampuses(eventId)).reg_questions).toEqual(every(3)); expect(Object.values(await check())).toEqual([0, 0, 0, 0, 0]);
     });
 
     for (const [mode, handle] of [['all campuses', getDb], ['the campus', () => scopeDatabase(getDb(), CAMPUS)]] as const) {

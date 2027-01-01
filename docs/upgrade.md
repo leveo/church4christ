@@ -1765,6 +1765,56 @@ SELECT COUNT(*) AS payment_requests FROM church_private.stripe_checkout_requests
 Private links and the images of QR codes in emails from before the upgrade name the main campus, and no longer open after the correction.
 **Resend confirmation** in the detail panel of the registration sends these people an email with a new link and a new QR code.
 
+**Event forms of several campuses.** Until this version, texts, questions and ticket types that staff added to an event of another
+campus with **All campuses** selected were stored under the main campus. Visitors and staff of the campus of the event did not see
+them. They are now stored in the campus of the event. Correct the earlier ones **right after the upgrade, before anybody edits an
+event form with All campuses selected** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and
+[make a backup](#2-back-up-before-staging-and-production). This query only reads, and counts what is in another campus than its event:
+
+```sql
+-- check-event-form-campus
+SELECT
+  (SELECT COUNT(*) FROM reg_event_i18n x JOIN reg_events e ON e.id = x.event_id WHERE x.campus_id <> e.campus_id) AS event_texts,
+  (SELECT COUNT(*) FROM reg_questions x JOIN reg_events e ON e.id = x.event_id WHERE x.campus_id <> e.campus_id) AS questions,
+  (SELECT COUNT(*) FROM reg_ticket_types x JOIN reg_events e ON e.id = x.event_id WHERE x.campus_id <> e.campus_id) AS ticket_types,
+  (SELECT COUNT(*) FROM reg_question_i18n x JOIN reg_questions q ON q.id = x.question_id JOIN reg_events e ON e.id = q.event_id WHERE x.campus_id <> e.campus_id) AS question_texts,
+  (SELECT COUNT(*) FROM reg_ticket_type_i18n x JOIN reg_ticket_types k ON k.id = x.ticket_type_id JOIN reg_events e ON e.id = k.event_id WHERE x.campus_id <> e.campus_id) AS ticket_texts;
+```
+
+If every number is 0, you are done. Otherwise list the events first, so that you know which forms to look through afterwards:
+
+```sql
+-- list-event-forms-to-check
+SELECT e.id AS event_id, e.campus_id, e.starts_at FROM reg_events e
+WHERE EXISTS (SELECT 1 FROM reg_event_i18n x WHERE x.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_questions x WHERE x.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_ticket_types x WHERE x.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_question_i18n x JOIN reg_questions q ON q.id = x.question_id WHERE q.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_ticket_type_i18n x JOIN reg_ticket_types k ON k.id = x.ticket_type_id WHERE k.event_id = e.id AND x.campus_id <> e.campus_id)
+ORDER BY e.starts_at, e.id;
+```
+
+Then run the correction. It changes only the campus number, and running it again changes nothing. On PostgreSQL, put `BEGIN;` before it
+and `COMMIT;` after it. If it stops before its end, run all of it again:
+
+```sql
+-- correct-event-form-campus
+UPDATE reg_question_i18n SET campus_id = (SELECT e.campus_id FROM reg_questions q JOIN reg_events e ON e.id = q.event_id WHERE q.id = reg_question_i18n.question_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_questions q JOIN reg_events e ON e.id = q.event_id WHERE q.id = reg_question_i18n.question_id);
+UPDATE reg_ticket_type_i18n SET campus_id = (SELECT e.campus_id FROM reg_ticket_types k JOIN reg_events e ON e.id = k.event_id WHERE k.id = reg_ticket_type_i18n.ticket_type_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_ticket_types k JOIN reg_events e ON e.id = k.event_id WHERE k.id = reg_ticket_type_i18n.ticket_type_id);
+UPDATE reg_questions SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_questions.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_questions.event_id);
+UPDATE reg_ticket_types SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_ticket_types.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_ticket_types.event_id);
+UPDATE reg_event_i18n SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_i18n.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_i18n.event_id);
+```
+
+Run the check again: every number must be 0. Then **look through the form of each event in the list**. Questions and ticket types that were
+hidden until now appear on it. If staff of the campus added a question again because they did not see it, it is there twice: delete the one
+that you do not need. A question that appears for the first time and is required has to be answered from now on.
+
 ### Newcomer cards
 
 **Who should check.** Churches that use Newcomers. There is no database migration.

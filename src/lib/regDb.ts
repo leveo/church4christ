@@ -14,7 +14,7 @@
 // Seats: a registration holds SUM(party_size) seats while its status is pending,
 // review or confirmed (SEAT_STATUSES). A waitlist row holds nothing.
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
-import { EVERY_CAMPUS } from './campusScope';
+import { campusIdForDatabase, EVERY_CAMPUS, scopeDatabase } from './campusScope';
 import { i18nJoin, type Locale } from './db';
 import { csvCell } from './csv';
 import { toUtcSql } from './dates';
@@ -1107,6 +1107,13 @@ export async function cancelledCheckoutRelease(db: AppDb, registrationId: number
   };
 }
 
+/**
+ * A paid registration gets its private link with the confirmation mail. Until then this stands in its place, so that the daily
+ * sweep (sweepUnsentConfirmations) sends a confirmation that failed. It is no hash, so it opens nothing. Registrations that were
+ * confirmed before have neither, and are not mailed.
+ */
+const UNSENT_LINK = `COALESCE(manage_token_hash, 'unsent:' || CAST(id AS TEXT))`;
+
 export type RegistrationCheckoutAction = 'confirm' | 'cancel' | 'attach_waiting' | 'attach_open';
 export type RegistrationCheckoutTransition = 'applied' | 'converged' | 'deferred' | 'mismatch';
 
@@ -1143,6 +1150,7 @@ export async function applyRegistrationCheckoutSession(
            stripe_checkout_session_id = ?2,
            payment_method = 'stripe',
            stripe_payment_intent_id = CASE WHEN ?1 = 'confirmed' THEN ?3 ELSE stripe_payment_intent_id END,
+           manage_token_hash = CASE WHEN ?1 = 'confirmed' THEN ${UNSENT_LINK} ELSE manage_token_hash END,
            cancelled_at = CASE WHEN ?1 = 'cancelled' THEN datetime('now') ELSE cancelled_at END,
            version = version + 1,
            updated_at = datetime('now')
@@ -1281,6 +1289,7 @@ export async function applyClaimedRegistrationCheckoutSession(
          SET status=?1,stripe_checkout_session_id=?2,payment_method='stripe',
              cancelled_at=CASE WHEN ?1='cancelled' THEN datetime('now') ELSE cancelled_at END,
              stripe_payment_intent_id=CASE WHEN ?1='confirmed' THEN ?3 ELSE stripe_payment_intent_id END,
+             manage_token_hash=CASE WHEN ?1='confirmed' THEN ${UNSENT_LINK} ELSE manage_token_hash END,
              version=version+1,updated_at=datetime('now')
          WHERE r.id=?4 AND r.status='pending' AND r.amount_cents=?5 AND r.currency=?6
            AND (r.stripe_checkout_session_id IS NULL OR r.stripe_checkout_session_id=?2)
@@ -1556,6 +1565,7 @@ export interface WaitlistPromotion {
  * campus were stored under the main one. The ids are for the emails only, not for a page.
  * A promotion clears confirmation_sent_at: the waitlist mail is not the news that there is a place. So when the immediate
  * mail (sendPromoted) is not sent, the daily sweep (sweepUnsentConfirmations) sends it.
+ * Nobody moves up when the event is over.
  * `exclude`: registrations staff just moved to the waitlist, which must not be promoted straight back.
  * `guard`: a SQL predicate that says that the release happened.
  */
@@ -1583,6 +1593,7 @@ export async function waitlistPromotion(db: AppDb, eventId: number, opts: { excl
            AND EXISTS (
              SELECT 1 FROM reg_events e
              WHERE e.id = ?2
+               AND COALESCE(e.ends_at, e.starts_at) > datetime('now')
                AND (e.capacity IS NULL
                     OR ${seatsTakenSql('e.id')} + registrations.party_size <= e.capacity)
            )
@@ -1888,6 +1899,7 @@ export async function saveEvent(db: AppDb, input: RegEventSaveInput): Promise<nu
       .run();
     if (result.meta.changes === 0) throw new Error('event_not_found');
     eventId = input.id;
+    db = await inEventCampus(db, eventId);
   } else {
     const created = await db
       .prepare(
@@ -2009,6 +2021,13 @@ export async function saveAsTemplate(db: AppDb, id: number): Promise<number> {
   return copyEvent(db, id, { template: true, source: 'event' });
 }
 
+/** With all campuses selected: what belongs to an existing event is read and stored in the campus of the event. */
+async function inEventCampus(db: AppDb, eventId: number): Promise<AppDb> {
+  if (campusIdForDatabase(db) !== null) return db;
+  const campus = await db.prepare(`SELECT campus_id FROM reg_events WHERE id = ?1`).bind(eventId).first<number>('campus_id');
+  return campus === null ? db : scopeDatabase(db, campus);
+}
+
 /** A new regular (inactive) event from a template. Throws 'template_not_found' for anything else. */
 export async function createFromTemplate(db: AppDb, templateId: number): Promise<number> {
   return copyEvent(db, templateId, { template: false, source: 'template' });
@@ -2025,6 +2044,7 @@ async function copyEvent(
   id: number,
   mode: { template: boolean; source?: 'event' | 'template' },
 ): Promise<number> {
+  db = await inEventCampus(db, id);
   const source = await db.prepare(`SELECT is_template FROM reg_events WHERE id = ?1`).bind(id).first<{ is_template: number }>();
   if (!source) throw new Error(mode.source === 'template' ? 'template_not_found' : 'event_not_found');
   if (mode.source === 'template' && source.is_template !== 1) throw new Error('template_not_found');
@@ -2168,6 +2188,7 @@ export async function saveQuestions(
   questions: RegQuestionSaveInput[],
   opts: { defaultLocale?: Locale } = {},
 ): Promise<void> {
+  db = await inEventCampus(db, eventId);
   const defaultLocale = opts.defaultLocale ?? getRuntimeDefaultLocale();
   const labelsOf = (q: RegQuestionSaveInput): Map<Locale, string> => {
     const merged: Partial<Record<Locale, string>> = {};
@@ -2386,6 +2407,7 @@ export async function saveEventForm(
   payload: unknown,
   opts: { backend?: DbBackend; defaultLocale?: Locale } = {},
 ): Promise<SaveEventFormResult> {
+  db = await inEventCampus(db, eventId);
   const defaultLocale = opts.defaultLocale ?? getRuntimeDefaultLocale();
   const errors: FormError[] = [];
   const event = await db.prepare(`SELECT id, requires_approval FROM reg_events WHERE id = ?1`).bind(eventId).first<{ id: number; requires_approval: number }>();
