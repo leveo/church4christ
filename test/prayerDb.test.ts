@@ -220,6 +220,17 @@ describe('postPrayerItem', () => {
     expect(await statusOf(id)).toBe('pending');
   });
 
+  it('event: a registration linked to somebody else gives no access through its address', async () => {
+    await seedEvent(20, 'Retreat');
+    await register(20, 3, 'p4@example.com');
+    await insertPrayer({ author: 3, scope: 'event', event_id: 20, status: 'approved' });
+    await expect(
+      postPrayerItem(env.DB, { authorPersonId: 4, authorEmail: 'p4@example.com', scope: 'event', regEventId: 20, body: 'nope' }),
+    ).rejects.toThrow('not_eligible');
+    expect(await listEventPrayersForPerson(env.DB, 4, 'p4@example.com', 'en')).toEqual([]);
+    expect(await listEventPrayersForPerson(env.DB, 3, 'p3@example.com', 'en')).toHaveLength(1);
+  });
+
   it('event: an event admin (not registered) may post', async () => {
     await seedEvent(20, 'Retreat');
     await addEventAdmin(env.DB, 20, 5);

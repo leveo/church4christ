@@ -113,7 +113,8 @@ its records and R2 objects.
 
 ### Follow events, serving, the calendar, and giving
 
-**My Events** lists the member's existing registration records. When the separate
+**My Events** lists the member's existing registration records: those linked to the member, and those
+without a linked person that carry the address of the account. When the separate
 Registration module is enabled, it also shows events currently open for registration
 and links to the public registration flow. Each registration opens a page where the member can
 see who is registered and, while the event is open and the church allows changes, edit names
@@ -143,7 +144,7 @@ A member chooses one of four scopes when posting:
   moderation queue and appears to portal members after approval.
 - **Group** — only an active member of that group can post or read approved requests;
   that group's administrators or a full site administrator moderate it.
-- **Event** — registrants and designated event administrators can post or read approved
+- **Event** — registrants (by the same rule as **My Events**) and designated event administrators can post or read approved
   requests; event administrators or a full site administrator moderate it.
 - **Private** — it is auto-approved but visible only to its author. It never enters a
   moderation queue.

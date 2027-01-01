@@ -825,7 +825,7 @@ export function defineRegCoreCases(label: string, getDb: () => AppDb): void {
         expect((await field(r.id)).status).toBe('confirmed');
       });
 
-      it('findRegistrationForPerson uses the person-or-email ownership rule', async () => {
+      it('findRegistrationForPerson goes by the person, and by the email only without one', async () => {
         const id = await newEvent();
         const r = await register(id, { email: 'Owner@Example.com' });
         expect(await findRegistrationForPerson(getDb(), r.id, 0, 'owner@example.com')).toEqual({ id: r.id, event_id: id, locale: null });
@@ -833,6 +833,11 @@ export function defineRegCoreCases(label: string, getDb: () => AppDb): void {
         const mine = await register(id, { personId: null, email: 'p@example.com' });
         await getDb().prepare(`UPDATE registrations SET status = 'cancelled' WHERE id = ?1`).bind(mine.id).run();
         expect((await findRegistrationForPerson(getDb(), mine.id, 0, 'p@example.com'))?.id).toBe(mine.id);
+        // Linked: only the person, whatever the address says.
+        const linked = await register(id, { personId: await makePerson('Linked'), email: 'shared@example.com' });
+        const owner = (await getDb().prepare(`SELECT person_id FROM registrations WHERE id = ?1`).bind(linked.id).first<{ person_id: number }>())!.person_id;
+        expect(await findRegistrationForPerson(getDb(), linked.id, 0, 'shared@example.com')).toBeNull();
+        expect((await findRegistrationForPerson(getDb(), linked.id, owner, 'other@example.com'))?.id).toBe(linked.id);
       });
 
       it('restrictAttendeePersons keeps only the contact and live household members', async () => {

@@ -113,7 +113,7 @@ describe('listRegistrationsForPerson', () => {
     await env.DB.prepare(`INSERT INTO reg_event_i18n (event_id, locale, title) VALUES (?, 'en', ?)`).bind(id, title).run();
   }
 
-  it('matches by person_id, by case-insensitive email, excludes cancelled and other people', async () => {
+  it('matches by person_id, by email only without a person, excludes cancelled and other people', async () => {
     await seedEvent(1, 'Retreat', '2026-09-01 09:00:00');
     await seedEvent(2, 'Picnic', '2026-08-01 09:00:00');
     await seedEvent(3, 'Gala', '2026-10-01 09:00:00');
@@ -144,6 +144,14 @@ describe('listRegistrationsForPerson', () => {
       .prepare(
         `INSERT INTO registrations (event_id, person_id, name, email, status, amount_cents, currency, submission_key)
          VALUES (1, 2, 'Person 2', 'p2@example.com', 'confirmed', 1000, 'usd', 'fixture-4')`,
+      )
+      .run();
+
+    // linked to somebody else, with this account's address - excluded.
+    await env.DB
+      .prepare(
+        `INSERT INTO registrations (event_id, person_id, name, email, status, amount_cents, currency, submission_key)
+         VALUES (3, 2, 'Person 2', 'p1@example.com', 'confirmed', 1000, 'usd', 'fixture-5')`,
       )
       .run();
 

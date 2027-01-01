@@ -2,7 +2,7 @@
 // One of the signed-in member's own registrations: the same summary and actions as the
 // private manage link (details, QR, people, answers, edit, cancel one person or everyone,
 // calendar file), authorized by the session instead of a token. Ownership is the
-// registration's person or account email (findRegistrationForPerson); anyone else's id is
+// rule in lib/regOwner.ts (findRegistrationForPerson); anyone else's id is
 // a 404. Plain server-rendered forms, post-redirect-get on success, no JavaScript needed.
 // Owned by the `registration` module.
 import { env } from 'cloudflare:workers';
