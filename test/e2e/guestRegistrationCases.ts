@@ -305,6 +305,19 @@ export function guestRegistrationCases(postgres: boolean) {
       expect(await unstored(before)).toEqual([['Test Evening', 2, 3]]);
     });
 
+    it.each(['a known', 'an unknown'])('takes the same code of %s guest again when the questions or prices could not be read', async (who) => {
+      for (const table of ['reg_questions', 'reg_ticket_types']) {
+        const email = address('unread'); if (who === 'a known') await staffAdds(email);
+        const eventId = await newEvent(); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
+        await run(`ALTER TABLE ${table} RENAME TO unread_table`);
+        try { expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting'); }
+        finally { await run(`ALTER TABLE unread_table RENAME TO ${table}`); }
+        expect(await registrations(eventId)).toHaveLength(0);
+        expect(await visitor.enter(code)).toMatch(MANAGE);
+        expect(await registrations(eventId)).toHaveLength(1);
+      }
+    });
+
     it('accepts only the code of this registration, and keeps the limit on attempts', async () => {
       const email = address('codes'); await staffAdds(email);
       const firstEvent = await newEvent(); const secondEvent = await newEvent();

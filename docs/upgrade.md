@@ -1714,10 +1714,12 @@ and the upgrade changes no record.
 
 **What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
 
-- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked.
+- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked, except a guest whose address
+  the church already had.
 - A registration without a linked person is shown to a member if the account has had its address, confirmed and
   without a break, since before the registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
-  of this kind.
+  of this kind. So are the registrations of guests whose address the church already had: a guest who gets an account later does not see
+  such a registration under **My events** and uses its private link.
 - A declined registration no longer counts for the event prayers.
 
 Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.

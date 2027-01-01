@@ -803,7 +803,7 @@ export type RegistrationContinuationResult = {
   registrationId?: number; manageToken?: string;
 };
 
-/** What the guest asked for, when the event still offers it unchanged; otherwise null. */
+/** What the guest asked for, when the event still offers it unchanged; otherwise null. Throws when the database could not be read. */
 async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
   const child = await db.prepare('SELECT event_id,amount_cents,currency,locale,answers_json,question_digest,checkout_request_id,party_json FROM identity_registration_continuations WHERE intent_id=?1')
     .bind(intentId).first<{ event_id: number; amount_cents: number; currency: string; locale: ContinuationLocale;
@@ -817,13 +817,11 @@ async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
     .bind(child.event_id, child.locale).first<Pick<RegEvent, 'id' | 'title' | 'price_cents' | 'currency' | 'active' | 'closes_at' | 'starts_at' | 'max_party_size'>>();
   if (!event || event.active !== 1 || (event.closes_at ?? event.starts_at) <= nowUtc(now)
     || event.currency.toLowerCase() !== child.currency) return null;
-  let questionsForParty: RegQuestion[] = [];
+  const questions = await listQuestions(db, child.locale, child.event_id);
   try {
-    const questions = await listQuestions(db, child.locale, child.event_id);
     if (await registrationQuestionDigest(questions) !== child.question_digest) return null;
     const checked = revalidateRegistrationAnswers(questions, answers);
     if (JSON.stringify(checked) !== JSON.stringify(canonicalRegistrationAnswers(answers))) return null;
-    questionsForParty = questions;
   } catch { return null; }
   let party: RegistrationContinuationParty | undefined;
   if (child.party_json !== null) {
@@ -836,13 +834,16 @@ async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
       }));
       if (attendees.length < 1 || attendees.length > event.max_party_size) throw new Error('identity_continuation_party_invalid');
       party = { phone: typeof parsed.phone === 'string' && parsed.phone !== '' ? parsed.phone : null, attendees };
-      if (!personAnswersStable(questionsForParty, party, answers)) throw new Error('identity_continuation_answers_invalid');
+      if (!personAnswersStable(questions, party, answers)) throw new Error('identity_continuation_answers_invalid');
     } catch { return null; }
   }
   // The amount was fixed at begin; it must still be what the event (or its ticket types) charges.
   let typedAmount: number | null;
   try { typedAmount = await priceTicketSelection(db, child.event_id, party?.attendees ?? [{ ticketTypeId: null }]); }
-  catch { return null; }
+  catch (error) {
+    if (error instanceof Error && error.message.startsWith('ticket_type_')) return null;
+    throw error;
+  }
   if ((typedAmount ?? (event.price_cents && event.price_cents > 0 ? event.price_cents : 0)) !== child.amount_cents) return null;
   return { child, event, answers, party, typedAmount };
 }
@@ -885,7 +886,9 @@ async function completeGuestRegistration(
     await terminalizeContinuation(db, intent, 'review', now);
     return { status: 'office' };
   }
-  const checked = await checkedRegistration(db, intent.intent_id, now);
+  let checked: Awaited<ReturnType<typeof checkedRegistration>>;
+  // A failed read says nothing about the event: the same code can be sent again.
+  try { checked = await checkedRegistration(db, intent.intent_id, now); } catch { return { status: 'waiting' }; }
   // The event closed or changed while the guest looked for the code. The code itself was right.
   if (!checked || !intent.typed_name || !intent.normalized_email) return { status: 'office' };
   const { child, answers, party } = checked;
@@ -957,7 +960,9 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
       : { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
   }
   const release = () => db.prepare(`UPDATE identity_registration_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!);
-  const checked = await checkedRegistration(db, input.intentId, input.now);
+  let checked: Awaited<ReturnType<typeof checkedRegistration>>;
+  try { checked = await checkedRegistration(db, input.intentId, input.now); }
+  catch { await release().run(); return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch }; }
   if (!checked) { await release().run(); return { status: 'invalid' }; }
   const { child, event, answers, party, typedAmount } = checked;
   const owner = await db.prepare('SELECT display_name,email FROM people WHERE id=?1 AND active=1 AND deleted_at IS NULL').bind(auth.personId).first<{ display_name: string; email: string }>();

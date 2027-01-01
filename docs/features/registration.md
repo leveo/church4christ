@@ -338,11 +338,12 @@ belongs to that person only, also when its contact address is the address of ano
 that person finds it under **My events** and in the calendar, and can use the event prayers through it. Whoever signed
 up several people keeps all of them.
 
-A registration without a linked person, such as one that staff entered, is shown to a member only if the
+A registration without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to a member only if the
 account has the same address and has had it, confirmed and without a break, since before the registration was made. For accounts from before version 1.2.0
 the site knows this only from its upgrade to 1.2.0 on. In all other cases, for example after a change
 of address or when the account is newer than the registration, the newest private link from its emails
-still opens it. A registration that staff entered without sending a confirmation has no link yet. Your team can send a new link with **Resend confirmation** in the registration's
+still opens it. So a guest whose address the church already had, and who gets an account later, does not see that
+registration under **My events** and uses the private link. A registration that staff entered without sending a confirmation has no link yet. Your team can send a new link with **Resend confirmation** in the registration's
 detail panel, as long as the registration is confirmed, on the waitlist, or waiting for approval.
 The email goes to the address on the registration. Before you correct an old address or send the link,
 check that the person who asks is really the one who registered: whoever has the link can open the registration.

@@ -24,7 +24,8 @@ than published to npm.
   [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
   the personal calendar and its feed, and the event prayers go by the linked person. A registration
-  without a linked person, such as one that staff entered, is shown to the account that had its address when it was made. A
+  without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to
+  the account that had its address when it was made. Such a guest who gets an account later does not see it there and uses the private link. A
   note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
   Whoever signed up several people keeps access to all of them, and the
   private links in emails work as before. Operator impact: no database migration and no setting; see the

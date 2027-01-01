@@ -47,7 +47,7 @@ export async function knownAddresses(db: AppDb, registrationIds: readonly number
      SELECT g.id, 'household', h.id, h.name, 1, 0, 1 FROM guests g
        JOIN contact_points c ON c.kind = 'email' AND c.normalized_value = g.email
        JOIN household_contact_links l ON l.contact_point_id = c.id AND l.campus_id = g.campus_id AND l.ended_at IS NULL
-       JOIN households h ON h.id = l.household_id AND h.deleted_at IS NULL
+       JOIN households h ON h.id = l.household_id AND h.campus_id = g.campus_id AND h.deleted_at IS NULL
      ORDER BY 1, 2 DESC, 3`,
   ).all<{ registration_id: number; kind: KnownAddress['kind']; id: number; name: string; active: number; hidden: number; here: number }>();
   for (const row of results) {
