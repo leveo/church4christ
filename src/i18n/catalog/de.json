@@ -6,7 +6,7 @@
     },
     "sermons": {
       "label": "Predigten",
-      "description": "Ein durchsuchbares Predigtarchiv veröffentlichen."
+      "description": "Ein nach Jahren geordnetes Predigtarchiv veröffentlichen."
     },
     "prayer-sheets": {
       "label": "Gebetsblätter",
@@ -194,12 +194,14 @@
     "backups": {
       "title": "Sicherungen",
       "description": "Eingerichtete Zugangsdaten beweisen nicht, dass eine nutzbare Sicherung existiert.",
-      "remediation": "Erstelle eine Sicherung, prüfe ihr geschütztes Ziel und bewahre ihre Datei .manifest.json mit ihr auf. Siehe docs/restore.md."
+      "remediation": "Erstelle eine Sicherung, prüfe ihr geschütztes Ziel und bewahre ihre Datei .manifest.json mit ihr auf. Siehe docs/restore.md.",
+      "supabaseRemediation": "Erstelle die drei eigenen Exporte von Supabase (Rollen, Schema und Daten) oder prüfe, ob dein Tarif verwaltete Sicherungen enthält, und bewahre die Exporte an einem geschützten Ort auf. Nutze auf einem anderen PostgreSQL-Server npm run backup. Siehe docs/supabase-setup.md, Abschnitt 10."
     },
     "restore-drill": {
       "title": "Wiederherstellungsübung",
       "description": "Eine Wiederherstellungsübung muss alle 90 Tage wiederholt werden.",
-      "remediation": "Stelle eine Sicherung mit npm run restore in einer leeren, isolierten Datenbank wieder her (siehe docs/restore.md), prüfe sie und bestätige dann diese Prüfung."
+      "remediation": "Stelle eine Sicherung mit npm run restore in einer leeren, isolierten Datenbank wieder her (siehe docs/restore.md), prüfe sie und bestätige dann diese Prüfung.",
+      "supabaseRemediation": "Stelle die eigenen Exporte von Supabase oder eine verwaltete Sicherung nach der Anleitung von Supabase in einem separaten Projekt wieder her und vergleiche dann die Zeilenzahlen mit dem Original. Nutze npm run restore nur für ein unterstütztes PostgreSQL-Archiv im Custom-Format und eine neue, leere Datenbank. Siehe docs/upgrade.md, Abschnitt 2, und bestätige dann diese Prüfung."
     }
   }
 }

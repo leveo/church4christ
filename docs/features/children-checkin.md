@@ -30,7 +30,7 @@ It adds two things on top of the household records your site already had:
   that guards pickup, and siblings checked in together share one code. The kiosk uses an enabled site language
   and needs no parent account or sign-in — the tablet itself
   is the trusted device.
-- **A staff console with real numbers.** A live roster of everyone checked in today, a
+- **A staff console with real numbers.** A list of today's check-ins, a
   12-week attendance chart, and simple event management (add a class, retire one,
   see who came each week) — all without leaving the browser.
 
@@ -128,8 +128,8 @@ derived from those check-ins then become lower.
 **Running the room, as an admin.** The **Dashboard** tab shows this week's check-ins (a child
 who goes to two events counts twice), a
 4-week average, how many different children came this month, and a 12-week bar chart
-of attendance so a trend (or a dip) is easy to spot. The **Today** tab is the live
-roster — every check-in today and, with **Record pickup**, its pickup code, the check-out time and a
+of attendance so a trend (or a dip) is easy to spot. The **Today** tab is the
+roster: every check-in today and, with **Record pickup**, its pickup code, the check-out time and a
 one-click staff checkout. It shows what was recorded, so a child who left without a checkout still
 looks present. Under **All campuses** the dashboard and roster include
 campuses that were switched off, so a child who is still there can be checked out. The
@@ -137,7 +137,7 @@ roster then also names the campus of each check-in.
 
 ![The admin dashboard: stat cards and the 12-week attendance chart](../images/admin/children-dashboard.png)
 
-![Today's live roster, with pickup codes and staff checkout](../images/admin/children-today.png)
+![Today's check-ins, here with pickup codes and staff checkout](../images/admin/children-today.png)
 
 **Managing events.** The **Events** tab is where you add a class or service (a name,
 and optionally which weekday it runs — leave the weekday blank for something offered
@@ -164,7 +164,7 @@ the phone keyboard for a search key rather than a return key.
 Every child already living under a household in People can walk up to the kiosk and
 check in — there is nothing separate to register. The kiosk and the admin console both
 read and write the same check-ins: the kiosk checks a child in (and, with **Record pickup**, lets a parent
-check them out with the code), while the admin console watches the room live, charts
+check them out with the code), while the admin console lists the day's check-ins, charts
 attendance, and lets staff override a checkout. A long, unguessable token in the kiosk's
 own URL is the only thing gating it — no parent sign-in — and regenerating that token
 is how a lost or stolen device gets cut off.
