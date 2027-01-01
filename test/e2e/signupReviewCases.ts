@@ -39,9 +39,9 @@ export async function waiting(options: { profile?: string; campusId?: number; na
 export const decide = async (caseId: number, action: string, profiles: number[] = [], headers?: Record<string, string>, confirm = 'yes') =>
   post(`${LIST}/${caseId}`, new URLSearchParams([['action', action], ['confirm', confirm], ...profiles.map((id) => ['profile', String(id)])]).toString(), headers ?? await session());
 /** The state of the profile that the form of the page carries. */
-export const shown = async (caseId: number) => /name="state" value="([^"]*)"/.exec(await page(`${LIST}/${caseId}`))![1];
+export const shown = async (caseId: number) => /name="profile_state" value="([^"]*)"/.exec(await page(`${LIST}/${caseId}`))![1];
 export const samePerson = async (caseId: number, id: number, state?: string) => post(`${LIST}/${caseId}`,
-  new URLSearchParams({ action: 'same_person', confirm: 'yes', profile: String(id), state: state ?? await shown(caseId) }).toString(), await session());
+  new URLSearchParams({ action: 'same_person', confirm: 'yes', profile: String(id), profile_state: state ?? await shown(caseId) }).toString(), await session());
 const page = async (path: string, headers?: Record<string, string>) => {
   const response = await get(path, headers ?? await session()); const html = await response.text();
   expect(response.status, path).toBe(200);

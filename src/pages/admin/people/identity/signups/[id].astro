@@ -36,7 +36,7 @@ if (Astro.request.method === 'POST') {
       ? await putBackSignupAddress(db, { ...actor, actorEmail: user.email })
       : (SIGNUP_REVIEW_DECISIONS as readonly string[]).includes(action)
         ? await decideSignupReview(db, { ...actor, decision: action as SignupReviewDecision, profileIds: form.getAll('profile').map(Number),
-          profileState: String(form.get('state') ?? '') })
+          profileState: String(form.get('profile_state') ?? '') })
         : { status: 'refused' as const, reason: 'not_offered' as const };
     if (result.status === 'done') {
       let outcome = 'done';
@@ -178,7 +178,7 @@ const link = 'font-semibold text-primary hover:underline';
           </div> : confirmed && <form method="post" action={path(review.caseId)} class="mt-3 space-y-3">
             <input type="hidden" name="action" value={decision} />
             {review.profiles.map((profile) => <input type="hidden" name="profile" value={profile.id} />)}
-            {decision === 'same_person' && <input type="hidden" name="state" value={review.profiles[0].state} />}
+            {decision === 'same_person' && <input type="hidden" name="profile_state" value={review.profiles[0].state} />}
             <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required class="shrink-0" /><span>{confirmText(decision)}</span></label>
             <button type="submit" class={button(decision)}>{say(`action.${decision}`)}</button>
           </form>}

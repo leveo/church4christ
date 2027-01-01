@@ -492,7 +492,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     });
 
     it('does not call a hidden profile or an active one switched off', async () => {
-      for (const form of [{}, { provisional_source: 'group' }, { active: 1, provisional_source: 'people_import' }]) {
+      for (const form of [{}, { provisional_source: 'team_application' }, { provisional_source: 'group' }, { active: 1, provisional_source: 'people_import' }] as Record<string, string | number>[]) {
         const email = address('hidden'); await person(email, form); expect(await profileOf(await review(email))).toMatchObject({ inactive: false, blocks: [] });
       }
     });
