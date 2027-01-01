@@ -7,6 +7,7 @@ import type { AppDb } from '../../src/lib/appDb';
 import { createRespondToken } from '../../src/lib/auth';
 import { beginSignin, beginSignup } from '../../src/lib/identityAccount';
 import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { loadDict, t } from '../../src/lib/i18n';
 import { SUPPORTED_LOCALES } from '../../src/lib/locales';
@@ -222,6 +223,10 @@ export function serveResponseCases() {
       const result = await mailed((db) => sendApplicationResult(MAIL, db, Number(application), false));
       expect(result).toBe(own('/zh/my')); // Mark reads Chinese
       expect(await text(await get(result, await browser(5, 'main')))).toContain('Hill Ushers');
+      // Pages send through the database of one campus.
+      const scoped = (send: typeof sendApplicationReceived) => mailed((db) => send(MAIL, scopeDatabase(db, HILL), Number(application)));
+      expect(await scoped(sendApplicationReceived)).toBe(team);
+      expect(await scoped((mail, db, id) => sendApplicationResult(mail, db, id, true))).toBe(own('/zh/my'));
       // The page of a closed campus opens for nobody, so the link leaves it out.
       await run(`UPDATE campuses SET active = 0 WHERE id = ${HILL}`);
       try {
