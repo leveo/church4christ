@@ -249,8 +249,12 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
       // Stripe tells the site that the page was closed, and that can cancel the registration first.
       cancelledMeanwhile: async () => {
         if (!pending || (await now())?.status !== 'cancelled') return false;
-        await activityStatement(db, rid!, actor, 'cancelled', { from: 'pending' }).run();
-        await notifyAfterRelease(env, db, { cancelledId: rid!, promoted: [] });
+        // Unless a colleague cancelled it: then the history and the email are done. The first statement lets one request at a time pass.
+        const [, noted] = await db.batch([
+          db.prepare(`UPDATE registrations SET version = version WHERE id = ?1`).bind(rid),
+          activityStatement(db, rid!, actor, 'cancelled', { from: 'pending' }, `NOT EXISTS (SELECT 1 FROM reg_activity done WHERE done.registration_id = r.id AND done.action = 'cancelled')`),
+        ]);
+        if (noted.meta.changes > 0) await notifyAfterRelease(env, db, { cancelledId: rid!, promoted: [] });
         return true;
       },
       tidy: async () => { if (pending && canTakePayments(getBackend(env))) await resolveCancelledCheckout(db, rid!); },

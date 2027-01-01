@@ -142,6 +142,14 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
       expect((await listActivity(db, reg.id)).filter((entry) => entry.action === 'cancelled').map((entry) => entry.actor_person_id)).toEqual([staff.id]);
     });
 
+    it('tells the person once when two people cancel at the same moment', async () => {
+      const reg = await pending(); let second: Promise<unknown> | null = null;
+      reg.page.before = async () => { if (!second) { second = reg.act({ action: 'cancel' }); expect(await second).toMatchObject({ kind: 'ok' }); } };
+      expect(await reg.act({ action: 'cancel' })).toMatchObject({ kind: 'ok', notice: 'cancelled' });
+      expect(mail.sent.map((message) => message.kind)).toEqual(['regCancelled']);
+      expect((await actions(reg.id)).filter((action) => action === 'cancelled')).toHaveLength(1);
+    });
+
     it('takes nobody out of a group while its payment is open, and the last person only after the page is closed', async () => {
       const group = await pending({ people: 2 }); const one = await pending();
       const removal = async (reg: typeof one) => { const [person] = await sql.unsafe('SELECT a.id, r.version FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.id = $1 ORDER BY a.sort DESC', [reg.id]);
