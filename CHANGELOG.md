@@ -15,7 +15,8 @@ than published to npm.
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
   the personal calendar and its feed, and the event prayers go by the linked person. A registration
   without a linked person, such as one that staff entered, is shown to the account that had its address when it was made. A
-  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers. Whoever signed up several people keeps access to all of them, and the
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
+  Whoever signed up several people keeps access to all of them, and the
   private links in emails work as before. Operator impact: no database migration and no setting; see the
   [upgrade notes](docs/upgrade.md#registrations-under-my-events).
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
@@ -86,7 +87,7 @@ than published to npm.
 - **Sign-up no longer waits for a check that nobody can finish.** A new account is now compared by its confirmed email address
   only. People who were told that the church needs to review their request can sign up again: they are let in, without
   help from staff, unless a profile, a household, an account or a Planning Center record has the address. Earlier gifts and
-  registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
+  registrations are not attached to the new account; **My events** lists those made after the account got its address. An import now finishes its part of the name and email index, and sign-up asks for the same
   code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
   card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
   Operator impact: apply D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql` before deploying; see the
