@@ -65,6 +65,9 @@ why or show anything about anybody else, and staff are not notified. The group a
 A phone number without its country code is not accepted. The form says so next to the number and keeps what was
 typed.
 
+After 30 new people with an email or phone number within an hour, counted over all groups, a group admin waits up to
+an hour, adds the person by name only, or adds an existing person by search; for staff who manage groups the number is 300.
+
 **What the office can do.** The search on the group page finds only people who are **active** in the campus of the
 group. Two kinds of profile are therefore left out.
 
@@ -103,12 +106,24 @@ the top of the directory.
 
 ![The public groups directory, listing every public group](../images/groups/directory.png)
 
+**Finding people.** The search on the manage page and on the admin page of a group takes at least two letters
+of a name (one character is enough for Chinese, Japanese and Korean names) or one complete email address. Part of
+an address finds nobody. It lists up to 20 active people of the group's campus. Each has a shortened address, such
+as `e***@example.com`; when the part before the @ has up to four characters, none of it is shown. If two people with
+the same name look alike, search for the complete address. Staff see the same short form here; whole addresses are
+in **Admin → People** for those who may open it. After 60 searches within ten minutes, wait ten minutes and search again.
+Profiles of children are not listed: people who are a **child** in their household, or whose birthday is less than 18
+years ago. A profile with neither is treated as an adult, so record one of the two. Only people the search can
+list can be added as an existing person. Add somebody new with the form below the search on the manage page, and a
+child by name only.
+
 **Tracking attendance.** When creating a routine event, the group admin ticks **Track
 attendance**. After each occurrence ends, the hourly background job mails every group admin a
 tracker link. The page lists every member — admins included — with a checkbox each; save, and
 the record is kept. Missed the email? A signed-in group admin can open the same sheet from
-the manage page's attendance history at any time. The emailed link expires after 72 hours and
-can be used more than once within that window, so a mistake can be corrected.
+the manage page's attendance history at any time, until the group is deleted. The emailed link expires after 72 hours and
+can be used more than once within that window, so a mistake can be corrected. It stops working earlier when the person
+no longer leads the group, when the group is deleted, or when the person's account is switched off.
 
 **Special events.** On the manage page (when Registration is available), a group admin links
 an existing registration event or creates a new free one — title, dates, location — and the
@@ -163,7 +178,7 @@ member's profile as activity history.
   admins who still have no token; retries stop 24 hours after the meeting ended. Tokens are 32 random bytes, stored only as a
   SHA-256 hash, bound to (occurrence, admin), and expire after 72 hours; they are multi-use
   within that window by design (an attendance sheet needs corrections), with first use stamped
-  for audit. The tracker page (`/attendance/<token>`) re-verifies the token on every POST, and
+  for audit. The tracker page (`/attendance/<token>`) re-verifies the token and that the person still leads the group on every request, and
   a session variant (`/attendance/o/<id>`) accepts a signed-in group admin instead.
 - **Authorization:** group admins are ordinary members; their console lives on the public-side
   `/groups/<id>/manage` page with in-page checks (site admin or `isGroupAdmin`), never the

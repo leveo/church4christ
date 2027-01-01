@@ -1113,33 +1113,6 @@ with the normal migrate command, even if they already ran a later number.
 
 ## Unreleased changes after 1.9.2
 
-### Newcomer cards
-
-**Who should check.** Churches that use Newcomers. There is no database migration.
-
-**What changes.** A card whose contact details need a check was not stored. It is now stored without a link to a person and marked
-**Not linked** in the queue. The form also says when a card was not received; before, it thanked the visitor. Cards that were not
-stored before the upgrade cannot be brought back, so ask your welcome team whether somebody waited for an answer.
-
-**What to do once.** Outside the US and Canada, set the default country calling code in the
-[text message settings](sms.md). It completes phone numbers typed without `+`, also when text messages are off.
-
-**Several campuses.** The form and the queue did not work in campuses other than the main one, because the statuses and fields belonged
-to the main campus. They are now shared by all campuses. Changes that a super administrator made to them while another campus was
-selected may carry that campus's number. These rows now count everywhere: an active field appears on the form of every campus, and a
-required one has to be answered there. This query only reads and lists them (D1 and PostgreSQL):
-
-```sql
--- find-newcomer-settings
-SELECT 'status' AS kind, id, key, active, campus_id FROM newcomer_statuses WHERE campus_id <> 1
-UNION ALL
-SELECT 'field' AS kind, id, key, active, campus_id FROM newcomer_fields WHERE campus_id <> 1
-ORDER BY kind, id;
-```
-
-If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
-Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
-
 ### Members and events of groups in another campus
 
 **Who should check.** Churches with several campuses that use Groups in a campus other than the main campus. Churches that always
@@ -1430,3 +1403,87 @@ UPDATE mission_trip_photos SET campus_id = (SELECT t.campus_id FROM mission_trip
 
 A trip can also be linked to a fund of another campus. Its page then has no **Support this mission** button. Open the trip
 in its campus, choose a fund, and save.
+
+### Sign-up and people the church already knows
+
+**What to do.** Apply the migration **before** you deploy: D1 `migrations/0060_signup_email_guard.sql`
+(`npm run db:migrate:remote`), or Supabase `migrations-supabase/0054_signup_email_guard.sql`
+(`npm run db:migrate:supabase`). It replaces one trigger on D1 and one function on Supabase. It changes no table and no row.
+
+**What changes.** A sign-up no longer waits for a check that nobody can finish. A new account is compared by its confirmed
+email address only. An address that belongs to a profile, a household or a Planning Center record still goes to review, also
+when the profile is deleted or the address was used in the past. For an address with an account, the code signs the person in.
+
+**People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
+household or Planning Center record has the address. Their old request stays in the database and needs no action.
+People whom staff added or imported still cannot sign in with that address; see
+[Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
+An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+
+**The name and email index.** This release improves index maintenance. Nothing has to be done: the next sign-up brings the
+index up to date. If more than about 1,000 people are waiting, some
+sign-ups are asked for the same code again until it is ready.
+
+**If the code is deployed without the migration.** Sign-up stays safe, but some people are asked for the same code
+again and again. Apply the migration; a new deployment is not needed.
+
+**Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter
+comparison itself, so sign-up behaves as it did in v1.9.2. Accounts created meanwhile stay valid.
+
+### Planning Center synchronization
+
+For churches that use the [synchronization](deploy.md#9-optional-configure-planning-center-synchronization), not the
+import plugin. This part needs no database migration, binding, or secret.
+
+- **Look at the connection** under **People → Identity → Planning Center** some hours after the update. It should not show
+  `sync_failed`, and **Last success** should be recent. That does not mean that everybody has been processed. A connection
+  that had stopped continues by itself. With many people, reading the whole list again takes hours; see the limits in the
+  deployment guide. No page shows the open review cases yet.
+- **Before you go back to 1.9.2 or an earlier version,** pause the connection and let a running synchronization end; it
+  takes a few minutes at most. Keep the connection paused for as long as the old version is installed. Those versions stop
+  when several people wait in line, and again at the next changed or deleted person. They also ignore open questions and can link the
+  other person even when nothing changes. Resume the connection once a later version is installed again. Then check in
+  Planning Center that the webhook subscription is still active: a paused connection answers "not found" (404), and
+  Planning Center may switch the subscription off.
+
+### Account recoveries and serving slots
+
+This part needs no database migration and no new setting.
+
+- **Before the upgrade,** check in Cloudflare that **Drop suppressed recipients** is off for your sending domain, as it is by
+  default. With it, a notice that Cloudflare drops counts as sent.
+- **Open account recoveries** follow the [rule for the waiting period](features/member-identity.md#waiting-period-between-the-two-approvals)
+  from the upgrade on. Open the case page: it shows when the second approval is possible, or what is missing. Answers of the mail
+  service from before the upgrade do not count, so for an address that Cloudflare refuses, a new request may be needed.
+- **Ended recovery requests** leave the recovery queue in the first hourly job after the upgrade and get an entry in the audit history.
+- **Serving slots.** To schedule more people than a slot needs, first raise its number of people needed. A slot that
+  already holds more people keeps them.
+
+## Unreleased changes after 1.9.3
+
+### Newcomer cards
+
+**Who should check.** Churches that use Newcomers. There is no database migration.
+
+**What changes.** A card whose contact details need a check was not stored. It is now stored without a link to a person and marked
+**Not linked** in the queue. The form also says when a card was not received; before, it thanked the visitor. Cards that were not
+stored before the upgrade cannot be brought back, so ask your welcome team whether somebody waited for an answer.
+
+**What to do once.** Outside the US and Canada, set the default country calling code in the
+[text message settings](sms.md). It completes phone numbers typed without `+`, also when text messages are off.
+
+**Several campuses.** The form and the queue did not work in campuses other than the main one, because the statuses and fields belonged
+to the main campus. They are now shared by all campuses. Changes that a super administrator made to them while another campus was
+selected may carry that campus's number. These rows now count everywhere: an active field appears on the form of every campus, and a
+required one has to be answered there. This query only reads and lists them (D1 and PostgreSQL):
+
+```sql
+-- find-newcomer-settings
+SELECT 'status' AS kind, id, key, active, campus_id FROM newcomer_statuses WHERE campus_id <> 1
+UNION ALL
+SELECT 'field' AS kind, id, key, active, campus_id FROM newcomer_fields WHERE campus_id <> 1
+ORDER BY kind, id;
+```
+
+If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
+Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.

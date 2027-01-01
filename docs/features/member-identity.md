@@ -26,6 +26,12 @@ name are the same person.
 4. **Claim or sign in.** Anonymous claims and new accounts use a short-lived email OTP.
    Successful verification still rechecks the owner, Person status, version, and session epoch
    so an old code cannot survive a privilege reduction, logout, or concurrent change.
+   A new account is compared by its confirmed email address only. If the address belongs to a
+   profile or a household, also to a deleted one or in the past, or to a Planning Center
+   record, the request goes to review. Earlier gifts and registrations stay unattached: each
+   needs its own proof, and an account that is newer than the record is not one. **My events**
+   lists registrations with the confirmed address of the account, as before. If the name and
+   email index is not up to date, the page asks for the same code again.
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in
@@ -50,6 +56,76 @@ name are the same person.
    be rolled back within 24 hours through a separate request and fresh OTP-bound approval.
    Credentials, session revocations, security downgrades, conflict deletions, and privileges
    are never restored by rollback.
+
+## Recovery notices
+
+The outbox `identity_recovery_notification_outbox` holds the emails to the earlier verified addresses. The page
+that causes a notice sends it in the background; an hourly job sends what is still waiting. D1 and Supabase behave alike.
+
+| Notice | Sent while |
+| --- | --- |
+| Recovery requested; first approval with the block link | The case is open and has not expired |
+| Recovery completed | The approval is at most seven days old |
+
+Other rows stay in the table unsent, as a record. The hourly job sends
+up to 25 notices, those with the fewest attempts first. A failed notice is tried again, up to 100 times in all.
+
+The page makes one attempt for a new notice. All further attempts belong to the hourly job.
+
+### Waiting period between the two approvals
+
+The waiting period (`IDENTITY_RECOVERY_COOLING_HOURS`, 24 hours by default) lets the account owner stop a recovery.
+It counts from the moment the notice with the block link was sent. With several earlier verified email
+addresses, it must be over for each of them. The case page shows the time, or says that a notice is still waiting.
+An approval that comes too early changes nothing, and the page shows the same text.
+
+- An address stops counting only when the mail service says that it refuses this address itself. Its waiting period then
+  counts from 48 hours after the first approval. See [an address that the mail service refuses](#an-address-that-the-mail-service-refuses).
+- Without an earlier verified email address, the waiting period counts from the first approval.
+- A recovery request ends after seven days. If the waiting period does not fit into the time that is left, the case page
+  says so and the person needs a new request. After a first approval, the page also shows when the request ended.
+- After 100 attempts, or if an address has no notice, the case page says that a new request is needed. Two requests can name
+  the same new address; the later one can be completed after the earlier one has ended or was blocked.
+- A request that has ended no longer reserves its new address: a sign-up, a change of email or a new request can use it.
+  The site marks the request as expired at that moment, or in the next hourly job, and adds
+  `identity_recovery_expired` to the audit history. It then leaves the recovery queue.
+- "Sent" means that the mail service accepted the message. Without a working mail service, a recovery for a person with an
+  earlier verified email address cannot be completed.
+
+The rule is checked again in the write that completes the recovery.
+
+#### An address that the mail service refuses
+
+Only the answer `E_RECIPIENT_SUPPRESSED` of [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/)
+counts. Cloudflare gives it for an address on its [suppression list](https://developers.cloudflare.com/email-service/concepts/suppressions/),
+for example because the mailbox does not exist. Answers about quota, plan, sender or allowed recipients, and attempts without an answer,
+never count. All of this must be true at the second approval:
+
+- The notice got this answer in at least 26 different hours. That is longer than the 24 hours for which Cloudflare by default avoids an
+  address after a temporary problem such as a full mailbox. Some hard bounces are listed for seven days; the answer does not show for how long.
+- The last attempt got this answer, and the mail service has accepted no other email to the address since the first approval.
+- One of these answers from the last 24 hours lies between two emails to other addresses that the mail service accepted
+  from the same sender address, at most an hour before and an hour after it. Cloudflare gives the same answer when the sender address
+  is suppressed; the two emails show that this is not the reason.
+
+If any of it is missing in the email log, the address keeps counting. The case page says what to do. In a church that sends little
+email, the second administrator sends a verification code to their own address about ten minutes before a full hour and another one about ten
+minutes after it, and then approves; the hourly attempt lies in between.
+
+The attempts end about four days after the first approval. With the default waiting period of 24 hours, that leaves about one day for
+these steps; after it, a new request is needed. This way is meant for a waiting period of up to two days. With a longer one, the attempts end
+before the second approval is possible, and the case page says in advance that the request ends too early.
+
+Keep **Drop suppressed recipients** off for the sending domain, as it is by default. With it, Cloudflare drops the email without this
+answer, so the email log shows the notice as sent and the waiting period counts from then.
+
+### Where problems appear
+
+An attempt appears in the email log as sent or failed; a failed one shows the code of the mail service. If notices
+stay unsent, look at the email log first, then at the mail service and its quota. The Worker log also has one line for each problem; none of
+these lines contains an address: `identity_recovery_notice_failed` (with the outbox id and category), `identity_recovery_notices_failed`
+(the hourly job could not run) and `identity_delivery_failed` (a background delivery could not run). The person who asks
+for a recovery sees the same page in every case.
 
 ## Administrator experience
 
@@ -77,6 +153,16 @@ Rate limiting is an abuse-control layer. Operators must also protect email deliv
 administrator accounts, and Worker secrets, and respond to unusual claims, recovery vetoes,
 and the review backlog.
 
+## When somebody is deleted in Planning Center
+
+With the optional [Planning Center synchronization](../deploy.md#9-optional-configure-planning-center-synchronization),
+a person deleted there keeps everything here: the account and sign-in, campus membership, contacts and all records.
+Only the link between the two records is marked as deleted, with a receipt. Nothing is hidden. If the person is
+restored in Planning Center, the link comes back only if the details still fit the same church person; otherwise it waits
+in review, and somebody has to decide. No page shows the open cases yet. A person merged into another profile
+there loses the link in the same way; if both profiles belonged to different church people, a review case opens, and
+nothing is merged automatically.
+
 ## Migration boundaries
 
 | Migration | Provided boundary |
@@ -91,6 +177,7 @@ and the review backlog.
 | 0035 | Anonymous Giving/Registration OTP continuation and minimal business payloads |
 | 0036 | Restricted merge handlers, per-row sealed journals, bound approvals, atomic execution, and drift-protected 24-hour rollback |
 | 0037 | Optional read-only Planning Center connections, sync jobs, webhook receipts, mappings, and merger evidence |
+| 0060 (D1), 0054 (Supabase) | New accounts compared by the confirmed email address |
 
 ### Merge execution and 24-hour rollback
 

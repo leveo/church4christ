@@ -345,8 +345,8 @@ export async function upsertIdentityObservation(db: AppDb, input: {
           AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL)
       AND EXISTS (SELECT 1 FROM contact_points c JOIN verified_contact_owners o ON o.contact_point_id=c.id
         JOIN person_contact_links l ON l.contact_point_id=c.id AND l.kind=c.kind AND l.person_id=?2 AND l.ended_at IS NULL
-        WHERE ((?4 IS NOT NULL AND c.kind='email' AND c.normalized_value=?4)
-          OR (?5 IS NOT NULL AND c.kind='phone' AND c.normalized_value=?5)) AND o.person_id=?2
+        WHERE ((CAST(?4 AS TEXT) IS NOT NULL AND c.kind='email' AND c.normalized_value=?4)
+          OR (CAST(?5 AS TEXT) IS NOT NULL AND c.kind='phone' AND c.normalized_value=?5)) AND o.person_id=?2
           AND NOT EXISTS (SELECT 1 FROM person_contact_links other WHERE other.contact_point_id=c.id AND other.ended_at IS NULL AND other.person_id<>?2)
           AND NOT EXISTS (SELECT 1 FROM household_contact_links h WHERE h.campus_id=?3 AND h.contact_point_id=c.id AND h.ended_at IS NULL))`;
     matchedBindings = [observationId, matchedPersonId, input.campusId, email, phone];

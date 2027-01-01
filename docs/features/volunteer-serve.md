@@ -79,6 +79,10 @@ emailed the result either way. Every open team and serving date is also gathered
 **opportunity board** at `/serve/opportunities` that anyone can browse and apply from — see
 [People & households](people-households.md).
 
+**Suggested volunteers.** On their team's page, team leaders see people who showed interest in the ministry, or whose
+gifts quiz recommended it, and who are not in the team yet. The leader clicks **Invite to serve**, and the site emails
+that person an invitation with a link to apply. This list shows names, not addresses.
+
 **My schedule and calendar.** Every volunteer has a personal schedule and a month calendar,
 plus a private subscribe link that adds their serving dates to Apple Calendar, Google Calendar,
 or Outlook — so their commitments show up next to the rest of their life.

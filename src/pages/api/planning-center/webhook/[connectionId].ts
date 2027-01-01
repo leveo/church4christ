@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { sha256Utf8, parsePlanningCenterWebhookEnvelope, verifyPlanningCenterWebhook } from '../../../../lib/planningCenterClient';
-import { enqueuePlanningCenterSyncJob, planningCenterCredentials, planningCenterDatabaseId } from '../../../../lib/planningCenterSync';
+import { enqueuePlanningCenterSyncJob, planningCenterCredentials, planningCenterEnqueueStatement, planningCenterPeopleCursor } from '../../../../lib/planningCenterSync';
 
 export const prerender = false;
 const MAX_BODY_BYTES = 256 * 1024;
@@ -57,42 +57,30 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
   let envelope;
   try { envelope = parsePlanningCenterWebhookEnvelope(body); } catch { return json(400); }
   if (envelope.organizationId !== connection.organization_id) return json(404);
-  const listCursor = '/people/v2/people?include=emails,phone_numbers';
-  const exactCursor = envelope.providerPersonId ? `/people/v2/people/${envelope.providerPersonId}?include=emails,phone_numbers` : listCursor;
+  // Without a person, the list goes on where it is instead of starting again.
+  const cursor = envelope.providerPersonId ? planningCenterPeopleCursor([envelope.providerPersonId]) : undefined;
   const existing = await locals.db.prepare(`SELECT receipt_id FROM planning_center_webhook_receipts WHERE connection_id=?1 AND delivery_id=?2`)
     .bind(connectionId, envelope.deliveryId).first<{ receipt_id: string }>();
   if (existing) {
-    try { await Promise.all([enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'people', cursor: exactCursor }), enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'person_mergers' })]); }
+    try { await Promise.all([enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'people', cursor }), enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'person_mergers' })]); }
     catch { return json(503); }
     return json(200, { ok: true });
   }
   const signatureDigest = await sha256Utf8(signature.trim());
   const receiptId = await sha256Utf8(`planning-center-webhook:v1\0${connectionId}\0${envelope.deliveryId}`);
-  const peopleJobId = planningCenterDatabaseId();
-  let mergerJobId = planningCenterDatabaseId();
-  while (mergerJobId === peopleJobId) mergerJobId = planningCenterDatabaseId();
   try {
     await locals.db.batch([
       locals.db.prepare(`INSERT INTO planning_center_webhook_receipts(receipt_id,connection_id,delivery_id,event_type,attempt,signature_digest,event_digest)
         VALUES(?1,?2,?3,?4,?5,?6,?7)`).bind(receiptId, connectionId, envelope.deliveryId, envelope.eventType, envelope.attempt, signatureDigest, verified.eventDigest),
-      locals.db.prepare(`INSERT INTO planning_center_sync_jobs(id,connection_id,stream,state,cursor,pending_cursor,rerun_requested,not_before) VALUES(?1,?2,'people','pending',?3,NULL,0,NULL)
-        ON CONFLICT(connection_id,stream) DO UPDATE SET
-          state=CASE WHEN planning_center_sync_jobs.state='running' THEN 'running' ELSE 'pending' END,
-          cursor=CASE WHEN planning_center_sync_jobs.state='running' THEN planning_center_sync_jobs.cursor WHEN excluded.cursor IS NULL THEN planning_center_sync_jobs.cursor ELSE excluded.cursor END,
-          pending_cursor=CASE WHEN planning_center_sync_jobs.state='running' THEN COALESCE(excluded.cursor,planning_center_sync_jobs.pending_cursor) ELSE NULL END,
-          rerun_requested=CASE WHEN planning_center_sync_jobs.state='running' THEN 1 ELSE 0 END,
-          not_before=planning_center_sync_jobs.not_before,updated_at=CURRENT_TIMESTAMP`).bind(peopleJobId, connectionId, exactCursor),
-      locals.db.prepare(`INSERT INTO planning_center_sync_jobs(id,connection_id,stream,state,cursor,pending_cursor,rerun_requested,not_before) VALUES(?1,?2,'person_mergers','pending',NULL,NULL,0,NULL)
-        ON CONFLICT(connection_id,stream) DO UPDATE SET state=CASE WHEN planning_center_sync_jobs.state='running' THEN 'running' ELSE 'pending' END,
-          rerun_requested=CASE WHEN planning_center_sync_jobs.state='running' THEN 1 ELSE 0 END,
-          not_before=planning_center_sync_jobs.not_before,updated_at=CURRENT_TIMESTAMP`).bind(mergerJobId, connectionId),
+      planningCenterEnqueueStatement(locals.db, { connectionId, stream: 'people', cursor }),
+      planningCenterEnqueueStatement(locals.db, { connectionId, stream: 'person_mergers' }),
     ]);
   } catch {
     const raced = await locals.db.prepare(`SELECT receipt_id FROM planning_center_webhook_receipts WHERE connection_id=?1 AND delivery_id=?2`)
       .bind(connectionId, envelope.deliveryId).first<{ receipt_id: string }>();
     if (raced) {
       try {
-        await Promise.all([enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'people', cursor: exactCursor }), enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'person_mergers' })]);
+        await Promise.all([enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'people', cursor }), enqueuePlanningCenterSyncJob(locals.db, { connectionId, stream: 'person_mergers' })]);
         return json(200, { ok: true });
       } catch { return json(503); }
     }

@@ -63,7 +63,8 @@ reminder, and the weekly digest. Out of the box the 7-day reminder and the diges
 editable, in both languages, so the messages sound like your church rather than a generic system.
 
 **The send log.** Every attempt is recorded — who it was addressed to, what kind it was, and
-whether the binding accepted it, failed, or (in local development) only logged it. An `email_log`
+whether the binding accepted it, failed, or (in local development) only logged it. A failed email
+shows the code of the mail service, for example `E_DAILY_LIMIT_EXCEEDED`. An `email_log`
 row is evidence of a send attempt, not proof that the message reached an inbox.
 
 **Four triggers per database provider.** Three triggers are shared: daily **reminders**

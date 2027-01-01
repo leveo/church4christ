@@ -18,7 +18,7 @@ describe('communityActionError', () => {
     try {
       expect(communityActionError(internal, 'en')).toBe('Save failed — check the fields and try again.');
       expect(communityActionError(internal, 'zh')).toBe('保存失败——请检查字段后重试。');
-      expect(log.mock.calls).toEqual([['community admin action failed', internal], ['community admin action failed', internal]]);
+      expect(log.mock.calls).toEqual(Array(2).fill(['community admin action failed', 'Error D1_ERROR: no such column: secret']));
     } finally {
       log.mockRestore();
     }

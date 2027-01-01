@@ -11,6 +11,7 @@
 // sending" button sends more, and the hourly cron drains the rest. Never throws
 // out of the drain.
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { campusIdForDatabase, scopeDatabase } from './campusScope';
 import { getEffectiveCampusModules } from './campusDb';
 import { getBackend, type DbEnv } from './dbProvider';
@@ -372,18 +373,18 @@ export async function drainMemberMessages(
           }
         }
       } catch (e) {
-        console.error(`announcement row ${row.id} failed`, e);
+        console.error(`announcement row ${row.id} failed`, errorText(e));
         outcome = 'failed';
       }
       try {
         const final = await finish(db, row.id, outcome);
         result[final]++;
       } catch (e) {
-        console.error(`announcement row ${row.id} could not be marked`, e);
+        console.error(`announcement row ${row.id} could not be marked`, errorText(e));
       }
     }
   } catch (e) {
-    console.error('announcement drain failed', e);
+    console.error('announcement drain failed', errorText(e));
   }
   return result;
 }

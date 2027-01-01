@@ -562,12 +562,36 @@ export async function decideApplication(
   return row;
 }
 
+/**
+ * Whether a team leader needs this person's contact details: the person is in a team that
+ * the leader leads now, has a pending application there, or an assignment from today on
+ * that they have not declined. The caller handles inactive people and staff.
+ */
+export async function leaderMayContact(db: AppDb, leaderId: number, personId: number): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 AS x FROM team_members lead
+       JOIN teams tm ON tm.id = lead.team_id AND tm.deleted_at IS NULL
+       WHERE lead.person_id = ?1 AND lead.is_leader = 1
+         AND (EXISTS (SELECT 1 FROM team_members own WHERE own.team_id = tm.id AND own.person_id = ?2)
+           OR EXISTS (SELECT 1 FROM team_applications ta
+             WHERE ta.team_id = tm.id AND ta.person_id = ?2 AND ta.status = 'P')
+           OR EXISTS (SELECT 1 FROM roster_assignments ra
+             JOIN positions pos ON pos.id = ra.position_id AND pos.team_id = tm.id
+             JOIN plans ON plans.id = ra.plan_id AND plans.deleted_at IS NULL AND plans.plan_date >= ?3
+             WHERE ra.person_id = ?2 AND ra.deleted_at IS NULL AND ra.status != 'D'))
+       LIMIT 1`,
+    )
+    .bind(leaderId, personId, todayInTz(CHURCH_TZ))
+    .first<{ x: number }>();
+  return row !== null;
+}
+
 // ── Potential volunteers (leader recruiting aid) ──
 
 export interface PotentialVolunteer {
   person_id: number;
   display_name: string;
-  email: string | null;
   via_interest: number;
   via_gift: number;
 }
@@ -601,12 +625,12 @@ export async function listPotentialVolunteers(
            AND gift_results.id = (SELECT id FROM gift_results g2 WHERE g2.person_id = gift_results.person_id
                                   ORDER BY g2.created_at DESC, g2.id DESC LIMIT 1)
        )
-       SELECT people.id AS person_id, people.display_name AS display_name, people.email AS email,
+       SELECT people.id AS person_id, people.display_name AS display_name,
               MAX(candidates.via_interest) AS via_interest, MAX(candidates.via_gift) AS via_gift
        FROM candidates
        JOIN people ON people.id = candidates.person_id AND people.active = 1 AND people.deleted_at IS NULL
        WHERE people.id NOT IN (SELECT person_id FROM team_members WHERE team_id = ?2)
-       GROUP BY people.id, people.display_name, people.email
+       GROUP BY people.id, people.display_name
        ORDER BY people.display_name`,
     )
     .bind(category, excludeTeamId)
