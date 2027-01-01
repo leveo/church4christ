@@ -122,7 +122,7 @@ const link = 'font-semibold text-primary hover:underline';
   {review.state === 'open' && (
     <section class={`mt-6 ${card}`} aria-labelledby="profiles-heading">
       <h2 id="profiles-heading">{say('profiles')}</h2>
-      {review.account && <p class="mt-3">{say('account')} <a class={link} href={`/admin/people/${review.account.id}`}>{review.account.name}</a></p>}
+      {review.account && <p class="mt-3">{say('account')} {review.account.name ? <a class={link} href={`/admin/people/${review.account.id}`}>{review.account.name}</a> : say('accountElsewhere')}</p>}
       {!review.account && review.profiles.length === 0 && <p class="mt-3 text-ink-muted">{say('noProfile')}</p>}
       {!review.account && <ul class="mt-3 space-y-4">
         {review.profiles.map((profile) => <li class="rounded-md border border-border p-4">

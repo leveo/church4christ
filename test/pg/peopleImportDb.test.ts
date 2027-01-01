@@ -549,7 +549,7 @@ describe.skipIf(!hasPg)('people import persistence (Postgres)', () => {
     });
 
     expect(trackingDb.batchCalls).toBe(1);
-    expect(trackingDb.lastBatchSize).toBe(1_100);
+    expect(trackingDb.lastBatchSize).toBe(1_102);
     const preflightCalls = trackingDb.prepared.filter((call) => call.operation === 'all');
     const writeCalls = trackingDb.prepared.filter((call) => call.operation === null);
     const personCalls = writeCalls.filter((call) => call.sql.startsWith('INSERT INTO people'));

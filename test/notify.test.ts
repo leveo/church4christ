@@ -7,6 +7,7 @@ import {
   sendApplicationReceived,
   sendApplicationResult,
   sendDeclineNotice,
+  sendEmailChangedNotice,
   sendSchedulingRequest,
   sendServeInvite,
 } from '../src/lib/notify';
@@ -109,5 +110,24 @@ describe('sendServeInvite', () => {
 
   it('returns false when the team is gone', async () => {
     expect(await sendServeInvite(ENV, env.DB, { personId: 20, teamId: 999, invitedByEmail: 'x' })).toBe(false);
+  });
+});
+
+describe('log lines', () => {
+  it('names a failed email-changed notice without an address', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await sendEmailChangedNotice(ENV, env.DB, { oldEmail: 'old@example.com', newEmail: 'new@example.com', lang: 'en',
+      get name(): string { throw new Error('refused old@example.com'); } });
+    expect(log.mock.calls).toEqual([['email-changed notice failed', 'Error refused [address]']]);
+    log.mockRestore();
+  });
+
+  it('writes every caught error of a library module through a helper that leaves addresses out', () => {
+    const sources = import.meta.glob<string>('../src/lib/*.ts', { query: '?raw', import: 'default', eager: true });
+    // These handle a file key, a fund and a phone number.
+    const others = ['groupFiles.ts', 'pledgeGiving.ts', 'sms.ts'];
+    const raw = Object.entries(sources).filter(([path]) => !others.some((name) => path.endsWith(`/${name}`)))
+      .flatMap(([, source]) => source.match(/console\.\w+\(.*, *(?:e|err|error)\);/gu) ?? []);
+    expect(raw).toEqual([]);
   });
 });

@@ -116,7 +116,8 @@ describe('/auth/[token] magic-link consume', () => {
 beforeEach(async () => {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM tokens WHERE assignment_id = 9001'),
-    env.DB.prepare('DELETE FROM roster_assignments WHERE id = 9001'),
+    env.DB.prepare('DELETE FROM roster_assignments WHERE plan_id = 9001'),
+    env.DB.prepare('DELETE FROM plan_positions WHERE plan_id = 9001'),
     env.DB.prepare('DELETE FROM positions WHERE id = 9001'),
     env.DB.prepare('DELETE FROM plans WHERE id = 9001'),
     env.DB.prepare('DELETE FROM teams WHERE id = 9001'),
@@ -178,6 +179,16 @@ describe('/respond/[token] accept/decline consume', () => {
     const row = await statusOf(assignmentId);
     expect(row.status).toBe('D');
     expect(row.decline_reason).toBe('Out of town');
+  });
+
+  it('says that the place is taken when a volunteer accepts after a decline', async () => {
+    const { assignmentId, raw } = await seedRespond(3);
+    await env.DB.prepare("UPDATE roster_assignments SET status = 'D' WHERE id = ?").bind(assignmentId).run();
+    await env.DB.prepare('INSERT INTO plan_positions (plan_id, position_id, needed, open_signup) VALUES (9001, 9001, 1, 1)').run();
+    await env.DB.prepare("INSERT INTO roster_assignments (id, plan_id, position_id, person_id, status) VALUES (9002, 9001, 9001, 4, 'C')").run();
+    const page = await (await post(`/respond/${raw}`, 'action=accept')).text();
+    expect(page).toContain('That position is already full.');
+    expect((await statusOf(assignmentId)).status).toBe('D');
   });
 });
 

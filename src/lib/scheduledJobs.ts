@@ -16,6 +16,7 @@ import type { EmailEnv } from './email';
 import { runStatementDrain } from './givingStatements';
 import { sendAttendanceEmails } from './groupAttendance';
 import { expireIdentityBusinessContinuations } from './identityBusinessContinuation';
+import { runIdentityRecoveryExpiry } from './identityRecoveryExpiry';
 import { runIdentityRecoveryNotificationSweep } from './identityRecoveryOutbox';
 import { runCanvasDisconnectCleanupPass } from './learningCanvasCleanupCron';
 import { runGoogleClassroomRegistrationRenewalPass } from './learningGoogleRegistrationCron';
@@ -116,6 +117,7 @@ export const SCHEDULED_WORK: Record<ScheduleId, ScheduledWork> = {
         },
       },
       { id: 'identity-recovery-notices', run: ({ env, db }) => runIdentityRecoveryNotificationSweep(env as never, db) },
+      { id: 'identity-recovery-expiry', run: ({ db }) => runIdentityRecoveryExpiry(db) },
       {
         id: 'identity-continuation-expiry',
         run: async ({ db, scheduledAt }) => expireIdentityBusinessContinuations(db, {

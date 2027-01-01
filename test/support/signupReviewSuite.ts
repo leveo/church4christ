@@ -1,12 +1,14 @@
 // Decisions about a sign-up whose address the church already knows (src/lib/signupReview.ts).
 // Runs unchanged on D1 (test/signupReview.test.ts) and PostgreSQL (test/pg/signupReview.test.ts). All people are made up.
 import { describe, expect, it } from 'vitest';
+import { savePerson } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
-import { beginSignin, beginSignup, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
+import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
 import { beginTeamApplicationIntent, completeTeamApplicationIntent, createNewcomerObservationIntent } from '../../src/lib/identityBusinessIntent';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
-import { commitPeopleImport } from '../../src/lib/peopleImportDb';
+import { approveIdentityRecovery } from '../../src/lib/identityRecovery';
+import { commitPeopleImport, preflightPeopleImport, PeopleImportConflictError } from '../../src/lib/peopleImportDb';
 import { parsePeopleImport, PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
 import {
   decideSignupReview, getSignupReview, listDecidedSignupReviews, listSignupReviews, putBackSignupAddress, type SignupReviewDecision,
@@ -16,6 +18,9 @@ const vars = {
   IDENTITY_VERIFICATION_SECRET: 'review-suite-verification-secret-at-least-thirty-two-characters',
   IDENTITY_SOURCE_KEY_SECRET: 'review-suite-stable-source-secret-at-least-thirty-two-characters',
   IDENTITY_SOURCE_KEY_ID: 'v1',
+  IDENTITY_RECOVERY_KEY_SECRET: 'review-suite-recovery-key-secret-at-least-thirty-two-characters',
+  IDENTITY_RECOVERY_KEY_ID: 'v1',
+  EMAIL_FROM: 'church@example.test', APP_ORIGIN: 'https://church.example',
 };
 const NOW = 2_000_000_000;
 const recent = { schemaVersion: 2 as const, sessionId: crypto.randomUUID(), authMethod: 'email_otp' as const, authTime: NOW - 5, stepUpTime: NOW - 5 };
@@ -100,7 +105,91 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     return (await value('SELECT id n FROM people WHERE email=?1', email))!;
   };
 
+  /** An account recovery that wants the address and has a first approval. It ends seven days after `at`. */
+  async function reserve(email: string, at = '2036-01-01') {
+    const account = await signUp(address('recovering')); if (account.status !== 'authenticated') throw new Error(account.status);
+    const accountEmail = (await db.prepare('SELECT email FROM people WHERE id=?1').bind(account.personId).first<string>('email'))!;
+    const begun = await beginRecovery(db, vars, { campusId: 1, accountEmail, reachableEmail: email, now: `${at} 00:00:00`, requestContext: context() });
+    const asked = await completeRecoveryRequest(db, vars, { campusId: 1, operationId: begun.public.operationId, publicId: begun.delivery.publicId, code: begun.delivery.code, now: `${at} 00:01:00` });
+    if (asked.status !== 'review') throw new Error(asked.status);
+    const time = Math.floor(Date.parse(`${at}T00:02:00Z`) / 1000);
+    const held = await approveIdentityRecovery(db, vars, { campusId: 1, caseId: asked.recoveryCaseId, actorPersonId: await administrator(), now: `${at} 00:02:00`,
+      assurance: { ...recent, authTime: time, stepUpTime: time } });
+    expect(held.status).toBe('holding');
+    return asked.recoveryCaseId;
+  }
+  const recoveryState = (id: number) => db.prepare('SELECT state FROM identity_recovery_cases WHERE id=?1').bind(id).first<string>('state');
+
+  describe('an address that an account recovery has reserved', () => {
+    const entry = (email: string) => ({ id: null, firstName: '', lastName: '', displayName: 'Added Person', email, phone: null, role: 'member' as const, active: true, lang: null, birthday: null, address: null });
+    const file = (email: string) => { const item: Record<string, string> = { record_type: 'person', display_name: 'Added Person', email };
+      return parsePeopleImport(new TextEncoder().encode([PEOPLE_IMPORT_HEADERS.join(','), PEOPLE_IMPORT_HEADERS.map((header) => item[header] ?? '').join(',')].join('\n')), { today: '2026-12-31' }); };
+
+    it('gives staff who add or import a person the same answer as another address in use', async () => {
+      const email = address('reserved'); await reserve(email);
+      expect(await savePerson(db, entry(email), 'staff')).toMatchObject({ ok: false, code: 'identity_review_required', errors: { email: 'errors.identityReviewRequired' } });
+      expect((await preflightPeopleImport(db, file(email))).errors).toMatchObject([{ code: 'identity_review_required', field: 'email' }]);
+      await expect(commitPeopleImport(db, backend, file(email))).rejects.toBeInstanceOf(PeopleImportConflictError);
+      expect(await value('SELECT count(*) n FROM people WHERE email=?1', email)).toBe(0);
+    });
+
+    it('also when the recovery reserves it after the check', async () => {
+      for (const add of [(through: AppDb, email: string) => savePerson(through, entry(email), 'staff').then((saved) => saved.ok ? 'added' : saved.code),
+        (through: AppDb, email: string) => commitPeopleImport(through, backend, file(email)).then(() => 'added', (error: Error) => error.constructor.name)]) {
+        const email = address('reserved-late'); let done = false;
+        const late: AppDb = { get supportsRowLocks() { return db.supportsRowLocks; }, prepare: (sql) => db.prepare(sql),
+          batch: async (statements) => { if (!done) { done = true; await reserve(email); } return db.batch(statements); } };
+        expect(['identity_review_required', 'PeopleImportConflictError']).toContain(await add(late, email));
+        expect(await value('SELECT count(*) n FROM people WHERE email=?1', email)).toBe(0);
+      }
+    });
+
+    it('is free again after the recovery has ended', async () => {
+      const [form, upload] = [address('ended-form'), address('ended-file')]; const ended = [await reserve(form, '2025-01-01'), await reserve(upload, '2025-01-01')];
+      expect(await savePerson(db, entry(form), 'staff')).toMatchObject({ ok: true });
+      expect(await commitPeopleImport(db, backend, file(upload))).toMatchObject({ people: 1 });
+      for (const id of ended) expect(await recoveryState(id)).toBe('expired');
+    });
+
+    it.each(['same_person', 'new_account'] as const)('is decided as %s once the recovery has ended, not before', async (decision) => {
+      const open = address('open-recovery'); await person(open); await reserve(open);
+      expect(await decide(await review(open), decision)).toEqual({ status: 'refused', reason: 'address_recovery' });
+      const email = address('ended-recovery'); await person(email); const caseId = await review(email); const ended = await reserve(email, '2025-01-01');
+      expect(await decide(caseId, decision)).toMatchObject({ status: 'done' });
+      expect(await recoveryState(ended)).toBe('expired'); expect(await owners(email)).toBe(1);
+    });
+  });
+
+  describe('a child', () => {
+    it.each(['household role', 'birthday'])('gets no account this way, and a parent with the same address gets a new one: %s', async (kind) => {
+      const email = address('child'); const birthday = `${new Date().getFullYear() - 10}-01-01`;
+      const id = kind === 'birthday' ? await person(email, 'birthday', birthday) : await person(email);
+      if (kind !== 'birthday') { const household = next(); await run("INSERT INTO households(id,name) VALUES(?1,'Child Family')", household);
+        await run("INSERT INTO household_members(household_id,person_id,display_name,role,is_primary) VALUES(?1,?2,'Known','child',0)", household, id); }
+      const caseId = await review(email);
+      expect(await decide(caseId, 'same_person')).toEqual({ status: 'refused', reason: 'child' });
+      const done = await decide(caseId, 'new_account'); expect(done).toMatchObject({ status: 'done' });
+      expect(await signsIn(email)).toBe(done.status === 'done' ? done.personId : 0);
+      expect(await value("SELECT count(*) n FROM people WHERE id=?1 AND identity_state='active' AND active=1 AND email=?2", id, email)).toBe(0);
+    });
+
+    it('is refused in the database when the birthday is entered after the check', async () => {
+      const email = address('child-late'); const id = await person(email); const caseId = await review(email);
+      expect(await decide(caseId, 'same_person', { through: between(() => run('UPDATE people SET birthday=?1 WHERE id=?2', `${new Date().getFullYear() - 10}-01-01`, id)) }))
+        .toEqual({ status: 'refused', reason: 'child' });
+      expect(await owners(email)).toBe(0);
+    });
+  });
+
   describe('the list', () => {
+    it('does not name an account of another campus', async () => {
+      const email = address('account-elsewhere'); const other = await campus();
+      const account = await signUp(email, 'Max Muster', other); const caseId = await review(email);
+      const id = account.status === 'authenticated' ? account.personId : 0;
+      expect((await getSignupReview(db, { caseId, campusId: 1 }))!.account).toEqual({ id, name: '', inCampus: false });
+      expect((await getSignupReview(db, { caseId, campusId: null }))!.account).toEqual({ id, name: 'Max Muster', inCampus: false });
+    });
+
     it('has one row for each address and shows a campus only its own requests', async () => {
       const email = address('list'); const other = await campus(); await person(email);
       const first = await review(email); const second = await review(email, 'Max Muster', other);

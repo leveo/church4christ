@@ -7,6 +7,7 @@
 // bilingually (zh then en stacked); every interpolated variable is HTML-escaped
 // by `t()` before it reaches the message.
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { createLoginToken, createRespondToken, LOGIN_TTL_MIN } from './auth';
 import { i18nJoin } from './db';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
@@ -113,7 +114,7 @@ export async function sendEmailChangedNotice(
       ...built,
     });
   } catch (e) {
-    console.error(`email-changed notice failed for ${args.oldEmail}`, e);
+    console.error('email-changed notice failed', errorText(e));
   }
 }
 
@@ -282,7 +283,7 @@ export async function sendSchedulingRequest(env: EmailEnv, db: AppDb, assignment
     await sendEmail(env, db, { to: d.person_email, toName: d.person_name, kind: 'request', detail: `${d.plan_date} ${d.position_name}`, ...built });
     await db.prepare(`UPDATE roster_assignments SET notified_at = datetime('now') WHERE id = ?`).bind(assignmentId).run();
   } catch (e) {
-    console.error(`scheduling request failed for assignment ${assignmentId}`, e);
+    console.error(`scheduling request failed for assignment ${assignmentId}`, errorText(e));
   }
 }
 
@@ -316,7 +317,7 @@ export async function sendDeclineNotice(
       await sendEmail(env, db, { to: ldr.email, toName: ldr.name, kind: 'decline', detail: `${d.plan_date} ${d.position_name}`, ...built });
     }
   } catch (e) {
-    console.error(`decline notice failed for assignment ${assignmentId}`, e);
+    console.error(`decline notice failed for assignment ${assignmentId}`, errorText(e));
   }
 }
 
@@ -341,7 +342,7 @@ export async function sendApplicationReceived(env: EmailEnv, db: AppDb, applicat
       await sendEmail(env, db, { to: ldr.email, toName: ldr.name, kind: 'appReceived', detail: a.team_name, ...built });
     }
   } catch (e) {
-    console.error(`application-received notice failed for application ${applicationId}`, e);
+    console.error(`application-received notice failed for application ${applicationId}`, errorText(e));
   }
 }
 
@@ -411,7 +412,7 @@ export async function sendServeInvite(
       ...built,
     });
   } catch (e) {
-    console.error(`serve invite failed for person ${args.personId} team ${args.teamId}`, e);
+    console.error(`serve invite failed for person ${args.personId} team ${args.teamId}`, errorText(e));
     return false;
   }
 }
@@ -438,6 +439,6 @@ export async function sendApplicationResult(
     });
     await sendEmail(env, db, { to: a.applicant_email, toName: a.applicant_name, kind: 'appResult', detail: a.team_name, ...built });
   } catch (e) {
-    console.error(`application-result notice failed for application ${applicationId}`, e);
+    console.error(`application-result notice failed for application ${applicationId}`, errorText(e));
   }
 }

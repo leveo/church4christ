@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import type { DbEnv } from '../../../../lib/dbProvider';
 import type { EmailEnv } from '../../../../lib/email';
 import { getFund } from '../../../../lib/fundDb';
 import { getFundCampus } from '../../../../lib/givingDb';
@@ -29,7 +30,7 @@ import { readFormData } from '../../../../lib/http';
 
 export const prerender = false;
 
-type ContinuationEnv = IdentityBusinessContinuationEnv & EmailEnv;
+type ContinuationEnv = DbEnv & IdentityBusinessContinuationEnv & EmailEnv;
 const vars = env as unknown as ContinuationEnv;
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -75,7 +76,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
       headers.append('set-cookie', identityContinuationCookieHeader(cookie, import.meta.env.PROD));
       if (begun.status === 'verification_required') {
-        await scheduleIdentityDelivery(locals.cfContext, () => sendIdentitySignupOtp(vars, locals.rawDb, begun.delivery, locale));
+        await scheduleIdentityDelivery(locals.cfContext, vars, (mailDb) => sendIdentitySignupOtp(vars, mailDb, begun.delivery, locale));
       }
     } else {
       if (!locals.modules.has('registration')) throw new Error('identity_continuation_invalid');
@@ -119,7 +120,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
       headers.append('set-cookie', identityContinuationCookieHeader(cookie, import.meta.env.PROD));
       if (begun.status === 'verification_required') {
-        await scheduleIdentityDelivery(locals.cfContext, () => sendIdentitySignupOtp(vars, locals.rawDb, begun.delivery, locale));
+        await scheduleIdentityDelivery(locals.cfContext, vars, (mailDb) => sendIdentitySignupOtp(vars, mailDb, begun.delivery, locale));
       }
     }
   } catch {

@@ -1,7 +1,8 @@
 import type { AppDb, AppStatement } from './appDb';
 import { newIdentityPersonCanonicalKeyStatement } from './identityCanonical';
-import { emailIdentityCollisionMask, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
+import { ADDRESS_RESERVED, emailIdentityCollisionMask, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
 import { normalizeEmail } from './identityNormalize';
+import { expireEndedRecoveries } from './identityRecoveryExpiry';
 import type { DbBackend } from './dbProvider';
 import {
   PEOPLE_IMPORT_LIMITS,
@@ -12,7 +13,7 @@ import {
   type PeopleImportPerson,
   type PeopleImportValidationResult,
 } from './peopleImport';
-import { isUniqueViolation } from './dbErrors';
+import { databaseErrorMentions, isUniqueViolation } from './dbErrors';
 
 export type { PeopleImportValidationResult } from './peopleImport';
 
@@ -404,6 +405,8 @@ export async function commitPeopleImport(
     }
 
     const statements = [
+      // A recovery that has ended no longer reserves its address.
+      ...expireEndedRecoveries(db, new Date().toISOString().slice(0, 19).replace('T', ' ')),
       ...model.people.flatMap((person) => personStatements(db, person)),
       ...model.households.flatMap((household) =>
         householdStatements(db, identityExpression, household)),
@@ -417,7 +420,7 @@ export async function commitPeopleImport(
     ) {
       throw error;
     }
-    if (isUniqueViolation(error)) {
+    if (isUniqueViolation(error) || databaseErrorMentions(error, ADDRESS_RESERVED)) {
       throw new PeopleImportConflictError();
     }
     throw new PeopleImportPersistenceError();

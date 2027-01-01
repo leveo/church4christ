@@ -51,7 +51,7 @@ describe('non-blocking existence-neutral identity delivery', () => {
     let release!: () => void;
     let resolved = false;
     const slow = new Promise<void>((resolve) => { release = resolve; });
-    const delivery = scheduleIdentityDelivery(undefined, async () => { await slow; return true; })
+    const delivery = scheduleIdentityDelivery(undefined, env, async () => { await slow; return true; })
       .then(() => { resolved = true; });
     await Promise.resolve();
     expect(resolved).toBe(false);
@@ -63,7 +63,7 @@ describe('non-blocking existence-neutral identity delivery', () => {
   it('awaits delivery when waitUntil rejects registration synchronously', async () => {
     let release!: () => void; let resolved = false;
     const slow = new Promise<void>((resolve) => { release = resolve; });
-    const delivery = scheduleIdentityDelivery({ waitUntil() { throw new Error('closed'); } }, async () => {
+    const delivery = scheduleIdentityDelivery({ waitUntil() { throw new Error('closed'); } }, env, async () => {
       await slow; return true;
     }).then(() => { resolved = true; });
     await Promise.resolve();
@@ -79,7 +79,7 @@ describe('non-blocking existence-neutral identity delivery', () => {
     const waitUntil = vi.fn<(promise: Promise<unknown>) => void>();
     const deliver = vi.fn(async () => { await slow; return true; });
 
-    const registered = scheduleIdentityDelivery({ waitUntil }, deliver);
+    const registered = scheduleIdentityDelivery({ waitUntil }, env, deliver);
     expect(waitUntil).toHaveBeenCalledTimes(1);
     expect(deliver).not.toHaveBeenCalled();
     await expect(registered).resolves.toBe(true);
@@ -91,7 +91,7 @@ describe('non-blocking existence-neutral identity delivery', () => {
 
   it('schedules the unknown-owner no-op through the same category', async () => {
     const waitUntil = vi.fn<(promise: Promise<unknown>) => void>();
-    await expect(scheduleIdentityDelivery({ waitUntil }, async () => false)).resolves.toBe(true);
+    await expect(scheduleIdentityDelivery({ waitUntil }, env, async () => false)).resolves.toBe(true);
     expect(waitUntil).toHaveBeenCalledTimes(1);
     await expect(waitUntil.mock.calls[0][0]).resolves.toBe(false);
   });

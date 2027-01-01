@@ -272,6 +272,7 @@ project's installer imports the two values it needs. At a high level:
 1. **Create a free Stripe account** at
    [dashboard.stripe.com/register](https://dashboard.stripe.com/register). You can explore
    test mode right away, before giving Stripe any business details.
+   Each Church4Christ installation needs its own Stripe account.
 2. **Activate the account for real payments** by entering your organization's legal name,
    EIN or other tax number, address, a representative, and the bank account that receives
    donations. See Stripe's guide,
@@ -438,7 +439,7 @@ day to day.
 
 ## 8. Optional: reconciliation (Stripe FDW)
 
-Once giving is enabled, you can turn on the **Reconcile** page (`/admin/giving/reconcile`),
+Once giving is enabled, you can turn on the **Reconciliation** page (`/admin/giving/reconcile`),
 which cross-checks your local ledger against Stripe and flags any drift — a gift Stripe has
 but your ledger is missing, or the reverse. This is an optional audit convenience for the
 Stripe checkout flow; without it, online gifts still work but are not cross-checked

@@ -16,6 +16,7 @@ import { hasIdentityControlCharacters, normalizeName } from './identityNormalize
 import { hasRecentStepUp, RECENT_STEP_UP_SECONDS, type SessionAssurance } from './sessionAssurance';
 import { databaseErrorMentions } from './dbErrors';
 import { exactIdentityPersonCanonicalKeyStatement, identityIndexHolds, reindexIdentityPersonCanonicalKeysWithin, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
+import { expireEndedRecoveries } from './identityRecoveryExpiry';
 import type { IdentityRecoveryKeyEnv } from './identityRecoveryKey';
 import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
 import type { Locale } from './locales';
@@ -45,6 +46,7 @@ type OperationRow = {
 function validId(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) > 0; }
 function operationId(): string { return crypto.randomUUID(); }
 function databaseId(): number { return 1_000_000_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000_000); }
+function currentTime(): string { return new Date().toISOString().slice(0, 19).replace('T', ' '); }
 function epochSeconds(value: string): number {
   const epoch = Math.floor(new Date(`${value.replace(' ', 'T')}Z`).getTime() / 1000);
   if (!Number.isSafeInteger(epoch) || epoch <= 0) throw new Error('identity_clock_invalid');
@@ -303,6 +305,7 @@ export async function completeVerifiedSignup(db: AppDb, env: IdentityAuthEnv, in
   const mutation = await db.prepare(`SELECT COALESCE(MAX(generation),0) generation FROM contact_owner_mutation_claims WHERE contact_point_id=?1`)
     .bind(verified.contact.id).first<number>('generation');
   const statements = [
+    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO people(id,display_name,email,role,active,home_campus_id,membership_status,identity_state,auth_disabled_at,provisional_source)
       VALUES(?1,?2,?3,'member',0,?4,'visitor','provisional',datetime('now'),'verified_signup')`)
       .bind(op.reserved_person_id, op.requested_display_name, verified.contact.normalizedValue, op.campus_id),
@@ -541,6 +544,7 @@ export async function completeContactChange(db: AppDb, env: IdentityAuthEnv, inp
     .bind(verified.contact.id).first<number>('generation');
   const nextEpoch = op.expected_session_epoch + 1;
   const statements = [
+    ...expireEndedRecoveries(db, input.now ?? currentTime(), verified.contact.id),
     db.prepare(`INSERT INTO identity_account_proof_uses(challenge_id,operation_id,contact_point_id,person_id,proof_category)
       VALUES(?1,?2,?3,?4,'contact_change')`).bind(op.challenge_id, op.operation_id, verified.contact.id, input.personId),
     db.prepare(`INSERT INTO identity_session_epoch_claims(operation_id,person_id,expected_epoch,resulting_epoch)

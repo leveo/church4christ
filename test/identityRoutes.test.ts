@@ -57,6 +57,27 @@ describe('identity route boundaries', () => {
     expect(continuationPage).toContain("Astro.response.headers.set('referrer-policy', 'no-referrer')");
   });
 
+  it('gives every background delivery its own database client', () => {
+    const sources = import.meta.glob<string>('../src/pages/**/*.{astro,ts}', { query: '?raw', import: 'default', eager: true });
+    const calls = Object.values(sources).flatMap((source) => source.split('scheduleIdentityDelivery(').slice(1).map((rest) => {
+      let depth = 1; let end = 0;
+      while (depth > 0) { if (rest[end] === '(') depth += 1; else if (rest[end] === ')') depth -= 1; end += 1; }
+      return rest.slice(0, end);
+    }));
+    expect(calls).toHaveLength(9);
+    for (const call of calls) {
+      expect(call).toMatch(/\(mailDb\) =>/u);
+      expect(call).not.toMatch(/\b(?:db|rawDb|identityDb)\b/u);
+    }
+  });
+
+  it('logs a failed account request without the text of the error', () => {
+    const pages = import.meta.glob<string>('../src/pages/*/{recover,signin,signup}.astro', { query: '?raw', import: 'default', eager: true });
+    const lines = Object.values(pages).flatMap((source) => source.match(/console\.error\(.*/gu) ?? []);
+    expect(lines).toHaveLength(5);
+    for (const line of lines) expect(line).toMatch(/', deliveryErrorLabel\(error\)\);$/u);
+  });
+
   it('supports scanner-safe bound identity links and the legacy grace path', () => {
     expect(authPage).toContain('peekEmailLinkChallenge');
     expect(authPage).toContain('completeSigninLink');
@@ -102,9 +123,16 @@ describe('identity route boundaries', () => {
     expect(legacyEmailChangePage).toContain('privateMetadata');
   });
 
+  it('makes only the first attempt for a new notice from the recovery pages', () => {
+    const pages = import.meta.glob<string>(['../src/pages/*/recover.astro', '../src/pages/admin/people/identity/recovery/*.astro'],
+      { query: '?raw', import: 'default', eager: true });
+    const calls = Object.values(pages).flatMap((source) => source.match(/deliver\w*Notifications\(/gu) ?? []);
+    expect(calls).toEqual(['deliverNewIdentityRecoveryNotifications(', 'deliverNewIdentityRecoveryNotifications(']);
+  });
+
   it('sends the completed recovery warning instead of the pending-request notice after execution', () => {
     expect(recoveryAdminPage).toContain('notificationLocale: lang');
-    expect(recoveryAdminPage).toContain('deliverIdentityRecoveryNotifications');
+    expect(recoveryAdminPage).toContain('deliverNewIdentityRecoveryNotifications');
     expect(recoveryAdminPage).not.toContain('enqueueIdentityRecoveryNotification');
     expect(recoveryAdminPage).not.toContain('sendIdentityRecoveryNotice');
   });

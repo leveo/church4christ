@@ -9,16 +9,18 @@ import { canPerformSensitivePersonAction } from './adminDb';
 import type { AppDb, AppStatement } from './appDb';
 import { signupObstacle } from './identityAccount';
 import { exactIdentityPersonCanonicalKeyStatement } from './identityCanonical';
+import { adultBirthday } from './groupDb';
 import { findVerifiedContactOwner } from './identityDb';
 import { IDENTITY_MERGE_REFERENCE_REGISTRY } from './identityMergeRegistry';
 import { normalizeEmail } from './identityNormalize';
+import { expireEndedRecoveries } from './identityRecoveryExpiry';
 import type { SessionAssurance } from './sessionAssurance';
 
 export const SIGNUP_REVIEW_DECISIONS = ['same_person', 'new_account', 'decline', 'sign_up_again', 'close'] as const;
 export type SignupReviewDecision = typeof SIGNUP_REVIEW_DECISIONS[number];
 export type SignupReviewBlock =
   | 'several_profiles' | 'deleted' | 'merged' | 'verified_address' | 'recovery' | 'address_recovery'
-  | 'rights' | 'leadership' | 'other_campus';
+  | 'child' | 'rights' | 'leadership' | 'other_campus';
 export type PutBackBlock = 'account_in_use' | 'profile_changed' | 'recovery' | 'address_recovery';
 export type SignupReviewRefusal = SignupReviewBlock | PutBackBlock | 'not_offered' | 'already_decided' | 'changed';
 
@@ -51,6 +53,8 @@ const RULES = {
   // Account recovery warns every verified address of a profile and waits for it, so none is taken away here.
   verified_address: 'EXISTS (SELECT 1 FROM verified_contact_owners v WHERE v.person_id=p.id)',
   recovery: "EXISTS (SELECT 1 FROM identity_recovery_cases r WHERE r.person_id=p.id AND r.state='open' AND r.expires_at>datetime('now'))",
+  // The same rule as for adding somebody to a group: the household role, or less than 18 years old.
+  child: "(COALESCE(p.birthday,'')>$adultborn OR EXISTS (SELECT 1 FROM household_members x WHERE x.person_id=p.id AND x.role='child'))",
   rights: `(p.role<>'member' OR p.finance=1 OR p.super_admin=1 OR p.admin_areas<>'' OR EXISTS (
     SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND (m.role<>'member' OR m.finance=1 OR m.admin_areas<>'')))`,
   leadership: `(EXISTS (SELECT 1 FROM team_members x WHERE x.person_id=p.id AND x.is_leader=1)
@@ -65,12 +69,15 @@ const RULES = {
       WHERE x.person_id=p.id AND e.role='teacher'))`,
 } as const;
 type ProfileRule = keyof typeof RULES;
-const SAME_PERSON_RULES: ProfileRule[] = ['deleted', 'merged', 'verified_address', 'recovery', 'rights', 'leadership'];
+const SAME_PERSON_RULES: ProfileRule[] = ['deleted', 'merged', 'child', 'verified_address', 'recovery', 'rights', 'leadership'];
 const NEW_ACCOUNT_RULES: ProfileRule[] = ['merged', 'verified_address', 'recovery'];
 
-/** A recovery reserves the address, also after it has succeeded; the database then refuses any other link to it. */
+/**
+ * A recovery reserves the address, also after it has succeeded; the database then refuses any other link to it. One
+ * that has ended is marked as expired in the batch of the decision, which releases the address.
+ */
 const ADDRESS_RECOVERY = `(EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
-    WHERE h.reachable_contact_point_id=$contact AND r.state IN ('open','approved'))
+    WHERE h.reachable_contact_point_id=$contact AND (r.state='approved' OR (r.state='open' AND r.expires_at>datetime('now'))))
   OR EXISTS (SELECT 1 FROM identity_recovery_cases r WHERE r.contact_point_id=$contact AND r.state='open' AND r.expires_at>datetime('now')))`;
 
 const ACTOR = `EXISTS (SELECT 1 FROM people a WHERE a.id=$actor AND a.role='admin' AND a.super_admin=1 AND a.active=1
@@ -150,7 +157,7 @@ export type SignupReview = Readonly<{
   /** Profiles that use the address now, and people who had it before. */
   profiles: SignupReviewProfile[]; earlier: ReadonlyArray<Readonly<{ id: number; name: string; deleted: boolean }>>;
   households: string[]; planningCenter: boolean;
-  /** The account that has this address by now. */
+  /** The account that has this address by now. The name is empty for an account of another campus. */
   account: Readonly<{ id: number; name: string; inCampus: boolean }> | null;
   /** The decisions that make sense here. A list that is not empty says why one is refused. */
   decisions: Partial<Record<SignupReviewDecision, SignupReviewBlock[]>>;
@@ -184,7 +191,7 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
 
   // Also finishes the name and email index, which the search for profiles below reads.
   const obstacle = await signupObstacle(db, contact);
-  const values: Values = { contact: contact.id, address: contact.normalizedValue, campus: input.campusId };
+  const values: Values = { contact: contact.id, address: contact.normalizedValue, campus: input.campusId, adultborn: adultBirthday() };
   const [owner, profiles, earlier, others] = await Promise.all([
     findVerifiedContactOwner(db, { kind: 'email', value: contact.normalizedValue }),
     readProfiles(db, values),
@@ -199,9 +206,10 @@ async function load(db: AppDb, input: { caseId: number; campusId: number | null;
       UNION SELECT 'address_recovery',NULL FROM campuses z WHERE z.is_default=1 AND ${ADDRESS_RECOVERY}`, values)
       .all<{ kind: string; name: string | null }>(),
   ]);
-  const account = owner ? await named(db, `SELECT p.id,p.display_name name,CASE WHEN EXISTS (SELECT 1 FROM campus_memberships m
+  const account = owner ? await named(db, `SELECT p.id,CASE WHEN CAST($scope AS INTEGER) IS NULL
+      OR EXISTS (SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND m.campus_id=$scope) THEN p.display_name ELSE '' END name,CASE WHEN EXISTS (SELECT 1 FROM campus_memberships m
       WHERE m.person_id=p.id AND m.campus_id=$campus AND m.active=1) THEN 1 ELSE 0 END member FROM people p WHERE p.id=$person`,
-  { person: owner.personId, campus: primary.campus_id }).first<{ id: number; name: string; member: number }>() : null;
+  { person: owner.personId, campus: primary.campus_id, scope: input.campusId }).first<{ id: number; name: string; member: number }>() : null;
 
   const reserved: SignupReviewBlock[] = others.results.some((row) => row.kind === 'address_recovery') ? ['address_recovery'] : [];
   const decisions: SignupReview['decisions'] = {};
@@ -277,13 +285,15 @@ type Actor = { caseId: number; campusId: number | null; actorPersonId: number; a
 
 /**
  * PostgreSQL locks the cases and then the people, so that a second decision waits here and then finds the case
- * closed, and nothing can be added to a locked person meanwhile. D1 runs one batch after the other.
+ * closed, and nothing can be added to a locked person meanwhile. D1 runs one batch after the other. A decision about
+ * the address comes after the account recoveries that have ended, in the order of identityRecoveryExpiry.ts.
  */
-function locks(db: AppDb, caseIds: number[], personIds: number[]): AppStatement[] {
-  if (!db.supportsRowLocks) return [];
+function locks(db: AppDb, caseIds: number[], personIds: number[], contactPointId: number | null = null): AppStatement[] {
+  const ended = contactPointId === null ? [] : expireEndedRecoveries(db, new Date().toISOString().slice(0, 19).replace('T', ' '), contactPointId);
+  if (!db.supportsRowLocks) return ended;
   const rows = (table: string, ids: number[]) => ids.length
     ? [db.prepare(`SELECT id FROM ${table} WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY id FOR UPDATE`).bind(...ids)] : [];
-  return [db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'), ...rows('identity_account_review_cases', caseIds), ...rows('people', personIds)];
+  return [db.prepare('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'), ...ended, ...rows('identity_account_review_cases', caseIds), ...rows('people', personIds)];
 }
 
 /** The audit entry is the check: without a campus it is refused, and the whole batch with it. */
@@ -337,11 +347,11 @@ async function samePerson(db: AppDb, { primary, open, view }: Loaded, input: Act
   const [profile] = view.profiles; const actor = input.actorPersonId;
   const person = await db.prepare('SELECT email,display_name FROM people WHERE id=?1').bind(profile.id).first<{ email: string; display_name: string }>();
   if (!person) throw new Error('signup_review_profile_missing');
-  const values: Values = { case: primary.id, contact: primary.contact_point_id, address: primary.address, actor, campus: primary.campus_id, scope: input.campusId, person: profile.id };
+  const values: Values = { case: primary.id, contact: primary.contact_point_id, address: primary.address, actor, campus: primary.campus_id, scope: input.campusId, person: profile.id, adultborn: adultBirthday() };
   const former = normalizeEmail(person.email);
   const keep = former !== null && former !== primary.address && !isPlaceholder(former) ? former : null;
   return [
-    ...locks(db, open.map((row) => row.id), [profile.id]),
+    ...locks(db, open.map((row) => row.id), [profile.id], primary.contact_point_id),
     guardedAudit(db, 'signup_review_same_person', `${CASE_OPEN} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
       AND (SELECT count(*) FROM people q WHERE ${uses('q')})=1
       AND EXISTS (SELECT 1 FROM people p WHERE p.id=$person AND ${uses('p')} ${not(SAME_PERSON_RULES)} AND ${IN_CAMPUS})`,
@@ -382,7 +392,7 @@ async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Act
     .all<{ id: number; email: string; display_name: string; link: number | null; is_primary: number | null; notification_enabled: number | null }>()).results;
   if (rows.length !== ids.length || rows.some((row) => !ids.includes(row.id))) throw new Error('signup_review_profiles_changed');
   return [
-    ...locks(db, open.map((row) => row.id), ids),
+    ...locks(db, open.map((row) => row.id), ids, primary.contact_point_id),
     guardedAudit(db, 'signup_review_new_account', `${CASE_OPEN} AND ${ACTOR} AND ${NO_ACCOUNT} AND NOT ${ADDRESS_RECOVERY}
       AND (SELECT count(*) FROM people q WHERE ${uses('q')})=${ids.length}`,
     { ...values, subject: null, metadata: JSON.stringify({ caseId: primary.id, personId: primary.reserved_person_id }) }),
@@ -535,7 +545,7 @@ export async function putBackSignupAddress(db: AppDb, input: Actor & { actorEmai
   const values: Values = { case: primary.id, contact, actor: input.actorPersonId, campus: primary.campus_id };
   try {
     await db.batch([
-      ...locks(db, [primary.id], [account, ...releases.map((release) => release.personId!)].sort((a, b) => a - b)),
+      ...locks(db, [primary.id], [account, ...releases.map((release) => release.personId!)].sort((a, b) => a - b), contact),
       guardedAudit(db, 'signup_review_account_closed', `${ACTOR} AND NOT ${ADDRESS_RECOVERY}
         AND EXISTS (SELECT 1 FROM identity_account_review_cases c WHERE c.id=$case AND c.state='approved' AND c.resolution='new_account')
         AND EXISTS (SELECT 1 FROM people p WHERE p.id=$subject AND ${HAS_ONLY_THIS_ADDRESS} AND NOT ${RULES.recovery} AND NOT ${inUse(db)})`,

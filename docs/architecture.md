@@ -216,6 +216,7 @@ reading the switches; "per campus" means it also obeys the switch of each record
 | `0 * * * *` | D1 and Supabase | `community-workflows` | `groups`, per campus | Workflow enrollment, and task reminders when `WORKFLOW_EMAIL_ENABLED=1` |
 | `0 * * * *` | D1 and Supabase | `planning-center-sync` | - | Queues and runs due Planning Center syncs; skips without credentials |
 | `0 * * * *` | D1 and Supabase | `identity-recovery-notices` | - | Queued account-recovery notices |
+| `0 * * * *` | D1 and Supabase | `identity-recovery-expiry` | - | Marks account-recovery requests that have ended as expired |
 | `0 * * * *` | D1 and Supabase | `identity-continuation-expiry` | - | Clears abandoned sign-up continuations |
 | `0 * * * *` | D1 and Supabase | `registration-bulk-email` | `registration`, per campus | Queued bulk email, up to 60 per run |
 | `0 * * * *` | D1 and Supabase | `announcements` | `announcements`, per campus | Queued announcement emails and texts, up to 60 per run |

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-// The account module also owns recovery, whose delivery module imports the Workers `cloudflare:email` runtime.
-vi.mock('../../src/lib/identityRecoveryOutbox', () => ({ prepareIdentityRecoveryNotification: async () => null }));
+// Plain Node has no `cloudflare:email`. Every module of the application is the real one.
+vi.mock('cloudflare:email', () => ({ EmailMessage: class {} }));
 
 import { beginSignup, completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';

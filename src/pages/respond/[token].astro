@@ -50,7 +50,7 @@ async function loadSummary(assignmentId: number, locale: Locale): Promise<Summar
   return { plan_date: core.plan_date, start_time: core.start_time, service_name: core.name, position_name: posRow?.name ?? '' };
 }
 
-type State = 'show' | 'accepted' | 'declined' | 'past' | 'invalid';
+type State = 'show' | 'accepted' | 'declined' | 'past' | 'full' | 'invalid';
 let state: State = 'invalid';
 let summary: Summary | null = null;
 let locale: Locale = Astro.locals.locales.default;
@@ -74,7 +74,7 @@ if (Astro.request.method === 'POST') {
         state = action === 'accept' ? 'accepted' : 'declined';
         // Best-effort: let the team's leaders know so they can find a replacement.
         if (action === 'decline') await sendDeclineNotice(env as unknown as EmailEnv, db, consumed.assignment_id, reason);
-      } else state = result.reason === 'past' ? 'past' : 'invalid';
+      } else state = result.reason === 'notfound' ? 'invalid' : result.reason;
     }
   }
 } else {
@@ -95,7 +95,9 @@ const message =
       ? 'respond.declined'
       : state === 'past'
         ? 'respond.past'
-        : 'respond.invalid';
+        : state === 'full'
+          ? 'serve.plans.slotFull'
+          : 'respond.invalid';
 ---
 <Base title={t(locale, 'respond.title')} locale={locale} noindex>
   <ActionReceipt image="worship">
@@ -141,7 +143,7 @@ const message =
       ) : (
         <>
           <h1 class="font-display text-heading-sm font-semibold">{t(locale, message)}</h1>
-          {(state === 'accepted' || state === 'declined') && (
+          {(state === 'accepted' || state === 'declined' || state === 'full') && (
             <div class="mt-6 grid gap-3">
               <a href={`/${locale}/my`} class="inline-flex min-h-12 items-center justify-center rounded-full bg-primary text-on-primary font-semibold px-6 py-3 hover:bg-primary-hover">{t(locale, 'respond.viewServing')}</a>
               <a href={`/${locale}/my/calendar`} class="inline-flex min-h-12 items-center justify-center rounded-full border border-border font-semibold px-6 py-3 hover:bg-surface-raised">{t(locale, 'respond.viewCalendar')}</a>

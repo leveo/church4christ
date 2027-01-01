@@ -162,6 +162,9 @@ After the first two decisions, volunteer applications that came with the newest 
   person leads something, must lose that role first; give it again afterwards.
 - **Same person** and **Different person** are refused when the profile has a confirmed email address or an open account
   recovery. A confirmed address means that the owner can sign in with it.
+- **Same person** is refused for a child: the household role is **Child**, or the birthday is less than 18 years ago. A
+  parent who uses the address gets a new account.
+- An address that an account recovery has reserved stays reserved until the recovery ends.
 - A profile of another campus is decided under **All campuses**.
 
 **Putting an address back.** Open the decision under **Recently decided**. This works while nothing belongs to the new account:
@@ -192,7 +195,8 @@ authoritative.
 
 To bring people over from Planning Center with an AI agent, see
 [Move people out of Planning Center](../planning-center-mcp.md). Its converter produces files in
-this format.
+this format. Somebody who is later deleted in Planning Center stays in People; see
+[When somebody is deleted in Planning Center](member-identity.md#when-somebody-is-deleted-in-planning-center).
 
 #### Saved source-column mappings
 
@@ -291,6 +295,8 @@ inviting that person to apply. Admins can invite to any team; a leader can only 
 teams they lead. The result is honest: you see **"Invitation sent"** when it went, or a
 plain note that it could not be sent because the person has no email on file or their
 account is inactive. Every invite is logged, so outreach is a record, not a guess.
+On a team's page, the team leader has the same button next to each suggested volunteer. The site sends the
+email, so the leader does not need the address.
 
 **Who sees what.** The privacy rules are firm and worth stating for your team:
 
@@ -298,6 +304,9 @@ account is inactive. Every invite is logged, so outreach is a record, not a gues
 - **Birthday, address, and household details** are visible to the person themselves and to
   admins. A ministry leader looking at someone's profile sees only what they need for
   scheduling — teams, serving history, and blockout dates — and nothing household-related.
+- **Email and phone** on that profile are shown to a leader only for active people they work with: members of a
+  team they lead now, and people with a pending application or an upcoming assignment there that was not declined.
+  Administrators see them for everybody, as in the member directory.
 - **Children** (name-only entries) never appear on any public or leader page. They show
   only to admins and to the adults of their own household.
 - The **directory** stays admin-only, as it always has.
@@ -338,7 +347,8 @@ leader reaches out first with a logged invite.
 - **Privacy rules live in the pages, not the libs.** Notes render only in
   `src/pages/admin/people/[id].astro`; the leader-facing `src/pages/[locale]/profile/[id].astro`
   deliberately exposes teams, serving history, and blockout dates (reasons nulled for
-  non-admins) and never notes, birthday, address, or household. Self-service household
+  non-admins) and never notes, birthday, address, or household. `leaderMayContact` in
+  `src/lib/teamDb.ts` decides for whom a leader sees email and phone. Self-service household
   mutations in `src/pages/[locale]/profile.astro` pass `isAdmin=false` so the lib re-verifies
   the actor is an adult of the target household.
 - **Outreach email:** `sendServeInvite` in `src/lib/notify.ts` (best-effort, logged to
@@ -350,7 +360,8 @@ leader reaches out first with a logged invite.
   belong to the `people` module. Canonical or mapped import and standard export require the full People admin area;
   notes export requires a super admin. Each
   other added panel checks
-  `Astro.locals.modules.has('people')`. Turning the module off hides the depth without
+  `Astro.locals.modules.has('people')`. The invite button for suggested volunteers on a team's page belongs to
+  the `serve` module and stays when People is off. Turning the module off hides the depth without
   404-ing the core directory or sign-in. See [Modules](modules.md).
 - **Tests:** `test/schema.people.test.ts`, `test/householdDb.test.ts`,
   `test/notesDb.test.ts`, `test/opportunityDb.test.ts`, `test/adminDb.people.test.ts`, and
