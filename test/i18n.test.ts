@@ -415,6 +415,16 @@ describe('dictionaries (parity, ported from the reference stack)', () => {
     expect(zh['admin.peopleExport.notesAudit']).toMatch(/正文.*不会.*审计|不会.*正文.*审计/);
   });
 
+  it('names the D1 query limit of the Free plan in every language', async () => {
+    for (const lang of SUPPORTED_LOCALES) {
+      await loadDict(lang);
+      for (const key of ['admin.peopleImport.d1Notice', 'admin.peopleImportMapping.d1Notice'] as const) {
+        const notice = t(lang, key);
+        expect([lang, key, /(?<!\d)1[.,\u00a0]?000(?!\d)/.test(notice), /(?<!\d)50(?![\d.,\u00a0])/.test(notice)]).toEqual([lang, key, true, false]);
+      }
+    }
+  });
+
   it('discloses D1 Free and maximum-import atomicity limits in both locales', () => {
     const enNotice = en['admin.peopleImport.d1Notice'];
     expect(enNotice).toMatch(/\b1,000 database queries\b/);
