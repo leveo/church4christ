@@ -1566,3 +1566,30 @@ waiting for an answer.
 **Going back.** Deploy the older code. Decisions stay valid, and open requests keep waiting, but there is no page for them.
 A profile whose address went to a different person keeps its placeholder address; put the address back **before** you go back,
 if you want to undo that.
+
+### Newcomer cards
+
+**Who should check.** Churches that use Newcomers. There is no database migration.
+
+**What changes.** A card whose contact details need a check was not stored. It is now stored without a link to a person and marked
+**Not linked** in the queue. The form also says when a card was not received; before, it thanked the visitor. Cards that were not
+stored before the upgrade cannot be brought back, so ask your welcome team whether somebody waited for an answer.
+
+**What to do once.** Outside the US and Canada, set the default country calling code in the
+[text message settings](sms.md). It completes phone numbers typed without `+`, also when text messages are off.
+
+**Several campuses.** The form and the queue did not work in campuses other than the main one, because the statuses and fields belonged
+to the main campus. They are now shared by all campuses. Changes that a super administrator made to them while another campus was
+selected may carry that campus's number. These rows now count everywhere: an active field appears on the form of every campus, and a
+required one has to be answered there. This query only reads and lists them (D1 and PostgreSQL):
+
+```sql
+-- find-newcomer-settings
+SELECT 'status' AS kind, id, key, active, campus_id FROM newcomer_statuses WHERE campus_id <> 1
+UNION ALL
+SELECT 'field' AS kind, id, key, active, campus_id FROM newcomer_fields WHERE campus_id <> 1
+ORDER BY kind, id;
+```
+
+If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
+Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.

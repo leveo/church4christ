@@ -43,6 +43,9 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
     .all<{ campus_id: number }>()).results.map((row) => Number(row.campus_id));
   const north = () => scopeDatabase(open(), 2);
 
+  const joinNorth = (personId: number, active = true) =>
+    upsertCampusMembership(open(), { campusId: 2, personId, role: 'member', finance: false, adminAreas: [], active });
+
   describe('records of a group in a second campus', () => {
     beforeEach(async () => {
       const db = open();
@@ -55,9 +58,6 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
           .bind(id, `Person ${id}`, `person${id}@example.test`).run();
       }
     });
-
-    const joinNorth = (personId: number, active = true) =>
-      upsertCampusMembership(open(), { campusId: 2, personId, role: 'member', finance: false, adminAreas: [], active });
 
     /** One record of every kind, all written without a selected campus. */
     async function writeAll() {
@@ -260,6 +260,37 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       await main(false);
       await save(true, 'editor');
       expect(await memberships()).toEqual([[1, 'editor', 1], [2, 'member', 1]]);
+    });
+
+    it('leaves a membership alone that the campus of the profile ended, and one of somebody switched off', async () => {
+      await create(2);
+      await setPersonFlags(open(), PERSON, { role: 'member', active: false });
+      expect(await memberships()).toEqual([[2, 'member', 0]]);
+      // Older than the change that ended it.
+      await open().prepare("UPDATE campus_memberships SET created_at = '2030-01-01 00:00:00' WHERE person_id = ?1").bind(PERSON).run();
+      await joinNorth(PERSON, false);
+      await setPersonFlags(open(), PERSON, { role: 'member', active: true });
+      expect(await memberships()).toEqual([[2, 'member', 0]]);
+    });
+
+    it('switches somebody of the main campus on and off there', async () => {
+      await create(1, 1);
+      for (const active of [false, true]) {
+        await setPersonFlags(open(), PERSON, { role: 'member', active, superAdmin: false, adminAreas: [] });
+        expect(await memberships()).toEqual([[1, 'member', Number(active)]]);
+      }
+    });
+
+    it('counts finance and an area as a grant for the main campus', async () => {
+      for (const grant of [{ finance: true }, { adminAreas: ['newcomers'] }]) {
+        for (const listed of [false, true]) {
+          await open().prepare('DELETE FROM people WHERE id = ?1').bind(PERSON).run();
+          await create(2, 1);
+          if (listed) await upsertCampusMembership(open(), { campusId: 1, personId: PERSON, role: 'member', finance: false, adminAreas: [], active: false });
+          await setPersonFlags(open(), PERSON, { role: 'member', active: true, ...grant });
+          expect([grant, listed, await memberships()]).toEqual([grant, listed, [[1, 'member', 1], [2, 'member', 1]]]);
+        }
+      }
     });
 
     it('adds the main campus only with a role or grant for it', async () => {

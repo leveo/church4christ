@@ -385,7 +385,7 @@ const handleRequest = (async (context, next) => {
     // The kiosk, its link and its events belong to one campus, so they follow a sole
     // active campus. The roster and totals keep every campus: a child can still be
     // present at one that was switched off.
-    // Setting Learning up also belongs to one campus.
+    // Setting Learning up and the newcomer form also belong to one campus.
     if (followsSoleCampus(context.url) && campusContext?.mode === 'all') {
       const { results } = await db.prepare('SELECT slug FROM campuses WHERE active = 1 LIMIT 2')
         .all<{ slug: string }>();

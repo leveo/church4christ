@@ -121,7 +121,9 @@ describe('v1.1.0 Learning release contract', () => {
     expect(deploy).toContain('15,45 * * * *');
     expect(deploy).toMatch(/:15[^\n]*(cleanup|registration)/i);
     expect(deploy).toMatch(/:45[^\n]*(reconciliation|sync)/i);
-    expect(deploy).toMatch(/D1 Free[^\n]*50 (?:queries|query)/i);
+    // Cloudflare's limit on the Free plan, and the lower one that the sync keeps for itself.
+    expect(syncBudgetSection).toMatch(/D1 allows 1,000 queries on the Free plan/i);
+    expect(syncBudgetSection).toMatch(/lower ceiling of 50 D1 queries/i);
     expect(deploy).toMatch(/50[^\n]*(provider|external)?[^\n]*subrequests|subrequests[^\n]*50/i);
   });
 
