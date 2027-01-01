@@ -53,6 +53,17 @@ hidden and the page explains that online giving is not available yet. After payi
 thank-you page explains that **Stripe emails the receipt** and that the annual statement
 will be in **My giving**.
 
+**A guest whose address the church already has.** A guest confirms the email address with a one-time code before paying. If staff
+added or imported the person, or the address came from a visitor card, a household or a deactivated profile, the
+guest is not signed in and gets no account. The gift is stored **without a person**, with the name that was typed:
+
+- The fund, the campus and the receipt from Stripe are right. No account shows the gift.
+- It is on **no annual statement**, like a check or cash gift recorded with a guest's name. The payment page at Stripe and the
+  thank-you page tell this donor so, and name the church office for help.
+- In the ledger, choose **Donor → Without a person** to see these gifts, and check them before you send the annual statements.
+  Staff who may open **People** see **May be somebody you know** with the name; it is a hint, not proof. No page can
+  give a stored gift to a person yet.
+
 ![The online giving form](../images/giving/give-form.png)
 
 **Bank (ACH) gifts take days.** Checkout reports an ACH payment as unpaid until the bank

@@ -34,8 +34,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const result = pending.kind === 'giving'
       ? await completeGivingContinuation(locals.rawDb, vars, { campusId, intentId: pending.intentId, publicId: pending.publicId, code })
       : await completeRegistrationContinuation(locals.rawDb, vars, { campusId, intentId: pending.intentId, publicId: pending.publicId, code, appOrigin: vars.APP_ORIGIN ?? '' });
-    // The code was right, but the address belongs to somebody the church knows and the payment needs an account.
-    if (result.status === 'review' || result.status === 'office') {
+    // The code was right, but what the guest asked for is not possible any more, or Stripe refused it.
+    if (result.status === 'office') {
       headers.append('set-cookie', clearIdentityContinuationCookieHeader(import.meta.env.PROD));
       return redirect(`/${locale}/identity/continue?error=office`, headers);
     }
@@ -48,7 +48,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       && result.registrationId !== undefined && result.manageToken) {
       await sendConfirmation(vars, locals.rawDb, result.registrationId, { manageToken: result.manageToken });
     }
-    // A guest registration has no account, so nobody is signed in.
+    // Stored without an account, so nobody is signed in.
     if ('guest' in result && result.guest && result.status !== 'waiting') {
       headers.append('set-cookie', clearIdentityContinuationCookieHeader(import.meta.env.PROD));
       return businessRedirect(pending, result, locale, headers, locals.campus?.slug);

@@ -25,6 +25,8 @@ import { type Locale, pickPair } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../lib/http';
 import { staffCampus } from '../../../lib/staffCampus';
+import KnownAddress from '../../../components/regAdmin/KnownAddress.astro';
+import { knownDonors, mayKnowPeople, type KnownAddress as KnownAddressEntry } from '../../../lib/regKnown';
 
 const user = Astro.locals.user;
 if (!user || !(hasAreaAccess(user, 'giving') || user.finance === 1)) return new Response(null, { status: 403 });
@@ -86,6 +88,8 @@ const toParam = params.get('to') ?? '';
 const to = isValidDateStr(toParam) ? toParam : undefined;
 const methodParam = params.get('method') ?? '';
 const filterMethod = (METHODS as readonly string[]).includes(methodParam) ? methodParam : undefined;
+// Gifts without a person are on no annual statement.
+const withoutPerson = params.get('donor') === 'none';
 
 // Stat-row windows: current calendar month (in the church's tz) and year-to-date.
 const today = todayInTz();
@@ -96,7 +100,7 @@ const [allFunds, activeFunds, people, gifts, totals, monthTotals, ytdTotals, mis
   listFundsAdmin(db),
   listFunds(db, lang, { activeOnly: true }),
   listPeople(db, {}),
-  listGifts(db, lang, { fundId: filterFundId, from, to, method: filterMethod, limit: 500 }),
+  listGifts(db, lang, { fundId: filterFundId, from, to, method: filterMethod, withoutPerson, limit: 500 }),
   fundTotals(db, lang, { from, to, includeTest, defaultCurrency: givingCurrency }),
   fundTotals(db, lang, { from: monthStart, to: monthEnd, includeTest, defaultCurrency: givingCurrency }),
   fundTotals(db, lang, { from: yearStart, to: today, includeTest, defaultCurrency: givingCurrency }),
@@ -105,6 +109,10 @@ const [allFunds, activeFunds, people, gifts, totals, monthTotals, ytdTotals, mis
   target.db !== null && target.db !== db ? listFunds(target.db, lang, { activeOnly: true }) : null,
   target.db !== null && target.db !== db ? listPeople(target.db, {}) : null,
 ]);
+// "May be somebody you know", only for staff who may open People.
+const known = mayKnowPeople(user)
+  ? await knownDonors(Astro.locals.rawDb, gifts.filter((gift) => gift.person_id === null && gift.donor_email).map((gift) => gift.id), Astro.locals.campusMode === 'all')
+  : new Map<number, KnownAddressEntry[]>();
 // Count-only stat tiles; the per-fund table below groups money by currency, and
 // amounts in different currencies are never combined.
 const copy = financeCopy(lang);
@@ -192,6 +200,13 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
         ))}
       </select>
     </label>
+    <label class="block">
+      <span class={lab}>{t(lang, 'admin.giving.colDonor')}</span>
+      <select name="donor" class={tin}>
+        <option value="" selected={!withoutPerson}>{t(lang, 'admin.giving.allDonors')}</option>
+        <option value="none" selected={withoutPerson}>{t(lang, 'admin.giving.withoutPerson')}</option>
+      </select>
+    </label>
     <button type="submit" class={btn}>{t(lang, 'admin.giving.filter')}</button>
   </form>
 
@@ -222,7 +237,7 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
             gifts.map((gift) => (
               <tr class:list={["border-t border-border align-top", { "finance-refunded": gift.status === 'refunded' }]}>
                 <td class={`${td} tabular-nums`}>{gift.gift_date}</td>
-                <td class={td}>{donorOf(gift)}</td>
+                <td class={td}>{donorOf(gift)}{known.has(gift.id) && <KnownAddress known={known.get(gift.id)!} lang={lang} />}</td>
                 <td class={td}>{gift.fund_name}</td>
                 <td class={td}>
                   <span class={`${badge} ${gift.status === 'refunded' ? badgeInactive : badgeActive}`}>{methodLabel(gift.method)}</span>

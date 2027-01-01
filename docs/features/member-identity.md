@@ -35,7 +35,8 @@ name are the same person.
    email index is not up to date, the page asks for the same code again.
    A guest who registers for an event with such an address still gets the place: the registration is stored without a person,
    and the review case is closed as `guest_registration`, because nobody asked for an account. See
-   [Signing up](registration.md#signing-up). Gifts stay in review.
+   [Signing up](registration.md#signing-up). A one-time gift works the same way, with `guest_gift`; see
+   [Giving](giving.md#how-your-team-uses-it).
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in

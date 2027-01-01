@@ -17,12 +17,14 @@ if (!locale) {
   return Astro.rewrite('/404');
 }
 const user = Astro.locals.user;
+// A gift without a person (completeGuestGift) is on no annual statement.
+const noStatement = Astro.url.searchParams.get('statement') === 'none';
 ---
 
 <Base title={t(locale, 'give.thanks.title')} locale={locale} noindex={true}>
   <ActionReceipt image="family">
     <h1 class="font-display text-heading-md font-bold">{t(locale, 'give.thanks.title')}</h1>
-    <p class="mt-4 text-ink-muted">{t(locale, 'give.thanks.body')}</p>
+    <p class="mt-4 text-ink-muted">{t(locale, noStatement ? 'give.thanks.noStatement' : 'give.thanks.body')}</p>
 
     <div class="mt-8 flex flex-wrap justify-center gap-3">
       <a href={localePath(locale, '/')} class={btn}>{t(locale, 'notFound.home')}</a>

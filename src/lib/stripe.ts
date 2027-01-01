@@ -476,10 +476,10 @@ function assertAmount(amountCents: number): void {
   }
 }
 
-function checkoutUrls(origin: string, locale: string): { success_url: string; cancel_url: string } {
+function checkoutUrls(origin: string, locale: string, noStatement = false): { success_url: string; cancel_url: string } {
   return {
     // Stripe substitutes {CHECKOUT_SESSION_ID} into the redirect on success.
-    success_url: `${origin}/${locale}/give/thanks?session_id={CHECKOUT_SESSION_ID}`,
+    success_url: `${origin}/${locale}/give/thanks?${noStatement ? 'statement=none&' : ''}session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/${locale}/give`,
   };
 }
@@ -519,6 +519,8 @@ export async function createOneTimeCheckout(
     donorEmail: string;
     customerId?: string | null;
     campusId?: number;
+    /** A gift without a person is on no annual statement: say so on the payment page and on the thank-you page. */
+    noStatementNote?: string;
   },
   options: StripeCheckoutRequestOptions,
 ): Promise<{ id: string; url: string }> {
@@ -545,7 +547,8 @@ export async function createOneTimeCheckout(
         },
       },
     ],
-    ...checkoutUrls(origin, args.locale),
+    ...checkoutUrls(origin, args.locale, args.noStatementNote !== undefined),
+    ...(args.noStatementNote ? { custom_text: { submit: { message: args.noStatementNote } } } : {}),
     metadata: givingMetadata(mode, campusId, {
       ...baseMetadata,
       donor_name: args.donorName,

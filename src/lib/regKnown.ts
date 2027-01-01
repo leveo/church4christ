@@ -25,19 +25,28 @@ export function mayKnowPeople(user: SessionUser | null): boolean {
  * because a hidden or deactivated profile is missing in the scoped one; every read names the campus itself.
  * `allCampuses`: the session works with all campuses, where People also shows profiles that are switched off.
  */
-export async function knownAddresses(db: AppDb, registrationIds: readonly number[], allCampuses: boolean): Promise<Map<number, KnownAddress[]>> {
+export const knownAddresses = (db: AppDb, registrationIds: readonly number[], allCampuses: boolean) =>
+  knownFor(db, 'registrations', 'email', registrationIds, allCampuses);
+
+/** The same for gifts without a person, by the donor's address. Giving is on PostgreSQL only. */
+export const knownDonors = (db: AppDb, giftIds: readonly number[], allCampuses: boolean) =>
+  knownFor(db, 'gifts', 'donor_email', giftIds, allCampuses);
+
+async function knownFor(
+  db: AppDb, table: 'registrations' | 'gifts', column: 'email' | 'donor_email', ids: readonly number[], allCampuses: boolean,
+): Promise<Map<number, KnownAddress[]>> {
   const known = new Map<number, KnownAddress[]>();
-  if (registrationIds.length === 0) return known;
-  const guests = `registrations r WHERE r.person_id IS NULL AND r.id IN (${registrationIds.map(intLit).join(',')})`;
+  if (ids.length === 0) return known;
+  const guests = `${table} r WHERE r.person_id IS NULL AND r.id IN (${ids.map(intLit).join(',')})`;
   const { results } = await db.prepare(
-    `WITH guests AS (SELECT r.id, r.campus_id, lower(r.email) AS email FROM ${guests}),
+    `WITH guests AS (SELECT r.id, r.campus_id, lower(r.${column}) AS email FROM ${guests}),
      matches AS (
-       SELECT g.id AS registration_id, g.campus_id, l.person_id FROM guests g
+       SELECT g.id AS record_id, g.campus_id, l.person_id FROM guests g
          JOIN contact_points c ON c.kind = 'email' AND c.normalized_value = g.email
          JOIN person_contact_links l ON l.contact_point_id = c.id AND l.ended_at IS NULL
        UNION
        SELECT g.id, g.campus_id, p.id FROM guests g JOIN people p ON p.email = g.email)
-     SELECT m.registration_id AS registration_id, 'person' AS kind, p.id AS id, p.display_name AS name, p.active AS active,
+     SELECT m.record_id AS record_id, 'person' AS kind, p.id AS id, p.display_name AS name, p.active AS active,
             CASE WHEN p.active = 0 AND p.identity_state = 'provisional' AND p.provisional_source NOT IN ('admin_people', 'people_import')
               THEN 1 ELSE 0 END AS hidden, cm.active AS here
        FROM matches m
@@ -49,17 +58,17 @@ export async function knownAddresses(db: AppDb, registrationIds: readonly number
        JOIN household_contact_links l ON l.contact_point_id = c.id AND l.campus_id = g.campus_id AND l.ended_at IS NULL
        JOIN households h ON h.id = l.household_id AND h.campus_id = g.campus_id AND h.deleted_at IS NULL
      ORDER BY 1, 2 DESC, 3`,
-  ).all<{ registration_id: number; kind: KnownAddress['kind']; id: number; name: string; active: number; hidden: number; here: number }>();
+  ).all<{ record_id: number; kind: KnownAddress['kind']; id: number; name: string; active: number; hidden: number; here: number }>();
   for (const row of results) {
     const shown = Number(row.hidden) === 0 && (Number(row.here) === 1 || allCampuses);
-    const list = known.get(Number(row.registration_id)) ?? [];
+    const list = known.get(Number(row.record_id)) ?? [];
     list.push({
       kind: row.kind,
       name: shown ? row.name : null,
       personId: shown && row.kind === 'person' ? Number(row.id) : null,
       deactivated: Number(row.active) === 0 && Number(row.hidden) === 0,
     });
-    known.set(Number(row.registration_id), list);
+    known.set(Number(row.record_id), list);
   }
   return known;
 }

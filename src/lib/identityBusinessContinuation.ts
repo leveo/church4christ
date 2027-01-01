@@ -27,6 +27,8 @@ import {
   type CreatedRegistration, type RegAttendeeInput, type RegEvent, type RegQuestion, type RegStatus,
 } from './regDb';
 import { demandOf, shortfall } from './regAdminCore';
+import { scopeDatabase } from './campusScope';
+import { t } from './i18n';
 import { visibleQuestionIds, type ConditionQuestion } from './regConditions';
 import { sha256Utf8 } from './stripeWebhookInbox';
 import { checkoutParamsTotal, newCheckoutRequestId, parseCheckoutRequestId } from './stripeCheckoutRequests';
@@ -651,7 +653,39 @@ async function markGivingConsumed(db: AppDb, intent: IntentRow, personId: number
 export type GivingContinuationResult =
   | { status: 'redirect'; personId: number; sessionEpoch: number; sessionId: string; url: string; replay?: true }
   | { status: 'waiting'; personId: number; sessionEpoch: number; replay?: never }
-  | { status: 'review' | 'retry' | 'invalid'; replay?: never };
+  /** Without a person: there is no account to sign in to. */
+  | { status: 'redirect'; guest: true; sessionId: string; url: string; replay?: never }
+  | { status: 'office' | 'waiting' | 'retry' | 'invalid'; replay?: never };
+
+/**
+ * A one-time gift from a donor whose address belongs to somebody the church knows: no account was made or opened, so the
+ * gift goes to Stripe without a person. Nothing is stored here about the payment page. A repeated code sends the
+ * same request id, for which Stripe returns the same page, so there is never a second payment.
+ */
+async function completeGuestGift(db: AppDb, env: IdentityBusinessContinuationEnv, intent: IntentRow, now?: string): Promise<GivingContinuationResult> {
+  const child = await db.prepare(`SELECT c.fund_id,c.amount_cents,c.currency,c.locale,c.checkout_request_id,op.requested_display_name typed_name
+    FROM identity_giving_checkout_continuations c LEFT JOIN identity_account_operations op ON op.operation_id=?2 WHERE c.intent_id=?1`)
+    .bind(intent.intent_id, intent.signup_operation_id)
+    .first<{ fund_id: number; amount_cents: number; currency: string; locale: ContinuationLocale; checkout_request_id: string; typed_name: string | null }>();
+  const fund = child && await getFund(db, child.locale, child.fund_id);
+  if (!child || !fund || fund.active !== 1 || !child.typed_name || !intent.normalized_email) return { status: 'office' };
+  try {
+    const session = await createOneTimeCheckout(env, { amountCents: child.amount_cents, currency: child.currency, fundId: child.fund_id,
+      fundName: fund.name, locale: child.locale, personId: null, donorName: child.typed_name, donorEmail: intent.normalized_email,
+      campusId: intent.campus_id, noStatementNote: t(child.locale, 'give.checkout.noStatement') },
+      { requestId: parseCheckoutRequestId(child.checkout_request_id) });
+    const current = nowUtc(now);
+    await db.batch([
+      ...terminalStatements(db, intent, 'review', current),
+      // The donor asked to give, not for an account, so nobody has to decide about the sign-up.
+      db.prepare(`UPDATE identity_account_review_cases SET state='dismissed',resolution='guest_gift',resolved_at=?1
+        WHERE operation_id=?2 AND state='open'`).bind(current, intent.signup_operation_id),
+    ]);
+    return { status: 'redirect', guest: true, sessionId: session.id, url: session.url };
+  } catch (error) {
+    return { status: classifyRegistrationCheckoutFailure(error) === 'cancel' ? 'office' : 'waiting' };
+  }
+}
 
 export async function completeGivingContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
   campusId: number; intentId: string; publicId: string; code: string; now?: string;
@@ -664,10 +698,8 @@ export async function completeGivingContinuation(db: AppDb, env: IdentityBusines
     return { status: 'invalid' };
   }
   const auth = await authenticateAndAttach(db, env, { intent, publicId: input.publicId, code: input.code, now: input.now });
-  if (auth.status !== 'authenticated') {
-    if (auth.status === 'review' && intent.state !== 'consumed') await terminalizeContinuation(db, intent, 'review', input.now);
-    return auth;
-  }
+  if (auth.status === 'review') return completeGuestGift(db, env, intent, input.now);
+  if (auth.status !== 'authenticated') return { status: auth.status };
   if (intent.state === 'consumed' && intent.business_record_key) {
     const saved = await db.prepare('SELECT stripe_session_id,stripe_session_url FROM identity_giving_checkout_continuations WHERE intent_id=?1').bind(input.intentId)
       .first<{ stripe_session_id: string | null; stripe_session_url: string | null }>();

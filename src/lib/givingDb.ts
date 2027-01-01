@@ -226,7 +226,7 @@ export async function listRecordCampusMismatches(rawDb: AppDb, campusId: number 
 export async function listGifts(
   db: AppDb,
   locale: Locale,
-  filter: { fundId?: number; from?: string; to?: string; method?: string; status?: string; limit?: number; offset?: number },
+  filter: { fundId?: number; from?: string; to?: string; method?: string; status?: string; withoutPerson?: boolean; limit?: number; offset?: number },
 ): Promise<GiftRow[]> {
   const binds: (string | number)[] = [locale];
   const conditions: string[] = [];
@@ -242,6 +242,7 @@ export async function listGifts(
     conditions.push('g.status = ?');
     binds.push(filter.status);
   }
+  if (filter.withoutPerson) conditions.push('g.person_id IS NULL');
   if (filter.from !== undefined) {
     conditions.push(`${EFFECTIVE_DATE} >= ?`);
     binds.push(filter.from);

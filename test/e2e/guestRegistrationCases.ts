@@ -57,6 +57,7 @@ class Visitor {
   private cookies = new Map<string, string>();
   private ip = visitorIp();
   constructor(other?: Visitor) { if (other) { this.cookies = new Map(other.cookies); this.ip = other.ip; } }
+  select(campus: string) { this.cookies.set(CAMPUS_COOKIE, campus); }
   has(name: string) { return this.cookies.has(name); }
   private async request(path: string, body?: string) {
     const headers = { cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '), 'cf-connecting-ip': this.ip };
@@ -73,7 +74,7 @@ class Visitor {
   /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
   async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string; fields?: Array<[string, string]> }): Promise<string> {
     const path = `/en/register/${eventId}`;
-    if (guest.campus) this.cookies.set(CAMPUS_COOKIE, guest.campus);
+    if (guest.campus) this.select(guest.campus);
     const review = await (await this.submit(path, form([
       ...hidden(await this.page(path), path).filter(([name]) => name !== 'step' && !name.startsWith('person_id_')),
       ['step', 'review'], ['name', guest.name ?? 'Typed Name'], ['email', guest.email],
@@ -765,17 +766,97 @@ export function guestRegistrationCases(postgres: boolean) {
         });
       });
 
-      it('sends a known guest with a gift to the church office', async () => {
-        const email = address('gift'); await staffAdds(email);
-        await run("INSERT INTO funds (id, fund_number, active, sort) VALUES (7701, '7701', 1, 1) ON CONFLICT DO NOTHING");
-        await run("INSERT INTO fund_i18n (fund_id, locale, name) VALUES (7701, 'en', 'General') ON CONFLICT DO NOTHING");
-        const giver = new Visitor(); const fields = hidden(await giver.page('/en/give'), '/api/identity/continuation/start');
-        await giver.submit('/api/identity/continuation/start', form([...fields, ['fund_id', '7701'], ['amount', '25'], ['frequency', 'once'], ['name', 'Typed Name'], ['email', email]]));
-        const gift = fields.find(([name]) => name === 'checkoutRequestId')![1].toLowerCase();
-        expect(await giver.enter(await codeOf(gift))).toBe('/en/identity/continue?error=office');
-        expect(sessionOf(giver)).toBe(false);
-        const page = await giver.page('/en/identity/continue?error=office');
-        expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
+      describe('one-time gifts', () => {
+        afterEach(() => { vi.unstubAllGlobals(); });
+        const NOTE = 'This gift will not be on an annual giving statement by itself.';
+        const fund = async (id: number, campus = 1) => {
+          await run("INSERT INTO funds (id, fund_number, active, sort, campus_id, tax_deductible) VALUES (?1, ?3, 1, 1, ?2, true) ON CONFLICT DO NOTHING", id, campus, String(id));
+          await run("INSERT INTO fund_i18n (fund_id, locale, name, campus_id) VALUES (?1, 'en', 'General', ?2) ON CONFLICT DO NOTHING", id, campus);
+          return id;
+        };
+        const give = async (visitor: Visitor, fundId: number, email: string) => {
+          const fields = hidden(await visitor.page('/en/give'), '/api/identity/continuation/start');
+          await visitor.submit('/api/identity/continuation/start', form([...fields, ['fund_id', String(fundId)], ['amount', '25'], ['frequency', 'once'], ['name', 'Typed Name'], ['email', email]]));
+          const intentId = fields.find(([name]) => name === 'checkoutRequestId')![1].toLowerCase();
+          return { intentId, code: await codeOf(intentId) };
+        };
+        const gifts = (fundId: number) => all('SELECT person_id, donor_name, donor_email, amount_cents, status, campus_id FROM gifts WHERE fund_id = ?1 ORDER BY id', fundId);
+
+        it.each(known)('takes the gift without a person: an address that %s', async (_, prepare) => {
+          const email = address('gift'); await prepare(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          const before = await identities(); const visitor = new Visitor(); const { intentId, code } = await give(visitor, fundId, email);
+          expect(await visitor.enter(code)).toBe(stripe.sessions[0].url);
+          expect(sessionOf(visitor)).toBe(false);
+          expect(await caseOf(intentId)).toEqual([{ state: 'dismissed', resolution: 'guest_gift' }]);
+          // Stripe's page says it before the donor pays, and the page after the payment says it again.
+          const { sent } = stripe.sessions[0];
+          expect(sent['custom_text[submit][message]']).toContain(NOTE);
+          expect(sent).toMatchObject({ customer_email: email, 'payment_intent_data[receipt_email]': email, 'metadata[person_id]': '', 'metadata[fund_id]': String(fundId), 'metadata[campus_id]': '1' });
+          const thanks = await visitor.page(sent.success_url.replace(ORIGIN, ''));
+          expect(thanks).toContain(NOTE); expect(thanks).not.toContain('under My giving');
+
+          await stripe.paid(0);
+          await expect.poll(() => gifts(fundId), { timeout: 15_000 })
+            .toEqual([{ person_id: null, donor_name: 'Typed Name', donor_email: email, amount_cents: 2500, status: 'succeeded', campus_id: 1 }]);
+          expect(await identities()).toEqual(before);
+          expect(await count('SELECT count(*) AS n FROM stripe_customers WHERE customer_id IS NOT NULL AND person_id IN (SELECT id FROM people WHERE email = ?1)', email)).toBe(0);
+        });
+
+        it('keeps the gift out of every account and statement, and lets finance staff find it', async () => {
+          const email = address('ledger'); const id = await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          const visitor = new Visitor(); await visitor.enter((await give(visitor, fundId, email)).code); await stripe.paid(0);
+          await expect.poll(async () => (await gifts(fundId)).length, { timeout: 15_000 }).toBe(1);
+          await run("INSERT INTO gifts (person_id, donor_name, fund_id, amount_cents, currency, method, status, received_on, livemode) VALUES (?1, NULL, ?2, 700, 'usd', 'cash', 'succeeded', '2026-01-02', true)", id, fundId);
+          // The same person later signs in: their own gift is there, the one without a person is not.
+          await run("UPDATE people SET identity_state = 'active', auth_disabled_at = NULL, provisional_source = NULL WHERE id = ?1", id);
+          const mine = await (await get('/en/my/giving', await session(id, email))).text();
+          expect(mine).toContain('$7.00'); expect(mine).not.toContain('$25.00');
+          const ledger = async (query: string, as = superAdmin()) => (await get(`/admin/giving?fund=${fundId}${query}`, await as)).text();
+          const every = await ledger(''); const only = await ledger('&donor=none');
+          expect(every).toContain('$7.00'); expect(every).toContain('$25.00');
+          const table = only.slice(only.indexOf('<tbody>'), only.indexOf('</tbody>'));
+          expect(table).toContain('Typed Name'); expect(table).toContain('$25.00'); expect(table).not.toContain('$7.00');
+          expect(table).toContain(HINT); expect(table).toContain(`href="/admin/people/${id}"`);
+          // Finance staff without access to People see the gift, but not the hint.
+          await run("INSERT INTO people (id, display_name, email, role, finance) VALUES (9503, 'Finance Only', 'finance.only@example.test', 'member', 1) ON CONFLICT DO NOTHING");
+          const finance = await ledger('&donor=none', session(9503, 'finance.only@example.test'));
+          expect(finance).toContain('Typed Name'); expect(finance).not.toContain(HINT);
+        });
+
+        it('makes one payment page when the same code arrives twice, and finishes after Stripe did not answer', async () => {
+          const email = address('gifttwice'); await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          const one = new Visitor(); const { code } = await give(one, fundId, email); const two = new Visitor(one); const three = new Visitor(one);
+          stripe.answer = 'none';
+          expect(await three.enter(code)).toBe('/en/identity/continue?error=waiting');
+          stripe.answer = 'ok';
+          const places = await Promise.all([one.enter(code), two.enter(code)]);
+          expect(places).toEqual([stripe.sessions[0].url, stripe.sessions[0].url]);
+          expect(stripe.sessions).toHaveLength(1); expect(new Set(stripe.keys).size).toBe(1);
+        });
+
+        it('says that the code was right when Stripe refuses or the fund was closed', async () => {
+          const email = address('giftoffice'); await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          for (const close of [false, true]) {
+            stripe.answer = close ? 'ok' : 'refused';
+            const visitor = new Visitor(); const { code } = await give(visitor, fundId, email);
+            if (close) await run('UPDATE funds SET active = 0 WHERE id = ?1', fundId);
+            expect(await visitor.enter(code)).toBe('/en/identity/continue?error=office');
+            const page = await visitor.page('/en/identity/continue?error=office');
+            expect(page).toContain(OFFICE); expect(page).not.toContain(INVALID); expect(page).not.toContain('name="code"');
+          }
+          expect(stripe.sessions).toHaveLength(0);
+        });
+
+        it('keeps the campus of the fund, and tells other donors nothing about statements', async () => {
+          await northCampus(); const stripe = stubStripe(); const north = await fund(7800 + ++serial, 7);
+          const email = address('giftnorth'); await householdAddress(email, 'North Home', 7);
+          const visitor = new Visitor(); visitor.select('north'); await visitor.enter((await give(visitor, north, email)).code); await stripe.paid(0);
+          await expect.poll(() => gifts(north), { timeout: 15_000 }).toMatchObject([{ person_id: null, campus_id: 7 }]);
+          const fresh = new Visitor(); await fresh.enter((await give(fresh, await fund(7800 + ++serial), address('giftnew'))).code);
+          expect(sessionOf(fresh)).toBe(true);
+          expect(stripe.sessions[1].sent['custom_text[submit][message]']).toBeUndefined();
+          expect(stripe.sessions[1].sent.success_url).not.toContain('statement');
+        });
       });
     }
   });

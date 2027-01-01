@@ -1558,8 +1558,9 @@ This part needs no database migration and no new setting.
 **What changes.** A guest who registered with an address that the church already had, for example from People, an import or a visitor
 card, was told that the right code was invalid, and nothing was stored. The registration is now stored
 without a link to a person, and staff who may open People see **May be somebody you know** on it. See the
-[registration guide](features/registration.md#signing-up). For a gift, the page now asks such a guest to
-contact the church office.
+[registration guide](features/registration.md#signing-up). A one-time gift from such a
+guest now also goes through. It belongs to no person and is on no annual statement: before you send the statements, open
+**Giving**, choose **Donor → Without a person**, and check these gifts.
 
 **What to do once.** Earlier tries cannot be brought back. This query only reads, and counts them for each event (D1 and
 PostgreSQL). `addresses` counts each email address once and leaves out addresses that have a registration for the event.
