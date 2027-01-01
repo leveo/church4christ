@@ -9,17 +9,28 @@ import { card, badge, badgeScheduled } from '../../lib/adminUi';
 interface Props {
   lang: Locale;
   applications: ApplicationRow[];
+  /** Applications that only staff with full serving rights decide. They come first for these staff. */
+  staffOnly: ReadonlySet<number>;
+  canDecideAll: boolean;
 }
-const { lang, applications } = Astro.props;
+const { lang, applications, staffOnly, canDecideAll } = Astro.props;
+const groups = canDecideAll
+  ? [
+      { staff: true, rows: applications.filter((a) => staffOnly.has(a.id)) },
+      { staff: false, rows: applications.filter((a) => !staffOnly.has(a.id)) },
+    ]
+  : [{ staff: false, rows: applications }];
 const initial = (name: string) => name.trim().charAt(0);
 ---
 <div class={card}>
   <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.console.applications')}</h2>
   {applications.length === 0 ? (
     <p class="mt-4 text-sm text-ink-muted">{t(lang, 'admin.console.noApps')}</p>
-  ) : (
-    <div class="mt-2 divide-y divide-border">
-      {applications.map((a) => (
+  ) : groups.map((group) => group.rows.length > 0 && (
+    <section data-staff-apps={group.staff ? '' : undefined}>
+      {group.staff && <h3 class="mt-4 font-semibold text-warn">{t(lang, 'admin.console.staffApps')} ({group.rows.length})</h3>}
+      <div class="mt-2 divide-y divide-border">
+        {group.rows.map((a) => (
         <div class="py-4">
           <div class="flex items-center gap-3 flex-wrap">
             <span class="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary font-bold text-sm shrink-0">{initial(a.person_name)}</span>
@@ -30,15 +41,17 @@ const initial = (name: string) => name.trim().charAt(0);
             {a.has_gifts === 1 && (
               <span class={`${badge} ${badgeScheduled}`}>✦ {t(lang, 'admin.console.giftsBadge')}</span>
             )}
-            <form method="post" class="flex gap-2">
+            {(canDecideAll || !staffOnly.has(a.id)) && <form method="post" class="flex gap-2">
               <input type="hidden" name="application_id" value={a.id} />
               <button name="_action" value="approveApp" class="rounded-md bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary hover:bg-primary-hover">{t(lang, 'admin.console.approve')}</button>
               <button name="_action" value="rejectApp" class="rounded-md border border-border px-4 py-1.5 text-sm font-semibold text-ink hover:bg-surface-sunken">{t(lang, 'admin.console.reject')}</button>
-            </form>
+            </form>}
           </div>
+          {!canDecideAll && staffOnly.has(a.id) && <p class="mt-2 ml-12 text-sm text-ink-muted">{t(lang, 'serve.teams.staffDecide')}</p>}
           {a.message && <p class="mt-2 ml-12 text-sm text-ink-muted leading-relaxed">「{a.message}」</p>}
         </div>
       ))}
-    </div>
-  )}
+      </div>
+    </section>
+  ))}
 </div>

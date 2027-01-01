@@ -2,6 +2,10 @@
 // assignments (leader-driven), open-slot claims (volunteer-driven), responses,
 // conflicts, open-slot discovery, and team availability.
 //
+// Campus: a plan, its needs and its assignments belong together by their ids. Writes give a new row the
+// campus of the plan, and plan pages read and count by plan, so a row with another campus is not missed.
+// Which teams fit a plan follows from its service type, because an older plan can name another campus.
+//
 // Authorization invariant: every write that touches a position re-derives the
 // team from position_id server-side (canEditPosition) — never trust form-posted
 // team ids. Volunteers mutate only their own rows (verified by person_id).
@@ -13,6 +17,8 @@
 // contract and is preserved verbatim below.
 
 import type { AppDb, AppStatement } from './appDb';
+import { hasAreaAccess } from './adminAreas';
+import { inCampus, unscopedDatabase } from './campusScope';
 import { i18nJoin } from './db';
 import { editorialEligible } from './editorialLocale';
 import { addDays, nextWeekday, todayInTz, CHURCH_TZ } from './dates';
@@ -21,13 +27,15 @@ import { queryInChunks } from './sqlIn';
 import type { SessionUser } from './types';
 
 const TZ = CHURCH_TZ;
+/** PostgreSQL refuses to compare a number above its integer range. */
+const MAX_ID = 2_147_483_647;
 
 export interface Conflict {
   kind: 'blockout' | 'double';
   detail: string; // blockout reason/time, or the conflicting service — position label
 }
 
-export type AssignResult = 'ok' | 'full' | 'conflicts' | 'duplicate';
+export type AssignResult = 'ok' | 'not_member' | 'full' | 'conflicts' | 'duplicate';
 export type ClaimResult = 'ok' | 'not_member' | 'closed' | 'full' | 'taken' | 'conflict';
 
 export interface AssignArgs {
@@ -53,9 +61,10 @@ export interface CreatePlanArgs {
 
 // ── Authorization ──
 
-/** True when the user may edit scheduling for this position's team. */
+/** True when the user may edit scheduling for this position's team: Serve access, or leading the team. */
 export async function canEditPosition(db: AppDb, user: SessionUser, positionId: number): Promise<boolean> {
-  if (user.isAdmin) return true;
+  if (hasAreaAccess(user, 'serve')) return true;
+  if (positionId > MAX_ID) return false;
   const row = await db
     .prepare(`SELECT team_id FROM positions WHERE id = ? AND deleted_at IS NULL`)
     .bind(positionId)
@@ -65,23 +74,35 @@ export async function canEditPosition(db: AppDb, user: SessionUser, positionId: 
 
 // ── Plan creation & weekly generation ──
 
-/** Revive-or-create against UNIQUE(service_type_id, plan_date). Returns the id. */
-export async function createPlan(db: AppDb, args: CreatePlanArgs): Promise<number> {
-  const { serviceTypeId, planDate, title = null, series = null } = args;
-  await db
+/** Writes a plan with the campus of its service type, also over a row from an earlier version; null when the type is not in reach. */
+async function writePlan(db: AppDb, serviceTypeId: number, planDate: string, text?: { title: string | null; series: string | null }): Promise<number | null> {
+  if (serviceTypeId > MAX_ID) return null;
+  const row = await unscopedDatabase(db)
     .prepare(
-      `INSERT INTO plans (service_type_id, plan_date, title, series) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(service_type_id, plan_date)
-       DO UPDATE SET deleted_at = NULL, title = excluded.title, series = excluded.series`,
+      `INSERT INTO plans (campus_id, service_type_id, plan_date, title, series)
+       SELECT st.campus_id, st.id, CAST(?2 AS TEXT), CAST(?3 AS TEXT), CAST(?4 AS TEXT) FROM service_types st
+       WHERE st.id = ?1 AND st.deleted_at IS NULL${inCampus(db, 'st.campus_id')}
+       ON CONFLICT(service_type_id, plan_date) DO UPDATE SET campus_id = excluded.campus_id, deleted_at = NULL${
+         text ? ', title = excluded.title, series = excluded.series' : ''}
+       RETURNING id`,
     )
-    .bind(serviceTypeId, planDate, title, series)
-    .run();
-  const row = await db
-    .prepare(`SELECT id FROM plans WHERE service_type_id = ? AND plan_date = ?`)
-    .bind(serviceTypeId, planDate)
+    .bind(serviceTypeId, planDate, text?.title ?? null, text?.series ?? null)
     .first<{ id: number }>();
-  return row!.id;
+  return row?.id ?? null;
 }
+
+/** Revive-or-create against UNIQUE(service_type_id, plan_date). Returns the id, or null when the service type is not in the campus of `db`. */
+export async function createPlan(db: AppDb, args: CreatePlanArgs): Promise<number | null> {
+  return writePlan(db, args.serviceTypeId, args.planDate, { title: args.title ?? null, series: args.series ?? null });
+}
+
+/** SQL: the needs of a plan, with a position that belongs to a team of the campus of that plan. */
+const fittingNeeds = (plan: string) => `plan_positions pp
+             JOIN plans source ON source.id = pp.plan_id
+             JOIN service_types fit ON fit.id = source.service_type_id
+             JOIN positions pos ON pos.id = pp.position_id AND pos.deleted_at IS NULL
+             JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL AND tm.campus_id = fit.campus_id
+             WHERE pp.plan_id = ${plan}`;
 
 /**
  * Create a plan for every `weekday` (0=Sun..6=Sat) from the next occurrence
@@ -97,45 +118,37 @@ export async function ensureWeeklyPlans(
   throughDate: string,
   now: Date = new Date(),
 ): Promise<number> {
+  const all = unscopedDatabase(db); // the plans follow from the service type
   const today = todayInTz(TZ, now);
   const cap = addDays(today, 370);
   if (throughDate > cap) throughDate = cap;
   let created = 0;
   for (let d = nextWeekday(today, weekday); d <= throughDate; d = addDays(d, 7)) {
-    await db
-      .prepare(
-        `INSERT INTO plans (service_type_id, plan_date) VALUES (?1, ?2)
-         ON CONFLICT(service_type_id, plan_date) DO UPDATE SET deleted_at = NULL`,
-      )
-      .bind(serviceTypeId, d)
-      .run();
-    const plan = (await db
-      .prepare(`SELECT id FROM plans WHERE service_type_id = ? AND plan_date = ?`)
-      .bind(serviceTypeId, d)
-      .first<{ id: number }>())!;
+    const planId = await writePlan(db, serviceTypeId, d);
+    if (planId === null) return 0;
 
-    const hasNeeds = await db
+    const hasNeeds = await all
       .prepare(`SELECT 1 AS one FROM plan_positions WHERE plan_id = ? LIMIT 1`)
-      .bind(plan.id)
+      .bind(planId)
       .first<{ one: number }>();
     if (!hasNeeds) {
       // Template = nearest earlier plan of this type that has needs.
-      const template = await db
+      const template = await all
         .prepare(
           `SELECT plans.id FROM plans
            WHERE plans.service_type_id = ?1 AND plans.plan_date < ?2 AND plans.deleted_at IS NULL
-             AND EXISTS (SELECT 1 FROM plan_positions WHERE plan_positions.plan_id = plans.id)
+             AND EXISTS (SELECT 1 FROM ${fittingNeeds('plans.id')})
            ORDER BY plans.plan_date DESC LIMIT 1`,
         )
         .bind(serviceTypeId, d)
         .first<{ id: number }>();
       if (template) {
-        await db
+        await all
           .prepare(
-            `INSERT INTO plan_positions (plan_id, position_id, needed, open_signup)
-             SELECT ?1, position_id, needed, open_signup FROM plan_positions WHERE plan_id = ?2`,
+            `INSERT INTO plan_positions (campus_id, plan_id, position_id, needed, open_signup)
+             SELECT tm.campus_id, CAST(?1 AS INTEGER), pp.position_id, pp.needed, pp.open_signup FROM ${fittingNeeds('?2')}`,
           )
-          .bind(plan.id, template.id)
+          .bind(planId, template.id)
           .run();
       }
       created++;
@@ -144,7 +157,7 @@ export async function ensureWeeklyPlans(
   return created;
 }
 
-/** Set (or clear, with needed <= 0) how many people a plan needs in a position. */
+/** Set (or clear, with needed <= 0) how many people a plan needs in a position of a team of its campus. */
 export async function setPlanPosition(
   db: AppDb,
   planId: number,
@@ -153,13 +166,26 @@ export async function setPlanPosition(
   openSignup: boolean,
 ): Promise<void> {
   if (needed <= 0) {
-    await db.prepare(`DELETE FROM plan_positions WHERE plan_id = ? AND position_id = ?`).bind(planId, positionId).run();
+    await unscopedDatabase(db)
+      .prepare(
+        `DELETE FROM plan_positions WHERE plan_id = ?1 AND position_id = ?2
+         AND EXISTS (SELECT 1 FROM plans WHERE plans.id = ?1${inCampus(db, 'plans.campus_id')})`,
+      )
+      .bind(planId, positionId)
+      .run();
     return;
   }
-  await db
+  await unscopedDatabase(db)
     .prepare(
-      `INSERT INTO plan_positions (plan_id, position_id, needed, open_signup) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(plan_id, position_id) DO UPDATE SET needed = excluded.needed, open_signup = excluded.open_signup`,
+      `INSERT INTO plan_positions (campus_id, plan_id, position_id, needed, open_signup)
+       SELECT plans.campus_id, plans.id, pos.id, CAST(?3 AS INTEGER), CAST(?4 AS INTEGER)
+       FROM plans
+       JOIN positions pos ON pos.id = ?2 AND pos.deleted_at IS NULL
+       JOIN service_types fit ON fit.id = plans.service_type_id
+       JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL AND tm.campus_id = fit.campus_id${inCampus(db, 'tm.campus_id')}
+       WHERE plans.id = ?1 AND plans.deleted_at IS NULL${inCampus(db, 'plans.campus_id')}
+       ON CONFLICT(plan_id, position_id) DO UPDATE SET campus_id = excluded.campus_id,
+         needed = excluded.needed, open_signup = excluded.open_signup`,
     )
     .bind(planId, positionId, needed, openSignup ? 1 : 0)
     .run();
@@ -211,7 +237,7 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
 
   const stJ = i18nJoin('service_type_i18n', 'st', 'service_type_id', ['name'], 'en');
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], 'en');
-  const { results: doubles } = await db
+  const { results: doubles } = await unscopedDatabase(db)
     .prepare(
       `SELECT COALESCE(st_l.name, st_d.name) AS st_name,
               COALESCE(pos_l.name, pos_d.name) AS pos_name
@@ -222,7 +248,7 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
        JOIN positions pos ON pos.id = ra.position_id
        ${posJ.joins}
        WHERE ra.person_id = ?1 AND p.plan_date = ?2
-         AND ra.status != 'D' AND ra.deleted_at IS NULL`,
+         AND ra.status != 'D' AND ra.deleted_at IS NULL${inCampus(db, 'p.campus_id')}`,
     )
     .bind(personId, plan.plan_date)
     .all<{ st_name: string; pos_name: string }>();
@@ -234,6 +260,7 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
 
 /**
  * Leader-driven assignment: creates/revives an Unconfirmed request. Returns
+ * 'not_member' when the person cannot be assigned (see canBeAssigned), also with `force`;
  * 'duplicate' when the person is already actively assigned to this slot; 'full'
  * when the position's `needed` cap (counting non-declined assignees) is reached;
  * 'conflicts' when getConflicts is non-empty and `force` is not set (conflicts
@@ -242,16 +269,19 @@ export async function getConflicts(db: AppDb, personId: number, planId: number):
  */
 export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignResult> {
   const { planId, positionId, personId, assignedBy, force = false } = args;
+  const all = unscopedDatabase(db);
 
   const plan = await db
     .prepare(`SELECT id FROM plans WHERE id = ? AND deleted_at IS NULL`)
     .bind(planId)
     .first<{ id: number }>();
   if (!plan) return 'full';
+  // Checked first, so the answer does not depend on the slot.
+  if (!(await canBeAssigned(db, planId, positionId, personId))) return 'not_member';
 
   // Already actively assigned to this exact slot → duplicate. A declined or
   // soft-deleted row is not a duplicate; it gets revived below.
-  const existing = await db
+  const existing = await all
     .prepare(
       `SELECT status FROM roster_assignments
        WHERE plan_id = ?1 AND position_id = ?2 AND person_id = ?3
@@ -261,7 +291,7 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
     .first<{ status: string }>();
   if (existing) return 'duplicate';
 
-  const cap = await db
+  const cap = await all
     .prepare(
       `SELECT (SELECT needed FROM plan_positions WHERE plan_id = ?1 AND position_id = ?2) AS needed,
               (SELECT COUNT(*) FROM roster_assignments
@@ -277,21 +307,71 @@ export async function assignPerson(db: AppDb, args: AssignArgs): Promise<AssignR
     if (conflicts.length > 0) return 'conflicts';
   }
 
-  const written = await inSlot(db, planId, positionId, db
+  const written = await inSlot(all, planId, positionId, all
     .prepare(
-      `INSERT INTO roster_assignments (plan_id, position_id, person_id, status, assigned_by)
-       SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'U', CAST(?4 AS TEXT)
+      `INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status, assigned_by)
+       SELECT plans.campus_id, pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'U', CAST(?4 AS TEXT)
        FROM plan_positions pp
-       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${TAKEN} < pp.needed
+       JOIN plans ON plans.id = pp.plan_id AND plans.deleted_at IS NULL
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND ${slotInTeam(db)} AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
-       DO UPDATE SET status = 'U', decline_reason = NULL, responded_at = NULL, notified_at = NULL,
+       DO UPDATE SET campus_id = excluded.campus_id, status = 'U', decline_reason = NULL, responded_at = NULL, notified_at = NULL,
                      is_signup = 0, assigned_by = excluded.assigned_by, deleted_at = NULL
          WHERE roster_assignments.status = 'D' OR roster_assignments.deleted_at IS NOT NULL`,
     )
     .bind(planId, positionId, personId, String(assignedBy)));
   if (written) return 'ok';
-  return (await holdsSlot(db, args)) ? 'duplicate' : 'full';
+  if (!(await canBeAssigned(db, planId, positionId, personId))) return 'not_member';
+  return (await holdsSlot(all, args)) ? 'duplicate' : 'full';
 }
+
+/**
+ * The person is in the team of the position, active, and in the campus of the team, which is the
+ * campus of the service type: an older plan can name another campus. For the unscoped database.
+ */
+const inTeam = (db: AppDb, plan: string, position: string, person: string) => `EXISTS (SELECT 1 FROM positions own
+              JOIN teams tm ON tm.id = own.team_id AND tm.deleted_at IS NULL${inCampus(db, 'tm.campus_id')}
+              JOIN plans date ON date.id = ${plan}
+              JOIN service_types fit ON fit.id = date.service_type_id AND fit.campus_id = tm.campus_id
+              JOIN team_members mine ON mine.team_id = tm.id AND mine.person_id = ${person}
+              JOIN people p ON p.id = mine.person_id AND p.active = 1 AND p.deleted_at IS NULL
+              JOIN campus_memberships cm ON cm.person_id = p.id AND cm.campus_id = tm.campus_id AND cm.active = 1
+              WHERE own.id = ${position} AND own.deleted_at IS NULL)`;
+const slotInTeam = (db: AppDb) => inTeam(db, '?1', '?2', '?3');
+
+/**
+ * Who can be put on a date: an active member of the position's team, in the campus of the service type. The
+ * same for everybody who assigns, without an age limit. Only for new assignments: those that
+ * exist stay, also after the person left the team.
+ */
+export async function canBeAssigned(db: AppDb, planId: number, positionId: number, personId: number): Promise<boolean> {
+  if (Math.max(planId, positionId, personId) > MAX_ID) return false;
+  return (await unscopedDatabase(db)
+    .prepare(`SELECT 1 AS yes FROM plans WHERE plans.id = ?1${inCampus(db, 'plans.campus_id')} AND ${slotInTeam(db)}`)
+    .bind(planId, positionId, personId)
+    .first()) !== null;
+}
+
+/** The members of a team who can be put on a date, for the lists on the pages. */
+export async function listAssignable(db: AppDb, teamId: number): Promise<{ person_id: number; display_name: string }[]> {
+  const { results } = await unscopedDatabase(db)
+    .prepare(
+      `SELECT p.id AS person_id, p.display_name AS display_name
+       FROM teams tm
+       JOIN team_members mine ON mine.team_id = tm.id
+       JOIN people p ON p.id = mine.person_id AND p.active = 1 AND p.deleted_at IS NULL
+       JOIN campus_memberships cm ON cm.person_id = p.id AND cm.campus_id = tm.campus_id AND cm.active = 1
+       WHERE tm.id = ? AND tm.deleted_at IS NULL${inCampus(db, 'tm.campus_id')}
+       ORDER BY mine.is_leader DESC, p.display_name, p.id`,
+    )
+    .bind(teamId)
+    .all<{ person_id: number; display_name: string }>();
+  return results;
+}
+
+/** SQL: 1 when the person does not belong to the campus now, else 0. */
+export const leftCampus = (person: string, campus: string): string => `CASE WHEN EXISTS (SELECT 1 FROM campus_memberships here
+              WHERE here.person_id = ${person} AND here.campus_id = ${campus} AND here.active = 1) THEN 0 ELSE 1 END`;
 
 /** The people who hold the slot of the plan `?1` and the position `?2`. */
 const TAKEN = `(SELECT COUNT(*) FROM roster_assignments
@@ -327,18 +407,19 @@ async function holdsSlot(db: AppDb, slot: { planId: number; positionId: number; 
 /**
  * Volunteer-driven claim of an open slot: creates a Confirmed self-signup.
  * Guards (re-derived server-side): the person must be a member of the position's
- * team ('not_member'); the slot must exist and be open_signup ('closed'); the
+ * team, active and in its campus ('not_member'); the slot must exist and be open_signup ('closed'); the
  * person must not already hold it ('taken'); it must not be full ('full'); and
  * getConflicts must be empty — claims NEVER force ('conflict'). On success the
  * row is status 'C', is_signup 1.
  */
 export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimResult> {
   const { planId, positionId, personId } = args;
+  const all = unscopedDatabase(db);
 
-  const state = await db
+  const state = await all
     .prepare(
       `SELECT pos.team_id AS team_id, pp.needed AS needed, pp.open_signup AS open_signup,
-              (SELECT COUNT(*) FROM team_members WHERE team_id = pos.team_id AND person_id = ?3) AS is_member,
+              CASE WHEN ${slotInTeam(db)} THEN 1 ELSE 0 END AS is_member,
               (SELECT COUNT(*) FROM roster_assignments
                WHERE plan_id = ?1 AND position_id = ?2 AND status != 'D' AND deleted_at IS NULL) AS taken,
               (SELECT COUNT(*) FROM roster_assignments
@@ -346,12 +427,12 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
        FROM plan_positions pp
        JOIN plans ON plans.id = pp.plan_id AND plans.deleted_at IS NULL
        JOIN positions pos ON pos.id = pp.position_id AND pos.deleted_at IS NULL
-       WHERE pp.plan_id = ?1 AND pp.position_id = ?2`,
+       WHERE pp.plan_id = ?1 AND pp.position_id = ?2${inCampus(db, 'plans.campus_id')}`,
     )
     .bind(planId, positionId, personId)
     .first<{ team_id: number; needed: number; open_signup: number; is_member: number; taken: number; mine: number }>();
   if (!state) return 'closed';
-  if (state.is_member === 0) return 'not_member';
+  if (Number(state.is_member) === 0) return 'not_member';
   if (state.open_signup !== 1) return 'closed';
   if (state.mine > 0) return 'taken';
   if (state.taken >= state.needed) return 'full';
@@ -359,37 +440,46 @@ export async function claimOpenSlot(db: AppDb, args: ClaimArgs): Promise<ClaimRe
   const conflicts = await getConflicts(db, personId, planId);
   if (conflicts.length > 0) return 'conflict';
 
-  const claimed = await inSlot(db, planId, positionId, db
+  const claimed = await inSlot(all, planId, positionId, all
     .prepare(
-      `INSERT INTO roster_assignments (plan_id, position_id, person_id, status, is_signup, assigned_by, responded_at)
-       SELECT pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'C', 1, CAST(?4 AS TEXT), datetime('now')
+      `INSERT INTO roster_assignments (campus_id, plan_id, position_id, person_id, status, is_signup, assigned_by, responded_at)
+       SELECT plans.campus_id, pp.plan_id, pp.position_id, CAST(?3 AS INTEGER), 'C', 1, CAST(?4 AS TEXT), datetime('now')
        FROM plan_positions pp
+       JOIN plans ON plans.id = pp.plan_id AND plans.deleted_at IS NULL
        WHERE pp.plan_id = ?1 AND pp.position_id = ?2 AND pp.open_signup = 1
-         AND ${TAKEN} < pp.needed
+         AND ${slotInTeam(db)} AND ${TAKEN} < pp.needed
        ON CONFLICT(plan_id, position_id, person_id)
-       DO UPDATE SET status = 'C', is_signup = 1, decline_reason = NULL,
+       DO UPDATE SET campus_id = excluded.campus_id, status = 'C', is_signup = 1, decline_reason = NULL,
                      responded_at = datetime('now'), deleted_at = NULL`,
     )
     // assigned_by is text, person_id a number: PostgreSQL gives each parameter one type.
     .bind(planId, positionId, personId, String(personId)));
   if (claimed) return 'ok';
-  return (await holdsSlot(db, args)) ? 'taken' : 'full';
+  if (!(await canBeAssigned(db, planId, positionId, personId))) return 'not_member';
+  return (await holdsSlot(all, args)) ? 'taken' : 'full';
 }
 
 // ── Removal ──
 
 /** Soft-delete an assignment. Authorize via getAssignmentPositionId + canEditPosition. */
 export async function removeAssignment(db: AppDb, assignmentId: number): Promise<void> {
-  await db
-    .prepare(`UPDATE roster_assignments SET deleted_at = datetime('now') WHERE id = ?`)
+  await unscopedDatabase(db)
+    .prepare(
+      `UPDATE roster_assignments SET deleted_at = datetime('now') WHERE id = ?
+       AND EXISTS (SELECT 1 FROM plans WHERE plans.id = roster_assignments.plan_id${inCampus(db, 'plans.campus_id')})`,
+    )
     .bind(assignmentId)
     .run();
 }
 
 /** The position_id of a live assignment (for re-deriving the team to authorize). */
 export async function getAssignmentPositionId(db: AppDb, assignmentId: number): Promise<number | null> {
-  const row = await db
-    .prepare(`SELECT position_id FROM roster_assignments WHERE id = ? AND deleted_at IS NULL`)
+  if (assignmentId > MAX_ID) return null;
+  const row = await unscopedDatabase(db)
+    .prepare(
+      `SELECT ra.position_id AS position_id FROM roster_assignments ra JOIN plans ON plans.id = ra.plan_id
+       WHERE ra.id = ? AND ra.deleted_at IS NULL${inCampus(db, 'plans.campus_id')}`,
+    )
     .bind(assignmentId)
     .first<{ position_id: number }>();
   return row?.position_id ?? null;
@@ -410,8 +500,8 @@ export interface OpenSlot {
 }
 
 /**
- * Future open-signup slots the person could still claim: on teams they belong
- * to, not full, not already theirs, and excluding dates where they're blocked
+ * Future open-signup slots the person could still claim (see canBeAssigned): on teams they belong
+ * to, in a campus they belong to, not full, not already theirs, and excluding dates where they're blocked
  * out or already serving. Localized names via i18n with an en fallback.
  */
 export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale: Locale): Promise<OpenSlot[]> {
@@ -419,7 +509,7 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
   const stJ = i18nJoin('service_type_i18n', 'st', 'service_type_id', ['name'], locale);
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
   const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], locale);
-  const { results } = await db
+  const { results } = await unscopedDatabase(db)
     .prepare(
       `SELECT pp.plan_id AS plan_id, pp.position_id AS position_id, pp.needed AS needed,
               plans.plan_date AS plan_date,
@@ -437,8 +527,8 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
        ${posJ.joins}
        JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL
        ${tmJ.joins}
-       WHERE pp.open_signup = 1 AND plans.plan_date >= ?1
-         AND tm.id IN (SELECT team_id FROM team_members WHERE person_id = ?2)
+       WHERE pp.open_signup = 1 AND plans.plan_date >= ?1${inCampus(db, 'plans.campus_id')}
+         AND ${inTeam(db, 'plans.id', 'pos.id', '?2')}
          AND (SELECT COUNT(*) FROM roster_assignments ra
               WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                 AND ra.status != 'D' AND ra.deleted_at IS NULL) < pp.needed
@@ -446,11 +536,11 @@ export async function listOpenSlotsForPerson(db: AppDb, personId: number, locale
               WHERE ra.plan_id = pp.plan_id AND ra.position_id = pp.position_id
                 AND ra.person_id = ?2 AND ra.status != 'D' AND ra.deleted_at IS NULL)
          AND NOT EXISTS (SELECT 1 FROM blockout_dates b
-              WHERE b.person_id = ?2 AND b.start_date <= plans.plan_date AND b.end_date >= plans.plan_date)
+              WHERE b.person_id = ?2 AND b.start_date <= plans.plan_date AND b.end_date >= plans.plan_date${inCampus(db, 'b.campus_id')})
          AND NOT EXISTS (SELECT 1 FROM roster_assignments ra2
               JOIN plans p2 ON p2.id = ra2.plan_id AND p2.deleted_at IS NULL
               WHERE ra2.person_id = ?2 AND p2.plan_date = plans.plan_date
-                AND ra2.status != 'D' AND ra2.deleted_at IS NULL)
+                AND ra2.status != 'D' AND ra2.deleted_at IS NULL${inCampus(db, 'p2.campus_id')})
        ORDER BY plans.plan_date, tm.sort, pos.sort`,
     )
     .bind(fromDate, personId)
@@ -466,13 +556,16 @@ export interface AvailPlan {
 }
 
 export interface AvailCell {
-  state: 'scheduled' | 'available' | 'blocked';
+  /** 'none' for somebody who does not belong to the campus now: nothing about when they can serve. */
+  state: 'scheduled' | 'available' | 'blocked' | 'none';
   label: string; // scheduled position name, or blockout time/reason
 }
 
 export interface AvailRow {
   person_id: number;
   name: string;
+  /** 1 when the person does not belong to the campus of the team now. */
+  left_campus: number;
   cells: AvailCell[];
 }
 
@@ -484,40 +577,45 @@ export interface AvailabilityData {
 /** Team roster availability across the next 4 plans carrying any of the team's positions. */
 export async function getTeamAvailability(db: AppDb, teamId: number, locale: Locale): Promise<AvailabilityData> {
   const fromDate = todayInTz(TZ);
-  const { results: plans } = await db
+  const all = unscopedDatabase(db); // plans and members follow from the team, whatever campus their rows name
+  const { results: plans } = await all
     .prepare(
       `SELECT DISTINCT plans.id, plans.plan_date
        FROM plans
        JOIN plan_positions ON plan_positions.plan_id = plans.id
        JOIN positions ON positions.id = plan_positions.position_id
          AND positions.team_id = ?1 AND positions.deleted_at IS NULL
-       WHERE plans.plan_date >= ?2 AND plans.deleted_at IS NULL
+       JOIN service_types fit ON fit.id = plans.service_type_id
+       JOIN teams ON teams.id = positions.team_id AND teams.campus_id = fit.campus_id${inCampus(db, 'teams.campus_id')}
+       WHERE plans.plan_date >= ?2 AND plans.deleted_at IS NULL${inCampus(db, 'plans.campus_id')}
        ORDER BY plans.plan_date LIMIT 4`,
     )
     .bind(teamId, fromDate)
     .all<AvailPlan>();
 
-  const { results: members } = await db
+  const { results: members } = await all
     .prepare(
-      `SELECT people.id AS person_id, people.display_name AS name
-       FROM team_members
-       JOIN people ON people.id = team_members.person_id AND people.deleted_at IS NULL
-       WHERE team_members.team_id = ?
-       ORDER BY people.display_name`,
+      `SELECT people.id AS person_id, people.display_name AS name, ${leftCampus('own.person_id', 'tm.campus_id')} AS left_campus
+       FROM team_members own
+       JOIN teams tm ON tm.id = own.team_id${inCampus(db, 'tm.campus_id')}
+       JOIN people ON people.id = own.person_id AND people.deleted_at IS NULL
+       WHERE own.team_id = ?
+       ORDER BY people.display_name, people.id`,
     )
     .bind(teamId)
-    .all<{ person_id: number; name: string }>();
+    .all<{ person_id: number; name: string; left_campus: number }>();
 
   if (plans.length === 0 || members.length === 0) return { plans, rows: [] };
 
   const planIds = plans.map((p) => p.id);
   const memberIds = members.map((m) => m.person_id);
+  const hereIds = members.filter((m) => !Number(m.left_campus)).map((m) => m.person_id);
   const planPh = planIds.map(() => '?').join(',');
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
 
   const [assignments, blockouts] = await Promise.all([
     queryInChunks(memberIds, (marks, chunk) =>
-      db
+      all
         .prepare(
           `SELECT ra.plan_id, ra.person_id, COALESCE(pos_l.name, pos_d.name) AS position_name
            FROM roster_assignments ra
@@ -529,7 +627,7 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
         .bind(...planIds, ...chunk)
         .all<{ plan_id: number; person_id: number; position_name: string }>(),
     ),
-    queryInChunks(memberIds, (marks, chunk) =>
+    queryInChunks(hereIds, (marks, chunk) =>
       db
         .prepare(
           `SELECT person_id, start_date, end_date, start_time, end_time, reason
@@ -543,9 +641,11 @@ export async function getTeamAvailability(db: AppDb, teamId: number, locale: Loc
   const rows = members.map((m) => ({
     person_id: m.person_id,
     name: m.name,
+    left_campus: Number(m.left_campus),
     cells: plans.map((p): AvailCell => {
       const sched = assignments.find((a) => a.plan_id === p.id && a.person_id === m.person_id);
       if (sched) return { state: 'scheduled', label: sched.position_name };
+      if (Number(m.left_campus)) return { state: 'none', label: '' };
       const blocked = blockouts.find(
         (b) => b.person_id === m.person_id && b.start_date <= p.plan_date && b.end_date >= p.plan_date,
       );
@@ -569,6 +669,8 @@ export interface PlanAssignee {
   status: 'U' | 'C' | 'D';
   decline_reason: string | null;
   is_signup: number;
+  /** 1 when the person does not belong to the campus of the plan now. Only for those who manage the team. */
+  left_campus: number;
 }
 
 export interface PlanDetailPosition {
@@ -623,7 +725,8 @@ export async function getPlan(db: AppDb, id: number, locale: Locale): Promise<Pl
 
   const posJ = i18nJoin('position_i18n', 'pos', 'position_id', ['name'], locale);
   const tmJ = i18nJoin('team_i18n', 'tm', 'team_id', ['name'], locale);
-  const { results: positions } = await db
+  const all = unscopedDatabase(db); // the plan was found above; the rest follows from its id
+  const { results: positions } = await all
     .prepare(
       `SELECT pp.position_id AS position_id, pos.team_id AS team_id,
               COALESCE(tm_l.name, tm_d.name) AS team_name,
@@ -632,7 +735,7 @@ export async function getPlan(db: AppDb, id: number, locale: Locale): Promise<Pl
        FROM plan_positions pp
        JOIN positions pos ON pos.id = pp.position_id AND pos.deleted_at IS NULL
        ${posJ.joins}
-       JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL
+       JOIN teams tm ON tm.id = pos.team_id AND tm.deleted_at IS NULL${inCampus(db, 'tm.campus_id')}
        ${tmJ.joins}
        WHERE pp.plan_id = ?
        ORDER BY tm.sort, tm.id, pos.sort, pos.id`,
@@ -640,11 +743,14 @@ export async function getPlan(db: AppDb, id: number, locale: Locale): Promise<Pl
     .bind(id)
     .all<{ position_id: number; team_id: number; team_name: string; position_name: string; needed: number; open_signup: number }>();
 
-  const { results: assignees } = await db
+  const { results: assignees } = await all
     .prepare(
       `SELECT ra.id AS assignment_id, ra.position_id, ra.person_id,
-              people.display_name AS person_name, ra.status, ra.decline_reason, ra.is_signup
+              people.display_name AS person_name, ra.status, ra.decline_reason, ra.is_signup,
+              ${leftCampus('ra.person_id', 'fit.campus_id')} AS left_campus
        FROM roster_assignments ra
+       JOIN plans ON plans.id = ra.plan_id
+       JOIN service_types fit ON fit.id = plans.service_type_id
        JOIN people ON people.id = ra.person_id
        WHERE ra.plan_id = ? AND ra.deleted_at IS NULL
        ORDER BY ra.id`,
@@ -740,7 +846,8 @@ export async function respondToAssignment(
     .bind(assignmentId, personId)
     .first<{ plan_id: number; position_id: number }>();
   if (!owned) return { ok: false, reason: 'notfound' };
-  const written = await inSlot(db, owned.plan_id, owned.position_id, db
+  const all = unscopedDatabase(db); // `owned` has found the row in the campus
+  const written = await inSlot(all, owned.plan_id, owned.position_id, all
     .prepare(
       `UPDATE roster_assignments
        SET status = ?3, decline_reason = ?4, responded_at = datetime('now')

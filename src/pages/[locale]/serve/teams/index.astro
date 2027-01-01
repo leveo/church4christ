@@ -2,6 +2,7 @@
 import MinistryWorkspace from '../../../../components/ministry/MinistryWorkspace.astro';
 import MinistryHeader from '../../../../components/ministry/MinistryHeader.astro';
 import MinistrySearch from '../../../../components/ministry/MinistrySearch.astro';
+import ChooseCampus from '../../../../components/admin/ChooseCampus.astro';
 import LocaleFields from '../../../../components/admin/LocaleFields.astro';
 import { extraLocaleTextsFromForm } from '../../../../lib/i18nExtras';
 import { ministryCopy } from '../../../../i18n/designMinistry';
@@ -10,10 +11,11 @@ import { ministryCopy } from '../../../../i18n/designMinistry';
 // Admin-only: a create-team form (ministry select + en/zh names) — the POST
 // re-checks admin server-side and 403s otherwise.
 import Base from '../../../../layouts/Base.astro';
-import { localePath, parseLocale } from '../../../../lib/locales';
+import { localePath, parseLocale, SUPPORTED_LOCALES } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
 import { createTeam, listMinistryOptions, listTeamSummaries } from '../../../../lib/teamDb';
 import { btn, lab, noticeErr, tin } from '../../../../lib/adminUi';
+import { staffCampus } from '../../../../lib/staffCampus';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../../lib/http';
 
@@ -25,7 +27,10 @@ if (!locale) {
 const user = Astro.locals.user!;
 const db = Astro.locals.db;
 
+// Under All campuses a new team belongs to the campus of its ministry; without one it needs a campus first.
+const target = await staffCampus(db);
 let errorKey: string | null = null;
+let typed: FormData | null = null; // what was entered, when nothing was saved
 if (Astro.request.method === 'POST') {
   if (!hasAreaAccess(user, 'serve')) return new Response(null, { status: 403 });
   const fd = await readFormData(Astro.request);
@@ -36,11 +41,16 @@ if (Astro.request.method === 'POST') {
     const nameZh = String(fd.get('name_zh') ?? '').trim();
     const extraNames = extraLocaleTextsFromForm(fd, 'name');
     const anyName = nameEn || nameZh || Object.values(extraNames)[0] || '';
-    if (!anyName) {
+    typed = fd;
+    if (ministryId === null && target.choices) {
+      errorKey = 'admin.chooseCampus.refused';
+      Astro.response.status = 409;
+    } else if (!anyName) {
       errorKey = 'errors.required';
     } else {
-      const id = await createTeam(db, { ministryId, nameEn: nameEn || anyName, nameZh: nameZh || null, extraNames });
-      return Astro.redirect(localePath(locale, `/serve/teams/${id}`), 303);
+      const id = await createTeam(ministryId === null ? target.db ?? db : db, { ministryId, nameEn: nameEn || anyName, nameZh: nameZh || null, extraNames });
+      if (id !== null) return Astro.redirect(localePath(locale, `/serve/teams/${id}`), 303);
+      errorKey = 'errors.invalidOption'; // the ministry was removed, or belongs to another campus
     }
   }
 }
@@ -48,6 +58,8 @@ if (Astro.request.method === 'POST') {
 const teams = await listTeamSummaries(db, locale);
 const ministries = hasAreaAccess(user, 'serve') ? await listMinistryOptions(db, locale) : [];
 const myTeamIds = new Set([...user.memberTeamIds, ...user.leaderTeamIds]);
+const names = Object.fromEntries(SUPPORTED_LOCALES.map((code) => [code, String(typed?.get(`name_${code}`) ?? '')]));
+const campusOf = (id: number) => target.choices?.find((campus) => campus.id === id)?.name;
 const copy = ministryCopy(locale);
 ---
 
@@ -107,19 +119,20 @@ const copy = ministryCopy(locale);
           <form method="post" class="flex flex-wrap items-end gap-3">
             <input type="hidden" name="_action" value="create" />
             <div class="block min-w-60 flex-1">
-              <LocaleFields name="name" label={t(locale, 'serve.teams.nameEn')} lang={locale} />
+              <LocaleFields name="name" label={t(locale, 'serve.teams.nameEn')} lang={locale} values={names} />
             </div>
             <label class="block">
               <span class={lab}>{t(locale, 'serve.teams.ministry')}</span>
               <select name="ministry_id" class={`${tin} w-52`}>
                 <option value="">—</option>
                 {ministries.map((m) => (
-                  <option value={m.id}>{m.name}</option>
+                  <option value={m.id} selected={String(m.id) === typed?.get('ministry_id')}>{[m.name, campusOf(Number(m.campus_id))].filter(Boolean).join(' · ')}</option>
                 ))}
               </select>
             </label>
             <button type="submit" class={btn}>{t(locale, 'serve.teams.create')}</button>
           </form>
+          {target.choices && <div class="mt-6"><ChooseCampus lang={locale} choices={target.choices} next={localePath(locale, '/serve/teams')} hint={t(locale, 'serve.teams.chooseCampus')} /></div>}
           </div>
         </details>
       )

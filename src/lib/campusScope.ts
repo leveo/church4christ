@@ -517,11 +517,13 @@ export function scopeCampusSql(sql: string, campusId: number): string {
 }
 
 const DATABASE_CAMPUS_IDS = new WeakMap<AppDb, number>();
+const DATABASE_SOURCES = new WeakMap<AppDb, AppDb>();
 
 class CampusScopedDb implements AppDb {
   get supportsRowLocks() { return this.source.supportsRowLocks; }
   constructor(private readonly source: AppDb, private readonly campusId: number) {
     DATABASE_CAMPUS_IDS.set(this, campusId);
+    DATABASE_SOURCES.set(this, source);
   }
 
   prepare(sql: string): AppStatement {
@@ -546,4 +548,21 @@ export function scopeDatabase(db: AppDb, campusId: number | null): AppDb {
 /** Cache/diagnostic identity for a request-scoped database; null means global. */
 export function campusIdForDatabase(db: AppDb): number | null {
   return DATABASE_CAMPUS_IDS.get(db) ?? null;
+}
+
+/**
+ * The database without the campus partition, for statements that name the campus themselves:
+ * limit each one with inCampus(), or to records that the scoped database has found.
+ */
+export function unscopedDatabase(db: AppDb): AppDb {
+  const source = DATABASE_SOURCES.get(db);
+  return source ? unscopedDatabase(source) : db;
+}
+
+/** ` AND <column> = <campus>` for the campus of `db`; nothing under All campuses. */
+export function inCampus(db: AppDb, column: string): string {
+  const campusId = campusIdForDatabase(db);
+  if (campusId === null) return '';
+  if (!Number.isSafeInteger(campusId) || campusId <= 0) throw new Error('invalid_campus_id');
+  return ` AND ${column} = ${campusId}`;
 }

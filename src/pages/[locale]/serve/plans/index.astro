@@ -53,6 +53,7 @@ if (Astro.request.method === 'POST') {
         title: String(fd.get('title') ?? '').trim() || null,
         series: String(fd.get('series') ?? '').trim() || null,
       });
+      if (id === null) return new Response(null, { status: 404 });
       return Astro.redirect(localePath(locale, `/serve/plans/${id}`), 303);
     }
   } else if (action === 'generate' && serviceTypeId) {

@@ -54,6 +54,21 @@ than published to npm.
   Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **Adding and inviting people to a serving team.** Team leaders add, invite and approve active adults of the team's campus. Staff with
+  full serving rights can also choose young helpers under 18; the page says so and asks them to confirm. They find the applications that
+  only they decide first in the volunteer console. On a person's profile, a leader can invite the people whom the page of their team
+  suggests. When no invitation was sent, the page gives the reason. A leader can send 30 invitations in an hour and staff 300, and
+  one person receives up to three a day; the page keeps the chosen team. Each person who joins or leaves a team gets an entry in the
+  audit history, in the campus of the team. People are assigned to a date from the active members of the team in its campus, on the
+  matrix and on the page of a plan; the page gives the reason when nobody was assigned, and dates that people already have stay.
+  Schedules are changed by staff with the Serve grant and by the leaders of the team. With several campuses, service dates, needed
+  positions, assignments and team members belong to the campus of their schedule or team, also while All campuses is selected.
+  A new team belongs to the campus of its ministry; the pages ask for a campus before a team without a ministry, a new ministry or a new
+  service type is created, and keep what was typed. People whose campus membership has ended stay listed for those who manage the team,
+  with a note and without contact details or blockout dates, and can be removed. The number of pending applications agrees with the list, and the serving report lists people with equal numbers by name.
+  Cancelling the question about a young leader of a new ministry keeps what was typed. The new texts were translated with AI help.
+  Operator impact: no database migration and no new setting. Churches with several campuses should check older teams and dates with the queries
+  in the upgrade notes. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
 - **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
   **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
   was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave
