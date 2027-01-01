@@ -1551,6 +1551,61 @@ This part needs no database migration and no new setting.
 
 ## Unreleased changes after 1.9.3
 
+### Guest registrations with a known address
+
+**Who should check.** Churches that use Registration. There is no database migration.
+
+**What changes.** A guest who registered with an address that the church already had, for example from People, an import or a visitor
+card, was told that the right code was invalid, and nothing was stored. A registration for a free event is now stored
+without a link to a person, and staff who may open People see **May be somebody you know** on it. See the
+[registration guide](features/registration.md#signing-up). For a paid event or a gift, the page now asks such a guest to
+contact the church office.
+
+**What to do once.** Earlier tries cannot be brought back. This query only reads, and counts them for each event (D1 and
+PostgreSQL). `addresses` counts each email address once and leaves out addresses that have a registration for the event.
+
+```sql
+-- count-unstored-registrations
+SELECT e.id AS event_id, e.starts_at, t.title,
+  COUNT(DISTINCT o.normalized_email) AS addresses, COUNT(*) AS tries
+FROM identity_registration_continuations c
+JOIN identity_business_intents i ON i.intent_id = c.intent_id
+JOIN identity_source_records s ON s.id = i.source_record_id
+JOIN identity_observations o ON o.id = s.observation_id
+JOIN reg_events e ON e.id = c.event_id
+LEFT JOIN reg_event_i18n t ON t.event_id = e.id AND t.locale = 'en'
+WHERE c.state = 'review' AND NOT EXISTS (
+  SELECT 1 FROM registrations r WHERE r.event_id = c.event_id
+    AND (lower(r.email) = o.normalized_email OR r.submission_key = 'continuation:' || c.intent_id))
+GROUP BY e.id, e.starts_at, t.title
+ORDER BY e.starts_at, e.id;
+```
+
+If it returns nothing, you are done. For an event that is still to come, expect that some people believe they are registered: ask at
+the event, and keep some places or meals if you can. Until 1.9.2, guests whose address the church did not have could also be
+turned away, so the number can include them. After the upgrade, the query also counts guests of paid events who were asked
+to contact the office, and guests who were told that the event is full.
+
+**Several campuses.** Registrations of guests who confirmed their address with a code were stored under the main campus, also for an
+event of another campus, so staff of that campus did not see them. New ones are stored under the campus of the event. This query only reads, and
+lists earlier ones (D1 and PostgreSQL):
+
+```sql
+-- find-registrations-in-another-campus
+SELECT r.id AS registration_id, r.event_id, r.confirmation_no, r.campus_id AS stored_campus, e.campus_id AS event_campus
+FROM registrations r JOIN reg_events e ON e.id = r.event_id
+WHERE r.campus_id <> e.campus_id
+ORDER BY r.event_id, r.id;
+```
+
+If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected and can tell
+the staff of that campus. The upgrade does not change them. They still count for the limits of the event and its ticket types when a guest
+registers. The staff of that campus do not see them until they are corrected, so its list can show free places although the event is full.
+
+As long as an event has such earlier registrations and a waitlist, a cancellation can move up the next person of one campus only,
+and may go over the limit of the event or of a ticket type. This was so before. Until the registrations are corrected, a super
+administrator should check the waitlist of such an event with **All campuses** selected.
+
 ### Newcomer cards
 
 **Who should check.** Churches that use Newcomers. There is no database migration.
@@ -1664,10 +1719,12 @@ and the upgrade changes no record.
 
 **What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
 
-- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked.
+- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked, except a guest whose address
+  the church already had.
 - A registration without a linked person is shown to a member if the account has had its address, confirmed and
   without a break, since before the registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
-  of this kind.
+  of this kind. So are the registrations of guests whose address the church already had: a guest who gets an account later does not see
+  such a registration under **My events** and uses its private link.
 - A declined registration no longer counts for the event prayers.
 
 Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.

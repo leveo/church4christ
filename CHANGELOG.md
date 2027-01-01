@@ -12,9 +12,20 @@ than published to npm.
 
 ### Fixed
 
+- **Guests can register for a free event with an address that the church already has.** When staff had added or imported the
+  person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
+  right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,
+  a sign-in or a link to the known person, and the guest gets the usual confirmation. Staff who may open People see
+  **May be somebody you know** on it. If the event filled up in the meantime, the page says so. Paid events and gifts cannot be finished
+  online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
+  Registrations of guests who confirm their address with a code now also belong to the campus of the event. Before, they were stored under the main
+  campus, so staff of another campus did not see them and the private link did not open.
+  Operator impact: no database migration. Earlier tries were not stored; the
+  [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
   the personal calendar and its feed, and the event prayers go by the linked person. A registration
-  without a linked person, such as one that staff entered, is shown to the account that had its address when it was made. A
+  without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to
+  the account that had its address when it was made. Such a guest who gets an account later does not see it there and uses the private link. A
   note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
   Whoever signed up several people keeps access to all of them, and the
   private links in emails work as before. Operator impact: no database migration and no setting; see the
