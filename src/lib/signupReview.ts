@@ -248,7 +248,7 @@ async function readProfiles(db: AppDb, values: Values): Promise<SignupReviewProf
       ${count('person_notes x WHERE x.person_id=p.id AND x.deleted_at IS NULL')} notes_count,
       ${count('newcomer_submissions x WHERE x.linked_person_id=p.id')} newcomer_count,
       ${flag('p.birthday IS NOT NULL')} birthday,${flag("p.address IS NOT NULL AND p.address<>''")} postal_address,
-      ${flag("p.phone IS NOT NULL AND p.phone<>''")} phone,
+      ${flag("(p.phone IS NOT NULL AND p.phone<>'') OR EXISTS (SELECT 1 FROM person_contact_links x WHERE x.person_id=p.id AND x.kind='phone' AND x.ended_at IS NULL)")} phone,
       ${flag('EXISTS (SELECT 1 FROM planning_center_person_mappings x WHERE x.person_id=p.id)')} planning_center
     FROM people p WHERE ${uses('p')} ORDER BY p.id LIMIT 10`, values).all<Row>();
   return results.map((row) => {

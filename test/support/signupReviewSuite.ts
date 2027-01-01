@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { beginSignin, beginSignup, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
-import { beginTeamApplicationIntent, completeTeamApplicationIntent } from '../../src/lib/identityBusinessIntent';
+import { beginTeamApplicationIntent, completeTeamApplicationIntent, createNewcomerObservationIntent } from '../../src/lib/identityBusinessIntent';
 import { ensureActivePersonContactLink, upsertContactPoint } from '../../src/lib/identityDb';
 import { commitPeopleImport } from '../../src/lib/peopleImportDb';
 import { parsePeopleImport, PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
@@ -120,6 +120,36 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done', personId: id });
       expect(await signsIn(email)).toBe(id);
       expect(await row('SELECT active,role FROM campus_memberships WHERE person_id=?1 AND campus_id=1', id)).toEqual({ active: 1, role: 'member' });
+    });
+  });
+
+  describe('a person from a visitor card', () => {
+    async function card(email: string) {
+      const saved = await createNewcomerObservationIntent(db, vars, { campusId: 1, intentId: crypto.randomUUID(), backend, intake: { name: 'Maria Muster', email,
+        phone: '+14155550' + String(next()).slice(-3), locale: 'en', visitDate: '2026-12-27', serviceTypeId: null, contactConsent: true, answers: [] } });
+      if (saved.status !== 'consumed') throw new Error(saved.status);
+      return saved.provisionalPersonId;
+    }
+
+    it('gets the account when it is the same person, and the card stays with the profile', async () => {
+      const email = address('card-same'); const id = await card(email); const caseId = await review(email);
+      expect(await getSignupReview(db, { caseId, campusId: 1 })).toMatchObject({ profiles: [{ id, blocks: [], holds: { newcomerCards: 1, phone: true } }], decisions: { same_person: [], new_account: [], decline: [] } });
+      expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done', personId: id });
+      expect(await signsIn(email)).toBe(id);
+      expect(await value('SELECT count(*) n FROM newcomer_submissions WHERE linked_person_id=?1', id)).toBe(1);
+      expect(await row('SELECT email,active,identity_state FROM people WHERE id=?1', id)).toEqual({ email, active: 1, identity_state: 'active' });
+    });
+
+    it('keeps the card when somebody else gets the account, and the address can be put back', async () => {
+      const email = address('card-other'); const id = await card(email); const caseId = await review(email);
+      const done = await decide(caseId, 'new_account'); expect(done).toMatchObject({ status: 'done' });
+      const account = done.status === 'done' ? done.personId : null;
+      expect(account).not.toBe(id); expect(await signsIn(email)).toBe(account);
+      expect(await value('SELECT count(*) n FROM newcomer_submissions WHERE linked_person_id=?1', id)).toBe(1);
+      expect(await putBack(caseId)).toMatchObject({ status: 'done' });
+      expect(await signsIn(email)).toBeNull();
+      expect(await value(`SELECT count(*) n FROM person_contact_links l JOIN contact_points c ON c.id=l.contact_point_id
+        WHERE l.person_id=?1 AND c.normalized_value=?2 AND l.ended_at IS NULL`, id, email)).toBe(1);
     });
   });
 
