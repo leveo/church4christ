@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import Admin from '../../../../../layouts/Admin.astro';
 import IdentityWorkspace from '../../../../../components/admin/care/IdentityWorkspace.astro';
 import { badge, badgeActive, badgeInactive, badgeScheduled, btn, btnDanger, btnSecondary, card, lab, noticeErr, noticeOk, td, th, tin } from '../../../../../lib/adminUi';
+import type { DbEnv } from '../../../../../lib/dbProvider';
 import type { EmailEnv } from '../../../../../lib/email';
 import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../../../../lib/identityAuth';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../../../../lib/identityDeviceCookie';
@@ -29,7 +30,7 @@ const user = Astro.locals.user!;
 if (!user.isSuperAdmin) return new Response(null, { status: 403 });
 const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.rawDb;
-type MergePageEnv = EmailEnv & IdentityAuthEnv;
+type MergePageEnv = DbEnv & EmailEnv & IdentityAuthEnv;
 const vars = env as unknown as MergePageEnv;
 const operationId = String(Astro.params.operationId ?? '');
 if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(operationId)) return new Response(null, { status: 404 });
@@ -154,8 +155,8 @@ if (Astro.request.method === 'POST') {
         operationId, expectedVersion, approverPersonId: user.id, campusId: operation.case_campus_id,
         requestContext: identityTrustedRequestContext(Astro.request.headers, await deviceId()), source: 'admin',
       });
-      await scheduleIdentityDelivery(Astro.locals.cfContext,
-        () => sendIdentityStepUpOtp(vars, db, begun.delivery, lang));
+      await scheduleIdentityDelivery(Astro.locals.cfContext, vars,
+        (mailDb) => sendIdentityStepUpOtp(vars, mailDb, begun.delivery, lang));
       approvalChallenge = { publicId: begun.delivery.publicId, decision };
       actionNotice = 'otp';
     } else if (action === 'approval-complete') {
@@ -181,8 +182,8 @@ if (Astro.request.method === 'POST') {
         requestContext: identityTrustedRequestContext(Astro.request.headers, await deviceId()),
         source: 'admin',
       });
-      await scheduleIdentityDelivery(Astro.locals.cfContext,
-        () => sendIdentityStepUpOtp(vars, db, begun.delivery, lang));
+      await scheduleIdentityDelivery(Astro.locals.cfContext, vars,
+        (mailDb) => sendIdentityStepUpOtp(vars, mailDb, begun.delivery, lang));
       rollbackApprovalChallenge = { publicId: begun.delivery.publicId, decision };
       actionNotice = 'otp';
     } else if (action === 'rollback-approval-complete') {

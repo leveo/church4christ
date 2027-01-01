@@ -1445,3 +1445,16 @@ import plugin. This part needs no database migration, binding, or secret.
   other person even when nothing changes. Resume the connection once a later version is installed again. Then check in
   Planning Center that the webhook subscription is still active: a paused connection answers "not found" (404), and
   Planning Center may switch the subscription off.
+
+### Account recoveries and serving slots
+
+This part needs no database migration and no new setting.
+
+- **Before the upgrade,** check in Cloudflare that **Drop suppressed recipients** is off for your sending domain, as it is by
+  default. With it, a notice that Cloudflare drops counts as sent.
+- **Open account recoveries** follow the [rule for the waiting period](features/member-identity.md#waiting-period-between-the-two-approvals)
+  from the upgrade on. Open the case page: it shows when the second approval is possible, or what is missing. Answers of the mail
+  service from before the upgrade do not count, so for an address that Cloudflare refuses, a new request may be needed.
+- **Ended recovery requests** leave the recovery queue in the first hourly job after the upgrade and get an entry in the audit history.
+- **Serving slots.** To schedule more people than a slot needs, first raise its number of people needed. A slot that
+  already holds more people keeps them.

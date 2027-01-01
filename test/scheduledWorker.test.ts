@@ -43,6 +43,7 @@ vi.mock('../src/lib/planningCenterSync', () => ({
 vi.mock('../src/lib/identityRecoveryOutbox', () => ({
   runIdentityRecoveryNotificationSweep: h.job('runIdentityRecoveryNotificationSweep'),
 }));
+vi.mock('../src/lib/identityRecoveryExpiry', () => ({ runIdentityRecoveryExpiry: h.job('runIdentityRecoveryExpiry') }));
 vi.mock('../src/lib/identityBusinessContinuation', () => ({
   expireIdentityBusinessContinuations: h.job('expireIdentityBusinessContinuations'),
 }));
@@ -68,7 +69,7 @@ const DAILY_JOBS = ['sendReminders', 'sweepReminders', 'sendPlanningReminders', 
 const HOURLY_JOBS = [
   'sendAttendanceEmails', 'runCommunityWorkflowPass',
   'enqueueDuePlanningCenterSyncJobs', 'runPlanningCenterSyncPass',
-  'runIdentityRecoveryNotificationSweep', 'expireIdentityBusinessContinuations',
+  'runIdentityRecoveryNotificationSweep', 'runIdentityRecoveryExpiry', 'expireIdentityBusinessContinuations',
   'sweepOutbox', 'drainMemberMessages',
 ];
 
@@ -193,6 +194,7 @@ describe('scheduled handler: jobs per cron expression', () => {
       'runIdentityRecoveryNotificationSweep', 'sweepOutbox',
     ]) expect(h.args.get(name)).toEqual([hourly.env, h.db]);
     expect(h.args.get('enqueueDuePlanningCenterSyncJobs')).toEqual([h.db]);
+    expect(h.args.get('runIdentityRecoveryExpiry')).toEqual([h.db]);
     // SQLite datetime text, from the scheduled time and not the wall clock.
     expect(h.args.get('expireIdentityBusinessContinuations')).toEqual([h.db, { now: '2030-01-03 13:00:07' }]);
     expect(h.args.get('drainMemberMessages')).toEqual([hourly.env, h.db, { limit: 60, respectModules: true }]);
