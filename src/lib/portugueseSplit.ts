@@ -89,6 +89,14 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
     : `SELECT j.value FROM json_each(${ids}) j`;
   const sibling = (table: string, keys: readonly string[], alias: string, locale: string) =>
     `FROM ${table} ${alias} WHERE ${keys.map((key) => `${alias}.${key} = ${table}.${key}`).join(' AND ')} AND ${alias}.locale = '${locale}'`;
+  // The text of the row `n`, or NULL to keep the stored one. Option labels are one JSON object, joined by option.
+  const typed = (table: string, text: string) => {
+    if (text !== 'option_labels') return `NULLIF(n.${text}, '')`;
+    const before = `COALESCE(NULLIF(${table}.${text}, ''), '{}')`;
+    return backend === 'supabase'
+      ? `CAST(CAST(${before} AS jsonb) || CAST(NULLIF(n.${text}, '') AS jsonb) AS text)`
+      : `json_patch(${before}, NULLIF(n.${text}, ''))`;
+  };
   await db.batch([
     db.prepare(`UPDATE people SET lang = 'pt-BR' WHERE lang IS NULL AND id IN (${people}) AND ${PENDING}`),
     db.prepare(`DELETE FROM settings WHERE key = '${PEOPLE_KEY}' AND ${PENDING}`),
@@ -105,7 +113,7 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
       // The previous version showed a moved translation as an empty field and stored a row beside it: the
       // texts that were typed there replace the moved ones, and the empty ones do not.
       ...translations.flatMap(([table, keys, texts]) => [
-        db.prepare(`UPDATE ${table} SET ${texts.map((text) => `${text} = COALESCE((SELECT NULLIF(n.${text}, '') ${sibling(table, keys, 'n', 'pt')}), ${text})`).join(', ')}
+        db.prepare(`UPDATE ${table} SET ${texts.map((text) => `${text} = COALESCE((SELECT ${typed(table, text)} ${sibling(table, keys, 'n', 'pt')}), ${text})`).join(', ')}
           WHERE locale = 'pt-BR' AND EXISTS (SELECT 1 ${sibling(table, keys, 'n', 'pt')}) AND ${PENDING}`),
         db.prepare(`DELETE FROM ${table} WHERE locale = 'pt' AND EXISTS (SELECT 1 ${sibling(table, keys, 'b', 'pt-BR')}) AND ${PENDING}`),
       ]),

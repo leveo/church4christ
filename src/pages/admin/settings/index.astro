@@ -189,7 +189,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
 const badRequest = Astro.url.searchParams.get('err') === '1';
 
 // Echo submitted values on a failed save, else the stored settings.
-const g = (key: string): string => (fd ? String(fd.get(key) ?? '') : (cur[key] ?? ''));
+const g = (key: string): string => String(fd?.get(key) ?? cur[key] ?? '');
 const selectedTheme = g('theme.name') || 'sanctuary';
 const selectedMode = g('theme.default_mode') || 'light';
 const selectedLocale = (fd ? String(fd.get('locale.default') ?? '') : '') || localeSettings.default;

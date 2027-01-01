@@ -1593,7 +1593,7 @@ Portuguese while only that one is on.
 **If the older code saved something in Portuguese after the migration,** for example a registration in the minute before the
 deployment, the new code moves it once, with the first request. A member who saved a profile in that minute gets
 Portuguese back. If somebody turned Portuguese on again in the older version, it becomes Brazilian Portuguese too: texts
-typed there replace the earlier ones, and fields left empty keep them. Languages that somebody turned off there stay off.
+typed there replace the earlier ones, and fields left empty keep them, except in announcements, events and pages (see step 2). Languages that somebody turned off there stay off.
 
 **Old addresses and links.** While only one kind of Portuguese is on, `/pt/…` and `/pt-BR/…` both lead to that one. Links in
 emails, private registration links, sign-in links, QR codes and calendar feeds keep working, with everything after the

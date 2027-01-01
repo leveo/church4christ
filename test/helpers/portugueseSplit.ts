@@ -289,8 +289,14 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
         SELECT 'pt', ${[...columns, ...texts.map((c, i) => (i === 0 ? (all(table) ? "'Novo'" : `CASE WHEN ${keys[0]} = ${text(table, keys[0], keys)} THEN 'Novo' ELSE '' END`) : all(table) ? 'NULL' : "''"))].join(', ')}
         FROM ${table} WHERE locale = 'pt-BR'`);
     }
-    await window.exec("UPDATE settings SET value = '[\"en\",\"pt\"]' WHERE key = 'locale.enabled'");
+    await window.exec(`UPDATE settings SET value = '["en","pt"]' WHERE key = 'locale.enabled';
+      UPDATE reg_question_i18n SET option_labels = '{"a":"Antiga A","b":"Antiga B"}' WHERE locale = 'pt-BR';
+      UPDATE reg_question_i18n SET option_labels = '{"b":"Nova B"}' WHERE locale = 'pt'`);
     await catchUp(window);
+    for (const { option_labels } of await window.rows("SELECT option_labels FROM reg_question_i18n WHERE locale = 'pt-BR'")) {
+      expect(JSON.parse(String(option_labels))).toEqual({ a: 'Antiga A', b: 'Nova B' });
+    }
+    await window.exec("UPDATE reg_question_i18n SET option_labels = 'Antigo option_labels' WHERE locale = 'pt-BR'");
     for (const [table, keys, texts] of translations) {
       const rows = await window.rows(`SELECT * FROM ${table} WHERE locale LIKE 'pt%' ORDER BY ${keys.join(', ')}`);
       expect(rows.length, table).toBe(before[table]);

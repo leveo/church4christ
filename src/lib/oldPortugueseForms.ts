@@ -18,6 +18,14 @@ export function withBrazilianFields(fd: FormData): FormData {
   return fd;
 }
 
+/** For editors that save or show again all texts of a language together: a Brazilian field that an old
+ *  page left out gets its stored text. The pages of today send every field, so nothing changes there. */
+export function keepStoredBrazilian(fd: FormData, stored: Record<string, string | null | undefined>): void {
+  for (const [field, text] of Object.entries(stored)) {
+    if (text && !fd.has(`${field}_pt-BR`)) fd.set(`${field}_pt-BR`, text);
+  }
+}
+
 /** What `locale.enabled_form` says on the settings page since the split; it was `1` before. */
 export const SETTINGS_FORM_VERSION = '2';
 

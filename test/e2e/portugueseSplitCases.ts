@@ -156,6 +156,25 @@ export function portugueseSplitCases(): void {
       expect((await sendOld('/admin/registration', { ...event, id: String(id), title_en: 'Changed', title_pt: '', description_pt: '' })).status).toBe(303);
       expect(await all('SELECT locale, title, description FROM reg_event_i18n WHERE event_id = ? ORDER BY locale', id))
         .toEqual([['en', 'Changed', null], ['pt-BR', 'Campos vazios', 'Texto']]);
+      // One field typed there leaves the others, and a page that is refused shows the stored text again.
+      expect((await sendOld('/admin/registration', { ...event, id: String(id), title_pt: '', description_pt: 'Novo texto' })).status).toBe(303);
+      expect(await all("SELECT title, description FROM reg_event_i18n WHERE event_id = ? AND locale = 'pt-BR'", id)).toEqual([['Campos vazios', 'Novo texto']]);
+      const refused = await sendOld('/admin/registration', { ...event, id: String(id), starts_at: '', title_pt: '', description_pt: '' });
+      expect(refused.status).toBe(200);
+      const again = await refused.text();
+      for (const text of ['Campos vazios', 'Novo texto']) expect(again).toContain(text);
+
+      // Mission trips and pledge campaigns store all texts of a language together.
+      await run("INSERT INTO mission_trip_i18n (trip_id, locale, title, location, summary, story_md, team_note) VALUES (1, 'pt-BR', 'Clínica', 'Porto', 'Resumo', 'História', 'Nota')");
+      try {
+        const trip = { slug: 'coastal-clinic', status: 'published', year: '2026', title_en: 'Coastal clinic', title_pt: 'Clínica nova', location_pt: '', summary_pt: '', story_md_pt: '', team_note_pt: '' };
+        expect((await sendOld('/admin/missions/1', trip)).status).toBe(303);
+        expect(await all("SELECT title, location, summary, story_md, team_note FROM mission_trip_i18n WHERE trip_id = 1 AND locale = 'pt-BR'"))
+          .toEqual([['Clínica nova', 'Porto', 'Resumo', 'História', 'Nota']]);
+      } finally {
+        await run("DELETE FROM mission_trip_i18n WHERE trip_id = 1 AND locale = 'pt-BR'");
+      }
+
       // The page of today shows the text, so an empty field clears it.
       expect((await sendOld('/admin/registration', { ...event, id: String(id), title_pt: '', 'title_pt-BR': '' })).status).toBe(303);
       expect(await all('SELECT locale FROM reg_event_i18n WHERE event_id = ?', id)).toEqual([['en']]);
