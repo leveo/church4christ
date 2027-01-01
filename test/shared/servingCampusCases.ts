@@ -335,7 +335,12 @@ export function servingCampusCases(getDb: () => AppDb) {
         `INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (${id}, ${id}, ${second})`,
         `UPDATE team_members SET campus_id = 1 WHERE person_id = ${lead}`,
         `INSERT INTO plan_positions (plan_id, position_id, needed) VALUES (${south.id}, ${id}, 1)`);
-      expect((await found()).map(([entry]) => entry)).toEqual(['service date', 'team member', 'team of another campus', 'team of another campus']);
+      expect((await found()).map(([entry]) => entry)).toEqual(['service date', 'team member', 'team of another campus']);
+      // Before the correction too, a position of the right campus stays when nobody is assigned yet.
+      const [remove] = block('remove-positions-of-other-campuses');
+      const early = await team(2, 1);
+      await run(`UPDATE plans SET campus_id = 1 WHERE id = ${early.id}`, remove.replace('WHERE', `WHERE plan_id = ${early.id} AND`));
+      expect(await one(`SELECT COUNT(*) AS n FROM plan_positions WHERE plan_id = ${early.id}`)).toBe(1);
       for (let i = 0; i < 2; i++) for (const sql of block('correct-campus-differences')) await run(sql);
       expect(await found()).toEqual([['team of another campus', null, 2, 1]]);
       expect(await onPlan(campus(2), id)).toEqual([[second, 0]]);
@@ -345,7 +350,6 @@ export function servingCampusCases(getDb: () => AppDb) {
       expect((await found()).map(([entry]) => entry)).toEqual(['assignment', 'needed position', 'team of another campus']);
       // A position of another campus stays while it has people.
       for (const sql of block('correct-campus-differences')) await run(sql);
-      const [remove] = block('remove-positions-of-other-campuses');
       await run(`INSERT INTO roster_assignments (plan_id, position_id, person_id) VALUES (${south.id}, ${id}, ${second})`, remove);
       expect(await found()).toHaveLength(1);
       await run(`UPDATE roster_assignments SET deleted_at = '2036-01-01 00:00:00' WHERE plan_id = ${south.id}`, remove);

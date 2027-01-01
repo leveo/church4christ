@@ -21,15 +21,17 @@ describe.skipIf(!hasPg)('serving in two campuses (PostgreSQL)', () => {
       INSERT INTO teams (id, campus_id, sort) VALUES (${id}, 1, 0)`);
     let adding: Promise<boolean> | undefined;
     await other.begin(async (tx) => {
-      await tx.unsafe(change + id);
+      // A change takes this lock first. It goes on only once the other connection waits.
+      await tx.unsafe(`SELECT pg_advisory_xact_lock(${id})`);
       adding = addTeamMember(db, id, id, id);
-      // The change is saved only once the other connection waits for it.
+      adding.catch(() => {}); // awaited below
       for (let i = 0; ; i++) {
         const [{ n }] = await tx.unsafe("SELECT COUNT(*)::int AS n FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
         if (n > 0) break;
         if (i > 100) throw new Error('nobody waits');
         await sleep(20);
       }
+      await tx.unsafe(change + id);
     });
     expect(await adding).toBe(false);
     expect([...await sql.unsafe(`SELECT person_id FROM team_members WHERE team_id = ${id}`)]).toEqual([]);

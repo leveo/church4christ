@@ -1703,9 +1703,10 @@ SELECT 'team member', NULL, own.team_id, NULL, own.person_id, own.campus_id, tm.
 FROM team_members own JOIN teams tm ON tm.id = own.team_id
 WHERE own.campus_id <> tm.campus_id
 UNION ALL
-SELECT 'team of another campus', p.id, pos.team_id, pp.position_id, NULL, tm.campus_id, p.campus_id
-FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id
-WHERE tm.campus_id <> p.campus_id
+SELECT 'team of another campus', p.id, pos.team_id, pp.position_id, NULL, tm.campus_id, st.campus_id
+FROM plan_positions pp JOIN plans p ON p.id = pp.plan_id JOIN service_types st ON st.id = p.service_type_id
+JOIN positions pos ON pos.id = pp.position_id JOIN teams tm ON tm.id = pos.team_id
+WHERE tm.campus_id <> st.campus_id
 ORDER BY 1, 2, 3, 4, 5;
 ```
 
@@ -1732,9 +1733,9 @@ on a plan of their own campus. Then this statement removes those positions. It l
 ```sql
 -- remove-positions-of-other-campuses
 DELETE FROM plan_positions
-WHERE EXISTS (SELECT 1 FROM plans p, positions pos, teams tm
-              WHERE p.id = plan_positions.plan_id AND pos.id = plan_positions.position_id AND tm.id = pos.team_id
-                AND tm.campus_id <> p.campus_id)
+WHERE EXISTS (SELECT 1 FROM plans p, service_types st, positions pos, teams tm
+              WHERE p.id = plan_positions.plan_id AND st.id = p.service_type_id
+                AND pos.id = plan_positions.position_id AND tm.id = pos.team_id AND tm.campus_id <> st.campus_id)
   AND NOT EXISTS (SELECT 1 FROM roster_assignments ra
                   WHERE ra.plan_id = plan_positions.plan_id AND ra.position_id = plan_positions.position_id AND ra.deleted_at IS NULL);
 ```
