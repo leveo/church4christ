@@ -93,6 +93,16 @@ than published to npm.
   [upgrade notes](docs/upgrade.md#sign-up-and-people-the-church-already-knows).
 - **The import guide says what is true about sign-in.** An imported person cannot sign in, also when `active` is `true`. The guide now
   explains [what the church can do](docs/features/people-households.md#imported-people-and-sign-in).
+- **The people search in groups shows a shortened email address.** On a group's manage page and on its admin page,
+  search by name, with at least two letters (one character for Chinese, Japanese and Korean), or by a complete email
+  address, up to 60 times in ten minutes. Only people the search can list (active adults of the group's campus) can be
+  added as an existing person. Add a child, known by household role or birthday, by name only.
+  A group leader can enter up to 30 new people with an email or phone number in an hour, staff who manage groups up to
+  300; adding by name only has no limit. Operator impact: no database migration. Tell
+  group leaders about the new search; see the [groups guide](docs/features/groups.md#how-your-team-uses-it).
+- **An attendance link stops working when the person no longer leads the group**, when the group is deleted, or when the
+  person's account is switched off. Otherwise it works for 72 hours as before.
+  The signed-in attendance sheet of a deleted group is closed too. Operator impact: no database migration.
 
 ## [1.9.2] - 2026-12-31
 
