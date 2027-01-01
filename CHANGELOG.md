@@ -121,7 +121,7 @@ synchronization look at its connection some hours after the update, and read
   `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
   connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
   Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
-  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version.
 - **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
   in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
   read. Nobody counts as deleted only because a list left them out.
