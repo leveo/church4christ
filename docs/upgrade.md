@@ -1138,13 +1138,17 @@ the minimum. On a day without a children's program:
 8. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows). It works
    if the church has not entered their address itself.
 9. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
-   **Invite to serve** for suggested volunteers.
+   **Invite to serve** for suggested volunteers. Tell group leaders about the
+   [new people search](features/groups.md#how-your-team-uses-it).
 10. **Only with several campuses:** check and correct the records of
     [groups](#members-and-events-of-groups-in-another-campus) and of
     [giving, pledges and mission trips](#giving-pledges-and-mission-trips-under-all-campuses).
 11. **Only on Supabase:** read the [corrected backup advice](#backup-and-restore-advice-on-supabase) once.
+12. **Only if you use the Planning Center synchronization:** look at the
+    [connection](#planning-center-synchronization) some hours later.
 
-**Going back to 1.9.2.** Deploy the 1.9.2 code and leave the migration in place. Nothing is lost, and records that you corrected
+**Going back to 1.9.2.** If you use the Planning Center synchronization, [pause the connection](#planning-center-synchronization)
+first. Deploy the 1.9.2 code and leave the migration in place. Nothing is lost, and records that you corrected
 stay corrected. But the older code again stores some new records in the main campus: those made under **All campuses**, and, for
 groups of another campus, people added by email or phone and the event dates that are added automatically. Check the records
 again after you return to 1.9.3. New people may also get the review message again, a group page may again say **Saved**

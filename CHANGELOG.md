@@ -16,7 +16,9 @@ Upgrading from 1.9.2: see [Upgrading 1.9.2 to 1.9.3](docs/upgrade.md#upgrading-1
 **Every church should update soon:** sign-up, group and newcomer records work better, and some pages show fewer contact
 details. There is one new database migration, D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql`; apply
 it before you deploy. Churches with several campuses should then check their records for groups, giving, pledges and mission trips.
-People who were told that the church needs to review their request can sign up again.
+People who were told that the church needs to review their request can sign up again. Churches that use the Planning Center
+synchronization look at its connection some hours after the update, and read
+[the upgrade notes](docs/upgrade.md#planning-center-synchronization) before going back to an earlier version.
 
 ### Fixed
 
