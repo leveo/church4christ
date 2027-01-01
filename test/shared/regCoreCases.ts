@@ -31,6 +31,7 @@ import {
 } from '../../src/lib/regDb';
 import upgradeGuide from '../../docs/upgrade.md?raw';
 import { ownAddress } from '../support/addressOwner';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { createHousehold, linkPersonToHousehold } from '../../src/lib/householdDb';
 import {
   cancelAttendee,
@@ -843,6 +844,12 @@ export function defineRegCoreCases(label: string, getDb: () => AppDb): void {
         for (const method of ['legacy_unique', 'email_link', 'admin_review']) {
           await ownAddress(getDb(), owner, address, ts(-HOUR), method);
           expect(await find(r.id)).toEqual({ id: r.id, event_id: id, locale: null });
+        }
+        // The same with one campus selected, and nothing in another campus.
+        for (const [campus, found] of [[1, true], [987, false]] as const) {
+          const scoped = scopeDatabase(getDb(), campus);
+          expect((await findRegistrationForPerson(scoped, r.id, owner, address)) !== null).toBe(found);
+          expect((await listRegistrationsForPerson(scoped, 'en', owner, address)).some((row) => row.id === r.id)).toBe(found);
         }
         // The query of the upgrade guide lists exactly the rows that the rule leaves out.
         const query = /```sql\n-- find-member-registrations\n([^;]+);/.exec(upgradeGuide.replaceAll('\r\n', '\n'))![1];

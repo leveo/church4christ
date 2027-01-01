@@ -168,7 +168,7 @@ export function registrationOwner() {
       await expectNothing(owner);
       expect(await feed(4)).toContain('Neighbors Potluck Night');
       expect(await feed(3)).not.toContain('Neighbors Potluck Night');
-      expect(await text('/en/my/events', sameAddress)).toContain('The church office can send you the link again.');
+      expect(await text('/en/my/events', sameAddress)).toContain('The church office can also send you a new link.');
     });
 
     it('does not pass a registration without a person on with its address', async () => {

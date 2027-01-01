@@ -114,7 +114,7 @@ its records and R2 objects.
 ### Follow events, serving, the calendar, and giving
 
 **My Events** lists the member's existing registration records: those linked to the member, and those
-without a linked person that were made for the address of the account while the account had it.
+without a linked person that carry the address of the account and were made while the account had it.
 See [changes by the registrant](registration.md#changes-by-the-registrant). When the separate
 Registration module is enabled, it also shows events currently open for registration
 and links to the public registration flow. Each registration opens a page where the member can

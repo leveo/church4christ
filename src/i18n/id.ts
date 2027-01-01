@@ -1938,7 +1938,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "portal.events.title": "Acara",
   "portal.events.mine": "Pendaftaran saya",
   "portal.events.mineEmpty": "Anda belum mendaftar ke acara apa pun.",
-  "portal.events.mineMissing": "Ada pendaftaran yang tidak muncul? Tautan pribadi di email terbarunya tetap bisa membukanya. Kantor gereja dapat mengirimkan tautan itu lagi kepada Anda.",
+  "portal.events.mineMissing": "Ada pendaftaran yang tidak muncul? Jika Anda punya email dengan tautan pribadinya, tautan terbaru tetap bisa membukanya. Kantor gereja juga dapat mengirimkan tautan baru kepada Anda.",
   "portal.events.registrationOff": "Pendaftaran acara tidak diaktifkan di situs ini, sehingga tidak ada pendaftaran untuk ditampilkan di sini.",
   "portal.events.status.pending": "Menunggu",
   "portal.events.status.confirmed": "Dikonfirmasi",

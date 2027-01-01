@@ -2032,7 +2032,7 @@ export default {
   'portal.events.title': '活动',
   'portal.events.mine': '我的报名',
   'portal.events.mineEmpty': '你还没有报名任何活动。',
-  'portal.events.mineMissing': '找不到某次报名？最近一封报名邮件中的专属链接仍然可以打开它。教会办公室可以再次把链接发给你。',
+  'portal.events.mineMissing': '找不到某次报名？如果你有带专属链接的报名邮件，最新的链接仍然可以打开它。教会办公室也可以给你发送新的链接。',
   'portal.events.registrationOff': '本站未启用活动报名，因此这里没有可显示的报名记录。',
   'portal.events.status.pending': '待处理',
   'portal.events.status.confirmed': '已确认',

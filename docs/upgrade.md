@@ -1220,21 +1220,23 @@ and the upgrade changes no record.
 **What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
 
 - A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked.
-- A registration without a linked person is shown to a member if the account had its address, confirmed, when the
-  registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
+- A registration without a linked person is shown to a member if the account has had its address, confirmed and
+  without a break, since before the registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
   of this kind.
 - A declined registration no longer counts for the event prayers.
 
 Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.
 For accounts from before version 1.2.0 the site does not know since when they had their address. It uses the time of the upgrade to
 1.2.0, so registrations without a linked person from before that upgrade are not listed.
+This concerns Supabase only: Registration runs on D1 since version 1.7.0.
 
-**What to tell them.** The private link in the latest email of the registration still works. Staff can send a new link with
-**Resend confirmation** in the registration's detail panel. It goes to the address on the registration. A note under **My events**
-says this too.
+**What to tell them.** The newest private link from the emails of the registration still works. Registrations from before version 1.7.0, and
+those that staff entered without sending a confirmation, have no link yet. Staff can send a new link with **Resend confirmation** in the
+registration's detail panel, if the registration is confirmed, on the waitlist, or waiting for approval. It goes to the address on the
+registration: correct an old address first. A note under **My events** tells members about the link and the church office.
 
-**See how many it concerns** (D1 and PostgreSQL). This query only reads. It lists registrations with the address of an active
-account that are not listed for that account:
+**See how many it concerns** (D1 and PostgreSQL). This query only reads. It lists registrations without a linked person that have
+the address of an active profile but are not listed for it:
 
 ```sql
 -- find-member-registrations
@@ -1247,7 +1249,7 @@ WHERE r.person_id IS NULL AND r.status IN ('pending', 'review', 'confirmed', 'wa
 ORDER BY r.created_at, r.id;
 ```
 
-It also lists people who cannot sign in, such as imported profiles. For them nothing changes.
+It also finds profiles that cannot sign in, such as imported people. For them nothing changes.
 
 ### Backup and restore advice on Supabase
 

@@ -1937,7 +1937,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'portal.events.title': '행사',
   'portal.events.mine': '내 등록',
   'portal.events.mineEmpty': '아직 등록한 행사가 없어요.',
-  'portal.events.mineMissing': '보이지 않는 등록이 있나요? 해당 등록의 가장 최근 이메일에 있는 비공개 링크로 계속 열 수 있습니다. 교회 사무실에서 링크를 다시 보내 드릴 수 있습니다.',
+  'portal.events.mineMissing': '보이지 않는 등록이 있나요? 비공개 링크가 담긴 이메일이 있다면 가장 최근 링크로 계속 열 수 있어요. 교회 사무실에서 새 링크를 보내 드릴 수도 있어요.',
   'portal.events.registrationOff': '이 사이트에서는 행사 등록을 사용하지 않아서 표시할 등록 내역이 없어요.',
   'portal.events.status.pending': '대기 중',
   'portal.events.status.confirmed': '확정',
