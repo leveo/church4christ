@@ -1,15 +1,16 @@
 // Migration D1 0061 / Postgres 0055 moved everything stored as `pt` to `pt-BR`, because the
 // only Portuguese this site had shown was Brazilian. Between that migration and the
 // deployment of this version, the previous version is still running: an open registration
-// form or a saved profile can store `pt` once more. The migration leaves a marker when the
-// site offered Portuguese, and the first request of this version moves those rows too, once.
+// form or a saved profile can store `pt` once more, and a member who saves a profile there
+// loses the choice of Portuguese. The migration leaves a marker when the site offered
+// Portuguese, and the first request of this version puts all of that right, once.
 //
 // Page layouts and menus move only here, not in the migration: the previous version refuses a
 // whole layout or menu that names a language it does not know, and would show empty pages.
 import type { AppDb } from './appDb';
 import type { DbBackend } from './dbProvider';
 import { errorText } from './errorText';
-import { LOCALE_ENABLED_KEY, PORTUGUESE_SPLIT_KEY, takePortugueseCatchUp } from './localeSettings';
+import { LOCALE_DEFAULT_KEY, LOCALE_ENABLED_KEY, PORTUGUESE_SPLIT_KEY, clearLocaleSettingsCache, takePortugueseCatchUp } from './localeSettings';
 import { getSettings } from './settings';
 
 /** Tables whose rows name one language: [table, column]. */
@@ -64,6 +65,11 @@ export const LANGUAGE_DOCUMENTS = [
   ['custom_pages', 'layout_json', 'layout_json IS NOT NULL'],
 ] as const;
 
+/** The ids of the people whose language the migration changed, as a JSON list. */
+const PEOPLE_KEY = 'locale.portuguese_people';
+
+const SITE_KEYS = "'site.name.pt', 'site.tagline.pt', 'site.service_times.pt'";
+
 /** Move page layouts, menus, and rows stored as `pt` since the migration. Call with the unscoped database: it covers
  *  every campus. */
 export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Promise<void> {
@@ -72,9 +78,29 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
   const translations = backend === 'supabase'
     ? [...TRANSLATION_TABLES, ...SUPABASE_TRANSLATION_TABLES]
     : TRANSLATION_TABLES;
-  // European Portuguese is already on offer: a `pt` row can be a European one. Leave them.
-  const european = (rows[LOCALE_ENABLED_KEY] ?? '').includes('"pt"');
+  const offered = (code: string) => (rows[LOCALE_ENABLED_KEY] ?? '').includes(`"${code}"`);
+  // Both are on offer: a `pt` row can be a European one. Leave them.
+  const european = offered('pt') && offered('pt-BR');
+  // The migration took `pt` off the list, so the previous version has put it back: that is Brazilian.
+  const turnedOnAgain = offered('pt') && !offered('pt-BR');
+  const ids = `(SELECT value FROM settings WHERE key = '${PEOPLE_KEY}')`;
+  const people = backend === 'supabase'
+    ? `SELECT CAST(j.value AS INTEGER) FROM jsonb_array_elements_text(CAST(${ids} AS jsonb)) AS j(value)`
+    : `SELECT j.value FROM json_each(${ids}) j`;
   await db.batch([
+    db.prepare(`UPDATE people SET lang = 'pt-BR' WHERE lang IS NULL AND id IN (${people}) AND ${PENDING}`),
+    db.prepare(`DELETE FROM settings WHERE key = '${PEOPLE_KEY}' AND ${PENDING}`),
+    ...(turnedOnAgain ? [
+      db.prepare(`UPDATE settings SET value = replace(value, '"pt"', '"pt-BR"') WHERE key = '${LOCALE_ENABLED_KEY}' AND ${PENDING}`),
+      db.prepare(`UPDATE settings SET value = 'pt-BR' WHERE key = '${LOCALE_DEFAULT_KEY}' AND value = 'pt' AND ${PENDING}`),
+      // What was typed there is newer than what the migration moved. An empty field was never filled in.
+      db.prepare(`INSERT INTO settings (key, value) SELECT key || '-BR', value FROM settings WHERE key IN (${SITE_KEYS}) AND value <> '' AND ${PENDING}
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value`),
+      db.prepare(`DELETE FROM settings WHERE key IN (${SITE_KEYS}) AND ${PENDING}`),
+      db.prepare(`INSERT INTO campus_settings (campus_id, key, value) SELECT campus_id, key || '-BR', value FROM campus_settings WHERE key IN (${SITE_KEYS}) AND value <> '' AND ${PENDING}
+        ON CONFLICT (campus_id, key) DO UPDATE SET value = excluded.value`),
+      db.prepare(`DELETE FROM campus_settings WHERE key IN (${SITE_KEYS}) AND ${PENDING}`),
+    ] : []),
     ...(european ? [] : [
       ...LANGUAGE_COLUMNS.map(([table, column]) =>
         db.prepare(`UPDATE ${table} SET ${column} = 'pt-BR' WHERE ${column} = 'pt' AND ${PENDING}`)),
@@ -92,12 +118,16 @@ export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Prom
 }
 
 /** The middleware's call, which does nothing unless the last read of the language settings
- *  found the marker. A failure is tried again after the next read, within about a minute. */
-export async function settlePortugueseSplit(db: AppDb, backend: DbBackend): Promise<void> {
-  if (!takePortugueseCatchUp()) return;
+ *  found the marker. A failure is tried again after the next read, within about a minute.
+ *  True when the language settings may have changed and have to be read again. */
+export async function settlePortugueseSplit(db: AppDb, backend: DbBackend): Promise<boolean> {
+  if (!takePortugueseCatchUp()) return false;
   try {
     await finishPortugueseSplit(db, backend);
+    clearLocaleSettingsCache();
+    return true;
   } catch (error) {
     console.error('portuguese split catch-up failed', errorText(error));
+    return false;
   }
 }

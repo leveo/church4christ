@@ -25,6 +25,11 @@
 -- and a digest covers the language): identity_giving_checkout_continuations,
 -- identity_registration_continuations and identity_recovery_notification_outbox. The
 -- application reads `pt` there as Brazilian while the site does not offer European Portuguese.
+--
+-- Run this file in one transaction, as `npm run db:migrate:supabase` does. If it was run statement by
+-- statement and stopped in between, two triggers on `people` may still be off. Turn them on again:
+--   ALTER TABLE people ENABLE TRIGGER person_merge_risk_writer_people;
+--   ALTER TABLE people ENABLE TRIGGER identity_person_canonical_keys_sync;
 
 INSERT INTO supported_locales (code) VALUES ('pt-BR') ON CONFLICT (code) DO NOTHING;
 
@@ -40,6 +45,14 @@ SELECT 'locale.portuguese_split',
     SELECT 1 FROM custom_pages c WHERE replace(c.layout_json, '"pt":', '') <> c.layout_json
   ) THEN 'migrating_catch_up' ELSE 'migrating_done' END
 WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = 'locale.portuguese_split');
+
+-- Until the deployment, the previous version offers these people no Portuguese and stores no language
+-- when their profile is saved. The first request of the new version gives it back to those who have none.
+INSERT INTO settings (key, value)
+SELECT 'locale.portuguese_people', (SELECT json_agg(p.id)::text FROM people p WHERE p.lang = 'pt')
+WHERE EXISTS (SELECT 1 FROM people p WHERE p.lang = 'pt')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value = 'migrating_catch_up')
+ON CONFLICT (key) DO NOTHING;
 
 -- The language of a person or of something a person sent in.
 -- Two triggers fire for every updated person, whatever changed. One takes a lock per person
@@ -125,11 +138,12 @@ UPDATE settings SET value = replace(replace(replace(replace(value, '"pt", ', '')
 WHERE key = 'locale.enabled' AND replace(value, '"pt-BR"', '') <> value
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
--- Site identity per language, for the installation and per campus.
-UPDATE settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
+-- The church's name, tagline and service times, and the notes on giving statements, per language: for
+-- the installation and per campus.
+UPDATE settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt', 'giving.statement_note.pt', 'giving.statement_no_goods.pt')
   AND NOT EXISTS (SELECT 1 FROM settings b WHERE b.key = settings.key || '-BR')
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
-UPDATE campus_settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
+UPDATE campus_settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt', 'giving.statement_note.pt', 'giving.statement_no_goods.pt')
   AND NOT EXISTS (SELECT 1 FROM campus_settings b WHERE b.campus_id = campus_settings.campus_id AND b.key = campus_settings.key || '-BR')
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 

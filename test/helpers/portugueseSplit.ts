@@ -85,6 +85,8 @@ async function addPortuguese(db: SplitDb) {
     upsert('site.name.pt', `'Igreja da Graça'`),
     upsert('site.tagline.pt', `'Vida em comunhão'`),
     upsert('site.service_times.pt', `'Domingos, 10h'`),
+    upsert('giving.statement_note.pt', `'Obrigado por contribuir.'`),
+    upsert('giving.statement_no_goods.pt', `'Nenhum bem foi entregue.'`),
     upsert('nav.items', json([{ type: 'link', url: '/pt/visit', labels: { en: 'Visit', pt: 'Visite' } }])),
   ].join('\n'));
   await db.exec(`
@@ -170,6 +172,8 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
     expect(s['site.name.pt-BR']).toBe('Igreja da Graça');
     expect(s['site.tagline.pt-BR']).toBe('Vida em comunhão');
     expect(s['site.service_times.pt-BR']).toBe('Domingos, 10h');
+    expect(s['giving.statement_note.pt-BR']).toBe('Obrigado por contribuir.');
+    expect(s['giving.statement_no_goods.pt-BR']).toBe('Nenhum bem foi entregue.');
     expect(Object.keys(s).filter((key) => key.endsWith('.pt'))).toEqual([]);
     expect(JSON.parse(s['nav.items'])).toEqual([{ type: 'link', url: '/pt/visit', labels: { en: 'Visit', 'pt-BR': 'Visite' } }]);
     expect(s['locale.portuguese_split']).toBe('done');
@@ -226,6 +230,46 @@ export function portugueseSplitSuite(open: { seeded(): Promise<SplitDb>; empty()
       AND ministry_id = (SELECT MIN(ministry_id) FROM ministry_i18n) ORDER BY locale`)).toMatchObject([
       { locale: 'pt' }, { locale: 'pt-BR', name: 'Já brasileiro' },
     ]);
+  });
+
+  it('gives Portuguese back to people who saved a profile in the previous version in between', async () => {
+    const window = await open.seeded();
+    await addPortuguese(window);
+    await window.exec("UPDATE people SET lang = 'pt' WHERE id IN (1, 2, 3); UPDATE people SET lang = NULL WHERE id = 4; UPDATE people SET lang = 'en' WHERE id = 5");
+    await window.migrate();
+    // The old form knows no pt-BR, so it stores nothing; one person chooses English, one signs up in Portuguese.
+    await window.exec("UPDATE people SET lang = NULL WHERE id = 1; UPDATE people SET lang = 'en' WHERE id = 2; UPDATE people SET lang = 'pt' WHERE id = 5");
+    await catchUp(window);
+    const languages = () => window.rows('SELECT id, lang FROM people WHERE id <= 5 ORDER BY id').then((list) => list.map((r) => r.lang));
+    expect(await languages()).toEqual(['pt-BR', 'en', 'pt-BR', null, 'pt-BR']);
+    expect(await settings(window)).not.toHaveProperty(['locale.portuguese_people']);
+    await window.exec('UPDATE people SET lang = NULL WHERE id = 1');
+    await window.migrate();
+    await catchUp(window);
+    expect(await languages()).toEqual([null, 'en', 'pt-BR', null, 'pt-BR']);
+  });
+
+  it('takes Portuguese that the previous version turned on again in between as Brazilian', async () => {
+    const window = await open.seeded();
+    await addPortuguese(window);
+    await window.migrate();
+    await window.exec(`UPDATE settings SET value = '["en","pt"]' WHERE key = 'locale.enabled';
+      UPDATE settings SET value = 'pt' WHERE key = 'locale.default';
+      INSERT INTO settings (key, value) VALUES ('site.name.pt', 'Igreja Nova'), ('site.tagline.pt', '');
+      INSERT INTO campus_settings (campus_id, key, value) VALUES (7, 'site.name.pt', ''), (7, 'site.tagline.pt', 'Norte em comunhão');
+      UPDATE announcement_i18n SET locale = 'pt' WHERE locale = 'pt-BR'`);
+    await catchUp(window);
+    const s = await settings(window);
+    expect(JSON.parse(s['locale.enabled'])).toEqual(['en', 'pt-BR']);
+    expect(s['locale.default']).toBe('pt-BR');
+    expect([s['site.name.pt-BR'], s['site.tagline.pt-BR'], s['site.service_times.pt-BR']]).toEqual(['Igreja Nova', 'Vida em comunhão', 'Domingos, 10h']);
+    expect(Object.keys(s).filter((key) => key.endsWith('.pt'))).toEqual([]);
+    expect(JSON.parse(s['nav.items'])[0].labels).toEqual({ en: 'Visit', 'pt-BR': 'Visite' });
+    const campus = sitePairs(await window.rows("SELECT key, value FROM campus_settings WHERE campus_id = 7 AND key LIKE 'site.%'"));
+    expect(campus).toEqual({ 'site.name.pt-BR': 'Igreja da Graça Norte', 'site.tagline.pt-BR': 'Norte em comunhão' });
+    expect(String((await window.rows("SELECT layout_json FROM custom_pages WHERE id = 'split-page'"))[0].layout_json)).toContain('"pt-BR":');
+    expect(await count(window, 'announcement_i18n', 'locale', 'pt')).toBe(0);
+    expect(s['locale.portuguese_split']).toBe('done');
   });
 
   it('also catches up where Portuguese is off but still in a menu', async () => {

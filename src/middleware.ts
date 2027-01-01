@@ -225,8 +225,8 @@ const handleRequest = (async (context, next) => {
     } catch {
       localeSettings = fallbackLocales;
     }
+    if (await settlePortugueseSplit(db, backend)) localeSettings = await getLocaleSettings(db).catch(() => localeSettings);
     context.locals.locales = localeSettings;
-    await settlePortugueseSplit(db, backend);
     const readsLocale = context.request.method === 'GET' || context.request.method === 'HEAD';
 
     // Bare root: negotiate a locale (cookie from the switcher, then

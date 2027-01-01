@@ -1567,9 +1567,12 @@ AI-assisted first version that no native speaker has checked yet.
    (`npm run db:migrate:remote`), or Supabase `migrations-supabase/0055_pt_br_locale.sql`
    (`npm run db:migrate:supabase`). There is no new setting, binding, secret, or cron trigger.
 2. **Deploy right after the migration.** Until then the older code does not know `pt-BR`: it hides Portuguese, sends `/pt/`
-   addresses to the default language. Other languages, pages and menus work as before. It deletes nothing.
-   Nobody should edit content, settings or the menu in this time.
-3. After the deployment, reload admin pages that were open, before you save anything in them.
+   addresses to the default language. Other public pages and menus work as before. The list of newcomers and the people
+   export do not open while they hold a Portuguese record.
+   **Nobody should edit content, settings or the menu in this time:** saving an announcement, an event or a page there
+   deletes its Portuguese text for good, even if only the English was changed.
+3. After the deployment, reload admin pages that were open. If one is saved without that, its Portuguese text is still
+   stored as Brazilian.
 4. Check **Settings → Languages**, the menu, the home page under `/pt-BR/`, and one saved email template.
 
 **What moves from `pt` to `pt-BR`.** The enabled languages and the default, the church's name, tagline and service times,
@@ -1583,8 +1586,8 @@ Three tables with sign-in and payment steps in progress may not be changed after
 Portuguese while only that one is on.
 
 **If the older code saved something in Portuguese after the migration,** for example a registration in the minute before the
-deployment, the new code moves it once, with the first request. It does not do so if European Portuguese is
-already on, because those texts could then be European.
+deployment, the new code moves it once, with the first request. A member who saved a profile in that minute gets
+Portuguese back, and if somebody turned Portuguese on again in the older version, it becomes Brazilian Portuguese too.
 
 **Old addresses and links.** While only one kind of Portuguese is on, `/pt/…` and `/pt-BR/…` both lead to that one. Links in
 emails, private registration links, sign-in links, QR codes and calendar feeds keep working, with everything after the
@@ -1600,8 +1603,11 @@ already runs: they only record the first setup. If you saved onboarding answers 
 `npm run onboard` again and choose the Portuguese you want.
 
 **Going back.** The older code does not know `pt-BR`. It runs on the migrated database without Portuguese, and **shows page-builder
-pages with a Portuguese text empty, in every language**; a menu with Portuguese labels is replaced by the standard one. Do not save
-pages, the menu or language settings there: that would replace them with what the older code shows. Going forward again then brings everything back. To run the older version with Portuguese, restore the backup from before the migration.
+pages with a Portuguese text empty, in every language**; a menu with Portuguese labels is replaced by the standard one. The list of
+newcomers and the people export do not open while they hold a Portuguese record. **Do not edit announcements, events, pages, the menu or
+language settings there: saving one deletes its Portuguese text for good.** A person whose profile is saved there loses a Portuguese
+language choice. Everything that nobody saved comes back when you deploy the new version again. To run the older version with
+Portuguese, or for more than a short time, restore the backup from before the migration.
 
 ### Sign-ups to check
 

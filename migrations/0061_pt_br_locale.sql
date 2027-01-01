@@ -41,6 +41,14 @@ SELECT 'locale.portuguese_split',
   ) THEN 'migrating_catch_up' ELSE 'migrating_done' END
 WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = 'locale.portuguese_split');
 
+-- Until the deployment, the previous version offers these people no Portuguese and stores no language
+-- when their profile is saved. The first request of the new version gives it back to those who have none.
+INSERT INTO settings (key, value)
+SELECT 'locale.portuguese_people', (SELECT json_group_array(p.id) FROM people p WHERE p.lang = 'pt')
+WHERE EXISTS (SELECT 1 FROM people p WHERE p.lang = 'pt')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value = 'migrating_catch_up')
+ON CONFLICT (key) DO NOTHING;
+
 -- The language of a person or of something a person sent in.
 UPDATE people SET lang = 'pt-BR' WHERE lang = 'pt'
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
@@ -115,11 +123,12 @@ UPDATE settings SET value = replace(replace(replace(replace(value, '"pt", ', '')
 WHERE key = 'locale.enabled' AND replace(value, '"pt-BR"', '') <> value
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
--- Site identity per language, for the installation and per campus.
-UPDATE settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
+-- The church's name, tagline and service times, and the notes on giving statements, per language: for
+-- the installation and per campus.
+UPDATE settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt', 'giving.statement_note.pt', 'giving.statement_no_goods.pt')
   AND NOT EXISTS (SELECT 1 FROM settings b WHERE b.key = settings.key || '-BR')
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
-UPDATE campus_settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
+UPDATE campus_settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt', 'giving.statement_note.pt', 'giving.statement_no_goods.pt')
   AND NOT EXISTS (SELECT 1 FROM campus_settings b WHERE b.campus_id = campus_settings.campus_id AND b.key = campus_settings.key || '-BR')
   AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
