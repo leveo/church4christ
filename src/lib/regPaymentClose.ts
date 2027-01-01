@@ -25,6 +25,8 @@ export interface PaymentCloseDeps {
 
 /** Stripe keeps a request id, and a payment page stays open, for a day. */
 const DAY_MS = 24 * 60 * 60_000;
+/** After this, staff can cancel also when Stripe does not answer: the page has long expired. */
+const GIVE_UP_MS = 2 * DAY_MS;
 
 async function stateOf(env: StripeEnv, session: StripeCheckoutSession, fetcher?: typeof fetch): Promise<PaymentClose> {
   if (session.status === 'expired') return 'closed';
@@ -48,9 +50,9 @@ export async function closeRegistrationPayment(env: StripeEnv & DbEnv, db: AppDb
   if (!open) return 'closed';
   let sessionId = open.sessionId;
   const { fetcher } = deps;
+  const age = (deps.now ?? (() => new Date()))().getTime() - open.createdAt.getTime();
   if (sessionId === null) {
     // No page is known. A request whose reply was lost can have made one: the same request gives its id again.
-    const age = (deps.now ?? (() => new Date()))().getTime() - open.createdAt.getTime();
     if (open.requestId === null || open.params === null || age >= DAY_MS) return 'closed';
     try {
       sessionId = (await (deps.createCheckout ?? createRegistrationCheckoutFromParams)(env, open.params, { fetcher, requestId: open.requestId })).id;
@@ -69,7 +71,7 @@ export async function closeRegistrationPayment(env: StripeEnv & DbEnv, db: AppDb
     try {
       return await stateOf(env, await (deps.retrieveCheckout ?? retrieveCheckoutSession)(env, sessionId, { fetcher }), fetcher);
     } catch (second) {
-      return unknownToStripe(second) ? 'closed' : 'payment_unreachable';
+      return unknownToStripe(second) || age >= GIVE_UP_MS ? 'closed' : 'payment_unreachable';
     }
   }
 }

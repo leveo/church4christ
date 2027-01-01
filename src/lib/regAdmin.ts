@@ -1117,8 +1117,10 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
       .bind(eventId),
     db
       .prepare(
+        // A cancelled registration counts only when money came in for it: a stored Stripe payment, or one that staff recorded.
         `SELECT COALESCE(SUM(amount_cents), 0) AS collected, COALESCE(SUM(refunded_cents), 0) AS refunded FROM registrations
-         WHERE event_id = ?1 AND status IN ('confirmed','cancelled') AND amount_cents > 0 AND COALESCE(payment_method, '') != 'comp'`,
+         WHERE event_id = ?1 AND amount_cents > 0
+           AND (status = 'confirmed' OR (status = 'cancelled' AND (stripe_payment_intent_id IS NOT NULL OR payment_method = 'offline'))) AND COALESCE(payment_method, '') != 'comp'`,
       )
       .bind(eventId),
     db

@@ -165,18 +165,19 @@ How events change the ledger:
 | `invoice.payment_failed` | Recurring gift becomes past due (Stripe emails the donor) |
 | `customer.subscription.updated` / `.deleted` | Amount, interval, fund, and status follow Stripe |
 | `charge.refunded` | `refunded_cents` is recorded; the gift becomes refunded only when fully refunded |
-| `charge.dispute.created` | Gift becomes disputed (excluded) |
-| `charge.dispute.closed` | Won: back to succeeded. Lost: stays disputed |
+| `charge.dispute.created` | Gift becomes disputed (excluded), unless the same dispute is known to be closed |
+| `charge.dispute.closed` | Won: back to succeeded. Lost: disputed. For a registration, lost: the money counts as returned |
 
 Refunds and disputes are matched to **your** gifts by the database (PaymentIntent, charge,
 then invoice, then a Stripe invoice lookup), not by metadata, so a refund on a subscription
-payment is found. A charge that matches no gift (a registration payment, another app on the
-same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
-before its gift waits until the gift is stored. Every row records whether it is live or test, and an event
+payment is found. Refunds and lost disputes of a registration payment are recorded on the registration. A charge that
+matches neither (another app on the same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
+before its gift waits until the gift is stored, and a dispute that is known to be closed is not opened again by a late message
+(the site keeps the messages for 90 days to compare). Every row records whether it is live or test, and an event
 whose mode differs from the configured mode is rejected.
 
 Switching Giving or Registration off under **Settings → Modules** stops new payments only. What somebody paid
-on a page that was already open, later refunds, and disputes of gifts are still recorded, so keep the Stripe webhook as it is.
+on a page that was already open, later refunds, and disputes are still recorded, so keep the Stripe webhook as it is.
 
 ## Setting it up
 

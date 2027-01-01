@@ -1,5 +1,6 @@
 // A payment that Stripe reports for a registration that is cancelled already. The money is real, so it is always recorded.
-// Under the lock of the event the registration gets its place back, with its people, when the place is still free.
+// Under the lock of the event the registration gets its place back, with its people, when the place is still free
+// and the event is not over.
 // Otherwise it stays cancelled and counts as "paid, no place": staff see it at the event, in the giving ledger and in the
 // payment operations, and decide. Nothing is refunded by itself.
 //
@@ -67,7 +68,7 @@ export async function recordLateRegistrationPayment(db: AppDb, input: LatePaymen
       ...(ids ? [db.prepare(`UPDATE reg_attendees SET status = 'active', updated_at = datetime('now') WHERE registration_id = ?1 AND id IN (${ids}) AND ${held}`).bind(reg.id)] : []),
       activityStatement(db, reg.id, null, PAID_RESTORED, null, held),
       ...requestDone(held),
-    ], `EXISTS (SELECT 1 FROM reg_events le WHERE le.id = ${intLit(reg.event_id)} AND le.active = 1)
+    ], `EXISTS (SELECT 1 FROM reg_events le WHERE le.id = ${intLit(reg.event_id)} AND le.active = 1 AND COALESCE(le.ends_at, le.starts_at) > datetime('now'))
         AND ${fitSql(reg.event_id, demandOf(reg.party_size, people.map((person) => person.ticket_type_id)))}`);
     if (restored.claimed) return 'restored';
 

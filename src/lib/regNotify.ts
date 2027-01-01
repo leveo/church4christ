@@ -261,18 +261,19 @@ export async function sendReminder(env: RegNotifyEnv, db: AppDb, registrationId:
   }
 }
 
-/** Tell the registrant their registration (or one person on it) was cancelled. No manage link. */
+/** Tell the registrant their registration (or one person on it) was cancelled. No manage link. `reason`: a bank payment failed, or
+ *  a payment arrived and there is no place. */
 export async function sendCancellation(
   env: RegNotifyEnv,
   givenDb: AppDb,
   registrationId: number,
-  opts: { attendeeName?: string } = {},
+  opts: { attendeeName?: string; reason?: 'payment_failed' | 'paid_no_place' } = {},
 ): Promise<boolean> {
   try {
     const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded || !loaded.summary.registration.email) return false;
     const { summary, locale, db } = loaded;
-    const built = cancelledEmail(summary, { locale, origin: originOf(env), attendeeName: opts.attendeeName });
+    const built = cancelledEmail(summary, { locale, origin: originOf(env), ...opts });
     return await deliver(env, db, summary, 'regCancelled', built, false);
   } catch (e) {
     console.error(`registration cancellation mail failed for registration ${registrationId}`, e instanceof Error ? e.name : 'unknown');

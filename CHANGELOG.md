@@ -63,15 +63,24 @@ than published to npm.
   staff and for finance staff, who decide; nothing is refunded automatically. See the
   [registration guide](docs/features/registration.md#cancelling-while-somebody-pays). The new texts were translated with AI help in the
   languages other than English and Chinese. Operator impact: no database migration.
+- **People hear when a payment and a place do not come together.** After paying, the page says that the confirmation comes by email as soon
+  as the payment is confirmed. When a bank payment fails, or a payment arrives and there is no place any more, the person gets one email.
+  A confirmation of a paid registration that could not be sent is sent later. When Stripe does not answer for two days, staff can
+  cancel a pending registration. The new texts were translated with AI help in the languages other than English and Chinese.
+  Operator impact: no database migration; earlier registrations get no email.
 - **Free places go to the waitlist at once.** The place is given in the same step in which it becomes free, also when a payment page
-  expires or is refused. When the email about the new place could not be sent, the site sends it later. Operator impact: none.
+  expires or is refused, but not when the event is over. When the email about the new place could not be sent, the site sends it later. Operator impact: none.
 - **The price is checked again when the place is stored.** If it changed while a guest entered the code, the page asks the guest to fill in the
   form again. When the database does not answer, the page says to try the same code again. Operator impact: none.
 - **Payments, refunds and disputes are recorded in any order.** Payments, refunds and disputes of gifts are recorded also while the module is switched off, and a
   refund or dispute that Stripe reports before its gift is kept until the gift is there. If the name of a fund changes after an answer from Stripe was lost,
-  the page asks the donor to contact the church office before trying again. Operator impact: none.
-- **Registrations stay in the campus of their event under All campuses.** What staff add or change there is stored in the campus of
-  the event. Operator impact: no database migration.
+  the page asks the donor to contact the church office before trying again. A dispute that is closed stays closed when the message that
+  opened it comes later. A lost dispute of a registration payment counts as returned money. Operator impact: none.
+- **The event overview counts only money that came in.** Cancelled registrations that were never paid no longer count as collected.
+  Operator impact: none.
+- **Registrations and event forms stay in the campus of their event under All campuses.** What staff add or change there is stored in the
+  campus of the event, also texts, questions, ticket types and copies of an event. Operator impact: no database migration. Churches with several
+  campuses check earlier event forms once, before they edit them; see the [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address).
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
   the personal calendar and its feed, and the event prayers go by the linked person. A registration
   without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to

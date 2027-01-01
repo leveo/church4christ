@@ -55,6 +55,16 @@ export async function logActivity(db: AppDb, registrationId: number, actorId: nu
   await activityStatement(db, registrationId, actorId, action, detail).run();
 }
 
+/** The history row of a pending registration that was cancelled from outside the admin panel. True for the first caller only, who
+ *  then tells the person: staff and a message of Stripe can cancel at the same moment. The first statement lets one pass at a time. */
+export async function noteCancelled(db: AppDb, registrationId: number, actorId: number | null): Promise<boolean> {
+  const [, noted] = await db.batch([
+    db.prepare(`UPDATE registrations SET version = version WHERE id = ?1`).bind(registrationId),
+    activityStatement(db, registrationId, actorId, 'cancelled', { from: 'pending' }, `NOT EXISTS (SELECT 1 FROM reg_activity done WHERE done.registration_id = r.id AND done.action = 'cancelled')`),
+  ]);
+  return noted.meta.changes > 0;
+}
+
 // ── Seat fit ─────────────────────────────────────────────────────────────────
 
 /** What a change adds to the seats in use: whole seats on the event and people on ticket types. */

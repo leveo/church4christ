@@ -83,6 +83,10 @@ export async function processStripeWebhookEvent(
         const { sendConfirmation } = await import('./regNotify');
         await sendConfirmation(deps.env as never, opened!.db, registrationId);
       },
+      onRegistrationWithoutPlace: async (registrationId, reason) => {
+        const { sendCancellation } = await import('./regNotify');
+        await sendCancellation(deps.env as never, opened!.db, registrationId, { reason });
+      },
     }, event);
     await checkpoint();
     const finalized = await finishStripeDispatch(opened.db, claim, result, now());

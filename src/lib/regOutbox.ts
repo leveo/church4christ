@@ -4,7 +4,7 @@
 // and both call these functions for the state changes. Runs on D1 and Postgres.
 import type { AppDb, AppStatement } from './appDb';
 import { toUtcSql } from './dates';
-import { activityStatement, intLit } from './regAdminCore';
+import { activityStatement, guardedWrite, intLit } from './regAdminCore';
 import type { RegStatus } from './regDb';
 
 const DAY_MS = 86_400_000;
@@ -311,6 +311,44 @@ export async function syncRefundedTotal(
     { cents: added, source: 'stripe', total: row.refunded_cents, ...(opts.via === 'drawer' ? {} : { webhook: true }) },
   ).run();
   return { ok: true, added };
+}
+
+/** The lost disputes of a registration, by the id of the dispute, with what each one added to refunded_cents. */
+async function lostDisputes(db: AppDb, registrationId: number): Promise<Map<string, number>> {
+  const { results } = await db.prepare(`SELECT detail_json FROM reg_activity WHERE registration_id = ?1 AND action = 'refund' AND detail_json IS NOT NULL`)
+    .bind(registrationId).all<{ detail_json: string }>();
+  const found = new Map<string, number>();
+  for (const row of results) {
+    const detail = JSON.parse(row.detail_json) as { dispute?: unknown; cents?: unknown };
+    if (typeof detail.dispute === 'string' && typeof detail.cents === 'number') found.set(detail.dispute, detail.cents);
+  }
+  return found;
+}
+
+/** The money of lost disputes. Stripe does not count it in the refunded total of the charge. */
+export const lostDisputeCents = async (db: AppDb, registrationId: number): Promise<number> =>
+  [...(await lostDisputes(db, registrationId)).values()].reduce((sum, cents) => sum + cents, 0);
+
+/**
+ * A lost dispute: the bank has given the money back, so it counts as returned, on top of earlier refunds and up to the full
+ * amount. The registration keeps its place and status; staff decide. The history row carries the id of the dispute, so the
+ * same dispute counts once, however often Stripe reports it. `busy`: others changed the registration all the time; try again.
+ */
+export async function recordLostDispute(db: AppDb, registrationId: number, disputeId: string, cents: number): Promise<'recorded' | 'repeat' | 'busy'> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const reg = await db.prepare(`SELECT id, event_id, version, amount_cents, refunded_cents FROM registrations WHERE id = ?1`).bind(registrationId)
+      .first<{ id: number; event_id: number; version: number; amount_cents: number; refunded_cents: number }>();
+    if (!reg) return 'repeat';
+    const added = Math.min(cents, reg.amount_cents - reg.refunded_cents);
+    if (added <= 0 || (await lostDisputes(db, registrationId)).has(disputeId)) return 'repeat';
+    const total = reg.refunded_cents + added;
+    const write = await guardedWrite(db, reg, reg.version, (held) => [
+      db.prepare(`UPDATE registrations SET refunded_cents = ?2 WHERE id = ?1 AND ${held}`).bind(reg.id, total),
+      activityStatement(db, reg.id, null, 'refund', { cents: added, source: 'stripe', total, webhook: true, dispute: disputeId }, held),
+    ]);
+    if (write.claimed) return 'recorded';
+  }
+  return 'busy';
 }
 
 /** The registration paid with this Stripe PaymentIntent, or null (the webhook's way from a charge to its registration). */

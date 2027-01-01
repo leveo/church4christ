@@ -207,6 +207,17 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
         expect((await row(first.id))!.status).not.toBe('confirmed');
       });
 
+      it('moves nobody up when the event is over', async () => {
+        const eventId = await newEvent({ capacity: 1, waitlist_enabled: 1 }); const leaves = await register(eventId); const waits = await register(eventId, { email: 'waits@example.com', allowWaitlist: true });
+        await getDb().prepare('UPDATE reg_events SET starts_at = ?2, ends_at = ?3 WHERE id = ?1').bind(eventId, ts(-DAY), ts(-DAY / 2)).run();
+        expect(await cancelAndNotify(env, getDb(), leaves.id)).toBe(true);
+        expect((await row(waits.id))!.status).toBe('waitlist'); expect(mail.sent.map((m) => m.kind)).toEqual(['regCancelled']);
+        // It goes on until its end.
+        const now = await newEvent({ capacity: 1, waitlist_enabled: 1 }); const goes = await register(now); const stays = await register(now, { email: 'stays@example.com', allowWaitlist: true });
+        await getDb().prepare('UPDATE reg_events SET starts_at = ?2, ends_at = ?3 WHERE id = ?1').bind(now, ts(-DAY), ts(DAY)).run();
+        await cancelAndNotify(env, getDb(), goes.id); expect((await row(stays.id))!.status).toBe('confirmed');
+      });
+
       it('moves nobody up when the release was refused', async () => {
         const eventId = await newEvent({ capacity: 1 });
         const first = await register(eventId); const second = await register(eventId, { email: 'second@example.com' });

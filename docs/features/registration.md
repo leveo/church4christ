@@ -734,18 +734,36 @@ five minutes the site recovers lost notices. Admins and finance users can review
 #### Cancelling while somebody pays
 
 When your team cancels a **pending** registration, the site first closes its payment page at Stripe, so that nobody pays for a place
-that is gone. If Stripe says that the payment was made, or does not answer, the registration is not cancelled, and the page says so. A
+that is gone. If Stripe says that the payment was made, or does not answer, the registration is not cancelled, and the page says so. When
+Stripe still does not answer two days after the sign-up, you can cancel: the payment page has long expired by then. A
 single person cannot be removed from a group while its payment is open.
 
 A payment can still arrive after the cancellation. It is always recorded:
 
-- **The place is still free:** the registration is confirmed again with its people, and the person gets the confirmation.
-- **The place is taken, or the event is no longer active:** the registration stays cancelled and is listed under **Paid, but no place**. Nothing is refunded
+- **The place is still free and the event is not over:** the registration is confirmed again with its people, and the person gets the confirmation.
+- **The place is taken, or the event is over or no longer active:** the registration stays cancelled and is listed under **Paid, but no place**. The person gets
+  one email: the payment arrived, there is no place any more, and the church office will be in touch. Nothing is refunded
   automatically. The list is on the registration pages for your team, and in the giving ledger and the payment operations for finance staff. People who manage
   registrations for the event and also have the **payment operations** permission open the registration and refund it, or agree on something else with the person and press
   **Mark as settled without a refund**.
 
-The panel offers a refund only when the number of a Stripe payment is stored.
+The panel offers a refund only when the number of a Stripe payment is stored. While Registration is switched off, refund the payment in
+Stripe; the entry then goes away by itself.
+
+A bank payment takes days. After sending it, the person reads that the confirmation comes by email as soon as the payment is confirmed. If
+the payment fails, the registration is cancelled, the place is free again, and the person gets one email about it. When a payment page
+only expires, nobody gets an email.
+
+When a payer disputes a payment at their bank and the church loses the dispute, the money counts as returned, on top of earlier refunds.
+The registration keeps its place and its status, and your team decides what to do. In the event overview, **collected** counts a cancelled
+registration only when money came in for it.
+
+**Known limits.**
+
+- If a bank payment fails and the message of Stripe about it never arrives, the registration stays **pending** and keeps its place until
+  your team cancels it.
+- Two groups can join the waitlist in the same moment in which places become free. Then only the first of them is looked at. The other one
+  moves up the next time a place becomes free, or when your team moves it.
 
 The **payment operations** permission covers both Giving and paid Registration. Give it only to
 people you trust to reconcile Stripe events, cancel pending paid registrations, and refund
