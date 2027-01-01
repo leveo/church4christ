@@ -103,6 +103,22 @@ than published to npm.
 - **An attendance link stops working when the person no longer leads the group**, when the group is deleted, or when the
   person's account is switched off. Otherwise it works for 72 hours as before.
   The signed-in attendance sheet of a deleted group is closed too. Operator impact: no database migration.
+- **The Planning Center synchronization keeps going.** It stopped for good as soon as a person's details changed in
+  Planning Center or a person was deleted there, and other connections could be left out. Now a change is taken
+  over. A deletion removes only the link; the person's account, membership and records in the church stay. One
+  connection that fails no longer holds up the others. **What to do:** churches that use this synchronization
+  look at **People → Identity → Planning Center** some hours after the update. The connection should no longer show
+  `sync_failed`, and **Last success** should be recent, which does not mean that everybody has been processed. A stopped
+  connection continues by itself. Somebody who was deleted and comes back is linked again only if the details still fit the same church person.
+  Each run asks for fewer people one by one, but Workers Paid is the safer choice; see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). This change needs no database migration and no new setting. Read [the upgrade notes](docs/upgrade.md) before going back to an earlier version.
+- **No Planning Center event is lost.** Of several changes within an hour only the last one was read. Now they wait
+  in line. People whose webhook never arrived, or who no longer fit in the line, are found when the whole list has been
+  read. Nobody counts as deleted only because a list left them out.
+- **Profiles merged in Planning Center open a review case.** The ids of the two profiles were not recognized, so no
+  case ever opened. When changed details in Planning Center belong to somebody else in the church, the link waits
+  in review instead of moving, also after a deletion or with a new connection. No page shows or decides such cases yet, see the
+  [deployment guide](docs/deploy.md#9-optional-configure-planning-center-synchronization). Tested with made-up data on D1 and PostgreSQL, not with a live Planning Center account.
 
 ## [1.9.2] - 2026-12-31
 

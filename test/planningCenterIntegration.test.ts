@@ -108,6 +108,33 @@ describe('Planning Center durable sync', () => {
     }
   });
 
+  it('puts the person a webhook names in the queue, once for each person', async () => {
+    const connectionId = 1_700_000_002; const campusId = 9060;
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO campuses(id,slug,name) VALUES(?1,'pco-webhook-queue','Webhook queue')`).bind(campusId),
+      env.DB.prepare(`INSERT INTO planning_center_connections(id,campus_id,base_url,organization_id) VALUES(?1,?2,'https://api.planningcenteronline.com','90600')`).bind(connectionId, campusId),
+    ]);
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('planning-center-test-webhook-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const deliver = async (delivery: string, person: string) => {
+      const body = JSON.stringify({ data: [{ type: 'EventDelivery', id: delivery,
+        attributes: { name: 'people.v2.events.person.updated', attempt: 1, payload: JSON.stringify({ data: { type: 'Person', id: person, attributes: {} } }) },
+        relationships: { organization: { data: { type: 'Organization', id: '90600' } } } }] });
+      const signature = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      const request = new Request(`https://church.example/api/planning-center/webhook/${connectionId}`, { method: 'POST', headers: { 'X-PCO-Webhooks-Authenticity': signature }, body });
+      return (await planningCenterWebhookPost({ request, params: { connectionId: String(connectionId) }, locals: { db: env.DB } } as never) as Response).status;
+    };
+    const queue = () => env.DB.prepare(`SELECT cursor FROM planning_center_sync_jobs WHERE connection_id=?1 AND stream='people'`).bind(connectionId).first<string>('cursor');
+    expect(await deliver('queue-1', '6010')).toBe(200);
+    expect(await queue()).toBe('/people/v2/people/6010?include=emails,phone_numbers');
+    expect(await deliver('queue-2', '6011')).toBe(200);
+    expect(await deliver('queue-1', '6010')).toBe(200);
+    expect(await queue()).toBe('/people/v2/people/6010,6011?include=emails,phone_numbers');
+    // The same delivery again, after the queue was worked through: the route queues the person again.
+    await env.DB.prepare('UPDATE planning_center_sync_jobs SET cursor=NULL WHERE connection_id=?1').bind(connectionId).run();
+    expect(await deliver('queue-2', '6011')).toBe(200);
+    expect(await queue()).toBe('/people/v2/people/6011?include=emails,phone_numbers');
+  });
+
   it('matches included contacts by the JSON:API type and id tuple', async () => {
     const connectionId = await connection();
     const page = {

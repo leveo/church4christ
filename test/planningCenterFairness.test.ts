@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { organizationAnswer } from './planningCenterOrganization';
 import {
   enqueueDuePlanningCenterSyncJobs,
   enqueuePlanningCenterSyncJob,
@@ -44,6 +45,8 @@ async function cleanupFleet(input: { campusBase: number; connectionBase: number;
 function stubPlanningCenterPages(): void {
   vi.stubGlobal('fetch', vi.fn(async (request: RequestInfo | URL) => {
     const url = new URL(typeof request === 'string' ? request : request instanceof URL ? request : request.url);
+    const organization = await organizationAnswer(env.DB, url.href);
+    if (organization) return organization;
     const exact = /^\/people\/v2\/people\/([0-9]{1,32})$/u.exec(url.pathname);
     return new Response(JSON.stringify({
       data: exact ? { type: 'Person', id: exact[1], attributes: { name: `Webhook ${exact[1]}` } } : [],
@@ -189,7 +192,7 @@ describe('Planning Center bounded scheduler fairness', () => {
     const result = await runPlanningCenterSyncPass(sourceEnv, env.DB, new Date('2031-02-01T02:00:00Z'));
     expect(result).toMatchObject({ claimed: 2, completed: 2, retried: 0 });
     expect(await env.DB.prepare(`SELECT state,attempts,cursor FROM planning_center_sync_jobs WHERE connection_id=?1 AND stream='people'`).bind(last).first())
-      .toMatchObject({ state: 'pending', attempts: 1, cursor: '/people/v2/people?include=emails,phone_numbers' });
+      .toMatchObject({ state: 'succeeded', attempts: 1, cursor: null });
     expect(await env.DB.prepare(`SELECT last_success_at FROM planning_center_connections WHERE id=?1`).bind(last).first<string>('last_success_at')).not.toBeNull();
   });
 });

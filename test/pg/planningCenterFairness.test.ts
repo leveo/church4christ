@@ -1,6 +1,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import { enqueuePlanningCenterSyncJobs, runPlanningCenterSyncPass } from '../../src/lib/planningCenterSync';
+import { organizationAnswer } from '../planningCenterOrganization';
 import { hasPg, pgClient } from './helpers';
 
 const sourceEnv = {
@@ -32,7 +33,7 @@ describe.skipIf(!hasPg)('Planning Center scheduler fairness (PostgreSQL)', () =>
     expect(await enqueuePlanningCenterSyncJobs(db)).toBe(32);
     expect(Number((await sql.unsafe(`SELECT count(*) AS n FROM planning_center_sync_jobs`))[0].n)).toBe(66);
 
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [], included: [], links: { next: null } }), {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (await organizationAnswer(db, String(input))) ?? new Response(JSON.stringify({ data: [], included: [], links: { next: null } }), {
       status: 200,
       headers: { 'content-type': 'application/vnd.api+json' },
     })));
