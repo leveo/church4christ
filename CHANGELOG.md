@@ -25,7 +25,7 @@ administrators look at open [account recoveries](docs/upgrade.md#account-recover
 ### Changed
 
 - **Account emails and their log entries follow one path on D1 and Supabase.** Sign-in, verification and recovery
-  emails appear in the email log. On Supabase, recovery notices were not sent before; now they are.
+  emails appear in the email log. Recovery notices go out the same way on D1 and Supabase.
   They go out while they are current: request and waiting-period notices while the request is open, the completion notice for seven days after
   the approval. A recovery notice or background delivery that fails has its own line in the Worker log, without an
   address. Operator impact: no database migration and no new setting. See

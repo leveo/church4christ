@@ -1137,7 +1137,8 @@ the minimum. On a day without a children's program:
    then run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are left.
    The update is fine if it lists no errors and no warnings.
 7. **Reload** every open staff page.
-8. **Try it:** sign up with an email address that the church does not have yet.
+8. **Try it:** sign up with an email address that the church does not have yet. This creates a real account, so use an address
+   that nobody needs later.
 9. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows). It works
    if the church has not entered their address itself.
 10. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
@@ -1512,7 +1513,8 @@ import plugin. This part needs no database migration, binding, or secret.
   that had stopped continues by itself. With many people, reading the whole list again takes hours; see the limits in the
   deployment guide. No page shows the open review cases yet.
 - **Before you go back to 1.9.2 or an earlier version,** pause the connection and let a running synchronization end; it
-  takes a few minutes at most. Keep the connection paused for as long as the old version is installed. Those versions stop
+  takes a few minutes at most. Sign in again right before: pausing works only for ten minutes after signing in. Otherwise the page
+  says **Unable to update**, and the connection is not paused. Check that its state is `paused`. Keep the connection paused for as long as the old version is installed. Those versions stop
   when several people wait in line, and again at the next changed or deleted person. They also ignore open questions and can link the
   other person even when nothing changes. Resume the connection once a later version is installed again. Then check in
   Planning Center that the webhook subscription is still active: a paused connection answers "not found" (404), and
@@ -1527,12 +1529,22 @@ This part needs no database migration and no new setting.
 - **Open account recoveries** follow the [rule for the waiting period](features/member-identity.md#waiting-period-between-the-two-approvals)
   from the upgrade on. Open the case page: after the first approval, it shows when the second approval is possible, or what is
   missing. Answers of the mail service from before the upgrade do not count, so for an address that Cloudflare refuses, a new request may be needed.
-- **On Supabase,** the notices of account recoveries were not sent before. For open requests they go out when somebody
-  opens the case page, or in the first hourly job after the upgrade, also if the first approval was given earlier. The waiting
+- **Notices that are still waiting** go out when somebody opens the case page, or in the first hourly job after the upgrade, also
+  if the first approval was given earlier. The waiting
   period then counts from that email. Recoveries completed in the last seven days get their completion notice too.
+- **Check completed recoveries once after the upgrade.** Recoveries completed more than seven days before it get no notice
+  afterwards. Ask each of these people once whether they requested the new address. This query lists all completed recoveries, the
+  newest first. It only reads:
+
+  ```sql
+  SELECT c.id, p.display_name AS name, c.state, c.resolved_at
+  FROM identity_recovery_cases c LEFT JOIN people p ON p.id = c.person_id
+  WHERE c.state = 'approved' ORDER BY c.resolved_at DESC;
+  ```
+
 - **Ended recovery requests** leave the recovery queue in the first hourly job after the upgrade and get an entry in the audit history.
 - **Serving slots.** To schedule more people than a slot needs, first raise its number of people needed. A slot that
   already holds more people keeps them.
 - **Going back to 1.9.2.** Complete open recovery requests before, or leave them without a further approval until a later version is
-  installed again; a request ends after seven days. 1.9.2 counts the waiting period from the first approval and, on Supabase, does
-  not send the notices. Requests that 1.9.3 marked as expired stay expired.
+  installed again; a request ends after seven days. 1.9.2 applies other rules to the waiting period and its notices,
+  so give no approval there. Requests that 1.9.3 marked as expired stay expired.
