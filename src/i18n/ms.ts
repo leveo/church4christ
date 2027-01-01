@@ -3599,7 +3599,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.review.total': 'Jumlah',
   'register.error.notEnough': 'Tempat tidak mencukupi untuk bilangan orang ini. Sila daftarkan lebih sedikit orang.',
   'identity.continue.office': 'Kod anda betul, tetapi perkara ini tidak dapat diselesaikan dalam talian. Sila hubungi pejabat gereja.',
-  'identity.codesPaused': 'Kod tidak boleh digunakan lagi hari ini. Sila log masuk dengan pautan daripada halaman log masuk, atau cuba lagi esok.',
+  'identity.codesPaused': 'Kod tidak boleh digunakan buat masa ini. Sila log masuk dengan pautan daripada halaman log masuk, atau cuba lagi selepas 24 jam.',
   'admin.reg.known.title': 'Mungkin seseorang yang anda kenali',
   'admin.reg.known.household': 'Isi rumah: {name}',
   'admin.reg.known.deactivated': 'Profil dinyahaktifkan',

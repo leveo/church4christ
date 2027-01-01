@@ -3599,7 +3599,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.review.total': 'Gesamt',
   'register.error.notEnough': 'Für so viele Personen sind nicht mehr genug Plätze frei. Bitte melde weniger Personen an.',
   'identity.continue.office': 'Dein Code war richtig, aber das lässt sich online nicht abschließen. Bitte wende dich an das Gemeindebüro.',
-  'identity.codesPaused': 'Codes können heute nicht mehr verwendet werden. Bitte melde dich mit einem Anmelde-Link von der Anmeldeseite an oder versuche es morgen erneut.',
+  'identity.codesPaused': 'Codes können im Moment nicht verwendet werden. Bitte fordere unter „Anmelden“ einen Anmelde-Link an oder versuche es in 24 Stunden erneut.',
   'admin.reg.known.title': 'Vielleicht kennt ihr diese Person',
   'admin.reg.known.household': 'Haushalt: {name}',
   'admin.reg.known.deactivated': 'Deaktiviertes Profil',

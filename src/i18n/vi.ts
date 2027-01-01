@@ -3598,7 +3598,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.review.total": "Tổng cộng",
   "register.error.notEnough": "Không còn đủ chỗ cho chừng này người. Vui lòng đăng ký ít người hơn.",
   "identity.continue.office": "Mã của bạn đúng, nhưng việc này không thể hoàn tất trực tuyến. Vui lòng liên hệ văn phòng hội thánh.",
-  "identity.codesPaused": "Hôm nay không thể dùng mã nữa. Vui lòng đăng nhập bằng liên kết từ trang đăng nhập hoặc thử lại vào ngày mai.",
+  "identity.codesPaused": "Hiện không thể dùng mã. Vui lòng đăng nhập bằng liên kết từ trang đăng nhập hoặc thử lại sau 24 giờ.",
   "admin.reg.known.title": "Có thể là người quý vị đã biết",
   "admin.reg.known.household": "Gia đình: {name}",
   "admin.reg.known.deactivated": "Hồ sơ đã ngừng hoạt động",

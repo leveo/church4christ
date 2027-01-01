@@ -3746,7 +3746,7 @@ export default {
   'register.review.total': '合计',
   'register.error.notEnough': '剩余名额不足以容纳这么多人，请减少报名人数。',
   'identity.continue.office': '验证码正确，但此事项无法在网上完成，请联系教会办公室。',
-  'identity.codesPaused': '今天不能再使用验证码。请用登录页面发送的登录链接登录，或明天再试。',
+  'identity.codesPaused': '目前不能使用验证码。请在登录页面获取登录链接来登录，或在 24 小时后再试。',
   'admin.reg.known.title': '可能是你们认识的人',
   'admin.reg.known.household': '家庭：{name}',
   'admin.reg.known.deactivated': '已停用的个人资料',

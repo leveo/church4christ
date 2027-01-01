@@ -3600,7 +3600,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.review.total": "Total",
   "register.error.notEnough": "Il ne reste pas assez de places pour autant de personnes. Veuillez inscrire moins de personnes.",
   "identity.continue.office": "Votre code est correct, mais cette démarche ne peut pas être terminée en ligne. Veuillez contacter le secrétariat de l’église.",
-  "identity.codesPaused": "Les codes ne peuvent plus être utilisés aujourd’hui. Connectez-vous avec un lien demandé sur la page de connexion, ou réessayez demain.",
+  "identity.codesPaused": "Les codes ne peuvent pas être utilisés pour le moment. Connectez-vous avec un lien demandé sur la page de connexion, ou réessayez dans 24 heures.",
   "admin.reg.known.title": "Peut-être une personne que vous connaissez",
   "admin.reg.known.household": "Foyer : {name}",
   "admin.reg.known.deactivated": "Profil désactivé",

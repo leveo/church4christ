@@ -248,6 +248,40 @@ export function signinCampusSuite(openDb: () => AppDb): void {
         expect(await enter(tomorrow, NORTH, tomorrow.delivery.code, at(2, 0))).toMatchObject({ status: 'authenticated', personId: id });
       });
 
+      it.each([
+        ['address', 'a new code', 'UPDATE identity_challenges SET consumed_at'], ['network', 'a new code', 'UPDATE identity_challenges SET consumed_at'],
+        ['address', 'a code that is entered again', 'UPDATE identity_challenges SET attempts=attempts WHERE'],
+        ['network', 'a code that is entered again', 'UPDATE identity_challenges SET attempts=attempts WHERE'],
+      ])('the %s limit, reached by another entry at the same moment, also refuses %s', async (kind, entry, write) => {
+        const now = at(8, 0);
+        const reach = async (publicId: string) => {
+          const challenge = await db.prepare('SELECT requester_bucket_hash hash,context_json context FROM identity_challenges WHERE public_id=?1').bind(publicId).first<{ hash: string; context: string }>();
+          await run(`INSERT INTO identity_rate_limits(campus_id,bucket_hash,scope,window_started_at,count,expires_at) VALUES((SELECT MIN(id) FROM campuses),?1,?2,?3,?4,?5)`,
+            kind === 'address' ? challenge!.hash : JSON.parse(challenge!.context).network, `otp_failure_day_${kind}`, at(8, 0), kind === 'address' ? 20 : 100, at(9, 0));
+        };
+        for (const reached of [false, true]) {
+          const begun = await signup(nobody(), 1, context(), now);
+          if (entry !== 'a new code') {
+            // The code is used, but the account is not stored yet.
+            const broken: AppDb = { prepare: (sql) => db.prepare(sql), batch: async () => { throw new Error('made-up interruption'); } };
+            expect(await enter(begun, 1, begun.delivery.code, now, broken)).toEqual({ status: 'invalid' });
+          }
+          let met = 0;
+          const late: AppDb = { batch: (list) => db.batch(list), prepare: (sql) => {
+            const inner = db.prepare(sql);
+            if (!sql.includes(write)) return inner;
+            return { bind: (...values: unknown[]) => { const bound = inner.bind(...values); return { run: async () => {
+              met++;
+              if (reached) await reach(begun.delivery.publicId);
+              return bound.run();
+            } }; } } as unknown as typeof inner;
+          } };
+          expect((await enter(begun, 1, begun.delivery.code, now, late)).status).toBe(reached ? 'invalid' : 'authenticated');
+          expect(met).toBe(1);
+          if (reached) expect(await steps(() => enter(begun, 1, begun.delivery.code, now))).toEqual(await steps(() => enter(begun, 1, otherCode(begun.delivery.code), now)));
+        }
+      });
+
       it('wrong codes of a signed-in person do not count', async () => {
         const { id, email } = await account([NORTH]);
         for (let window = 0; window < 5; window++) {

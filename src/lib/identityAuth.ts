@@ -93,7 +93,7 @@ function rateStatement(db: AppDb, campusId: number | null, scope: string, hash: 
     RETURNING count`).bind(hash, scope, part.window, part.rateExpiry, ...(campusId === null ? [] : [campusId]));
 }
 
-/** Codes of signed-in people have only the limits per code and per 15 minutes, so nobody else can use theirs up. */
+/** Codes of signed-in people stay outside the daily limits and count only in the total of emails for an address. */
 const needsNoSession = (purpose: IdentityChallengePurpose) => purpose !== 'step_up' && purpose !== 'contact_change';
 /** Wrong codes in one day (UTC) for the whole church: for an address, and for the network address that asked for the codes. */
 const DAY_LIMITS = { otp_failure_day_address: 20, otp_failure_day_network: 100 } as const;

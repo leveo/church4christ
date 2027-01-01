@@ -114,7 +114,7 @@ than published to npm.
   Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
 - **Limits on sign-in emails and codes count for the whole church.** An address gets up to three of these emails within 15 minutes, and up to two
   of them can be codes for a sign-up, a recovery or a guest. Wrong codes have a daily limit of 20 for an address and 100 for a
-  network address. When it is reached, the page says to use a sign-in link or to try again the next day; sign-in links keep
+  network address. When it is reached, codes work again the next day (UTC), and the page says to use a sign-in link or to try again in 24 hours; sign-in links keep
   working. The new text was translated with AI help in the languages other than English and Chinese. Operator impact: no database migration and no setting.
   Campuses that share one internet connection share its 20 requests within 15 minutes. See
   [fraud safeguards](docs/features/member-identity.md#fraud-safeguards).
