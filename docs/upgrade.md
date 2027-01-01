@@ -1605,9 +1605,9 @@ ORDER BY r.event_id, r.id;
 ```
 
 If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected. The upgrade does
-not change them. Until they are corrected, staff of the campus of the event do not see them, and **their private links do not open**: the page
-says that the link is not valid. A new link does not help either. They still count for the limits of the event and its ticket types when a
-guest registers, but not when a signed-in member does, and the list of that campus can show free places although the event is full.
+not change them, but it treats them as part of their event: they count for the limits of the event and its ticket types, they move up from the waitlist in
+their order, and their private links open again. Only the staff of the campus of the event do not see them until they are corrected, so there
+**Seats taken** can be higher than the number of people in the list.
 
 **Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
 registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
@@ -1648,12 +1648,9 @@ UPDATE church_private.stripe_checkout_requests SET campus_id = (SELECT r.campus_
 WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = registration_id);
 ```
 
-Run the query above again: it returns nothing. Then select the campus of the event and open its list. The private links from the earlier emails name the
-main campus. Send these people a new one with **Resend confirmation** in the detail panel of the registration.
-
-As long as an event has such earlier registrations and a waitlist, a cancellation can move up the next person of one campus only,
-and may go over the limit of the event or of a ticket type. This was so before. Until the registrations are corrected, a super
-administrator should check the waitlist of such an event with **All campuses** selected.
+Run the query above again: it returns nothing. Then select the campus of the event and open its list. Private links in emails from
+before the upgrade name the main campus, and no longer open after the correction. Send these people a new one with **Resend confirmation** in the
+detail panel of the registration.
 
 ### Newcomer cards
 

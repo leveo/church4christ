@@ -5,11 +5,14 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { PEOPLE_IMPORT_HEADERS } from '../../src/lib/peopleImport';
-import { registrationInsertStatements } from '../../src/lib/regDb';
+import { eventOverview } from '../../src/lib/regAdmin';
+import { demandOf, shortfall } from '../../src/lib/regAdminCore';
+import { createRegistration, promoteWaitlist, registrationInsertStatements } from '../../src/lib/regDb';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckoutRequests';
 import upgradeGuide from '../../docs/upgrade.md?raw';
@@ -502,13 +505,19 @@ export function guestRegistrationCases(postgres: boolean) {
       await run('INSERT INTO reg_checkins (attendee_id) SELECT a.id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId);
       await run('UPDATE reg_attendees SET campus_id = 1 WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)', eventId);
       await run('UPDATE registrations SET campus_id = 1 WHERE event_id = ?1', eventId);
-      expect([await opens('north'), await opens('main')]).toEqual([404, 404]);
+      // Its private link opens in the campus of the event, and in the one where it is stored, as in the emails up to 1.9.3.
+      expect([await opens('north'), await opens('main')]).toEqual([200, 200]);
       expect((await all<{ event_id: number; stored_campus: number; event_campus: number }>(elsewhere)).map((row) => [row.event_id, row.stored_campus, row.event_campus].map(Number)))
         .toEqual([[eventId, 1, 7]]);
       const kept = () => all('SELECT id, event_id, person_id, status, party_size, manage_token_hash, updated_at FROM registrations ORDER BY id'); const before = await kept();
       const correct = (name: string) => new RegExp(`-- ${name}\\s+([\\s\\S]*?)\`\`\``).exec(upgradeGuide)![1].split(';').map((part) => part.trim()).filter(Boolean);
-      for (const statement of [...correct('correct-registration-campus'), ...(postgres ? correct('correct-registration-payment-campus') : [])]) await run(statement);
+      const corrections = [...correct('correct-registration-campus'), ...(postgres ? correct('correct-registration-payment-campus') : [])];
+      const stored = () => Promise.all(['registrations', 'reg_attendees', 'reg_activity', 'reg_checkins'].map((table) => all(`SELECT * FROM ${table} ORDER BY 1, 2`)));
+      for (const statement of corrections) await run(statement);
       expect(await all(elsewhere)).toEqual([]); expect(await kept()).toEqual(before);
+      // A second run changes nothing.
+      const corrected = await stored(); for (const statement of corrections) await run(statement);
+      expect(await stored()).toEqual(corrected);
       for (const table of ['reg_activity', 'reg_attendees']) {
         expect(await all(`SELECT DISTINCT campus_id FROM ${table} WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)`, eventId), table).toEqual([{ campus_id: 7 }]);
       }
@@ -594,6 +603,61 @@ export function guestRegistrationCases(postgres: boolean) {
         expect(await again[winner].enter([one.code, two.code][winner])).toContain('/en/register/done?ok=1');
         expect(await later(eventId)).toHaveLength(1);
         expect(await campuses(eventId)).toMatchObject({ registrations: [7], reg_attendees: [7], reg_answers: [7], reg_attendee_answers: [7] });
+      });
+
+      it.each(['the guest', 'staff'])('gives a place that becomes free to the person who waits longest, and only once (%s cancels)', async (by) => {
+        const eventId = await newEvent({ campus: 7, capacity: 2, waitlist: true }); await earlier(eventId);
+        const [seat, first, second] = [await start(eventId), await start(eventId), await start(eventId)];
+        const link = await seat.visitor.enter(seat.code); expect(link).toMatch(MANAGE);
+        await earlier(eventId, { status: 'waitlist' });
+        const links = [await first.visitor.enter(first.code), await second.visitor.enter(second.code)];
+        const byNumber = (await all<{ id: number }>('SELECT id FROM registrations WHERE event_id = ?1 AND campus_id = 7 ORDER BY confirmation_no', eventId)).map((row) => Number(row.id));
+        const [mine, next, last] = byNumber;
+        // Two guests in the same second have no order of their own.
+        await run("UPDATE registrations SET created_at = '2099-01-01 00:00:00' WHERE id = ?1", last);
+        const states = async () => Object.fromEntries((await registrations(eventId)).map((row) => [Number(row.id), row.status]));
+        expect(await states()).toEqual({ [old[0]]: 'confirmed', [old[1]]: 'waitlist', [mine]: 'confirmed', [next]: 'waitlist', [last]: 'waitlist' });
+        const manage = (token: string, action: string) => post('/api/register/manage?campus=north', JSON.stringify({ token, locale: 'en', action }), { 'content-type': 'application/json' });
+        const promoted = () => all<{ to_email: string; detail: string }>("SELECT to_email, detail FROM email_log WHERE kind = 'regPromoted' ORDER BY id");
+        await run('DELETE FROM email_log');
+        const shown: string[] = [];
+        if (by === 'the guest') { const answer = await manage(tokenOf(link), 'cancel_all'); expect(answer.status).toBe(200); shown.push(await answer.text()); }
+        else {
+          const answer = await post(`/admin/registration/${eventId}?campus=north`, form([['action', 'cancel'], ['registration_id', String(mine)]]), await superAdmin()); expect(answer.status).toBe(303);
+          shown.push(answer.headers.get('location')!);
+        }
+        expect(await states()).toEqual({ [old[0]]: 'confirmed', [old[1]]: 'confirmed', [mine]: 'cancelled', [next]: 'waitlist', [last]: 'waitlist' });
+        expect(await promoted()).toMatchObject([{ to_email: 'earlier@example.test', detail: `registration ${old[1]}` }]);
+        shown.push(await (await get(`/admin/registration/${eventId}?campus=north`, await superAdmin())).text());
+        for (const text of shown) expect(text).not.toMatch(/Earlier Guest|earlier@example/);
+        // A place that is still free goes to the next one, and nobody goes beyond the capacity.
+        await run("UPDATE registrations SET status = 'cancelled' WHERE id = ?1", old[1]);
+        expect((await manage(tokenOf(links[1]), 'cancel_all')).status).toBe(200);
+        expect(await states()).toMatchObject({ [next]: 'confirmed', [last]: 'cancelled' });
+        expect(await withDb((db) => promoteWaitlist(scopeDatabase(db, 7), eventId))).toEqual([]);
+        expect(await count("SELECT count(*) AS n FROM registrations WHERE event_id = ?1 AND status = 'confirmed'", eventId)).toBe(2);
+        // Another campus cannot move anybody of this event.
+        await run("UPDATE registrations SET status = 'waitlist' WHERE id = ?1", next);
+        expect(await withDb((db) => promoteWaitlist(scopeDatabase(db, 1), eventId))).toEqual([]);
+      });
+
+      it('counts them for members, for staff and on the pages', async () => {
+        const eventId = await newEvent({ campus: 7, capacity: 2 }); await earlier(eventId);
+        const add = (partySize: number) => withDb((db) => createRegistration(scopeDatabase(db, 7), { eventId, personId: null, name: 'A Member', email: 'member@example.test', status: 'confirmed', amountCents: 0, currency: 'usd',
+          answers: [], submissionKey: crypto.randomUUID(), partySize, attendees: Array.from({ length: partySize }, () => ({ name: 'A Member' })) }).then((made) => made.status, (error: Error) => error.constructor.name));
+        expect(await add(2)).not.toBe('confirmed'); expect(await add(1)).toBe('confirmed'); expect(await add(1)).not.toBe('confirmed');
+        const seen = await withDb(async (db) => { const north = scopeDatabase(db, 7); const overview = (await eventOverview(north, eventId))!;
+          return { taken: overview.seatsTaken, left: overview.seatsLeft, listed: overview.statuses.confirmed.people, short: await shortfall(north, eventId, demandOf(1, [])) }; });
+        expect(seen).toEqual({ taken: 2, left: 0, listed: 1, short: 'event_full' });
+      });
+
+      it('keeps the limit of a ticket type when a place becomes free', async () => {
+        const eventId = await newEvent({ campus: 7, capacity: 2, waitlist: true }); const { small } = await tickets(eventId, 0); await earlier(eventId, { ticket: small });
+        const next = await start(eventId, { ticket: small }); expect(await next.visitor.enter(next.code)).toMatch(MANAGE);
+        expect(await later(eventId)).toMatchObject([{ status: 'waitlist' }]);
+        expect(await withDb((db) => promoteWaitlist(scopeDatabase(db, 7), eventId))).toEqual([]);
+        await run("UPDATE registrations SET status = 'cancelled' WHERE id = ?1", old[0]);
+        expect(await withDb((db) => promoteWaitlist(scopeDatabase(db, 7), eventId))).toHaveLength(1);
       });
 
       if (postgres) {
@@ -762,9 +826,9 @@ export function guestRegistrationCases(postgres: boolean) {
           expect((await hint(eventId, await superAdmin()))?.text).toBe(`${HINT} Stan Known`);
           if (change === 'deleted') await run("UPDATE people SET deleted_at = '2026-01-01 00:00:00' WHERE id = ?1", id);
           else {
-            const saved = await post(`/admin/people/${id}`, form([['action', 'save'], ['display_name', 'Stan Known'], ['first_name', 'Stan'], ['last_name', 'Known'],
-              ['email', address('newer')], ['role', 'member'], ['active', 'on'], ['lang', 'en']]), await superAdmin());
-            expect(saved.status).toBe(303); expect(await person(email)).toBeNaN();
+            // As after a confirmed change of the address: the old one is ended, not deleted.
+            await run('UPDATE person_contact_links SET ended_at = ?1 WHERE person_id = ?2', '2026-01-01 00:00:00', id);
+            await run('UPDATE people SET email = ?1 WHERE id = ?2', address('newer'), id);
           }
           expect(await hint(eventId, await superAdmin()), change).toBeNull();
         }
@@ -897,13 +961,15 @@ export function guestRegistrationCases(postgres: boolean) {
         it('finishes a registration of another campus that an earlier version stored under the main campus and did not finish', async () => {
           await northCampus(); const email = address('interrupted'); const stripe = stubStripe(); stripe.answer = 'none';
           const eventId = await newEvent({ price: 1500, campus: 7, capacity: 1 }); const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email, campus: 'north' }); const code = await codeOf(intentId);
-          expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting');
           // As the earlier version left it: the payment request is stored, under campus 1, and its number was not written back.
+          const TABLE = 'identity_business_intent_receipts';
+          await run(`ALTER TABLE ${TABLE} ADD CONSTRAINT test_interrupted CHECK (intent_id <> '${intentId}') NOT VALID`);
+          expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting');
+          await run(`ALTER TABLE ${TABLE} DROP CONSTRAINT test_interrupted`);
           const ofEvent = '(SELECT id FROM registrations WHERE event_id = ?1)';
           for (const sql of [`UPDATE church_private.stripe_checkout_requests SET campus_id = 1 WHERE registration_id IN ${ofEvent}`, `UPDATE reg_attendees SET campus_id = 1 WHERE registration_id IN ${ofEvent}`, 'UPDATE registrations SET campus_id = 1 WHERE event_id = ?1']) await run(sql, eventId);
-          await run('DELETE FROM identity_business_intent_receipts WHERE intent_id = ?1', intentId);
-          await run("UPDATE identity_business_intents SET state = 'ready', business_record_key = NULL WHERE intent_id = ?1", intentId);
-          await run("UPDATE identity_registration_continuations SET state = 'ready', registration_id = NULL WHERE intent_id = ?1", intentId);
+          expect(await all('SELECT registration_id FROM identity_registration_continuations WHERE intent_id = ?1', intentId)).toEqual([{ registration_id: null }]);
+          await run("UPDATE identity_registration_continuations SET claim_expires_at = '2026-01-01 00:00:00' WHERE intent_id = ?1 AND claim_expires_at IS NOT NULL", intentId);
           stripe.answer = 'ok';
           expect(await visitor.enter(code)).toBe(stripe.sessions[0].url);
           expect(sessionOf(visitor)).toBe(true); expect(stripe.sessions).toHaveLength(1);

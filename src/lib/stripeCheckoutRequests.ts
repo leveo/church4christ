@@ -2,7 +2,7 @@ import { isSupportedLocale, type SupportedLocale } from './locales';
 import type { AppDb, AppStatement } from './appDb';
 import { isUniqueViolation } from './dbErrors';
 import { sha256Utf8 } from './stripeWebhookInbox';
-import { EVENT_LOCK_AND_NUMBER_SQL, eventOpenSql, SEAT_STATUSES, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql } from './regDb';
+import { EVENT_LOCK_AND_NUMBER_SQL, eventOpenSql, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql, ticketTakenSql } from './regDb';
 
 export interface StripeCheckoutParams {
   mode: 'payment';
@@ -1016,9 +1016,7 @@ export async function resolveRegistrationCheckoutRequest(
           `SELECT 1 / CASE WHEN NOT EXISTS (
              SELECT 1 FROM reg_ticket_types tt
              WHERE tt.event_id = ?1 AND tt.capacity IS NOT NULL
-               AND (SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r2 ON r2.id = ta.registration_id
-                    WHERE ta.ticket_type_id = tt.id AND ta.status = 'active'
-                      AND r2.status IN (${SEAT_STATUSES.map((status) => `'${status}'`).join(',')})) > tt.capacity
+               AND ${ticketTakenSql('tt.id')} > tt.capacity
            ) THEN 1 ELSE 0 END AS ticket_capacity_guard`,
         )
         .bind(normalized.eventId),

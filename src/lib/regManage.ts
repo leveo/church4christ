@@ -8,6 +8,7 @@
 // dialect-neutral SQL. The manage token itself is created in regDb.ts
 // (generateManageToken); only its SHA-256 is stored.
 import type { AppDb, AppStatement } from './appDb';
+import { campusIdForDatabase, everyCampusDatabase, EVERY_CAMPUS } from './campusScope';
 import { i18nJoin, type Locale } from './db';
 import { toUtcSql } from './dates';
 import { getRuntimeDefaultLocale } from './locales';
@@ -260,10 +261,34 @@ export async function findRegistrationByToken(db: AppDb, token: unknown): Promis
   if (!isManageTokenShape(token)) return null;
   const hash = await hashManageToken(token);
   const row = await db
-    .prepare(`SELECT id, event_id, locale FROM registrations WHERE manage_token_hash = ?1`)
+    .prepare(
+      `SELECT r.id AS id, r.event_id AS event_id, r.locale AS locale FROM ${EVERY_CAMPUS.registrations} r
+       WHERE r.manage_token_hash = ?1
+         AND (EXISTS (SELECT 1 FROM registrations own WHERE own.id = r.id) OR EXISTS (SELECT 1 FROM reg_events e WHERE e.id = r.event_id))`,
+    )
     .bind(hash)
     .first<RegistrationRef>();
   return row ?? null;
+}
+
+/**
+ * The database to read and change registration `id` with: almost always the given one. Up to 1.9.3 a guest of an event of
+ * another campus was stored under the main campus. Neither campus sees such a registration together with its event, so
+ * it gets the database without a campus, if the given one is of one of the two. Only for one registration, for its own
+ * people and the emails to them.
+ */
+export async function registrationDatabase(db: AppDb, id: number): Promise<AppDb> {
+  const campusId = campusIdForDatabase(db);
+  if (campusId === null) return db;
+  const everywhere = everyCampusDatabase(db);
+  const apart = await everywhere
+    .prepare(
+      `SELECT 1 AS apart FROM registrations r JOIN reg_events e ON e.id = r.event_id
+       WHERE r.id = ?1 AND r.campus_id <> e.campus_id AND (r.campus_id = ?2 OR e.campus_id = ?2)`,
+    )
+    .bind(id, campusId)
+    .first<{ apart: number }>();
+  return apart ? everywhere : db;
 }
 
 /** The registration `id` when it belongs to the signed-in person - the same rule as

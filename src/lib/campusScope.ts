@@ -178,7 +178,7 @@ export const CAMPUS_SCOPED_TABLES = [
  * A table read across campuses on purpose. The rewriter leaves quoted names alone, so a
  * statement that uses one of these must itself say which rows may be read.
  */
-export const EVERY_CAMPUS = { people: '"people"', prayerItems: '"prayer_items"' } as const;
+export const EVERY_CAMPUS = { people: '"people"', prayerItems: '"prayer_items"', registrations: '"registrations"', regAttendees: '"reg_attendees"' } as const;
 
 const CLAUSE_WORDS = new Set([
   'where', 'join', 'left', 'right', 'inner', 'outer', 'cross', 'full', 'on',
@@ -517,11 +517,13 @@ export function scopeCampusSql(sql: string, campusId: number): string {
 }
 
 const DATABASE_CAMPUS_IDS = new WeakMap<AppDb, number>();
+const DATABASE_SOURCES = new WeakMap<AppDb, AppDb>();
 
 class CampusScopedDb implements AppDb {
   get supportsRowLocks() { return this.source.supportsRowLocks; }
   constructor(private readonly source: AppDb, private readonly campusId: number) {
     DATABASE_CAMPUS_IDS.set(this, campusId);
+    DATABASE_SOURCES.set(this, source);
   }
 
   prepare(sql: string): AppStatement {
@@ -541,6 +543,11 @@ class CampusScopedDb implements AppDb {
 
 export function scopeDatabase(db: AppDb, campusId: number | null): AppDb {
   return campusId === null ? db : new CampusScopedDb(db, campusId);
+}
+
+/** The database behind a scoped one. Only for one record that the caller already has the right to, never for a list. */
+export function everyCampusDatabase(db: AppDb): AppDb {
+  return DATABASE_SOURCES.get(db) ?? db;
 }
 
 /** Cache/diagnostic identity for a request-scoped database; null means global. */

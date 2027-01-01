@@ -69,10 +69,10 @@ export function registrationManageUrl(origin: string, locale: Locale, token: str
 
 const campusQuery = (slug?: string | null): string => (slug ? `?campus=${encodeURIComponent(slug)}` : '');
 
-/** The slug of the campus a registration belongs to (not secret), or null when unknown. */
+/** The slug of the campus of a registration's event (not secret), or null when unknown. */
 export async function registrationCampusSlug(db: AppDb, registrationId: number): Promise<string | null> {
   const row = await db
-    .prepare(`SELECT c.slug AS slug FROM registrations r JOIN campuses c ON c.id = r.campus_id WHERE r.id = ?1`)
+    .prepare(`SELECT c.slug AS slug FROM registrations r JOIN reg_events e ON e.id = r.event_id JOIN campuses c ON c.id = e.campus_id WHERE r.id = ?1`)
     .bind(registrationId)
     .first<{ slug: string }>();
   return row?.slug ?? null;

@@ -24,7 +24,7 @@ import { cancelRegistrationPromoting, hashManageToken } from './regDb';
 import type { DecisionResult } from './regAdmin';
 import { claimReminder, findReminderCandidates, releaseReminder } from './regOutbox';
 import { cancelledEmail, confirmationEmail, decisionEmail, promotedEmail, reminderEmail, registrationCampusSlug, registrationManageUrl, registrationQrUrl, type BuiltRegEmail } from './regEmails';
-import { issueManageToken, registrationSummary, type RegistrationSummary } from './regManage';
+import { issueManageToken, registrationDatabase, registrationSummary, type RegistrationSummary } from './regManage';
 
 export type RegNotifyEnv = EmailEnv & { APP_ORIGIN?: string };
 
@@ -47,13 +47,17 @@ export async function emailLocale(db: AppDb, registrationLocale: string | null):
   return locale;
 }
 
-/** `logistics`: the event-logistics module is on (the reminder then shows room / table / group when the event does). */
-export async function loadSummary(db: AppDb, id: number, opts: { logistics?: boolean } = {}): Promise<{ summary: RegistrationSummary; locale: Locale } | null> {
+/** `logistics`: the event-logistics module is on (the reminder then shows room / table / group when the event does).
+ *  `db` in the answer is the one to read and stamp this registration with (see registrationDatabase). */
+export async function loadSummary(
+  givenDb: AppDb, id: number, opts: { logistics?: boolean } = {},
+): Promise<{ summary: RegistrationSummary; locale: Locale; db: AppDb } | null> {
+  const db = await registrationDatabase(givenDb, id);
   const row = await db.prepare(`SELECT locale FROM registrations WHERE id = ?1`).bind(id).first<{ locale: string | null }>();
   if (!row) return null;
   const locale = await emailLocale(db, row.locale);
   const summary = await registrationSummary(db, id, locale, undefined, opts);
-  return summary ? { summary, locale } : null;
+  return summary ? { summary, locale, db } : null;
 }
 
 const originOf = (env: RegNotifyEnv): string => env.APP_ORIGIN ?? '';
@@ -119,11 +123,10 @@ export async function sendConfirmation(
 ): Promise<boolean> {
   try {
     // After a code or a payment no campus is selected: the mail still has the name and logo of the registration's campus, and is logged there.
-    const db = campusIdForDatabase(givenDb) !== null ? givenDb : scopeDatabase(givenDb,
-      await givenDb.prepare('SELECT campus_id FROM registrations WHERE id = ?1').bind(registrationId).first<number>('campus_id'));
-    const loaded = await loadSummary(db, registrationId);
+    const loaded = await loadSummary(campusIdForDatabase(givenDb) !== null ? givenDb : scopeDatabase(givenDb,
+      await givenDb.prepare('SELECT campus_id FROM registrations WHERE id = ?1').bind(registrationId).first<number>('campus_id')), registrationId);
     if (!loaded) return false;
-    const { summary, locale } = loaded;
+    const { summary, locale, db } = loaded;
     // 'review' is the approval event's "received, waiting for approval" mail (no QR, never "confirmed").
     if (!['confirmed', 'waitlist', 'review'].includes(summary.registration.status)) return false;
     if (!summary.registration.email) return false;
@@ -158,11 +161,11 @@ export async function sendConfirmation(
  * registration promoted into 'review' (an approval event) is mailed "a place opened up, waiting for
  * approval" instead (no QR); staff still decide, and the decision mail follows.
  */
-export async function sendPromoted(env: RegNotifyEnv, db: AppDb, registrationId: number): Promise<boolean> {
+export async function sendPromoted(env: RegNotifyEnv, givenDb: AppDb, registrationId: number): Promise<boolean> {
   try {
-    const loaded = await loadSummary(db, registrationId);
+    const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded) return false;
-    const { summary, locale } = loaded;
+    const { summary, locale, db } = loaded;
     if ((summary.registration.status !== 'confirmed' && summary.registration.status !== 'review') || !summary.registration.email) return false;
     const rotated = await rotateToken(db, registrationId);
     const origin = originOf(env);
@@ -255,14 +258,14 @@ export async function sendReminder(env: RegNotifyEnv, db: AppDb, registrationId:
 /** Tell the registrant their registration (or one person on it) was cancelled. No manage link. */
 export async function sendCancellation(
   env: RegNotifyEnv,
-  db: AppDb,
+  givenDb: AppDb,
   registrationId: number,
   opts: { attendeeName?: string } = {},
 ): Promise<boolean> {
   try {
-    const loaded = await loadSummary(db, registrationId);
+    const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded || !loaded.summary.registration.email) return false;
-    const { summary, locale } = loaded;
+    const { summary, locale, db } = loaded;
     const built = cancelledEmail(summary, { locale, origin: originOf(env), attendeeName: opts.attendeeName });
     return await deliver(env, db, summary, 'regCancelled', built, false);
   } catch (e) {

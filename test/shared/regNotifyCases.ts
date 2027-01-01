@@ -5,7 +5,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { createRegistration, saveEvent } from '../../src/lib/regDb';
-import { findRegistrationByToken } from '../../src/lib/regManage';
+import { scopeDatabase } from '../../src/lib/campusScope';
+import { findRegistrationByToken, registrationDatabase, registrationSummary } from '../../src/lib/regManage';
 import {
   SWEEP_LIMIT,
   cancelAndNotify,
@@ -42,6 +43,29 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
       mail.sent.length = 0;
       mail.fail = false;
       await getDb().prepare(`DELETE FROM email_log`).run();
+    });
+
+    it('tells a guest who was stored under the main campus about the place, with a link that opens', async () => {
+      const db = getDb(); const north = scopeDatabase(db, 7);
+      await db.prepare("INSERT INTO campuses (id, slug, name, active) VALUES (7, 'north', 'North Campus', 1) ON CONFLICT (id) DO NOTHING").run();
+      const eventId = await newEvent({ capacity: 1, waitlist_enabled: 1 });
+      for (const table of ['reg_event_i18n SET campus_id = 7 WHERE event_id', 'reg_events SET campus_id = 7 WHERE id']) await db.prepare(`UPDATE ${table} = ?1`).bind(eventId).run();
+      const leaves = await register(eventId); const waits = await register(eventId, { email: 'waits@example.com', allowWaitlist: true }); const later = await register(eventId, { email: 'later@example.com', allowWaitlist: true });
+      await age(waits.id, 2 * MIN); await age(later.id, MIN);
+      for (const id of [leaves.id, later.id]) {
+        await db.prepare('UPDATE registrations SET campus_id = 7 WHERE id = ?1').bind(id).run();
+        await db.prepare('UPDATE reg_attendees SET campus_id = 7 WHERE registration_id = ?1').bind(id).run();
+      }
+      expect(await cancelAndNotify(env, north, leaves.id)).toBe(true);
+      expect(mail.sent.map((m) => [m.kind, m.to])).toEqual([['regCancelled', 'ada@example.com'], ['regPromoted', 'waits@example.com']]);
+      expect([(await row(waits.id))!.status, (await row(later.id))!.status]).toEqual(['confirmed', 'waitlist']);
+      expect((await row(waits.id))!.confirmation_sent_at).not.toBeNull();
+      const { html } = mail.sent[1]; expect(html).toContain('Fall &lt;Retreat&gt;'); expect(html).toContain('/en/register/manage?campus=north#t=');
+      // In the campus of the event and in the one where it is stored, but in no other.
+      const opens = async (campus: number) => { const at = scopeDatabase(db, campus); const ref = await findRegistrationByToken(at, tokenIn(html));
+        return ref && (await registrationSummary(await registrationDatabase(at, ref.id), ref.id, 'en'))?.registration.status; };
+      expect([await opens(7), await opens(1), await opens(8)]).toEqual(['confirmed', 'confirmed', null]);
+      expect(await registrationDatabase(scopeDatabase(db, 8), waits.id).then((at) => at.prepare('SELECT 1 FROM registrations WHERE id = ?1').bind(waits.id).first())).toBeNull();
     });
 
     it('confirms with the creation token (no rotation), stamps the send, attaches the calendar and shows the QR', async () => {

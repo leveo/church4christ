@@ -21,7 +21,7 @@ import {
 } from './regAdminCore';
 import {
   decodeChoices, listQuestions, listTicketTypes, newSubmissionKey, promoteWaitlist, readRegistrationInsert,
-  registrationInsertStatements, registrationPricing, SEAT_STATUSES, storedAnswerSql, TERMS_ACCEPTED, generateManageToken,
+  registrationInsertStatements, registrationPricing, SEAT_STATUSES, seatsTakenSql, storedAnswerSql, TERMS_ACCEPTED, generateManageToken,
   EMAIL_RE, MAX_EMAIL_LENGTH, CONTROL_RE,
   type RegQuestion, type RegStatus,
 } from './regDb';
@@ -1085,7 +1085,8 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
   const seat = SEAT_STATUSES.map((s) => `'${s}'`).join(',');
   const choice = `('select','checkbox','yesno')`;
   const [event, statusRows, typeRows, doorRows, moneyRows, regAnswerRows, personAnswerRows] = await db.batch([
-    db.prepare(`SELECT capacity, currency, requires_approval FROM reg_events WHERE id = ?1 AND is_template = 0`).bind(eventId),
+    db.prepare(`SELECT e.capacity AS capacity, e.currency AS currency, e.requires_approval AS requires_approval, ${seatsTakenSql('e.id')} AS taken
+                FROM reg_events e WHERE e.id = ?1 AND e.is_template = 0`).bind(eventId),
     db.prepare(`SELECT status, COUNT(*) AS registrations, COALESCE(SUM(party_size), 0) AS people FROM registrations WHERE event_id = ?1 GROUP BY status`).bind(eventId),
     db
       .prepare(
@@ -1126,14 +1127,14 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
       )
       .bind(eventId),
   ]);
-  const head = event.results[0] as { capacity: number | null; currency: string; requires_approval: number } | undefined;
+  const head = event.results[0] as { capacity: number | null; currency: string; requires_approval: number; taken: number } | undefined;
   if (!head) return null;
 
   const statuses = Object.fromEntries(ALL_STATUSES.map((s) => [s, { registrations: 0, people: 0 }])) as EventOverview['statuses'];
   for (const r of statusRows.results as Array<{ status: RegStatus; registrations: number; people: number }>) {
     statuses[r.status] = { registrations: Number(r.registrations), people: Number(r.people) };
   }
-  const seatsTaken = SEAT_STATUSES.reduce((sum, s) => sum + statuses[s].people, 0);
+  const seatsTaken = Number(head.taken);
 
   const types = await listTicketTypes(db, locale, eventId);
   const seatsByType = new Map<number | null, number>();
@@ -1143,7 +1144,7 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
     into.set(r.type_id, (into.get(r.type_id) ?? 0) + Number(r.n));
   }
   const byType: EventOverview['byType'] = types.map((t) => {
-    const seats = seatsByType.get(t.id) ?? 0;
+    const seats = t.taken;
     return { ticketTypeId: t.id, label: t.label, active: t.active === 1, capacity: t.capacity, seats, seatsLeft: t.capacity === null ? null : Math.max(0, t.capacity - seats), waitlist: waitByType.get(t.id) ?? 0, priceCents: t.price_cents };
   });
   const untyped = { seats: seatsByType.get(null) ?? 0, waitlist: waitByType.get(null) ?? 0 };

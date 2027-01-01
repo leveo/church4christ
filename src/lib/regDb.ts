@@ -14,6 +14,7 @@
 // Seats: a registration holds SUM(party_size) seats while its status is pending,
 // review or confirmed (SEAT_STATUSES). A waitlist row holds nothing.
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
+import { EVERY_CAMPUS } from './campusScope';
 import { i18nJoin, type Locale } from './db';
 import { csvCell } from './csv';
 import { toUtcSql } from './dates';
@@ -128,9 +129,14 @@ const SEAT_STATUS_LIST = SEAT_STATUSES.map((s) => `'${s}'`).join(',');
 // Assumes the registrations row is aliased `r`.
 const HOLDS_SEAT = `r.status IN (${SEAT_STATUS_LIST})`;
 
-/** Seats held for the event row `eventRef` (a column reference such as `e.id`). */
+// The limits hold for the event as a whole. Up to 1.9.3 guests of an event of another campus were stored under the main
+// one, so the seats are counted whatever campus is stored with them. Only numbers leave these statements, and the event or
+// ticket type they belong to is read in the selected campus.
+const { registrations: ALL_REGISTRATIONS, regAttendees: ALL_ATTENDEES } = EVERY_CAMPUS;
+
+/** Seats held for the event row `eventRef` (a column reference such as `e.id`), in every campus. */
 export const seatsTakenSql = (eventRef: string): string =>
-  `(SELECT COALESCE(SUM(r.party_size), 0) FROM registrations r WHERE r.event_id = ${eventRef} AND ${HOLDS_SEAT})`;
+  `(SELECT COALESCE(SUM(r.party_size), 0) FROM ${ALL_REGISTRATIONS} r WHERE r.event_id = ${eventRef} AND ${HOLDS_SEAT})`;
 
 /**
  * SQL expression for the confirmation number of the registration being inserted,
@@ -415,9 +421,9 @@ export async function listQuestionsAdmin(db: AppDb, eventId: number): Promise<Re
 // ── Ticket types ─────────────────────────────────────────────────────────────
 
 /** People holding a seat on ticket type `typeRef` (a column reference such as `t.id`): active
- *  attendees of seat-holding registrations. */
+ *  attendees of seat-holding registrations, in every campus. */
 export const ticketTakenSql = (typeRef: string): string =>
-  `(SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r ON r.id = ta.registration_id
+  `(SELECT COUNT(*) FROM ${ALL_ATTENDEES} ta JOIN ${ALL_REGISTRATIONS} r ON r.id = ta.registration_id
     WHERE ta.ticket_type_id = ${typeRef} AND ta.status = 'active' AND ${HOLDS_SEAT})`;
 
 /** A ticket type as the public form sees it (localized). An event with no ACTIVE ticket type
@@ -768,8 +774,7 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     valid.push(`EXISTS (SELECT 1 FROM reg_ticket_types tv WHERE tv.id = ${ref} AND tv.event_id = e.id AND tv.active = 1)`);
     fits.push(
       `COALESCE((SELECT CASE WHEN tt.capacity IS NULL THEN 1
-                 WHEN (SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r2 ON r2.id = ta.registration_id
-                       WHERE ta.ticket_type_id = tt.id AND ta.status = 'active' AND r2.status IN (${SEAT_STATUS_LIST})) + ${count} <= tt.capacity
+                 WHEN ${ticketTakenSql('tt.id')} + ${count} <= tt.capacity
                  THEN 1 ELSE 0 END
                 FROM reg_ticket_types tt WHERE tt.id = ${ref}), 0) = 1`,
     );
@@ -812,7 +817,7 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
          FROM reg_events e
          CROSS JOIN (
            SELECT COALESCE(SUM(r.party_size), 0) AS taken
-           FROM registrations r WHERE r.event_id = ?1 AND ${HOLDS_SEAT}
+           FROM ${ALL_REGISTRATIONS} r WHERE r.event_id = ?1 AND ${HOLDS_SEAT}
          ) h
          WHERE e.id = ?1 AND e.is_template = 0 AND ${typesHard}
            AND NOT (e.requires_approval = 1 AND CAST(?6 AS INTEGER) > 0)
@@ -1515,6 +1520,8 @@ export async function cancelRegistrationPromoting(
  * that does not fit is skipped and a smaller later one may take the seats; a
  * skipped party stays first in line for the next release. Returns the promoted
  * registration ids in promotion order.
+ * It counts the seats and takes the waiting people of the event in every campus, because up to 1.9.3 guests of another
+ * campus were stored under the main one. The ids are for the emails only, not for a page.
  */
 export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclude?: number[] } = {}): Promise<number[]> {
   const event = await db.prepare(`SELECT id, requires_approval FROM reg_events WHERE id = ?1`).bind(eventId).first<{ id: number; requires_approval: number }>();
@@ -1522,7 +1529,7 @@ export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclud
   // On an event that requires approval a freed seat only brings the waitlisted party up to 'review'.
   const target: RegStatus = event.requires_approval === 1 ? 'review' : 'confirmed';
   const { results: everyone } = await db
-    .prepare(`SELECT id FROM registrations WHERE event_id = ?1 AND status = 'waitlist' ORDER BY created_at, id`)
+    .prepare(`SELECT id FROM ${ALL_REGISTRATIONS} WHERE event_id = ?1 AND status = 'waitlist' ORDER BY created_at, id`)
     .bind(eventId)
     .all<{ id: number }>();
   // `exclude`: registrations staff just moved to the waitlist, which must not be promoted straight back.
@@ -1537,7 +1544,7 @@ export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclud
     stmts.push(
       db
         .prepare(
-          `UPDATE registrations SET status = ?3, version = version + 1, updated_at = datetime('now')
+          `UPDATE ${ALL_REGISTRATIONS} SET status = ?3, version = version + 1, updated_at = datetime('now')
            WHERE id = ?1 AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
              AND EXISTS (
                SELECT 1 FROM reg_events e
@@ -1546,12 +1553,11 @@ export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclud
                       OR ${seatsTakenSql('e.id')} + registrations.party_size <= e.capacity)
              )
              AND NOT EXISTS (
-               SELECT 1 FROM reg_attendees w
+               SELECT 1 FROM ${ALL_ATTENDEES} w
                JOIN reg_ticket_types tt ON tt.id = w.ticket_type_id
                WHERE w.registration_id = registrations.id AND w.status = 'active' AND tt.capacity IS NOT NULL
-                 AND (SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r2 ON r2.id = ta.registration_id
-                      WHERE ta.ticket_type_id = tt.id AND ta.status = 'active' AND r2.status IN (${SEAT_STATUS_LIST}))
-                     + (SELECT COUNT(*) FROM reg_attendees mine
+                 AND ${ticketTakenSql('tt.id')}
+                     + (SELECT COUNT(*) FROM ${ALL_ATTENDEES} mine
                         WHERE mine.registration_id = registrations.id AND mine.status = 'active' AND mine.ticket_type_id = tt.id)
                      > tt.capacity
              )

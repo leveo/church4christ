@@ -22,7 +22,8 @@ than published to npm.
   account shows it, and it is on no annual statement. The donor reads this on the payment page and after the payment. Finance staff can
   filter the ledger for gifts **Without a person** before they send the statements; see the [giving guide](docs/features/giving.md).
 - **Guest registrations belong to the campus of the event.** Registrations of guests who confirm their address with a code were stored
-  under the main campus, so staff of another campus did not see them and the private link did not open.
+  under the main campus, so staff of another campus did not see them and the private link did not open. The earlier ones now count
+  for the limits of their event for everybody who registers, move up from the waitlist in their order, and their private links open.
   Operator impact: no database migration. Earlier tries were not stored; the
   [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
