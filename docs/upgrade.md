@@ -1464,7 +1464,7 @@ An address from a visitor card cannot be used for a sign-up yet, and staff canno
 index up to date. If more than about 1,000 people are waiting, some
 sign-ups are asked for the same code again until it is ready.
 
-**If the code is deployed without the migration.** Sign-up stays safe, but some people are asked for the same code
+**If the code is deployed without the migration.** Sign-up works, but some people are asked for the same code
 again and again. Apply the migration; a new deployment is not needed.
 
 **Going back to v1.9.2.** Deploy the v1.9.2 code and leave the migration in place. The older code makes the stricter

@@ -33,3 +33,6 @@ requires both Newcomers and full People access, the People module, and an email 
 Phone-only records remain in the handoff workflow.
 
 An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+
+A card whose email or phone is already in the church's records may not appear in the queue, for example on a second
+visit. Ask the welcome team to greet such guests personally. This is planned for the next version.

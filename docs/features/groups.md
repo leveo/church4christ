@@ -52,8 +52,7 @@ public/private switch, and the group's routine events. No admin-area access is n
 group admin is an ordinary member with extra rights over their own group only.
 
 **When a new person is not added.** Some contact details need a check before a new person can be created
-from them. The page then says that the person was **not added** and keeps what was typed. It does not say
-why or show anything about anybody else, and staff are not notified. The group admin can:
+from them. The page then says that the person was **not added** and keeps what was typed. Staff are not notified. The group admin can:
 
 - look in the member list, then search for the person by **name** and add them from there. A second email
   address is not searched, the name is. Search for one part of the name, because a profile made from a form is

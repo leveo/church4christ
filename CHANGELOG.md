@@ -22,7 +22,7 @@ People who were told that the church needs to review their request can sign up a
 
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
   phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
-  was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  was not added, keeps what was typed, and lists what to do.
   The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
   A phone number without a country code, and adding by email or phone under **All campuses**, no longer end in an error page.
   If the profile was deleted in the meantime, adding or approving somebody says that nobody was added, and
@@ -77,8 +77,7 @@ People who were told that the church needs to review their request can sign up a
   annual statements of both campuses. Statements queued under All campuses went out for the main campus only, so
   a donor of another campus could get none, or one with a wrong amount. Making a fund the default removed the
   default of every other campus. Recording a gift, changing funds, and statements now ask for one campus first, and
-  the server refuses the change without one. A gift always takes the campus of its fund. A page left open for another
-  campus can no longer rename that campus's fund. Two related faults are fixed: an online gift made under All
+  the server refuses the change without one. A gift always takes the campus of its fund. A fund is now changed only in its own campus. Two related faults are fixed: an online gift made under All
   campuses to a fund of another campus was paid but not recorded, and pledges entered or edited there were stored
   under the main campus. A payment from Stripe now always takes the campus of its fund, also when Stripe names another
   one. With several campuses, the link in a statement email now names the campus the statement is for. The give page
