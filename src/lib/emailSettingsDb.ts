@@ -6,6 +6,7 @@
 // per-locale email_templates table (migration 0002).
 
 import type { AppDb } from './appDb';
+import { readableDetail } from './emailLogDetail';
 import { fallbackChain } from './locales';
 
 export type RuleKey = 'remind7' | 'remind3' | 'digestAM';
@@ -99,13 +100,13 @@ export async function countRecentEmails(db: AppDb): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** Most recent send-log rows, newest first. */
+/** Most recent send-log rows, newest first. A refused email shows the mail service's code. */
 export async function listEmailLog(db: AppDb, limit = 50): Promise<EmailLogRow[]> {
   const { results } = await db
     .prepare(`SELECT id, to_email, to_name, kind, detail, status, created_at FROM email_log ORDER BY created_at DESC, id DESC LIMIT ?`)
     .bind(limit)
     .all<EmailLogRow>();
-  return results;
+  return results.map((row) => ({ ...row, detail: readableDetail(row.detail) }));
 }
 
 /** Direct email_log insert (lib/email.ts logs its own sends; this is for tests/tools). */

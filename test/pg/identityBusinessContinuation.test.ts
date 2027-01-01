@@ -245,7 +245,7 @@ describe.skipIf(!hasPg)('identity business continuation claims (PostgreSQL)', ()
       const second: AppDb = {
         prepare: (text) => db.prepare(text),
         batch: async (statements) => {
-          if ((statements[0] as unknown as { sqlText: string }).sqlText.includes('INSERT INTO people') && ++accountBatches === 1) {
+          if ((statements as unknown as { sqlText: string }[]).some(({ sqlText }) => sqlText.includes('INSERT INTO people')) && ++accountBatches === 1) {
             if (interloper === 'another guest') first = await complete(db, 0);
             else await sql.unsafe("INSERT INTO people(display_name,email) VALUES('PG Race Newcomer',$1)", [`pg-newcomer-${intents[1]}@example.test`]);
           }

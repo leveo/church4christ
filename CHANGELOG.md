@@ -10,6 +10,31 @@ than published to npm.
 
 ## [Unreleased]
 
+### Changed
+
+- **Account emails and their log entries follow one path on D1 and Supabase.** Sign-in, verification and recovery
+  emails appear in the email log. Recovery notices go out while they are
+  current: request and waiting-period notices while the request is open, the completion notice for seven days after
+  the approval. A recovery notice or background delivery that fails has its own line in the Worker log, without an
+  address. Operator impact: no database migration and no new setting. See
+  [the feature page](docs/features/member-identity.md#recovery-notices).
+- **The waiting period of an account recovery counts from the sending of the notice.** The second approval is possible once
+  the waiting period is over for every earlier verified email address, counted from the moment its notice with the block
+  link was sent. An address stops counting only when the mail service says for more than a day that it refuses this address,
+  while other email of the site goes out, and not before 48 hours after the first approval. The case page shows the time, or
+  says that a notice is still waiting, what to do about a refused address, that no attempt is left, or that the request has ended.
+  Operator impact: recoveries need a working mail service; keep Cloudflare's setting **Drop suppressed recipients** off for the sending
+  domain; open requests follow the same rule. The new text on the case page was translated with AI help in the ten languages other
+  than English and Chinese. See [the rule](docs/features/member-identity.md#waiting-period-between-the-two-approvals)
+  and the [upgrade notes](docs/upgrade.md#account-recoveries-and-serving-slots).
+- **A recovery request that has ended releases its new address** for a sign-up, a change of email or a new request. It is
+  marked as expired, leaves the recovery queue and gets an entry in the audit history. Operator impact: none.
+- **A serving slot takes as many people as it needs,** also when several take it at the same moment, a leader assigns
+  somebody, or a volunteer accepts again after declining; that volunteer is told when the place is taken. To schedule more people, a leader
+  raises the number of people needed. On D1 and Supabase. Operator impact: none.
+- **Email problems in the Worker log name the kind or the reason, not the address.** The email log records
+  the recipient and, for a failed email, the code of the mail service. Operator impact: none.
+
 ### Fixed
 
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or

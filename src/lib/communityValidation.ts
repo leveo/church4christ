@@ -1,4 +1,5 @@
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { campusIdForDatabase } from './campusScope';
 import { t } from './i18n';
 import type { Locale } from './locales';
@@ -9,7 +10,7 @@ export class CommunityInputError extends Error {}
 /** What a community admin page shows for a failed action; unexpected errors are only logged. */
 export function communityActionError(error: unknown, lang: Locale): string {
   if (error instanceof CommunityInputError) return error.message;
-  console.error('community admin action failed', error);
+  console.error('community admin action failed', errorText(error));
   return t(lang, 'admin.builder.err.saveFailed');
 }
 

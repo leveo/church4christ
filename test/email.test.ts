@@ -5,6 +5,7 @@
 import { EmailMessage } from 'cloudflare:email';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppDb } from '../src/lib/appDb';
 import { buildMime, sendEmail } from '../src/lib/email';
 import { sendIdentityStepUpOtp } from '../src/lib/identityNotify';
 
@@ -199,11 +200,40 @@ describe('message headers', () => {
   });
 });
 
+describe('problems in the Worker log', () => {
+  const address = 'someone@example.test';
+  async function logged(send: () => Promise<void>, db: AppDb = env.DB): Promise<string> {
+    vi.stubEnv('DEV', false);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await sendEmail({ EMAIL: { send } as unknown as SendEmail, EMAIL_FROM: base.to }, db, { ...base, to: address, kind: 'log', brand: false });
+      expect(errors.mock.calls.flat().every((part) => typeof part === 'string')).toBe(true);
+      return errors.mock.calls.flat().join(' ');
+    } finally {
+      errors.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  }
+
+  it('gives the reason of a refused message without an address', async () => {
+    const line = await logged(async () => {
+      throw Object.assign(new Error(`email to <${address}> not allowed; use 其他@example.test`), { code: 'E_RECIPIENT_NOT_ALLOWED' });
+    });
+    expect(line).toBe('email send failed E_RECIPIENT_NOT_ALLOWED email to <[address]> not allowed; use [address]');
+  });
+
+  it('gives the reason of a failed log entry without its details', async () => {
+    const failing = { prepare: () => { throw Object.assign(new Error('value too long'), { detail: `Failing row contains (${address})` }); } };
+    expect(await logged(async () => {}, failing as unknown as AppDb)).toBe('email log write failed Error value too long');
+  });
+});
+
 describe('sendEmail with no sender configured', () => {
   it('returns false, logs failed, and never throws', async () => {
     const noSender = { EMAIL_DEV_LOG: undefined, EMAIL: undefined, EMAIL_FROM: undefined };
     const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await sendEmail(noSender, env.DB, { ...base, kind: 'nosender' })).toBe(false);
+    expect(spy.mock.calls).toEqual([['[email] no sender configured; dropped mail kind=nosender']]);
     spy.mockRestore();
 
     const row = await env.DB.prepare(`SELECT status FROM email_log WHERE kind = 'nosender'`).first<{
