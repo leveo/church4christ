@@ -94,6 +94,15 @@ describe('queries per page', () => {
     expect(siteReads(my)).toHaveLength(1);
   });
 
+  it('the choice for links in emails is read only when such a link would be refused', async () => {
+    const rule = (r: MeasuredRequest) => r.queries.filter((q) => q.includes('campus.email_links'));
+    await env.DB.prepare("INSERT INTO campuses (id, slug, name) VALUES (9003, 'west-count', 'West')").run();
+    for (const [path, headers] of [['/en/', {}], ['/en/signin?campus=west-count', {}], ['/en/signin?campus=north-count', { cookie: member }], ['/en/my', { cookie: member }], ['/en/signin?campus=west-count', { cookie: admin }]] as const) {
+      expect(rule(await measure(path, headers)), path).toEqual([]);
+    }
+    expect(rule(await measure('/en/signin?campus=west-count', { cookie: member }))).toHaveLength(1);
+  });
+
   it('a setting saved by an admin shows on the very next request', async () => {
     const north = { cookie: 'c4c_campus=north-count' };
     expect((await measure('/en/about', north)).body).toContain('North Chapel');

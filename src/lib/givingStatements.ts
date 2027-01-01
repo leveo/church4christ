@@ -7,6 +7,7 @@
 // involved. Supabase-only (the giving tables do not exist on D1).
 import type { AppDb } from './appDb';
 import { scopeDatabase } from './campusScope';
+import { linkCampus, withCampus } from './linkCampus';
 import { recordGivingAudit } from './givingAudit';
 import { listStatementRecipients, statementTotals } from './givingDb';
 import type { EmailEnv } from './email';
@@ -192,11 +193,7 @@ async function deliver(
   // The page shows one campus: the one the donor's browser remembers, or their first; a super
   // administrator sees all at once. So the link names the campus this statement is for,
   // unless the church has no other, active or closed.
-  const slug = await rawDb.prepare(
-    'SELECT slug FROM campuses c WHERE c.id = ?1 AND EXISTS (SELECT 1 FROM campuses o WHERE o.id <> ?1)',
-  ).bind(row.campus_id).first<string>('slug');
-  const which = slug ? `?campus=${encodeURIComponent(slug)}` : '';
-  const link = `${env.APP_ORIGIN.replace(/\/+$/, '')}/${lang}/my/giving/statement/${row.year}${which}`;
+  const link = withCampus(`${env.APP_ORIGIN.replace(/\/+$/, '')}/${lang}/my/giving/statement/${row.year}`, await linkCampus(rawDb, row.campus_id));
   const built = bilingualEmail({
     subjectKey: 'giving.statementEmail.subject',
     bodyKey: 'giving.statementEmail.body',

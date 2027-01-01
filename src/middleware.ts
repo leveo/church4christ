@@ -40,11 +40,14 @@ import { assertRowLockSupport } from './lib/appDb';
 import { openDb, type DbEnv } from './lib/dbProvider';
 import {
   CAMPUS_COOKIE,
+  listCampusesForUser,
   narrowCampusModules,
   resolveCampusContext,
 } from './lib/campusDb';
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
+import { getCampusLinkRule, refusedCampus } from './lib/campusLinkRule';
+import { isCampusExit, signedOutCampus, withCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
   carryPageCampus,
@@ -393,6 +396,35 @@ const handleRequest = (async (context, next) => {
     const requestedCampus = linkedCampus ?? rememberedCampus ?? null;
     const campusActor = person ? { personId: person.id, isMasterAdmin: person.isSuperAdmin } : null;
     let campusContext = await resolveCampusContext(db, requestedCampus, campusActor);
+    // A link in an email works in every browser. Where the remembered campus or the signed-in
+    // person would be refused, it opens as for somebody signed out. The cookies stay as they are.
+    // A church can choose to refuse the links that name their campus; that page says how to go on.
+    const refused = async (who: SessionPerson, texts: 'campusLink' | 'campusRefused'): Promise<Response> => {
+      const own = await listCampusesForUser(db, who.id, who.isSuperAdmin);
+      const language = locale ? context.locals.locale : who.lang ?? context.locals.locale;
+      return finish(refusedCampus(context.request, language, own.filter(({ active }) => active === 1), texts));
+    };
+    const signedOut = campusContext ? null : signedOutCampus(rest, linkedCampus);
+    if (signedOut) {
+      campusContext = await resolveCampusContext(db, signedOut.slug, null);
+      if (campusContext) {
+        if (person && !signedOut.always && await getCampusLinkRule(db) === 'refuse') {
+          return await refused(person, 'campusLink');
+        }
+        person = null;
+        context.locals.assurance = null;
+      }
+    }
+    // Nobody may be held by a remembered campus that is refused: signing out and choosing another
+    // campus work without it, and signing out also for a person who belongs to no open campus.
+    if (!campusContext && isCampusExit(pathname, context.request.method)) {
+      campusContext = await resolveCampusContext(db, null, campusActor);
+      if (!campusContext && person && pathname.startsWith('/signout')) {
+        campusContext = await resolveCampusContext(db, null, null);
+        person = null;
+        context.locals.assurance = null;
+      }
+    }
     // A remembered campus can be switched off later, and `all` outlives the session of the
     // master admin who chose it. Forget it when a page opens and choose again as if none
     // was remembered. A link that names a campus, a change
@@ -435,6 +467,8 @@ const handleRequest = (async (context, next) => {
       if (outdated) return await campusChanged();
     }
     if (!campusContext) {
+      // Without a campus in the address the next page would be refused too, so offer the ways out.
+      if (person && linkedCampus === null) return await refused(person, 'campusRefused');
       return finish(person ? forbidden(context.locals.locale) : opaqueNotFound());
     }
     if (person) {
@@ -504,7 +538,8 @@ const handleRequest = (async (context, next) => {
     if (!canAccess(cls, context.locals.user)) {
       if (!context.locals.user && context.request.method === 'GET') {
         const nextPath = encodeURIComponent(pathname + context.url.search);
-        const redirect = context.redirect(`/${context.locals.locale}/signin?next=${nextPath}`, 303);
+        // Signing in works only in the person's own campus, so a link that names one keeps it.
+        const redirect = context.redirect(withCampus(`/${context.locals.locale}/signin?next=${nextPath}`, linkedCampus), 303);
         applySecurityHeaders(redirect.headers);
         return finish(redirect);
       }

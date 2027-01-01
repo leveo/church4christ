@@ -51,7 +51,7 @@ export function sentPageCampus(url: URL): string | null {
   return values.length === 0 ? null : values.length === 1 ? values[0] : '';
 }
 
-const escapeHtml = (value: string): string =>
+export const escapeHtml = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /**

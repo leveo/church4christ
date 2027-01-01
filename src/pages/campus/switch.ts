@@ -1,8 +1,6 @@
 import type { APIRoute } from 'astro';
-import { CAMPUS_COOKIE, resolveCampusContext } from '../../lib/campusDb';
+import { rememberCampus, resolveCampusContext } from '../../lib/campusDb';
 import { readFormData } from '../../lib/http';
-
-const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 function safeNext(value: FormDataEntryValue | null, requestUrl: string): string {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return '/';
@@ -33,12 +31,6 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
   if (!context) return new Response(actor ? 'Forbidden' : 'Not Found', { status: actor ? 403 : 404 });
 
   const value = context.mode === 'all' ? 'all' : context.campus!.slug;
-  cookies.set(CAMPUS_COOKIE, value, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: ONE_YEAR_SECONDS,
-    secure: new URL(request.url).protocol === 'https:',
-  });
+  rememberCampus(cookies, value, request.url);
   return redirect(safeNext(form.get('next'), request.url), 303);
 };

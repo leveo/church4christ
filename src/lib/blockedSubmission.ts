@@ -1,22 +1,32 @@
 import { loadDict, t } from './i18n';
-import { localeMeta, localePath, pathWithoutLocale, pickLocaleFromHeader } from './locales';
+import { localeMeta, localePath, pathWithoutLocale, pickLocaleFromHeader, type Locale } from './locales';
 import type { LocaleSettings } from './localeSettings';
 import { applySecurityHeaders } from './securityHeaders';
+
+/** A refusal: a small page for a browser, one word for a script, a calendar program or a server. */
+export function refusalPage(request: Request, locale: Locale, title: string, html: string): Response {
+  const page = request.headers.get('accept')?.includes('text/html');
+  const res = new Response(page ? `<!doctype html>
+<html lang="${localeMeta(locale).bcp47}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>${title}</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 4rem auto; padding: 0 1rem; text-align: center;"> <!-- /* tokens-ok */ same minimal page as forbidden() in the middleware -->
+<h1>${title}</h1>${html}
+</body></html>` : 'Forbidden', {
+    status: 403,
+    headers: { 'content-type': `${page ? 'text/html' : 'text/plain'}; charset=utf-8`, 'cache-control': 'no-store' },
+  });
+  applySecurityHeaders(res.headers);
+  // The address may hold a link that still works; the page's own links and forms must not pass it on.
+  res.headers.set('referrer-policy', 'strict-origin');
+  return res;
+}
 
 /**
  * The answer to a change that a same-origin check refused: nothing was saved. A browser that
  * opens a page gets one that says so and what to do; a script or a server gets one word.
  */
 export async function blockedSubmission(request: Request, { enabled, default: siteDefault }: LocaleSettings): Promise<Response> {
-  const respond = (body: string, type: string) => {
-    const res = new Response(body, { status: 403, headers: { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' } });
-    applySecurityHeaders(res.headers);
-    // The address may hold a link that still works; the page's own link must not pass it on.
-    res.headers.set('referrer-policy', 'strict-origin');
-    return res;
-  };
-  if (!request.headers.get('accept')?.includes('text/html')) return respond('Forbidden', 'text/plain');
-
   const { pathname } = new URL(request.url);
   const { locale: asked } = pathWithoutLocale(pathname);
   const locale = asked && enabled.includes(asked) ? asked
@@ -25,14 +35,7 @@ export async function blockedSubmission(request: Request, { enabled, default: si
   const [href, label] = pathname.startsWith('/auth/')
     ? [localePath(locale, '/signin'), t(locale, 'auth.error.retry')]
     : [`/${locale}/`, t(locale, 'site.name')];
-  const title = t(locale, 'requestBlocked.title');
-  return respond(`<!doctype html>
-<html lang="${localeMeta(locale).bcp47}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>${title}</title></head>
-<body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 4rem auto; padding: 0 1rem; text-align: center;"> <!-- /* tokens-ok */ same minimal page as forbidden() in the middleware -->
-<h1>${title}</h1><p>${t(locale, 'requestBlocked.body')}</p><p><a href="${href}">${label}</a></p>
-</body></html>`, 'text/html');
+  return refusalPage(request, locale, t(locale, 'requestBlocked.title'), `<p>${t(locale, 'requestBlocked.body')}</p><p><a href="${href}">${label}</a></p>`);
 }
 
 /**
