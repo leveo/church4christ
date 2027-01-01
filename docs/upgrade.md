@@ -1123,33 +1123,37 @@ the minimum. On a day without a children's program:
 1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
 2. **If you use Giving,** let queued annual statements finish first; see
    [Giving](#giving-pledges-and-mission-trips-under-all-campuses).
-3. **Get the 1.9.3 source** and run `npm ci`.
-4. **Apply the migration before you deploy.** First check that the command will reach the right database, as in
+3. **Check your mail service:** in Cloudflare, **Drop suppressed recipients** must be off for your sending domain, as it
+   is by default; see [Account recoveries](#account-recoveries-and-serving-slots).
+4. **Get the 1.9.3 source** and run `npm ci`.
+5. **Apply the migration before you deploy.** First check that the command will reach the right database, as in
    [section 4](#4-apply-the-reviewed-production-upgrade). It applies every file your database does not have yet, in the
    right order:
    - Cloudflare D1: `npm run db:migrate:remote` applies `0060_signup_email_guard.sql`. Check that the command lists it:
      the setup doctor does not notice a missing migration on D1.
    - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
      `0054_signup_email_guard.sql`.
-5. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site,
+6. **Ask staff to save their open work, then deploy** with `npm run deploy`, which also builds the site,
    then run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are left.
    The update is fine if it lists no errors and no warnings.
-6. **Reload** every open staff page.
-7. **Try it:** sign up with an email address that the church does not have yet.
-8. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows). It works
+7. **Reload** every open staff page.
+8. **Try it:** sign up with an email address that the church does not have yet.
+9. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows). It works
    if the church has not entered their address itself.
-9. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
-   **Invite to serve** for suggested volunteers. Tell group leaders about the
-   [new people search](features/groups.md#how-your-team-uses-it).
-10. **Only with several campuses:** check and correct the records of
+10. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
+    **Invite to serve** for suggested volunteers. Tell group leaders about the
+    [new people search](features/groups.md#how-your-team-uses-it).
+11. **Only with several campuses:** check and correct the records of
     [groups](#members-and-events-of-groups-in-another-campus) and of
     [giving, pledges and mission trips](#giving-pledges-and-mission-trips-under-all-campuses).
-11. **Only on Supabase:** read the [corrected backup advice](#backup-and-restore-advice-on-supabase) once.
-12. **Only if you use the Planning Center synchronization:** look at the
+12. **Only on Supabase:** read the [corrected backup advice](#backup-and-restore-advice-on-supabase) once.
+13. **Only if you use the Planning Center synchronization:** look at the
     [connection](#planning-center-synchronization) some hours later.
+14. **Look at open account recoveries** under **People → Recovery queue**, as a super administrator; see
+    [Account recoveries](#account-recoveries-and-serving-slots).
 
-**Going back to 1.9.2.** If you use the Planning Center synchronization, [pause the connection](#planning-center-synchronization)
-first. Deploy the 1.9.2 code and leave the migration in place. Nothing is lost, and records that you corrected
+**Going back to 1.9.2.** First read [what this means for open account recoveries](#account-recoveries-and-serving-slots).
+If you use the Planning Center synchronization, [pause the connection](#planning-center-synchronization) first. Deploy the 1.9.2 code and leave the migration in place. Nothing is lost, and records that you corrected
 stay corrected. But the older code again stores some new records in the main campus: those made under **All campuses**, and, for
 groups of another campus, people added by email or phone and the event dates that are added automatically. Check the records
 again after you return to 1.9.3. New people may also get the review message again, a group page may again say **Saved**
@@ -1491,3 +1495,21 @@ import plugin. This part needs no database migration, binding, or secret.
   other person even when nothing changes. Resume the connection once a later version is installed again. Then check in
   Planning Center that the webhook subscription is still active: a paused connection answers "not found" (404), and
   Planning Center may switch the subscription off.
+
+### Account recoveries and serving slots
+
+This part needs no database migration and no new setting.
+
+- **Before the upgrade,** check in Cloudflare that **Drop suppressed recipients** is off for your sending domain, as it is by
+  default. With it, a notice that Cloudflare drops counts as sent.
+- **Open account recoveries** follow the [rule for the waiting period](features/member-identity.md#waiting-period-between-the-two-approvals)
+  from the upgrade on. Open the case page: it shows when the second approval is possible, or what is missing. Answers of the mail
+  service from before the upgrade do not count, so for an address that Cloudflare refuses, a new request may be needed.
+- **On Supabase,** the notices of account recoveries were not sent before. For open requests they go out in the first hourly job
+  after the upgrade, also if the first approval was given earlier. The waiting period then counts from that email.
+- **Ended recovery requests** leave the recovery queue in the first hourly job after the upgrade and get an entry in the audit history.
+- **Serving slots.** To schedule more people than a slot needs, first raise its number of people needed. A slot that
+  already holds more people keeps them.
+- **Going back to 1.9.2.** Complete open recovery requests before, or leave them without a further approval until a later version is
+  installed again; a request ends after seven days. 1.9.2 counts the waiting period from the first approval and, on Supabase, does
+  not send the notices. Requests that 1.9.3 marked as expired stay expired.

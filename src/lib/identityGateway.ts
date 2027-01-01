@@ -1,5 +1,6 @@
 import type { AppDb } from './appDb';
 import { upsertContactPoint } from './identityDb';
+import { expireEndedRecoveries } from './identityRecoveryExpiry';
 import { hasIdentityControlCharacters, normalizeEmail, normalizeName, normalizePhone, type PhoneNormalizationOptions } from './identityNormalize';
 import {
   assertIdentitySourcePolicy,
@@ -432,6 +433,7 @@ export async function createProvisionalPersonForObservation(db: AppDb, env: Iden
       db.prepare(`INSERT INTO people(id,display_name,email,role,active,home_campus_id,membership_status,identity_state,auth_disabled_at,provisional_source)
         VALUES(?1,?2,?3,'member',0,?4,'visitor','provisional',datetime('now'),?5)`)
         .bind(personId, displayName, syntheticEmail, input.campusId, source.source),
+      ...contacts.flatMap((contact) => expireEndedRecoveries(db, new Date().toISOString().slice(0, 19).replace('T', ' '), contact.id)),
       ...contacts.map((contact) => db.prepare(`INSERT INTO person_contact_links(person_id,contact_point_id,kind,source,is_primary,notification_enabled)
         VALUES(?1,?2,?3,'source_notification',0,1)`).bind(personId, contact.id, contact.kind)),
       db.prepare(`UPDATE identity_source_records SET provisional_person_id=?1,updated_at=datetime('now')

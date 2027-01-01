@@ -2,7 +2,7 @@
 
 Church4Christ `v1.9.3` is a maintainer-created source checkpoint for operators who need a
 reviewed revision of 1.9 in which a new person can finish signing up without a check by staff, group, giving and
-mission records stay in their own campus, and some pages show fewer contact details. Version `v1.0.0`
+mission records stay in their own campus, account recoveries wait for their notice, and some pages show fewer contact details. Version `v1.0.0`
 remains the historical initial open-source checkpoint. Neither version makes the private package publishable, promises
 managed upgrades, or removes the need to test custom implementations.
 

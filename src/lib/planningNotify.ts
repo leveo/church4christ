@@ -3,6 +3,7 @@
 // best-effort per recipient. notified_at / reminded_at on planning_session_people
 // make each notice idempotent: a person is told once per state, never twice.
 import type { AppDb } from './appDb';
+import { errorText } from './errorText';
 import { getBackend, type DbEnv } from './dbProvider';
 import { sendEmail, type EmailEnv } from './email';
 import { getEffectiveCampusModules } from './campusDb';
@@ -84,12 +85,12 @@ export async function notifySession(
       try {
         if (await sendOne(env, db, session, event, person, kind, sms)) sent++;
       } catch (e) {
-        console.error(`planning ${kind} notice failed for person ${person.person_id}`, e);
+        console.error(`planning ${kind} notice failed for person ${person.person_id}`, errorText(e));
       }
     }
     return sent;
   } catch (e) {
-    console.error(`planning ${kind} notice failed for session ${sessionId}`, e);
+    console.error(`planning ${kind} notice failed for session ${sessionId}`, errorText(e));
     return 0;
   }
 }
@@ -198,7 +199,7 @@ async function planningSmsSettings(env: EmailEnv, db: AppDb, notice: SmsNotice):
     if (!settings.notices[notice] || !smsReady(settings, smsSecretsFrom(env))) return null;
     return { settings, brand: await getMessageBrand(db) };
   } catch (e) {
-    console.error('planning sms settings unreadable', e);
+    console.error('planning sms settings unreadable', errorText(e));
     return null;
   }
 }
