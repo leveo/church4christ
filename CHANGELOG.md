@@ -13,7 +13,7 @@ than published to npm.
 ## [1.9.3] - 2026-12-31
 
 Upgrading from 1.9.2: see [Upgrading 1.9.2 to 1.9.3](docs/upgrade.md#upgrading-192-to-193).
-**Every church should update soon:** sign-up, group and newcomer records work better, and several pages show fewer contact
+**Every church should update soon:** sign-up, group and newcomer records work better, and some pages show fewer contact
 details. There is one new database migration, D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql`; apply
 it before you deploy. Churches with several campuses should then check their records for groups, giving, pledges and mission trips.
 People who were told that the church needs to review their request can sign up again.

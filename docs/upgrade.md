@@ -247,8 +247,8 @@ migration after it is merged into `main` or applied to a persistent, shared, or 
 installation. Before merge, applying a proposed migration only to disposable local or CI
 databases does not create a permanent freeze boundary: reset or rebuild those databases while
 the migration remains under review. Merge to `main` freezes the file even if no production
-deployment has used it. Files `0001` through `0016` in `migrations/` and
-`migrations-supabase/` are the frozen current `main` baseline. In particular, do not rewrite
+deployment has used it. [CONTRIBUTING.md](../CONTRIBUTING.md) lists the
+frozen files. In particular, do not rewrite
 D1's `d1_migrations` table or the Supabase runner's `_migrations` table. Investigate a mismatch
 and add a new numbered forward migration when correction is needed.
 
@@ -1113,7 +1113,7 @@ with the normal migrate command, even if they already ran a later number.
 
 ## Upgrading 1.9.2 to 1.9.3
 
-**Every church should update soon.** Sign-up, group and newcomer records work better, and several pages show fewer
+**Every church should update soon.** Sign-up, group and newcomer records work better, and some pages show fewer
 contact details.
 
 Version 1.9.3 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
@@ -1135,7 +1135,8 @@ the minimum. On a day without a children's program:
    The update is fine if it lists no errors and no warnings.
 6. **Reload** every open staff page.
 7. **Try it:** sign up with an email address that the church does not have yet.
-8. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows).
+8. **Tell people who got the review message** to [sign up again](#sign-up-and-people-the-church-already-knows). It works
+   if the church has not entered their address itself.
 9. **Ask group leaders** to check their member lists for people they added by email or phone, and tell team leaders to use
    **Invite to serve** for suggested volunteers.
 10. **Only with several campuses:** check and correct the records of
@@ -1144,8 +1145,10 @@ the minimum. On a day without a children's program:
 11. **Only on Supabase:** read the [corrected backup advice](#backup-and-restore-advice-on-supabase) once.
 
 **Going back to 1.9.2.** Deploy the 1.9.2 code and leave the migration in place. Nothing is lost, and records that you corrected
-stay corrected. The older code stores new records under **All campuses** in the main campus again, and new people may
-get the review message again.
+stay corrected. But the older code again stores some new records in the main campus: those made under **All campuses**, and, for
+groups of another campus, people added by email or phone and the event dates that are added automatically. Check the records
+again after you return to 1.9.3. New people may also get the review message again, a group page may again say **Saved**
+when nobody was added, and team leaders see contact details as in 1.9.2.
 
 From a version older than 1.9.2, also read the section for each version after yours.
 
