@@ -83,6 +83,9 @@ describe('savePerson — create', () => {
   it('routes an existing contact-point collision to review and creates no person', async () => {
     await env.DB.prepare(`INSERT INTO contact_points(kind, normalized_value, display_value)
       VALUES('email','shared@example.com','shared@example.com')`).run();
+    const other = idOf(await savePerson(env.DB, input({ email: 'reachable@example.com' }), 'x'));
+    await env.DB.prepare(`INSERT INTO person_contact_links(person_id,contact_point_id,kind,source,notification_enabled)
+      SELECT ?1,id,'email','source_notification',1 FROM contact_points WHERE normalized_value='shared@example.com'`).bind(other).run();
     const result = await savePerson(env.DB, input({ email: 'shared@example.com', displayName: 'Not Yet Known' }), 'x');
     expect(result).toEqual({ ok: false, code: 'identity_review_required', errors: { email: 'errors.identityReviewRequired' } });
     expect(await env.DB.prepare(`SELECT COUNT(*) n FROM people WHERE display_name='Not Yet Known'`).first()).toEqual({ n: 0 });

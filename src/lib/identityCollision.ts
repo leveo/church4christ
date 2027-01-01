@@ -6,6 +6,37 @@ type IdentifierRow = { id: number; identifier: string; display_value?: string };
 // Every page is one query of the request, and D1 Free allows 50. A check reads the whole directory.
 const PAGE_SIZE = 5_000;
 
+// An address is in use when a person, a household or an account has it, or had it: a link counts also when it has
+// ended. A sign-up that was not finished stores the address too, but gives it to nobody.
+const CONTACT_IN_USE = `(EXISTS (SELECT 1 FROM person_contact_links l WHERE l.contact_point_id=c.id)
+    OR EXISTS (SELECT 1 FROM household_contact_links h WHERE h.contact_point_id=c.id)
+    OR EXISTS (SELECT 1 FROM verified_contact_owners o WHERE o.contact_point_id=c.id))`;
+
+/**
+ * Stores the address of a person that staff add. It leaves an address that nobody uses as it is. For one in use,
+ * the plain insert meets the unique index and rolls the whole batch back, also when the link appeared after the
+ * collision check.
+ */
+export function staffContactPointStatement(db: AppDb, input: { normalized: string; display: string }): AppStatement {
+  return db.prepare(`INSERT INTO contact_points(kind,normalized_value,display_value)
+    SELECT 'email',?1,?2 WHERE NOT EXISTS (
+      SELECT 1 FROM contact_points c WHERE c.kind='email' AND c.normalized_value=?1 AND NOT ${CONTACT_IN_USE})`)
+    .bind(input.normalized, input.display);
+}
+
+/**
+ * Repeats that check directly before the new link, when another request may still have been saving a link to the
+ * address. In PostgreSQL every link takes this lock itself (0031), so taking it one statement earlier changes no order
+ * of locks. Keep the first check before the insert into people: a second import of the same file then waits there and
+ * holds no lock for a person, whose id can be the same number as that of a contact. D1 runs one batch at a time and needs neither.
+ */
+export function staffContactRecheckStatements(db: AppDb, input: { normalized: string; display: string }): AppStatement[] {
+  return db.supportsRowLocks ? [
+    db.prepare(`SELECT pg_advisory_xact_lock(id) FROM contact_points WHERE kind='email' AND normalized_value=?1`).bind(input.normalized),
+    staffContactPointStatement(db, input),
+  ] : [];
+}
+
 function comparisonForm(value: string): string {
   return value.trim().normalize('NFC').toLocaleLowerCase('und');
 }
@@ -77,8 +108,8 @@ export async function emailIdentityCollisionMask(
   if (remaining.size === 0) return collisions;
   await scanRows(
     db,
-    "SELECT id, normalized_value AS identifier, display_value FROM contact_points WHERE kind = 'email' ORDER BY id LIMIT 5000",
-    "SELECT id, normalized_value AS identifier, display_value FROM contact_points WHERE kind = 'email' AND id > ? ORDER BY id LIMIT 5000",
+    `SELECT id, normalized_value AS identifier, display_value FROM contact_points c WHERE kind = 'email' AND ${CONTACT_IN_USE} ORDER BY id LIMIT 5000`,
+    `SELECT id, normalized_value AS identifier, display_value FROM contact_points c WHERE kind = 'email' AND id > ? AND ${CONTACT_IN_USE} ORDER BY id LIMIT 5000`,
     remaining,
     collisions,
   );
