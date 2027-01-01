@@ -727,8 +727,8 @@ export async function updateRegistrationSelf(
         stmts.push(
           db
             .prepare(
-              `INSERT INTO reg_attendee_answers (attendee_id, question_id, value)
-               SELECT a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')}
+              `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+               SELECT r.campus_id, a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')}
                FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id
                WHERE a.id = ?1 AND a.registration_id = ?2 AND a.status = 'active' AND r.${open}
                ON CONFLICT DO NOTHING`,
@@ -744,8 +744,8 @@ export async function updateRegistrationSelf(
       stmts.push(
         db
           .prepare(
-            `INSERT INTO reg_answers (registration_id, question_id, value)
-             SELECT r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND r.${open}
+            `INSERT INTO reg_answers (campus_id, registration_id, question_id, value)
+             SELECT r.campus_id, r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND r.${open}
              ON CONFLICT DO NOTHING`,
           )
           .bind(id, questionId, value),

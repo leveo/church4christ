@@ -1693,41 +1693,47 @@ higher than the number of people in the list, and a guest who got an account doe
 **Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
 registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
 of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place, payment or link. It sends no email,
-and running it again changes nothing:
+and running it again changes nothing. The registrations themselves come last, so the list stays as it is until everything that belongs to them is corrected.
+**If the correction stops before its end, run all of it again.**
 
-```sql
--- correct-registration-campus
-UPDATE registrations SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id)
-WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id);
-UPDATE reg_attendees SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_attendees.registration_id)
-WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_attendees.registration_id);
-UPDATE reg_answers SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_answers.registration_id)
-WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_answers.registration_id);
-UPDATE reg_activity SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_activity.registration_id)
-WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_activity.registration_id);
-UPDATE reg_outbox SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = reg_outbox.registration_id)
-WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = reg_outbox.registration_id);
-UPDATE reg_attendee_answers SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_answers.attendee_id)
-WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_answers.attendee_id);
-UPDATE reg_attendee_tags SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_tags.attendee_id)
-WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_attendee_tags.attendee_id);
-UPDATE reg_checkins SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_checkins.attendee_id)
-WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_checkins.attendee_id);
-UPDATE reg_group_members SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_group_members.attendee_id)
-WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_group_members.attendee_id);
-UPDATE reg_table_seats SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_table_seats.attendee_id)
-WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_table_seats.attendee_id);
-UPDATE reg_room_assignments SET campus_id = (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_room_assignments.attendee_id)
-WHERE campus_id <> (SELECT a.campus_id FROM reg_attendees a WHERE a.id = reg_room_assignments.attendee_id);
-```
-
-On PostgreSQL, run this one too. It belongs to paid registrations:
+On PostgreSQL, start with these lines. They open a transaction, so that either everything is corrected or nothing, and correct what belongs to paid registrations:
 
 ```sql
 -- correct-registration-payment-campus
-UPDATE church_private.stripe_checkout_requests SET campus_id = (SELECT r.campus_id FROM registrations r WHERE r.id = registration_id)
-WHERE campus_id <> (SELECT r.campus_id FROM registrations r WHERE r.id = registration_id);
+BEGIN;
+UPDATE church_private.stripe_checkout_requests SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = registration_id);
 ```
+
+On D1 and PostgreSQL:
+
+```sql
+-- correct-registration-campus
+UPDATE reg_attendee_answers SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_answers.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_answers.attendee_id);
+UPDATE reg_attendee_tags SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_tags.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_tags.attendee_id);
+UPDATE reg_checkins SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_checkins.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_checkins.attendee_id);
+UPDATE reg_group_members SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_group_members.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_group_members.attendee_id);
+UPDATE reg_table_seats SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_table_seats.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_table_seats.attendee_id);
+UPDATE reg_room_assignments SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_room_assignments.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_room_assignments.attendee_id);
+UPDATE reg_attendees SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_attendees.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_attendees.registration_id);
+UPDATE reg_answers SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_answers.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_answers.registration_id);
+UPDATE reg_activity SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_activity.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_activity.registration_id);
+UPDATE reg_outbox SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_outbox.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_outbox.registration_id);
+UPDATE registrations SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id);
+```
+
+On PostgreSQL, finish with `COMMIT;`.
 
 Run the query above again: it returns nothing. Then select the campus of the event and open its list. Private links in emails from
 before the upgrade name the main campus, and no longer open after the correction. Send these people a new one with **Resend confirmation** in the

@@ -8,7 +8,7 @@ vi.mock('../src/lib/email', async () => (await import('./shared/regMail')).mockE
 
 import { scopeDatabase } from '../src/lib/campusScope';
 import { createRegistration, saveEvent } from '../src/lib/regDb';
-import { findRegistrationByToken } from '../src/lib/regManage';
+import { findRegistrationByToken, updateRegistrationSelf } from '../src/lib/regManage';
 import { performManageAction } from '../src/lib/regManageApi';
 import { sendConfirmation } from '../src/lib/regNotify';
 import { createManageHandler } from '../src/pages/api/register/manage';
@@ -58,6 +58,23 @@ describe('registration links on a second campus', () => {
     expect(ok.status).toBe(200);
     expect(ok.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect((await get(main())).status).toBe(404);
+  });
+
+  it('keeps the changed answers in the campus of the registration, whatever campus is selected', async () => {
+    const event = await saveEvent(north(), { title_en: 'North Dinner', starts_at: ts(10 * 86_400_000), active: 1 });
+    await env.DB.prepare(`INSERT INTO reg_questions (campus_id, event_id, type, required, sort, scope) VALUES (2, ?1, 'text', 0, 0, 'registration'), (2, ?1, 'text', 0, 1, 'attendee')`).bind(event).run();
+    const { results: questions } = await env.DB.prepare('SELECT id FROM reg_questions WHERE event_id = ?1 ORDER BY sort').bind(event).all<{ id: number }>();
+    const made = await createRegistration(north(), {
+      eventId: event, personId: null, name: 'Nils', email: 'nils@example.com', status: 'confirmed', amountCents: 0,
+      currency: 'usd', answers: [], locale: 'en', submissionKey: 'campus-north-2',
+    });
+    const person = await env.DB.prepare('SELECT id FROM reg_attendees WHERE registration_id = ?1').bind(made.id).first<number>('id');
+    expect(await updateRegistrationSelf(env.DB, made.id, {
+      answers: { [String(questions[0].id)]: 'Nuts' }, attendees: [{ id: person!, answers: { [String(questions[1].id)]: 'M' } }],
+    })).toEqual({ ok: true });
+    for (const table of ['reg_answers', 'reg_attendee_answers']) {
+      expect((await env.DB.prepare(`SELECT campus_id FROM ${table} WHERE question_id IN (?1, ?2)`).bind(questions[0].id, questions[1].id).all()).results, table).toEqual([{ campus_id: 2 }]);
+    }
   });
 
   it('puts the campus slug in the emailed manage and QR links', async () => {

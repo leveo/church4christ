@@ -527,21 +527,33 @@ export function guestRegistrationCases(postgres: boolean) {
       // As it was stored up to 1.9.3, with what staff had added to it.
       await run("INSERT INTO reg_activity (event_id, registration_id, action) SELECT event_id, id, 'note' FROM registrations WHERE event_id = ?1", eventId);
       await run('INSERT INTO reg_checkins (attendee_id) SELECT a.id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId);
-      await run('UPDATE reg_attendees SET campus_id = 1 WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)', eventId);
-      await run('UPDATE registrations SET campus_id = 1 WHERE event_id = ?1', eventId);
+      const asBefore = async () => {
+        await run('UPDATE reg_activity SET campus_id = 1'); await run('UPDATE reg_checkins SET campus_id = 1');
+        await run('UPDATE reg_attendees SET campus_id = 1 WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)', eventId);
+        await run('UPDATE registrations SET campus_id = 1 WHERE event_id = ?1', eventId);
+      };
+      await asBefore();
       // Its private link opens in the campus of the event, and in the one where it is stored, as in the emails up to 1.9.3.
       expect([await opens('north'), await opens('main')]).toEqual([200, 200]);
       expect((await all<{ event_id: number; stored_campus: number; event_campus: number }>(elsewhere)).map((row) => [row.event_id, row.stored_campus, row.event_campus].map(Number)))
         .toEqual([[eventId, 1, 7]]);
       const kept = () => all('SELECT id, event_id, person_id, status, party_size, manage_token_hash, updated_at FROM registrations ORDER BY id'); const before = await kept();
-      const correct = (name: string) => new RegExp(`-- ${name}\\s+([\\s\\S]*?)\`\`\``).exec(upgradeGuide)![1].split(';').map((part) => part.trim()).filter(Boolean);
-      const corrections = [...correct('correct-registration-campus'), ...(postgres ? correct('correct-registration-payment-campus') : [])];
+      const correct = (name: string) => new RegExp(`-- ${name}\\s+([\\s\\S]*?)\`\`\``).exec(upgradeGuide)![1].split(';').map((part) => part.trim()).filter((part) => part && part !== 'BEGIN');
+      const corrections = [...(postgres ? correct('correct-registration-payment-campus') : []), ...correct('correct-registration-campus')];
       const stored = () => Promise.all(['registrations', 'reg_attendees', 'reg_activity', 'reg_checkins'].map((table) => all(`SELECT * FROM ${table} ORDER BY 1, 2`)));
       for (const statement of corrections) await run(statement);
       expect(await all(elsewhere)).toEqual([]); expect(await kept()).toEqual(before);
       // A second run changes nothing.
       const corrected = await stored(); for (const statement of corrections) await run(statement);
       expect(await stored()).toEqual(corrected);
+      // Stopped after any of its statements, the list still shows that it is not finished, and running all of it again finishes it.
+      for (let done = 1; done < corrections.length; done++) {
+        await asBefore();
+        for (const statement of corrections.slice(0, done)) await run(statement);
+        expect(await all(elsewhere), `stopped after ${done}`).toHaveLength(1);
+        for (const statement of corrections) await run(statement);
+        expect(await stored(), `repeated after ${done}`).toEqual(corrected);
+      }
       for (const table of ['reg_activity', 'reg_attendees']) {
         expect(await all(`SELECT DISTINCT campus_id FROM ${table} WHERE registration_id IN (SELECT id FROM registrations WHERE event_id = ?1)`, eventId), table).toEqual([{ campus_id: 7 }]);
       }
