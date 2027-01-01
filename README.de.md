@@ -28,7 +28,7 @@
 *Dies ist eine Übersetzung der [README.md](README.md), der maßgeblichen englischen Fassung. KI-gestützt; Korrekturen von Muttersprachlerinnen und Muttersprachlern sind willkommen.*
 
 **Ein KI-nativ gedachtes, quelloffenes Gemeindeverwaltungssystem (ChMS) und Gemeinde-CMS mit
-einer mehrsprachigen Gemeinde-Website in 12 Oberflächensprachen, darunter Englisch und Chinesisch. Eine selbst gehostete, modulare Planning-Center-Alternative
+einer mehrsprachigen Gemeinde-Website in 13 Oberflächensprachen, darunter Englisch und Chinesisch. Eine selbst gehostete, modulare Planning-Center-Alternative
 für kleine und mittelgroße Gemeinden, Fellowships und gemeinnützige Organisationen, gebaut auf Astro
 und Cloudflare Workers.**
 
@@ -88,9 +88,9 @@ Admin → Navigation gespeicherte Reihenfolge bleibt innerhalb jeder Gruppe erha
 
 ![Das Menü „Verbinden“ mit eigenen Links und Community-Bild](docs/images/public/grouped-navigation.png)
 
-Zwölf Oberflächensprachen sind enthalten: Englisch und Chinesisch sowie Spanisch, brasilianisches
+Dreizehn Oberflächensprachen sind enthalten: Englisch und Chinesisch sowie Spanisch, europäisches Portugiesisch, brasilianisches
 Portugiesisch, Französisch, Deutsch, Japanisch, Koreanisch, Malaiisch, Indonesisch, Vietnamesisch und Hindi. Jede
-Gemeinde wählt bei der Einrichtung oder später unter Einstellungen → Sprachen, welche Sprachen ihre Website anbietet, und legt eine Standardsprache fest. Die zehn
+Gemeinde wählt bei der Einrichtung oder später unter Einstellungen → Sprachen, welche Sprachen ihre Website anbietet, und legt eine Standardsprache fest. Die elf
 neueren Übersetzungen sind KI-gestützt; Korrekturen von Muttersprachlerinnen und Muttersprachlern sind
 willkommen. Drei fertige Designs und ein modularer Ausgangspunkt für weitere
 Anpassungen sind ebenfalls dabei.
@@ -118,7 +118,7 @@ vergleicht Betriebsmodelle, ohne allgemeingültige Preise, Portabilität oder Da
 | **Anpassung** | Änderungen am Quellcode und optionale Module | Themes, Plugins und, wo verfügbar, Änderungen am Quellcode | Vom Anbieter unterstützte Vorlagen und Erweiterungen | Vom Anbieter unterstützte Konfiguration und Integrationen |
 | **Betrieb** | Dein Team oder ein Umsetzungspartner stellt bereit, aktualisiert, überwacht und sichert | Dein Team oder der Host pflegt Kern und Plugins | Der Anbieter übernimmt den Großteil des Plattformbetriebs | Der Anbieter übernimmt den Großteil des Plattformbetriebs |
 | **Portabilität** | Zugriff auf Code und Datenbank erleichtert den Umzug, doch die Migration ist Handarbeit | Hängt von Hosting, Plugins und Formaten ab | Hängt von den Exporten und Bedingungen des Anbieters ab | Hängt von den Exporten, APIs und Bedingungen des Anbieters ab |
-| **Sprachen als Ausgangspunkt** | Zwölf Oberflächensprachen enthalten; jede Gemeinde wählt ihre eigene Auswahl | Hängt von den gewählten Erweiterungen ab | Hängt von Dienst und Tarif ab | Hängt von Dienst und Tarif ab |
+| **Sprachen als Ausgangspunkt** | Dreizehn Oberflächensprachen enthalten; jede Gemeinde wählt ihre eigene Auswahl | Hängt von den gewählten Erweiterungen ab | Hängt von Dienst und Tarif ab | Hängt von Dienst und Tarif ab |
 
 **Die Kompromisse.** Church4Christ ist für Cloudflare Workers und deren Bindings optimiert;
 ein Umzug auf einen anderen Hosting-Stack ist mit Quellcode-Arbeit möglich, aber kein unterstützter Klick-Weg.
@@ -317,7 +317,7 @@ Jede Funktion hat ihre eigene leicht verständliche Anleitung. Fang mit einer da
 |  | **[Mission](docs/features/missions.md)** | Optional: Zeige Missionsreisen auf einer Weltkarte mit Jahresfilter, einer Zeitleiste und einer Berichtsseite pro Reise, mit einer Möglichkeit, sensible Reisen ohne Markierung aufzuführen. Ist Spenden eingeschaltet, kann eine Reise Gaben für einen eigenen Spendenzweck annehmen. |
 |  | **[E-Mail- & SMS-Ankündigungen](docs/features/announcements.md)** | Optional: Sende eine Ankündigung per E-Mail, Textnachricht (SMS oder WhatsApp über [Twilio, Brevo oder Meta](docs/sms.md)) oder beides, mit vorheriger Anzeige der Empfängerzahl und einer Kostenschätzung. Lege fest, welche Hinweise per Textnachricht gehen dürfen, und versieh jede E-Mail und Textnachricht mit deinen eigenen Farben, deinem Logo, einer Fußzeile oder einer HTML-Vorlage. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Mitgliederportal](docs/features/member-portal.md)** | Ein angemeldeter Hub für aktuelle Beteiligung und offene Möglichkeiten, dazu Haushaltsprofile, Veranstaltungen, Dienste, Kalender, Spenden und Gebet im passenden Rahmen. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Zwölf Sprachen](docs/features/i18n.md)** | Wähle pro Website aus 12 Oberflächensprachen, mit englischem Fallback und Umwandlung von vereinfachtem in traditionelles Chinesisch per Klick. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Dreizehn Sprachen](docs/features/i18n.md)** | Wähle pro Website aus 13 Oberflächensprachen, mit englischem Fallback und Umwandlung von vereinfachtem in traditionelles Chinesisch per Klick. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[E-Mail & Automatisierung](docs/features/email-automation.md)** | Anmelde-Links, Erinnerungen und Zusammenfassungen, mit lokalem Logging und einer Produktivkonfiguration, die auch kostenpflichtig sein kann. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[Module](docs/features/modules.md)** | Schalte Funktionen ab, die du nicht nutzt; nichts wird gelöscht, du kannst jederzeit zurückschalten. |
 
@@ -616,7 +616,7 @@ bessere Betriebsmodell sein kann, stehen in
 
 **Was ist Church4Christ?**
 Ein quelloffenes Gemeindeverwaltungssystem (ChMS) und Gemeinde-CMS. Es verbindet eine mehrsprachige
-Gemeinde-Website (12 Oberflächensprachen) mit Werkzeugen für Mitarbeitende für Personen und Haushalte, Gruppen,
+Gemeinde-Website (13 Oberflächensprachen) mit Werkzeugen für Mitarbeitende für Personen und Haushalte, Gruppen,
 Dienstplanung für Ehrenamtliche, Kinder-Check-in, Anwesenheit, Nachsorge für Neue und Gebetsseelsorge.
 
 **Gibt es eine kostenlose Open-Source-Alternative zu Planning Center?**
@@ -633,7 +633,7 @@ Nutzung Geld kosten; manche kleine Bereitstellungen passen in die kostenlosen Ko
 Siehe [Bereitstellungsprofile und Kosten](#bereitstellungsprofile-und-kosten).
 
 **Welche Sprachen unterstützt es?**
-Zwölf Oberflächensprachen: Englisch, Chinesisch, Spanisch, brasilianisches Portugiesisch, Französisch, Deutsch,
+Dreizehn Oberflächensprachen: Englisch, Chinesisch, Spanisch, europäisches Portugiesisch, brasilianisches Portugiesisch, Französisch, Deutsch,
 Japanisch, Koreanisch, Malaiisch, Indonesisch, Vietnamesisch und Hindi. Jede Gemeinde wählt, welche davon ihre
 Website anbietet, und eine Standardsprache; chinesische Seiten erhalten außerdem die Umwandlung von vereinfachtem in traditionelles Chinesisch
 per Klick. Weitere Sprachen lassen sich hinzufügen; siehe [docs/i18n.md](docs/i18n.md).
@@ -653,7 +653,7 @@ Cloudflare R2 für Medien. Öffentliche Seiten liefern kein clientseitiges Frame
 
 Externe Beiträge sind willkommen: Fehlerberichte, Funktionswünsche und Verbesserungen,
 Übersetzungen, Dokumentation und Pull Requests. Besonders willkommen sind Muttersprachler,
-die die vorhandenen Übersetzungen der 12 Oberflächensprachen auf Genauigkeit, natürliche
+die die vorhandenen Übersetzungen der 13 Oberflächensprachen auf Genauigkeit, natürliche
 Formulierung und kirchliche oder theologische Begriffe prüfen. Beginne mit
 [`CONTRIBUTING.md`](CONTRIBUTING.md) für den Fork-und-Pull-Request-Ablauf, das Entwicklungs-Setup
 und die fünf Regeln des Projekts, und halte dich an den [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

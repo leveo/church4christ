@@ -22,14 +22,14 @@ than published to npm.
 
 ### Changed
 
-- **European Portuguese (`pt`) and Brazilian Portuguese (`pt-BR`) are separate interface languages.**
-  The previous `pt` locale was Brazilian. Existing `/pt/` links redirect to `/pt-BR/` when Brazilian
-  is enabled and European Portuguese is not. Apply D1 migration `0061_pt_br_locale.sql` or Supabase
-  migration `0055_pt_br_locale.sql` before deploying: saved `pt` language settings, person languages,
-  and translation rows move to `pt-BR`. Brazilian copy uses the native-review terms, including
-  `unidade` for a church location. The European `pt` files are an AI-assisted adaptation and need
-  native review. Operator impact: apply the new forward migration before deploying; see
-  [docs/upgrade.md](docs/upgrade.md) and [docs/i18n.md](docs/i18n.md).
+- **Brazilian and European Portuguese are now two languages.** `pt` meant Brazilian Portuguese until now. It is now `pt-BR`, and `pt` is
+  European Portuguese, the 13th interface language. Churches that offer Portuguese keep their Brazilian texts and settings: a migration moves
+  everything that was saved, and old `/pt/` addresses, private links, sign-in links and open forms still arrive. European
+  Portuguese is off until an administrator turns it on. It is an AI-assisted first version and needs a native speaker's review.
+  In Brazilian Portuguese a church location is now an "unidade". Lists of languages, such as the one in the
+  profile, now show each language's own name. Operator impact: apply D1 migration `0061_pt_br_locale.sql` or Supabase migration
+  `0055_pt_br_locale.sql`, **deploy right after it**, and do not edit content in between. In import files `pt` now means European
+  Portuguese. See the [upgrade notes](docs/upgrade.md#portuguese-becomes-two-languages).
 
 ### Fixed
 

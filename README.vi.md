@@ -28,7 +28,7 @@
 *Đây là bản dịch của [README.md](README.md), bản tiếng Anh là bản chính thức. Bản dịch có sự hỗ trợ của AI; rất hoan nghênh những góp ý sửa lỗi từ người bản ngữ.*
 
 **Hệ thống quản lý Hội Thánh (ChMS) và CMS cho Hội Thánh mã nguồn mở, ưu tiên AI, với
-website Hội Thánh đa ngôn ngữ có 12 ngôn ngữ giao diện, trong đó có tiếng Anh và tiếng Trung. Một giải pháp thay thế Planning Center
+website Hội Thánh đa ngôn ngữ có 13 ngôn ngữ giao diện, trong đó có tiếng Anh và tiếng Trung. Một giải pháp thay thế Planning Center
 tự lưu trữ, dạng mô-đun, dành cho các Hội Thánh nhỏ và vừa, các đoàn thể và tổ chức phi lợi nhuận, xây dựng trên Astro
 và Cloudflare Workers.**
 
@@ -88,10 +88,10 @@ Admin → Navigation được giữ nguyên trong từng nhóm, và các nhóm t
 
 ![Menu Kết nối với các liên kết và hình ảnh cộng đồng riêng](docs/images/public/grouped-navigation.png)
 
-Có sẵn mười hai ngôn ngữ giao diện: tiếng Anh và tiếng Trung, cùng tiếng Tây Ban Nha, tiếng Bồ Đào Nha
-(Brazil), tiếng Pháp, tiếng Đức, tiếng Nhật, tiếng Hàn, tiếng Mã Lai, tiếng Indonesia, tiếng Việt và tiếng Hindi. Mỗi
+Có sẵn mười ba ngôn ngữ giao diện: tiếng Anh và tiếng Trung, cùng tiếng Tây Ban Nha, tiếng Bồ Đào Nha
+(Bồ Đào Nha), tiếng Bồ Đào Nha (Brazil), tiếng Pháp, tiếng Đức, tiếng Nhật, tiếng Hàn, tiếng Mã Lai, tiếng Indonesia, tiếng Việt và tiếng Hindi. Mỗi
 Hội Thánh chọn những ngôn ngữ mà website của mình cung cấp và một ngôn ngữ mặc định khi cài đặt hoặc sau đó trong
-Settings → Languages. Mười bản dịch mới hơn có sự hỗ trợ của AI; rất hoan nghênh góp ý sửa lỗi từ
+Settings → Languages. Mười một bản dịch mới hơn có sự hỗ trợ của AI; rất hoan nghênh góp ý sửa lỗi từ
 người bản ngữ. Ba giao diện làm sẵn và một điểm khởi đầu dạng mô-đun để tiếp tục
 tùy biến cũng được kèm theo.
 
@@ -119,7 +119,7 @@ so sánh các mô hình vận hành chứ không hứa hẹn giá cả, khả n�
 | **Tùy biến** | Thay đổi ở cấp mã nguồn và các mô-đun tùy chọn | Giao diện, plugin và thay đổi mã nguồn nếu có | Mẫu và tiện ích mở rộng do nhà cung cấp hỗ trợ | Cấu hình và tích hợp do nhà cung cấp hỗ trợ |
 | **Vận hành** | Nhóm của bạn hoặc đối tác triển khai tự triển khai, cập nhật, giám sát và sao lưu | Nhóm của bạn hoặc nhà cung cấp lưu trữ lo bảo trì phần lõi và plugin | Nhà cung cấp lo phần lớn việc vận hành nền tảng | Nhà cung cấp lo phần lớn việc vận hành nền tảng |
 | **Khả năng chuyển đổi** | Quyền truy cập mã nguồn và cơ sở dữ liệu giúp việc chuyển đổi khả thi, nhưng phải làm thủ công | Tùy vào nơi lưu trữ, plugin và định dạng | Tùy vào khả năng xuất dữ liệu và điều khoản của nhà cung cấp | Tùy vào khả năng xuất dữ liệu, API và điều khoản của nhà cung cấp |
-| **Điểm khởi đầu về ngôn ngữ** | Có sẵn mười hai ngôn ngữ giao diện; mỗi Hội Thánh tự chọn bộ ngôn ngữ của mình | Tùy vào các tiện ích mở rộng được chọn | Tùy vào dịch vụ và gói | Tùy vào dịch vụ và gói |
+| **Điểm khởi đầu về ngôn ngữ** | Có sẵn mười ba ngôn ngữ giao diện; mỗi Hội Thánh tự chọn bộ ngôn ngữ của mình | Tùy vào các tiện ích mở rộng được chọn | Tùy vào dịch vụ và gói | Tùy vào dịch vụ và gói |
 
 **Những đánh đổi.** Church4Christ được tối ưu cho Cloudflare Workers và các binding của nó;
 chuyển sang một nền tảng lưu trữ khác là việc có thể làm ở cấp mã nguồn, chứ không phải một con đường một-cú-nhấp được hỗ trợ.
@@ -318,7 +318,7 @@ Mỗi tính năng đều có một hướng dẫn riêng bằng ngôn ngữ đơ
 |  | **[Truyền giáo](docs/features/missions.md)** | Tùy chọn: hiển thị các chuyến truyền giáo trên bản đồ thế giới với bộ lọc theo năm, dòng thời gian và một trang câu chuyện cho mỗi chuyến, kèm cách liệt kê các chuyến nhạy cảm mà không gắn ghim trên bản đồ. Khi bật Giving, mỗi chuyến có thể nhận dâng hiến vào quỹ riêng của mình. |
 |  | **[Thông báo qua email & tin nhắn](docs/features/announcements.md)** | Tùy chọn: gửi một thông báo qua email, tin nhắn (SMS hoặc WhatsApp qua [Twilio, Brevo hoặc Meta](docs/sms.md)) hoặc cả hai, có số người nhận và ước tính chi phí trước. Chọn những loại thông báo nào được gửi qua tin nhắn, và gắn thương hiệu cho mọi email và tin nhắn bằng màu sắc, logo, phần chân trang hoặc mẫu HTML của riêng bạn. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Cổng thông tin thành viên](docs/features/member-portal.md)** | Một trung tâm đăng nhập duy nhất cho việc tham gia hiện tại và các cơ hội đang mở, cùng hồ sơ gia đình, sự kiện, hầu việc, lịch, dâng hiến và cầu nguyện theo phạm vi. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Mười hai ngôn ngữ](docs/features/i18n.md)** | Chọn trong 12 ngôn ngữ giao diện cho từng website, có dự phòng tiếng Anh và chuyển đổi một cú nhấp từ tiếng Trung giản thể sang phồn thể. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Mười ba ngôn ngữ](docs/features/i18n.md)** | Chọn trong 13 ngôn ngữ giao diện cho từng website, có dự phòng tiếng Anh và chuyển đổi một cú nhấp từ tiếng Trung giản thể sang phồn thể. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[Email & tự động hóa](docs/features/email-automation.md)** | Liên kết đăng nhập, lời nhắc và bản tóm tắt, với ghi nhật ký cục bộ và cấu hình chạy thật có thể dùng gói trả phí. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[Mô-đun](docs/features/modules.md)** | Tắt những tính năng bạn không dùng; không có gì bị xóa, bật lại bất cứ lúc nào. |
 
@@ -617,7 +617,7 @@ mô hình vận hành tốt hơn được trình bày trong
 
 **Church4Christ là gì?**
 Một hệ thống quản lý Hội Thánh (ChMS) và CMS cho Hội Thánh mã nguồn mở. Nó kết hợp một website
-Hội Thánh đa ngôn ngữ (12 ngôn ngữ giao diện) với các công cụ cho nhân sự về cá nhân và gia đình, nhóm,
+Hội Thánh đa ngôn ngữ (13 ngôn ngữ giao diện) với các công cụ cho nhân sự về cá nhân và gia đình, nhóm,
 xếp lịch tình nguyện viên, điểm danh trẻ em, điểm danh tham dự, theo dõi người mới và chăm sóc cầu nguyện.
 
 **Có giải pháp mã nguồn mở miễn phí nào thay thế Planning Center không?**
@@ -634,7 +634,7 @@ tùy theo cấu hình và mức sử dụng của bạn; một số bản triể
 Xem [Các mô hình triển khai và chi phí](#các-mô-hình-triển-khai-và-chi-phí).
 
 **Nó hỗ trợ những ngôn ngữ nào?**
-Mười hai ngôn ngữ giao diện: tiếng Anh, tiếng Trung, tiếng Tây Ban Nha, tiếng Bồ Đào Nha (Brazil), tiếng Pháp, tiếng Đức,
+Mười ba ngôn ngữ giao diện: tiếng Anh, tiếng Trung, tiếng Tây Ban Nha, tiếng Bồ Đào Nha (Bồ Đào Nha), tiếng Bồ Đào Nha (Brazil), tiếng Pháp, tiếng Đức,
 tiếng Nhật, tiếng Hàn, tiếng Mã Lai, tiếng Indonesia, tiếng Việt và tiếng Hindi. Mỗi Hội Thánh chọn những ngôn ngữ mà
 website của mình cung cấp và một ngôn ngữ mặc định; các trang tiếng Trung còn có chuyển đổi một cú nhấp từ giản thể sang
 phồn thể. Có thể thêm nhiều ngôn ngữ khác; xem [docs/i18n.md](docs/i18n.md).
@@ -654,7 +654,7 @@ Cloudflare R2 cho phương tiện. Các trang công khai không dùng framework 
 
 Rất hoan nghênh đóng góp từ bên ngoài: báo lỗi, đề xuất tính năng và cải tiến,
 bản dịch, tài liệu, và pull request. Chúng tôi đặc biệt mong người bản ngữ duyệt
-và xác nhận các bản dịch hiện có trên 12 ngôn ngữ giao diện, về độ chính xác,
+và xác nhận các bản dịch hiện có trên 13 ngôn ngữ giao diện, về độ chính xác,
 cách diễn đạt tự nhiên, và thuật ngữ Hội Thánh hoặc thần học. Hãy bắt đầu với
 [`CONTRIBUTING.md`](CONTRIBUTING.md) để biết quy trình fork và pull request, cách thiết lập môi trường phát triển
 và năm quy tắc của dự án, đồng thời tuân theo [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

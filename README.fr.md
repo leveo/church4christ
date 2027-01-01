@@ -28,7 +28,7 @@
 *Ceci est une traduction de [README.md](README.md), qui est la version anglaise de référence. Traduction réalisée avec l'aide de l'IA ; les corrections de locuteurs natifs sont les bienvenues.*
 
 **Un système de gestion d'église (ChMS) et un CMS d'église libres, pensés pour l'IA, avec un
-site web multilingue en 12 langues d'interface, dont l'anglais et le chinois. Une alternative modulaire et auto-hébergée à Planning Center
+site web multilingue en 13 langues d'interface, dont l'anglais et le chinois. Une alternative modulaire et auto-hébergée à Planning Center
 pour les petites et moyennes églises, les communautés fraternelles et les associations, construite sur Astro
 et Cloudflare Workers.**
 
@@ -88,10 +88,10 @@ Admin → Navigation est conservé à l'intérieur de chaque groupe, et les grou
 
 ![Le menu Se connecter avec ses propres liens et une image de la communauté](docs/images/public/grouped-navigation.png)
 
-Douze langues d'interface sont incluses : l'anglais et le chinois, ainsi que l'espagnol, le portugais
-brésilien, le français, l'allemand, le japonais, le coréen, le malais, l'indonésien, le vietnamien et l'hindi. Chaque
+Treize langues d'interface sont incluses : l'anglais et le chinois, ainsi que l'espagnol, le portugais
+européen, le portugais brésilien, le français, l'allemand, le japonais, le coréen, le malais, l'indonésien, le vietnamien et l'hindi. Chaque
 église choisit les langues que propose son site et une langue par défaut lors de l'installation ou plus tard dans
-Paramètres → Langues. Les dix traductions les plus récentes ont été réalisées avec l'aide de l'IA ; les corrections de locuteurs
+Paramètres → Langues. Les onze traductions les plus récentes ont été réalisées avec l'aide de l'IA ; les corrections de locuteurs
 natifs sont les bienvenues. Trois apparences prêtes à l'emploi et un point de départ modulaire pour aller plus loin dans
 la personnalisation sont également fournis.
 
@@ -118,7 +118,7 @@ compare des modèles d'exploitation ; il ne promet ni des prix, ni une portabili
 | **Personnalisation** | Modifications au niveau du code source et modules optionnels | Thèmes, extensions et modifications du code source lorsque c'est possible | Modèles et extensions pris en charge par le fournisseur | Configuration et intégrations prises en charge par le fournisseur |
 | **Exploitation** | Votre équipe ou un partenaire de mise en œuvre déploie, met à jour, surveille et sauvegarde | Votre équipe ou l'hébergeur assure l'entretien du cœur et des extensions | Le fournisseur gère l'essentiel de l'exploitation de la plateforme | Le fournisseur gère l'essentiel de l'exploitation de la plateforme |
 | **Portabilité** | L'accès au code et à la base de données permet la migration, mais celle-ci est manuelle | Dépend de l'hébergement, des extensions et des formats | Dépend des exports et des conditions du fournisseur | Dépend des exports, des API et des conditions du fournisseur |
-| **Point de départ linguistique** | Douze langues d'interface incluses ; chaque église choisit son propre ensemble | Dépend des extensions choisies | Dépend du service et de la formule | Dépend du service et de la formule |
+| **Point de départ linguistique** | Treize langues d'interface incluses ; chaque église choisit son propre ensemble | Dépend des extensions choisies | Dépend du service et de la formule | Dépend du service et de la formule |
 
 **Les compromis.** Church4Christ est optimisé pour Cloudflare Workers et ses bindings ;
 passer à une autre pile d'hébergement est possible sous forme de travail sur le code source, mais ce n'est pas un parcours pris en charge en un clic.
@@ -317,7 +317,7 @@ Chaque fonctionnalité a son propre guide en langage simple. Commencez par l'un 
 |  | **[Missions](docs/features/missions.md)** | Optionnel : présentez les voyages missionnaires sur une carte du monde avec un filtre par année, une chronologie et une page de récit par voyage, avec la possibilité de lister les voyages sensibles sans repère sur la carte. Avec Dons activé, un voyage peut recevoir des dons sur son propre fonds. |
 |  | **[Annonces par e-mail et par message texte](docs/features/announcements.md)** | Optionnel : envoyez une annonce par e-mail, par message texte (SMS ou WhatsApp via [Twilio, Brevo ou Meta](docs/sms.md)) ou les deux, avec au préalable le nombre de destinataires et une estimation du coût. Choisissez les avis qui peuvent partir par message texte, et personnalisez chaque e-mail et chaque message texte avec vos couleurs, votre logo, votre pied de page ou votre modèle HTML. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Portail des membres](docs/features/member-portal.md)** | Un espace unique après connexion pour la participation en cours et les occasions ouvertes, avec les fiches de foyer, les événements, le service, le calendrier, les dons et la prière à périmètre limité. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Douze langues](docs/features/i18n.md)** | Choisissez parmi 12 langues d'interface par site, avec l'anglais en repli et la conversion en un clic du chinois simplifié vers le chinois traditionnel. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Treize langues](docs/features/i18n.md)** | Choisissez parmi 13 langues d'interface par site, avec l'anglais en repli et la conversion en un clic du chinois simplifié vers le chinois traditionnel. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[E-mail et automatisation](docs/features/email-automation.md)** | Liens de connexion, rappels et synthèses, avec journalisation locale et une configuration de production compatible avec les offres payantes. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[Modules](docs/features/modules.md)** | Désactivez les fonctionnalités que vous n'utilisez pas ; rien n'est supprimé, vous pouvez les réactiver à tout moment. |
 
@@ -615,7 +615,7 @@ meilleur modèle d'exploitation sont exposées dans
 
 **Qu'est-ce que Church4Christ ?**
 Un système de gestion d'église (ChMS) et un CMS d'église libres. Il associe un site web
-d'église multilingue (12 langues d'interface) à des outils pour le personnel couvrant les personnes et les foyers, les groupes,
+d'église multilingue (13 langues d'interface) à des outils pour le personnel couvrant les personnes et les foyers, les groupes,
 le planning des bénévoles, l'enregistrement des enfants, la présence, le suivi des nouveaux venus et l'accompagnement par la prière.
 
 **Existe-t-il une alternative libre et gratuite à Planning Center ?**
@@ -632,7 +632,7 @@ selon votre configuration et votre usage ; certains petits déploiements tiennen
 des fournisseurs. Consultez [Profils de déploiement et coûts](#profils-de-déploiement-et-coûts).
 
 **Quelles langues prend-il en charge ?**
-Douze langues d'interface : anglais, chinois, espagnol, portugais brésilien, français, allemand,
+Treize langues d'interface : anglais, chinois, espagnol, portugais européen, portugais brésilien, français, allemand,
 japonais, coréen, malais, indonésien, vietnamien et hindi. Chaque église choisit celles que propose son
 site et une langue par défaut ; les pages en chinois bénéficient aussi de la conversion en un clic du chinois simplifié
 vers le chinois traditionnel. D'autres langues peuvent être ajoutées ; consultez [docs/i18n.md](docs/i18n.md).
@@ -652,7 +652,7 @@ Cloudflare R2 pour les médias. Les pages publiques n'embarquent aucun framework
 
 Les contributions externes sont les bienvenues : signalements de bogues, demandes de fonctionnalités et d'améliorations,
 traductions, documentation et pull requests. Nous invitons tout particulièrement les locuteurs natifs à relire
-et valider les traductions existantes des 12 langues de l'interface, pour l'exactitude, le naturel
+et valider les traductions existantes des 13 langues de l'interface, pour l'exactitude, le naturel
 et le vocabulaire ecclésial ou théologique. Commencez par
 [`CONTRIBUTING.md`](CONTRIBUTING.md) pour le flux fork et pull request, l'environnement de développement
 et les cinq règles du projet, et suivez le [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

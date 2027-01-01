@@ -863,21 +863,6 @@ codex plugin add planning-center-import@church4christ
 
 See [Planning Center](planning-center-mcp.md#install-the-plugin).
 
-## Upgrading after 1.9.2: Portuguese locales
-
-This unreleased change splits Brazilian Portuguese from European Portuguese. Apply the new
-forward migration before deploying the new code: D1 `0061_pt_br_locale.sql`, Supabase
-`0055_pt_br_locale.sql`. There is no new binding, secret, or cron trigger.
-
-- Existing `pt` data was Brazilian. The migration inserts `pt-BR` into `supported_locales` and
-  rewrites `pt` to `pt-BR` on person languages, translation rows, `locale.enabled` /
-  `locale.default`, per-language site identity keys, navigation labels, and page-builder text.
-- `pt` remains available as European Portuguese. Turn it on in **Settings → Languages** only
-  when the church wants that variety.
-- Public URLs for Brazilian pages become `/pt-BR/…`. While European `pt` is off and `pt-BR` is
-  on, a request for `/pt/…` redirects to the same path under `/pt-BR/`.
-- Back up first, then apply migrations with the normal step in section 2.
-
 ## Upgrading 1.9.1 to 1.9.2
 
 **Every church should update.** In 1.9.1 the **Sign in** button behind an emailed link is refused in Chrome, Firefox
@@ -1565,6 +1550,55 @@ This part needs no database migration and no new setting.
   so give no approval there. Requests that 1.9.3 marked as expired stay expired.
 
 ## Unreleased changes after 1.9.3
+
+### Portuguese becomes two languages
+
+**Who should read this.** Everybody has one migration to apply. The rest concerns churches that use Portuguese, or that saved
+Portuguese texts at some time.
+
+**What changes.** Until now `pt` meant Brazilian Portuguese. Brazilian Portuguese now has its own code, `pt-BR`, and `pt` is European
+Portuguese. A church that offered Portuguese offers Brazilian Portuguese after the upgrade, with the same texts as before.
+European Portuguese stays off until an administrator turns it on under **Settings → Languages**. Its interface text is an
+AI-assisted first version that no native speaker has checked yet.
+
+**What to do.**
+
+1. Back up. Apply the migration with the normal step: D1 `migrations/0061_pt_br_locale.sql`
+   (`npm run db:migrate:remote`), or Supabase `migrations-supabase/0055_pt_br_locale.sql`
+   (`npm run db:migrate:supabase`). There is no new setting, binding, secret, or cron trigger.
+2. **Deploy right after the migration.** Until then the older code does not know `pt-BR`: it hides Portuguese, sends `/pt/`
+   addresses to the default language and can show the standard menu instead of your own one. It deletes nothing.
+   Nobody should edit content, settings or the menu in this time.
+3. After the deployment, reload admin pages that were open, before you save anything in them.
+4. Check **Settings → Languages**, the menu, the home page under `/pt-BR/`, and one saved email template.
+
+**What the migration moves from `pt` to `pt-BR`.** The enabled languages and the default, the church's name, tagline and service times,
+menu labels, page-builder texts and their saved versions, all translated content, the language of people, registrations,
+newcomer cards, pledges, prayer sheets and testimonies, and the language in saved import mappings. Where a text exists under both codes,
+the `pt-BR` text stays in use and the `pt` text is kept beside it. Running the migration again changes nothing.
+
+Three tables with sign-in and payment steps in progress may not be changed afterwards. Their rows keep `pt`, and the site reads them as Brazilian
+Portuguese while only that one is on.
+
+**If the older code saved something in Portuguese after the migration,** for example a registration in the minute before the
+deployment, the new code moves it once, with the first request. It does not do so if European Portuguese is
+already on, because those texts could then be European.
+
+**Old addresses and links.** While only one kind of Portuguese is on, `/pt/…` and `/pt-BR/…` both lead to that one. Links in
+emails, private registration links, sign-in links, QR codes and calendar feeds keep working, with everything after the
+question mark. Forms that were open during the upgrade arrive too. When a church turns on both, `/pt/…` shows the European pages, also for an old link.
+An old language choice in the browser still means Brazilian Portuguese.
+
+**The member app.** An app that somebody installed from `/pt/app/` keeps working, but its pages open with the browser's address bar.
+To get rid of it, remove the app and install it again.
+
+**Files that you keep yourself.** In a people import, `pt` in the language column now means European Portuguese. For
+Brazilian members write `pt-BR`. Do not change `pt` in the `church.config.json` or `.church/preferences.json` of an installation that
+already runs: they only record the first setup. If you saved onboarding answers with Portuguese but have not installed yet, run
+`npm run onboard` again and choose the Portuguese you want.
+
+**Going back.** The older code runs on the migrated database, but without Portuguese: it does not know `pt-BR`. Do not save
+language settings or the menu there. Going forward again then brings everything back. To run the older version with Portuguese, restore the backup from before the migration.
 
 ### Sign-ups to check
 

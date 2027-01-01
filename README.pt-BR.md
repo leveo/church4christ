@@ -28,7 +28,7 @@
 *Esta é uma tradução do [README.md](README.md), que é a versão oficial em inglês. Feita com auxílio de IA; correções de falantes nativos são bem-vindas.*
 
 **Um sistema de gestão de igrejas (ChMS) e CMS para igrejas de código aberto, concebido
-para a era da IA, com um site multilíngue em 12 idiomas de interface, incluindo inglês e chinês. Uma alternativa modular e auto-hospedada ao Planning Center
+para a era da IA, com um site multilíngue em 13 idiomas de interface, incluindo inglês e chinês. Uma alternativa modular e auto-hospedada ao Planning Center
 para igrejas pequenas e médias, comunidades de fé e organizações sem fins lucrativos, construída sobre Astro
 e Cloudflare Workers.**
 
@@ -88,10 +88,10 @@ Admin → Navegação é preservada dentro de cada grupo, e os grupos vazios des
 
 ![O menu Conectar com seus próprios links e uma imagem da comunidade](docs/images/public/grouped-navigation.png)
 
-Doze idiomas de interface estão incluídos: inglês e chinês, além de espanhol, português do Brasil,
+Treze idiomas de interface estão incluídos: inglês e chinês, além de espanhol, português de Portugal, português do Brasil,
 francês, alemão, japonês, coreano, malaio, indonésio, vietnamita e híndi. Cada
 igreja escolhe quais idiomas o seu site oferece e um idioma padrão durante a configuração ou depois em
-Configurações → Idiomas. As dez traduções mais recentes foram feitas com auxílio de IA; correções de falantes
+Configurações → Idiomas. As onze traduções mais recentes foram feitas com auxílio de IA; correções de falantes
 nativos são bem-vindas. Três temas prontos e um ponto de partida modular para personalização
 adicional também estão incluídos.
 
@@ -118,7 +118,7 @@ compara modelos de operação, sem prometer preços, portabilidade ou direitos s
 | **Personalização** | Alterações no nível do código-fonte e módulos opcionais | Temas, plugins e alterações no código-fonte, quando disponíveis | Modelos e extensões com suporte do provedor | Configuração e integrações com suporte do provedor |
 | **Operação** | Sua equipe ou um parceiro de implementação implanta, atualiza, monitora e faz backup | Sua equipe ou a hospedagem cuida do núcleo e dos plugins | O provedor gerencia a maior parte da operação da plataforma | O provedor gerencia a maior parte da operação da plataforma |
 | **Portabilidade** | O acesso ao código e ao banco de dados permite migrar, mas a migração é manual | Depende da hospedagem, dos plugins e dos formatos | Depende das exportações e dos termos do provedor | Depende das exportações, das APIs e dos termos do provedor |
-| **Ponto de partida de idiomas** | Doze idiomas de interface incluídos; cada igreja escolhe o seu conjunto | Depende das extensões escolhidas | Depende do serviço e do plano | Depende do serviço e do plano |
+| **Ponto de partida de idiomas** | Treze idiomas de interface incluídos; cada igreja escolhe o seu conjunto | Depende das extensões escolhidas | Depende do serviço e do plano | Depende do serviço e do plano |
 
 **Limitações e contrapartidas.** O Church4Christ é otimizado para Cloudflare Workers e seus bindings;
 migrar para outra stack de hospedagem é possível como trabalho no código-fonte, mas não é um caminho de um clique com suporte.
@@ -317,7 +317,7 @@ Cada recurso tem seu próprio guia em linguagem simples. Comece por qualquer um 
 |  | **[Missões](docs/features/missions.md)** | Opcional: mostre as viagens missionárias em um mapa-múndi com filtro por ano, uma linha do tempo e uma página de história para cada viagem, com uma forma de listar viagens sensíveis sem marcador no mapa. Com as Contribuições ativadas, uma viagem pode receber ofertas no seu próprio fundo. |
 |  | **[Avisos por e-mail e mensagem de texto](docs/features/announcements.md)** | Opcional: envie um aviso por e-mail, mensagem de texto (SMS ou WhatsApp via [Twilio, Brevo ou Meta](docs/sms.md)) ou ambos, vendo antes o número de destinatários e a estimativa de custo. Escolha quais notificações podem ir por mensagem de texto e aplique a sua identidade visual a cada e-mail e mensagem, com suas cores, logotipo, rodapé ou modelo HTML. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Portal do membro](docs/features/member-portal.md)** | Um único centro com login para a participação atual e as oportunidades abertas, além de perfis de família, eventos, serviço, calendário, contribuições e oração com escopo limitado. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Doze idiomas](docs/features/i18n.md)** | Escolha entre 12 idiomas de interface por site, com inglês como alternativa e conversão com um clique de chinês simplificado para tradicional. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Treze idiomas](docs/features/i18n.md)** | Escolha entre 13 idiomas de interface por site, com inglês como alternativa e conversão com um clique de chinês simplificado para tradicional. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[E-mail e automação](docs/features/email-automation.md)** | Links de login, lembretes e resumos, com registro local e uma configuração de produção compatível com planos pagos. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[Módulos](docs/features/modules.md)** | Desative os recursos que você não usa; nada é excluído, e você pode reativá-los quando quiser. |
 
@@ -615,7 +615,7 @@ melhor modelo de operação estão descritas em
 
 **O que é o Church4Christ?**
 Um sistema de gestão de igrejas (ChMS) e CMS para igrejas de código aberto. Ele combina um site
-multilíngue da igreja (12 idiomas de interface) com ferramentas para a equipe de pessoas e famílias, grupos,
+multilíngue da igreja (13 idiomas de interface) com ferramentas para a equipe de pessoas e famílias, grupos,
 escalas de voluntários, check-in infantil, presença, acompanhamento de visitantes e cuidado em oração.
 
 **Existe uma alternativa gratuita e de código aberto ao Planning Center?**
@@ -632,7 +632,7 @@ conforme a sua configuração e o seu uso; algumas implantações pequenas cabem
 dos provedores. Veja [Perfis de implantação e custos](#perfis-de-implantação-e-custos).
 
 **Quais idiomas ele suporta?**
-Doze idiomas de interface: inglês, chinês, espanhol, português do Brasil, francês, alemão,
+Treze idiomas de interface: inglês, chinês, espanhol, português de Portugal, português do Brasil, francês, alemão,
 japonês, coreano, malaio, indonésio, vietnamita e híndi. Cada igreja escolhe quais o seu
 site oferece e um idioma padrão; as páginas em chinês também têm conversão com um clique de chinês simplificado
 para tradicional. Mais idiomas podem ser adicionados; veja [docs/i18n.md](docs/i18n.md).
@@ -652,7 +652,7 @@ Cloudflare R2 para a mídia. As páginas públicas não carregam nenhum framewor
 
 Contribuições externas são bem-vindas: relatos de bugs, pedidos de recursos e melhorias,
 traduções, documentação e pull requests. Convidamos especialmente falantes nativos a revisar
-e validar as traduções existentes dos 12 idiomas da interface, para conferir a precisão,
+e validar as traduções existentes dos 13 idiomas da interface, para conferir a precisão,
 a naturalidade e a terminologia eclesiástica ou teológica. Comece pelo
 [`CONTRIBUTING.md`](CONTRIBUTING.md) para o fluxo de fork e pull request, a configuração de desenvolvimento
 e as cinco regras do projeto, e siga o [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

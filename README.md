@@ -89,7 +89,7 @@ Admin → Navigation is preserved inside each group, and empty groups disappear.
 Thirteen interface languages are included: English and Chinese, plus Spanish, European Portuguese, Brazilian
 Portuguese, French, German, Japanese, Korean, Malay, Indonesian, Vietnamese, and Hindi. Each
 church picks which languages its site offers and a default during setup or later in
-Settings → Languages. The translations other than English and Chinese are AI-assisted; corrections from native
+Settings → Languages. The eleven newer translations are AI-assisted; corrections from native
 speakers are welcome. Three ready-made looks and a modular starting point for further
 customization are included too.
 
