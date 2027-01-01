@@ -2740,6 +2740,8 @@ export async function saveEventForm(
     });
   }
 
+  // The lock on the event: a payment that starts at this moment is checked against the prices before or after this save.
+  if (tickets) stmts.unshift(db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(eventId));
   await db.batch(stmts);
   return { ok: true };
 }

@@ -911,6 +911,9 @@ export async function resolveRegistrationCheckoutRequest(
   const campusOf = (row: string): string => (input.inEventCampus ? `${row}.campus_id, ` : '');
   /** For a VALUES list whose parameter `id` is the registration. */
   const campusValue = (id: string): string => (input.inEventCampus ? `(SELECT r.campus_id FROM registrations r WHERE r.id = ${id}), ` : '');
+  // Only the types that somebody holds; the numbers were checked by normalizeInput, so they can stand in the SQL.
+  const held = new Set((normalized.party?.attendees ?? []).map((person) => person.ticketTypeId));
+  const billed = (normalized.tickets ?? []).filter((ticket) => held.has(ticket.ticketTypeId));
   const statements: AppStatement[] = [
     // Acquire the parent-row lock before the registration insert takes its FK
     // key-share lock. Capacity-one contenders therefore serialize instead of
@@ -918,6 +921,16 @@ export async function resolveRegistrationCheckoutRequest(
     db
       .prepare(`SELECT id FROM reg_events WHERE id = ?1 FOR UPDATE`)
       .bind(normalized.eventId),
+    // What is billed must still be the price: staff can have changed it since it was read. Under the lock it stays as it is.
+    // The cast of a text that is no number (SQLSTATE 22P02) ends the transaction, and is told apart from a full event.
+    db
+      .prepare(
+        `SELECT CAST(CASE WHEN LOWER(e.currency) = ?2 AND ${normalized.tickets
+          ? `(SELECT COUNT(*) FROM reg_ticket_types tt WHERE tt.event_id = e.id AND tt.active = 1 AND (${billed.map((t) => `(tt.id = ${t.ticketTypeId} AND tt.price_cents = ${t.unitAmountCents})`).join(' OR ')})) = ${billed.length}`
+          : `e.price_cents = ${normalized.amountCents} AND NOT EXISTS (SELECT 1 FROM reg_ticket_types tt WHERE tt.event_id = e.id AND tt.active = 1)`
+        } THEN '1' ELSE 'price_changed' END AS INTEGER) AS price_guard FROM reg_events e WHERE e.id = ?1`,
+      )
+      .bind(normalized.eventId, normalized.currency),
     // Take the next confirmation number (the same counter the free path uses).
     db.prepare(EVENT_LOCK_AND_NUMBER_SQL).bind(normalized.eventId),
     // The key is derived from the browser request id, so a retry converges on the
@@ -1027,6 +1040,7 @@ export async function resolveRegistrationCheckoutRequest(
     await db.batch(statements);
   } catch (error) {
     if (isPgError(error, '22012')) throw new Error('event_full');
+    if (isPgError(error, '22P02')) throw new Error('checkout_price_changed');
     if (isUniqueViolation(error)) {
       const winner = await loadRequest(db, requestId);
       if (winner) return resolveRow(db, winner, digest);

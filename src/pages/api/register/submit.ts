@@ -297,7 +297,10 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
         appOrigin: deps.stripeEnv.APP_ORIGIN ?? '',
       });
     } catch (error) {
-      if ((error as Error).message === 'event_full') return back(locale, eventId, 'full');
+      const code = (error as Error).message;
+      if (code === 'event_full') return back(locale, eventId, 'full');
+      // Staff changed the price or the ticket types since the form was read: nothing was stored.
+      if (code === 'checkout_price_changed' || code.startsWith('ticket_type_')) return back(locale, eventId, 'changed');
       // Corrupt/ambiguous durable state stays untouched for operator recovery.
       return backWaiting(locale, eventId, requestId);
     }

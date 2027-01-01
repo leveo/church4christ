@@ -431,6 +431,12 @@ describe('registration submit: D1 paid refusal, waitlist, submission key', () =>
     expect((await run(dependencies, form())).headers.get('location')).toBe('/en/register/7?error=full');
   });
 
+  it.each([['event_full', 'full'], ['checkout_price_changed', 'changed'], ['ticket_type_invalid', 'changed']])('maps %s of a paid registration to the %s error, without a payment', async (message, answer) => {
+    const dependencies = deps({ resolveRequest: vi.fn(async () => { throw new Error(message); }) });
+    expect((await run(dependencies, form())).headers.get('location')).toBe(`/en/register/7?error=${answer}`);
+    expect(dependencies.createCheckout).not.toHaveBeenCalled();
+  });
+
   it('passes a server-derived submission key and allows the waitlist for a free event', async () => {
     const dependencies = deps({ getOpenEvent: vi.fn(async () => event(0)) });
     await run(dependencies, form());
