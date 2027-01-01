@@ -1,7 +1,7 @@
 ---
 // /my/events: the member-facing event hub (Member Portal Phase 3, Task 2).
 // Two READ-ONLY sections — "My registrations" (listRegistrationsForPerson,
-// matched by person_id OR email, status-badged, amount shown when paid) and,
+// matched by ownRegistrationSql, status-badged, amount shown when paid) and,
 // gated on the `registration` module, "Open for registration" (listOpenEvents,
 // mirroring the public /register index card) linking out to the existing public
 // registration flow at /register/<id>. No POST handler here: registering and
@@ -87,6 +87,7 @@ const spotsLeft = (e: RegEvent) => seats.get(e.id)?.left ?? null;
           </ul>
         )
       }
+      {registrationOn && <p class="mt-4 text-sm text-ink-muted">{t(locale, 'portal.events.mineMissing')}</p>}
     </section>
 
     {

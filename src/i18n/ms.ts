@@ -1943,6 +1943,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'portal.events.title': 'Acara',
   'portal.events.mine': 'Pendaftaran saya',
   'portal.events.mineEmpty': 'Anda belum mendaftar untuk sebarang acara.',
+  'portal.events.mineMissing': 'Ada pendaftaran yang tidak kelihatan? Jika anda mempunyai e-mel dengan pautan peribadinya, pautan terbaharu masih boleh membukanya. Pejabat gereja juga boleh menghantar pautan baharu kepada anda.',
   'portal.events.registrationOff': 'Pendaftaran acara tidak didayakan di laman ini, jadi tiada pendaftaran untuk dipaparkan di sini.',
   'portal.events.status.pending': 'Belum selesai',
   'portal.events.status.confirmed': 'Disahkan',

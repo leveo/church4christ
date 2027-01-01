@@ -1577,3 +1577,44 @@ ORDER BY kind, id;
 
 If it returns nothing, you are done. Otherwise open **Newcomers → Newcomer settings** and switch off what not every campus should use.
 Cards that already use it keep it. The campus number itself no longer has any effect and needs no correction.
+
+### Registrations under My events
+
+**Who should read this.** Churches that use Registration with the Member Portal. There is no database migration, no setting,
+and the upgrade changes no record.
+
+**What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
+
+- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked.
+- A registration without a linked person is shown to a member if the account has had its address, confirmed and
+  without a break, since before the registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
+  of this kind.
+- A declined registration no longer counts for the event prayers.
+
+Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.
+For accounts from before version 1.2.0 the site does not know since when they had their address. It uses the time of the upgrade to
+1.2.0, so registrations without a linked person from before that upgrade are not listed.
+This concerns Supabase only: Registration runs on D1 since version 1.7.0.
+
+**What to tell them.** The newest private link from the emails of the registration still works. Registrations from before version 1.7.0, and
+those that staff entered without sending a confirmation, have no link yet. Staff can send a new link with **Resend confirmation** in the
+registration's detail panel, if the registration is confirmed, on the waitlist, or waiting for approval. It goes to the address on the
+registration. Before staff correct an old address or send the link, they should check that the person who asks is really the one who
+registered: whoever has the link can open the registration. Correcting the address does not always bring the registration back under **My events**: it is
+listed only if the account already had the new address when the registration was made. A note under **My events** tells members about the link and the church office.
+
+**See how many it concerns** (D1 and PostgreSQL). This query only reads. It lists registrations without a linked person that have
+the address of an active profile but are not listed for it:
+
+```sql
+-- find-member-registrations
+SELECT r.id AS registration_id, r.event_id, r.status, r.created_at, p.id AS person_id
+FROM registrations r JOIN people p ON LOWER(p.email) = LOWER(r.email) AND p.active = 1 AND p.deleted_at IS NULL
+WHERE r.person_id IS NULL AND r.status IN ('pending', 'review', 'confirmed', 'waitlist')
+  AND NOT EXISTS (SELECT 1 FROM verified_contact_owners o
+    JOIN contact_points c ON c.id = o.contact_point_id AND c.kind = 'email'
+    WHERE o.person_id = p.id AND c.normalized_value = LOWER(r.email) AND o.verified_at <= r.created_at)
+ORDER BY r.created_at, r.id;
+```
+
+It also finds profiles that cannot sign in, such as imported people. For them nothing changes.

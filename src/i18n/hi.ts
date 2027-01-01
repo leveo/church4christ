@@ -1945,6 +1945,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'portal.events.title': 'कार्यक्रम',
   'portal.events.mine': 'मेरे पंजीकरण',
   'portal.events.mineEmpty': 'आपने अभी तक किसी कार्यक्रम के लिए पंजीकरण नहीं किया है।',
+  'portal.events.mineMissing': 'कोई पंजीकरण नहीं दिख रहा? अगर आपके पास उसके निजी लिंक वाला ईमेल है, तो सबसे नया लिंक अब भी उसे खोलता है। चर्च कार्यालय आपको नया लिंक भी भेज सकता है।',
   'portal.events.registrationOff': 'इस साइट पर कार्यक्रम पंजीकरण चालू नहीं है, इसलिए यहाँ दिखाने के लिए कोई पंजीकरण नहीं है।',
   'portal.events.status.pending': 'लंबित',
   'portal.events.status.confirmed': 'पुष्ट',

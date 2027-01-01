@@ -22,8 +22,8 @@
 //            read: everyone, once approved.
 //   group    post: a member of the group (→ pending). moderate: that group's
 //            admins, or a church admin. read: the group's members, once approved.
-//   event    post: someone registered for the event (person_id OR email match,
-//            non-cancelled) or one of its event_admins (→ pending). moderate: the
+//   event    post: someone registered for the event (ownRegistrationSql,
+//            neither cancelled nor declined) or one of its event_admins (→ pending). moderate: the
 //            event's admins, or a church admin. read: registrants + event admins,
 //            once approved.
 //   private  post: anyone; AUTO-APPROVED (no moderation). read: the author only.
@@ -37,6 +37,7 @@ import type { AppDb } from './appDb';
 import type { Locale } from './db';
 import type { SessionUser } from './types';
 import { isGroupAdmin, isGroupMember } from './groupDb';
+import { ownRegistrationSql } from './regOwner';
 
 export type PrayerScope = 'church' | 'group' | 'event' | 'private';
 
@@ -96,10 +97,8 @@ function hasChurchWideModeration(moderator: PrayerModerator): boolean {
   return moderator.isSuperAdmin;
 }
 
-/** True when the person holds a non-cancelled registration for the event, matched
- *  by person_id OR a case-insensitive email match — the same rule as
- *  regDb.listRegistrationsForPerson (covers a registration made anonymously with
- *  the same email before signup). */
+/** True when the person holds a registration that is neither cancelled nor declined for the event, by the
+ *  same ownership rule as My events (ownRegistrationSql). */
 async function isRegisteredForEvent(
   db: AppDb,
   eventId: number,
@@ -109,7 +108,7 @@ async function isRegisteredForEvent(
   const row = await db
     .prepare(
       `SELECT 1 AS x FROM registrations
-       WHERE event_id = ?1 AND (person_id = ?2 OR LOWER(email) = LOWER(?3)) AND status != 'cancelled'`,
+       WHERE event_id = ?1 AND ${ownRegistrationSql('registrations', '?2', '?3')} AND status NOT IN ('cancelled', 'declined')`,
     )
     .bind(eventId, personId, email)
     .first<{ x: number }>();
@@ -214,7 +213,7 @@ export async function listGroupPrayersForPerson(
 }
 
 /** The event tab: approved event items for events the person is registered for
- *  (person_id OR email match, non-cancelled) OR is an event admin of, newest
+ *  (ownRegistrationSql, neither cancelled nor declined) OR is an event admin of, newest
  *  first. Someone with neither tie sees none of the event's items. */
 export async function listEventPrayersForPerson(
   db: AppDb,
@@ -231,7 +230,7 @@ export async function listEventPrayersForPerson(
          AND (
            p.reg_event_id IN (
              SELECT event_id FROM registrations
-             WHERE (person_id = ?2 OR LOWER(email) = LOWER(?3)) AND status != 'cancelled'
+             WHERE ${ownRegistrationSql('registrations', '?2', '?3')} AND status NOT IN ('cancelled', 'declined')
            )
            OR p.reg_event_id IN (SELECT reg_event_id FROM event_admins WHERE person_id = ?2)
          )
