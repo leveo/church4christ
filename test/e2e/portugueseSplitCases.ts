@@ -4,6 +4,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDb } from '../../src/lib/appDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
+import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get, ORIGIN, post, send } from './helpers';
 
@@ -83,6 +84,42 @@ export function portugueseSplitCases(): void {
       const body = await page.text();
       expect(body).toContain('<html lang="pt-PT"');
       expect(body).toContain('hreflang="pt-BR"');
+    });
+
+    it('keeps both kinds apart while All campuses is selected, in the campus of the team and the ministry', async () => {
+      await saveLanguages(['en', 'pt', 'pt-BR'], 'en');
+      const CAMPUS = 96;
+      const MINISTRY = 9_600;
+      const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
+      const session = `${SESSION_COOKIE}=${await mintSession(secret, { id: 1, email: 'admin@example.com', sessionEpoch: 0 })}`;
+      const as = (campus: string) => ({ cookie: `${session}; ${CAMPUS_COOKIE}=${campus}` });
+      const form = (values: Record<string, string>) => new URLSearchParams(values).toString();
+      const texts = (table: string, id: string, value: number) => withDb(async (db) => (await db
+        .prepare(`SELECT campus_id, locale, name FROM ${table} WHERE ${id} = ? AND locale IN ('pt', 'pt-BR') ORDER BY name`)
+        .bind(value).all<Record<string, unknown>>()).results.map((row) => Object.values(row)));
+      await run("INSERT INTO campuses (id, slug, name, active) VALUES (?, 'split-hill', 'Split Hill', 1)", CAMPUS);
+      try {
+        const team = { _action: 'create', name_en: 'Split Team', name_pt: 'Equipa', 'name_pt-BR': 'Equipe', ministry_id: '' };
+        const refused = await post('/pt-BR/serve/teams', form(team), as('all'));
+        expect(refused.status).toBe(409);
+        const html = await refused.text();
+        for (const text of ['value="Equipa"', 'value="Equipe"', 'name="next" value="/pt-BR/serve/teams"', 'Split Hill</button>']) expect(html).toContain(text);
+        const chosen = await post('/campus/switch', form({ campus: 'split-hill', next: '/pt-BR/serve/teams' }), as('all'));
+        expect([chosen.status, chosen.headers.get('location')]).toEqual([303, '/pt-BR/serve/teams']);
+        const made = await post('/pt-BR/serve/teams', form(team), as('split-hill'));
+        const target = made.headers.get('location') ?? '';
+        expect(target).toMatch(/^\/pt-BR\/serve\/teams\/\d+$/);
+        expect(await texts('team_i18n', 'team_id', Number(target.split('/').pop()))).toEqual([[CAMPUS, 'pt', 'Equipa'], [CAMPUS, 'pt-BR', 'Equipe']]);
+
+        await run("INSERT INTO ministries (id, campus_id, slug, category, icon) VALUES (?, ?, 'split-ministry', 'care', '')", MINISTRY, CAMPUS);
+        await run("INSERT INTO ministry_i18n (ministry_id, campus_id, locale, name) VALUES (?, ?, 'en', 'Split Ministry')", MINISTRY, CAMPUS);
+        await post('/admin/ministries', form({
+          _action: 'updateBasics', ministry_id: String(MINISTRY), category: 'care', name_en: 'Split Ministry', name_pt: 'Receção', 'name_pt-BR': 'Recepção',
+        }), as('all'));
+        expect(await texts('ministry_i18n', 'ministry_id', MINISTRY)).toEqual(expect.arrayContaining([[CAMPUS, 'pt', 'Receção'], [CAMPUS, 'pt-BR', 'Recepção']]));
+      } finally {
+        await run('UPDATE campuses SET active = 0 WHERE id = ?', CAMPUS); // other files expect a single open campus
+      }
     });
   });
 }
