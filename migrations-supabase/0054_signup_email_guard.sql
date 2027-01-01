@@ -7,6 +7,9 @@
 CREATE OR REPLACE FUNCTION identity_signup_create_clean_guard_fn() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM pg_advisory_xact_lock(NEW.challenge_id);
+  -- Every link to an address takes this lock too (0031), so the check below also sees a link that was still being saved.
+  -- The account takes it anyway for its own link, one statement later: no lock and no order of locks is new.
+  IF NEW.proof_category='signup_create' THEN PERFORM pg_advisory_xact_lock(NEW.contact_point_id); END IF;
   IF NEW.proof_category='signup_create' AND EXISTS (
   SELECT 1 FROM identity_account_operations op
   JOIN identity_challenges c ON c.id=op.challenge_id

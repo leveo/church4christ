@@ -7,10 +7,13 @@ export const IDENTITY_CANONICAL_REFRESH_LIMIT = 32;
 type StalePerson = { person_id: number; email: string; display_name: string };
 export type CanonicalRefreshResult = Readonly<{ complete: boolean; refreshed: number; failed: boolean }>;
 
-/** The index holds at most 512 bytes. A longer value gets no key, so that one row cannot keep the index unfinished. */
+/** The index holds at most 512 bytes. A longer value gets no key, so that every row can be brought up to date. */
 function indexKey(value: string | null): string | null {
   return value !== null && new TextEncoder().encode(value).byteLength <= 512 ? value : null;
 }
+
+/** False for an address that has no key: nobody can tell from the index whether a profile has it. */
+export function identityIndexHolds(value: string): boolean { return indexKey(value) !== null; }
 
 function exactKeyStatement(db: AppDb, row: StalePerson) {
   return db.prepare(`INSERT INTO identity_person_canonical_keys

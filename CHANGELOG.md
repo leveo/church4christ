@@ -21,6 +21,31 @@ than published to npm.
 
 ### Fixed
 
+- **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
+  phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
+  was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
+  The hint in the form no longer says that a person added by email can sign in: nobody can sign in with such a profile.
+  A phone number without a country code, and adding by email or phone under **All campuses**, no longer end in an error page.
+  If the profile was deleted in the meantime, adding or approving somebody says that nobody was added, and
+  a join request that somebody else already decided says so.
+  Staff are not notified of such an entry, before or after this change. If leaders added people by email or phone,
+  ask them to check their member lists. Operator impact: no database migration; see
+  [what the leader and the office can do](docs/features/groups.md#how-your-team-uses-it).
+- **Members and events of a group are kept in the campus of that group.** On a site with several campuses, a person added by
+  email or phone to a group of another campus was stored under the main campus, so the page answered **Saved** but the
+  member list did not show them. The same happened to the dates that the hourly job adds to an event, and to
+  events, files and attendance entered under **All campuses**; the attendance links in emails did not open for such a
+  group. Records now take the campus of their group, and the links open. A file also stays in the list when the person who
+  uploaded it is not a member of that campus, and **Link an existing event** offers only events of the group's campus. Adding or
+  approving somebody whose entry is still stored under the main campus shows that entry. Operator impact: no database migration. Churches with
+  several campuses should find and correct the records from before with the
+  [upgrade notes](docs/upgrade.md#members-and-events-of-groups-in-another-campus). Churches with one campus have nothing to do.
+- **Activating a profile activates it in its own campus.** For a profile that a group or the newcomer form of another
+  campus created, **Update flags** made the person active in the main campus instead, so the staff and group leaders of their
+  campus did not find them. The person is now active in the campus where the profile was created, and joins the main
+  campus only with a role or grant there. A membership that another campus ended stays ended, also in the main campus for
+  somebody without a role there. As before, this form sets the role in the main campus. Operator impact: no database migration.
+  If somebody was activated before and is missing in their campus, open the profile under **All campuses** and choose **Update flags** again.
 - **Backup and restore advice now fits the database of the site.** The launch checklist and `npm run doctor` told
   churches on Supabase to practice with `npm run restore`, which refuses Supabase's own exports and managed backups. They now
   point to Supabase's restore procedure in a separate project; the checklist does so in all twelve languages. Operator impact: no
@@ -65,7 +90,8 @@ than published to npm.
   only. People who were told that the church needs to review their request can sign up again: they are let in, without
   help from staff, unless a profile, a household, an account or a Planning Center record has the address. Earlier gifts and
   registrations are not attached to the new account; **My events** lists registrations with its confirmed address, as before. An import now finishes its part of the name and email index, and sign-up asks for the same
-  code again if the index is not ready. Staff can add or import a person who started a sign-up and did not finish it.
+  code again if the index is not ready. The release also improves index maintenance, and when a sign-up, a visitor
+  card or a person added by staff use one address at the same moment, only one person gets it. Staff can add or import a person who started a sign-up and did not finish it.
   Operator impact: apply D1 `0060_signup_email_guard.sql` or Supabase `0054_signup_email_guard.sql` before deploying; see the
   [upgrade notes](docs/upgrade.md#sign-up-and-people-the-church-already-knows).
 - **The import guide says what is true about sign-in.** An imported person cannot sign in, also when `active` is `true`. The guide now

@@ -86,7 +86,7 @@ const joinRequestCount = (await listJoinRequests(db, id)).length;
 const q = Astro.url.searchParams.get('q')?.trim() ?? '';
 const searchResults = q ? await searchPeopleForGroup(db, q) : [];
 
-const saved = Astro.url.searchParams.get('saved') === '1';
+const saved = Astro.request.method !== 'POST' && Astro.url.searchParams.get('saved') === '1';
 const manageHref = localePath(lang, `/groups/${id}/manage`);
 const h2 = 'font-display text-heading-sm font-bold';
 ---

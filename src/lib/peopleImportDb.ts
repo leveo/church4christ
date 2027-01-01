@@ -1,6 +1,6 @@
 import type { AppDb, AppStatement } from './appDb';
 import { newIdentityPersonCanonicalKeyStatement } from './identityCanonical';
-import { emailIdentityCollisionMask, staffContactPointStatement } from './identityCollision';
+import { emailIdentityCollisionMask, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
 import { normalizeEmail } from './identityNormalize';
 import type { DbBackend } from './dbProvider';
 import {
@@ -253,10 +253,10 @@ function personInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
   );
 }
 
-function contactPointInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
-  const email = normalizeEmail(person.email);
-  if (email === null) throw new PeopleImportPersistenceError();
-  return staffContactPointStatement(db, { normalized: email, display: person.email.trim() });
+function importedContact(person: PeopleImportPerson): { normalized: string; display: string } {
+  const normalized = normalizeEmail(person.email);
+  if (normalized === null) throw new PeopleImportPersistenceError();
+  return { normalized, display: person.email.trim() };
 }
 
 function notificationContactLinkInsert(db: AppDb, person: PeopleImportPerson): AppStatement {
@@ -280,8 +280,9 @@ function personStatements(db: AppDb, person: PeopleImportPerson): AppStatement[]
   // uses since preflight aborts the whole batch instead of auto-linking.
   // The last statement completes the name and email index. Sign-up waits until
   // it is up to date, so an import must not leave its rows to the next visitors.
-  return [contactPointInsert(db, person), personInsert(db, person), notificationContactLinkInsert(db, person),
-    canonicalKeyUpdate(db, person)];
+  const contact = importedContact(person);
+  return [staffContactPointStatement(db, contact), personInsert(db, person), ...staffContactRecheckStatements(db, contact),
+    notificationContactLinkInsert(db, person), canonicalKeyUpdate(db, person)];
 }
 
 function householdRole(person: PeopleImportPerson): 'adult' | 'child' {

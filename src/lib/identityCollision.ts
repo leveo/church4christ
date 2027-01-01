@@ -24,6 +24,19 @@ export function staffContactPointStatement(db: AppDb, input: { normalized: strin
     .bind(input.normalized, input.display);
 }
 
+/**
+ * Repeats that check directly before the new link, when another request may still have been saving a link to the
+ * address. In PostgreSQL every link takes this lock itself (0031), so taking it one statement earlier changes no order
+ * of locks. Keep the first check before the insert into people: a second import of the same file then waits there and
+ * holds no lock for a person, whose id can be the same number as that of a contact. D1 runs one batch at a time and needs neither.
+ */
+export function staffContactRecheckStatements(db: AppDb, input: { normalized: string; display: string }): AppStatement[] {
+  return db.supportsRowLocks ? [
+    db.prepare(`SELECT pg_advisory_xact_lock(id) FROM contact_points WHERE kind='email' AND normalized_value=?1`).bind(input.normalized),
+    staffContactPointStatement(db, input),
+  ] : [];
+}
+
 function comparisonForm(value: string): string {
   return value.trim().normalize('NFC').toLocaleLowerCase('und');
 }

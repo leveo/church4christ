@@ -21,7 +21,7 @@ import { LOCALES, type Locale, type SupportedLocale } from './locales';
 import { parseAdminAreasForRole } from './adminAreas';
 import { normalizeEmail } from './identityNormalize';
 import { hasRecentStepUp, type SessionAssurance } from './sessionAssurance';
-import { hasEmailIdentityCollision, staffContactPointStatement } from './identityCollision';
+import { hasEmailIdentityCollision, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
 import { isUniqueViolation } from './dbErrors';
 
 type Role = PersonInput['role'];
@@ -235,11 +235,13 @@ export async function savePerson(
       'admin_people',
     ];
     appendMembershipColumns(cols, binds, input);
+    const contact = { normalized: normalizedEmail, display: input.email.trim() };
     await db.batch([
       // Fails and rolls the whole batch back if somebody started to use the
       // address after the check above.
-      staffContactPointStatement(db, { normalized: normalizedEmail, display: input.email.trim() }),
+      staffContactPointStatement(db, contact),
       db.prepare(`INSERT INTO people (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...binds),
+      ...staffContactRecheckStatements(db, contact),
       db.prepare(`INSERT INTO person_contact_links(person_id, contact_point_id, kind, source, notification_enabled)
         SELECT p.id, c.id, 'email', 'admin_people', 1
         FROM people p JOIN contact_points c ON c.kind='email' AND c.normalized_value=?1
@@ -396,13 +398,19 @@ export async function setPersonFlags(
   const update = db.prepare(`UPDATE people SET ${sets.join(', ')} WHERE ${where}`).bind(...binds);
   // The pre-campus permission fields remain the source of truth for the
   // upgraded default campus. Keep its membership synchronized so existing
-  // permission screens and API callers cannot create two conflicting roles.
+  // permission screens and API callers cannot create two conflicting roles. Somebody who
+  // does not belong to the default campus joins it only with a role or grant for it, and
+  // without one that campus decides whether somebody of another campus is active there.
   const syncDefaultCampus = db.prepare(
     `INSERT INTO campus_memberships
        (campus_id, person_id, role, finance, admin_areas, active)
-     SELECT c.id, p.id, p.role, p.finance, p.admin_areas, p.active
+     SELECT c.id, p.id, p.role, p.finance, p.admin_areas,
+       CASE WHEN p.home_campus_id = c.id OR p.role <> 'member' OR p.finance = 1 OR p.admin_areas <> ''
+         THEN p.active ELSE cm.active END
      FROM campuses c JOIN people p ON p.id = ?1
+     LEFT JOIN campus_memberships cm ON cm.campus_id = c.id AND cm.person_id = p.id
      WHERE c.is_default = 1
+       AND (cm.person_id IS NOT NULL OR p.role <> 'member' OR p.finance = 1 OR p.admin_areas <> '')
      ON CONFLICT(campus_id, person_id) DO UPDATE SET
        role = excluded.role,
        finance = excluded.finance,
@@ -410,7 +418,15 @@ export async function setPersonFlags(
        active = excluded.active,
        updated_at = datetime('now')`,
   ).bind(id);
-  await db.batch([update, syncDefaultCampus]);
+  // A profile that was created inactive, for example by a group or the newcomer form, has an
+  // inactive membership in that campus, and nobody would find it there. A membership that was
+  // changed since then, or belongs to another campus, stays as it is: that campus decides.
+  const activateCampus = db.prepare(
+    `UPDATE campus_memberships SET active = 1, updated_at = datetime('now')
+     WHERE person_id = ?1 AND active = 0 AND updated_at = created_at
+       AND campus_id = (SELECT home_campus_id FROM people WHERE id = ?1)`,
+  ).bind(id);
+  await db.batch(flags.active === true ? [update, activateCampus, syncDefaultCampus] : [update, syncDefaultCampus]);
 }
 
 /** Soft-delete: hides the person from listPeople and revokes their session
