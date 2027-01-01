@@ -13,7 +13,7 @@ type ContinuationCookie = Readonly<{
 }>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const SAFE_PATH = /^\/[a-z]{2}\/(?:give|register\/\d+|identity\/continue)$/u;
+const SAFE_PATH = /^\/[a-z]{2}(?:-[A-Z]{2})?\/(?:give|register\/\d+|identity\/continue)$/u;
 
 function base64url(value: string): string {
   const bytes = new TextEncoder().encode(value);

@@ -76,7 +76,6 @@ const SUPABASE_MIGRATIONS = [
   '0050_rls_all_tables.sql',
   '0052_learning_unlink.sql',
   '0053_learning_sync_continue.sql',
-
   '0054_signup_email_guard.sql',
   '0055_pt_br_locale.sql',
 ];

@@ -16,7 +16,7 @@ import { campusIdForDatabase } from '../../../lib/campusScope';
 import { staffCampus } from '../../../lib/staffCampus';
 import { todayInTz } from '../../../lib/dates';
 import { t } from '../../../lib/i18n';
-import type { Locale } from '../../../lib/locales';
+import { localeMeta, type Locale } from '../../../lib/locales';
 
 const modules = Astro.locals.modules;
 if (!modules.has('newcomers')) return new Response(null, { status: 404 });
@@ -94,7 +94,7 @@ const invalid = (name: string, hint = '') => ({
           <label class="care-field-wide"><span class={lab}>{t(lang, 'newcomers.name')}</span><input class={tin} name="name" value={value('name')} autocomplete="name" required {...invalid('name')} />{messages.name && <span id="name-err" class={`block ${errorText}`}>{t(lang, messages.name)}</span>}</label>
           <label><span class={lab}>{t(lang, 'newcomers.email')}</span><input class={tin} type="email" name="email" value={value('email')} autocomplete="email" {...invalid('email')} />{messages.email && <span id="email-err" class={`block ${errorText}`}>{t(lang, messages.email)}</span>}</label>
           <label><span class={lab}>{t(lang, 'newcomers.phone')}</span><input class={tin} type="tel" name="phone" value={value('phone')} autocomplete="tel" {...invalid('phone', countryCode && 'phone-code')} />{countryCode && <span id="phone-code" class="mt-1 block text-sm text-ink-muted">{t(lang, 'newcomers.phoneCode', { code: countryCode })}</span>}{messages.phone && <span id="phone-err" class={`block ${errorText}`}>{t(lang, messages.phone)}</span>}</label>
-          <label class="care-field-wide"><span class={lab}>{t(lang, 'newcomers.language')}</span><select class={tin} name="locale">{Astro.locals.locales.enabled.map((code) => <option value={code} selected={(value('locale') || lang) === code}>{t(lang, `locale.${code}`)}</option>)}</select></label>
+          <label class="care-field-wide"><span class={lab}>{t(lang, 'newcomers.language')}</span><select class={tin} name="locale">{Astro.locals.locales.enabled.map((code) => <option value={code} selected={(value('locale') || lang) === code}>{localeMeta(code).nativeName}</option>)}</select></label>
         </div></fieldset>
         <fieldset class="care-panel"><legend>{copy.visit}</legend><div class="care-form-grid">
           <label><span class={lab}>{t(lang, 'newcomers.visitDate')}</span><input class={tin} type="date" name="visit_date" value={value('visit_date') || today} required {...invalid('visit_date')} />{messages.visit_date && <span id="visit_date-err" class={`block ${errorText}`}>{t(lang, messages.visit_date)}</span>}</label>

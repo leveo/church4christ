@@ -15,7 +15,7 @@ import { toUtcSql } from './dates';
 import { staffCampusDb } from './staffCampus';
 import { openDb, type DbEnv } from './dbProvider';
 import { canTakePayments } from './backendCapabilities';
-import { getRuntimeDefaultLocale, isSupportedLocale, type Locale } from './locales';
+import { getRuntimeDefaultLocale, servedLocale, type Locale } from './locales';
 import { bilingualEmail } from './notify';
 import { emailLanguagesFor } from './emailLocales';
 import { isHouseholdOwner } from './portalDb';
@@ -183,7 +183,7 @@ async function deliver(
   if (!person?.email) return { kind: 'failed', error: 'no_recipient' };
   const enabledForPerson = await emailLanguagesFor(db, person.lang);
   // Statements are single-language: the person's enabled language, else the default.
-  const lang: Locale = isSupportedLocale(person.lang) && enabledForPerson.includes(person.lang) ? person.lang : getRuntimeDefaultLocale();
+  const lang: Locale = servedLocale(person.lang, enabledForPerson) ?? getRuntimeDefaultLocale();
   const owner = await isHouseholdOwner(db, row.person_id);
   const lines = await statementTotals(db, lang, { personId: row.person_id, household: owner }, row.year);
   if (lines.length === 0) return { kind: 'failed', error: 'nothing_to_report' };

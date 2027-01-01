@@ -8,7 +8,8 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { createPortalSession, stripeAppOrigin, stripeConfiguredMode, type StripeEnv } from '../../../lib/stripe';
 import { getStripeCustomer } from '../../../lib/givingDb';
-import { parseLocale, type Locale } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
+import type { Locale } from '../../../lib/locales';
 
 export const prerender = false;
 
@@ -21,7 +22,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let locale: Locale = user.lang ?? locals.locale;
   try {
     const form = await request.formData();
-    locale = parseLocale(String(form.get('locale') ?? '')) ?? locale;
+    locale = formLocale(form.get('locale'), locals.locales) ?? locale;
   } catch {
     // No/!invalid form body — keep the fallback locale.
   }

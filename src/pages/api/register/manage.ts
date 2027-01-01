@@ -7,7 +7,8 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { consumePublicIpRateLimit } from '../../../lib/newcomerHttp';
-import { parseLocale, type Locale } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
+import type { Locale } from '../../../lib/locales';
 import { findRegistrationByToken, type RegistrationRef } from '../../../lib/regManage';
 import { performManageAction, type ManageAction, type NotifyRelease } from '../../../lib/regManageApi';
 import { notifyAfterRelease, type RegNotifyEnv } from '../../../lib/regNotify';
@@ -80,7 +81,7 @@ export function createManageHandler(makeDeps: () => ManageDeps = defaultDeps): A
     const ref: RegistrationRef | null = await deps.findByToken(locals.db, body.token);
     if (!ref) return json({ error: 'not_found' }, 404);
 
-    const locale: Locale = parseLocale(String(body.locale ?? '')) ?? parseLocale(ref.locale ?? '') ?? locals.locale;
+    const locale: Locale = formLocale(body.locale, locals.locales) ?? formLocale(ref.locale, locals.locales) ?? locals.locale;
     const name = String(body.action ?? 'view');
     let action: ManageAction;
     if (name === 'view') action = { action: 'view' };

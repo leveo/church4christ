@@ -69,6 +69,13 @@ describe('pickLocaleFromHeader', () => {
     expect(pickLocaleFromHeader('pt-BR,pt;q=0.8')).toBe('pt-BR');
     expect(pickLocaleFromHeader('pt-PT,pt;q=0.8')).toBe('pt');
     expect(pickLocaleFromHeader('pt')).toBe('pt-BR');
+    expect(pickLocaleFromHeader('pt-AO')).toBe('pt');
+    expect(pickLocaleFromHeader('PT-br')).toBe('pt-BR');
+    for (const tag of ['pt', 'pt-PT', 'pt-BR', 'pt-AO']) {
+      expect(pickLocaleFromHeader(`${tag},en;q=0.5`, ['en', 'pt-BR'], 'en'), tag).toBe('pt-BR');
+      expect(pickLocaleFromHeader(`${tag},en;q=0.5`, ['en', 'pt'], 'en'), tag).toBe('pt');
+      expect(pickLocaleFromHeader(`${tag},en;q=0.5`, ['en', 'zh'], 'en'), tag).toBe('en');
+    }
     expect(pickLocaleFromHeader('en-US,en;q=0.9')).toBe('en');
     expect(pickLocaleFromHeader('en;q=0.8,zh;q=0.9')).toBe('zh');
   });

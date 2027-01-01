@@ -1,3 +1,4 @@
+import { storedLocale } from './localeSettings';
 import { isSupportedLocale, type SupportedLocale } from './locales';
 import type { AppDb, AppStatement } from './appDb';
 import { getFund } from './fundDb';
@@ -695,6 +696,7 @@ export async function completeGivingContinuation(db: AppDb, env: IdentityBusines
       updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!).run();
     return { status: 'invalid' };
   }
+  child.locale = await storedLocale(db, child.locale);
   let fund;
   try { fund = await getFund(db, child.locale, child.fund_id); } catch {
     await db.prepare(`UPDATE identity_giving_checkout_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,
@@ -808,6 +810,8 @@ async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
     .bind(intentId).first<{ event_id: number; amount_cents: number; currency: string; locale: ContinuationLocale;
       answers_json: string; question_digest: string; checkout_request_id: string | null; party_json: string | null }>();
   if (!child) return null;
+  // The digest covers the questions as the guest read them, so read them in that language.
+  child.locale = await storedLocale(db, child.locale);
   let answers: Array<[number, string]>;
   try { answers = JSON.parse(child.answers_json) as Array<[number, string]>; } catch { return null; }
   const event = await db.prepare(`SELECT e.id,COALESCE(el.title,en.title,'') title,e.price_cents,e.currency,e.active,e.closes_at,e.starts_at,e.max_party_size

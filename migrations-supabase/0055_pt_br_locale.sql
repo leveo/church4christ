@@ -1,44 +1,150 @@
 -- Split Brazilian Portuguese (`pt-BR`) from European Portuguese (`pt`).
 -- D1 twin: migrations/0061_pt_br_locale.sql.
--- Existing `pt` rows were Brazilian. Insert `pt-BR`, rewrite stored Brazilian
--- selections and translations to `pt-BR`, and keep `pt` for European Portuguese.
+--
+-- Until this migration the only Portuguese the site could show was Brazilian, stored as
+-- `pt`. Everything stored as `pt` is therefore Brazilian and becomes `pt-BR` here, once.
+-- Afterwards `pt` means European Portuguese.
+--
+-- The settings row `locale.portuguese_split` makes that happen only once. It is
+-- `migrating_*` while this file runs and ends as
+--   catch_up  the site offered Portuguese: the first request of the new version moves rows
+--             that the previous version still stored as `pt` in between, then sets `done`
+--             (src/lib/portugueseSplit.ts);
+--   done      nothing is left to move.
+-- Every statement below checks it, so running this file again changes nothing, also when the
+-- site has stored European `pt` text since.
+--
+-- Where a `pt-BR` value already exists beside the `pt` one, it stays and so does the `pt`
+-- one: nothing is overwritten or deleted.
+--
+-- Three tables keep `pt`, because their rows cannot change once written (triggers refuse it,
+-- and a digest covers the language): identity_giving_checkout_continuations,
+-- identity_registration_continuations and identity_recovery_notification_outbox. The
+-- application reads `pt` there as Brazilian while the site does not offer European Portuguese.
 
-INSERT INTO supported_locales (code) VALUES ('pt-BR');
+INSERT INTO supported_locales (code) VALUES ('pt-BR') ON CONFLICT (code) DO NOTHING;
 
-UPDATE people SET lang = 'pt-BR' WHERE lang = 'pt';
+INSERT INTO settings (key, value)
+SELECT 'locale.portuguese_split',
+  CASE WHEN EXISTS (
+    SELECT 1 FROM settings e WHERE e.key = 'locale.enabled' AND replace(e.value, '"pt"', '') <> e.value
+  ) THEN 'migrating_catch_up' ELSE 'migrating_done' END
+WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = 'locale.portuguese_split');
 
-UPDATE announcement_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE custom_page_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE email_templates SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE event_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE identity_giving_checkout_continuations SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE identity_recovery_notification_outbox SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE identity_registration_continuations SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE ministry_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE mission_trip_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE newcomer_field_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE newcomer_field_option_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE newcomer_status_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE newcomer_submissions SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE pledge_campaign_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE pledges SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE position_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE prayer_sheets SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE reg_event_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE reg_question_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE reg_ticket_type_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE registrations SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE service_type_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE team_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE testimonies SET locale = 'pt-BR' WHERE locale = 'pt';
-UPDATE fund_i18n SET locale = 'pt-BR' WHERE locale = 'pt';
+-- The language of a person or of something a person sent in.
+UPDATE people SET lang = 'pt-BR' WHERE lang = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE newcomer_submissions SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE pledges SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE prayer_sheets SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE registrations SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE testimonies SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
-UPDATE settings SET value = 'pt-BR' WHERE key = 'locale.default' AND value = 'pt';
-UPDATE settings SET value = replace(value, '"pt"', '"pt-BR"') WHERE key = 'locale.enabled' AND position('"pt"' in value) > 0;
-UPDATE settings SET key = replace(key, '.pt', '.pt-BR') WHERE key LIKE 'site.%.pt';
-UPDATE settings SET value = replace(value, '"pt":', '"pt-BR":') WHERE key = 'nav.items' AND position('"pt":' in value) > 0;
+-- Translations, one row per language.
+UPDATE announcement_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM announcement_i18n b WHERE b.announcement_id = announcement_i18n.announcement_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE custom_page_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM custom_page_i18n b WHERE b.page_id = custom_page_i18n.page_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE email_templates SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM email_templates b WHERE b.template_key = email_templates.template_key AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE event_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM event_i18n b WHERE b.event_id = event_i18n.event_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE fund_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM fund_i18n b WHERE b.fund_id = fund_i18n.fund_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE ministry_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM ministry_i18n b WHERE b.ministry_id = ministry_i18n.ministry_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE mission_trip_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM mission_trip_i18n b WHERE b.trip_id = mission_trip_i18n.trip_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE newcomer_field_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM newcomer_field_i18n b WHERE b.field_id = newcomer_field_i18n.field_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE newcomer_field_option_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM newcomer_field_option_i18n b WHERE b.field_id = newcomer_field_option_i18n.field_id AND b.value = newcomer_field_option_i18n.value AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE newcomer_status_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM newcomer_status_i18n b WHERE b.status_id = newcomer_status_i18n.status_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE pledge_campaign_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM pledge_campaign_i18n b WHERE b.campaign_id = pledge_campaign_i18n.campaign_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE position_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM position_i18n b WHERE b.position_id = position_i18n.position_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE reg_event_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM reg_event_i18n b WHERE b.event_id = reg_event_i18n.event_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE reg_question_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM reg_question_i18n b WHERE b.question_id = reg_question_i18n.question_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE reg_ticket_type_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM reg_ticket_type_i18n b WHERE b.ticket_type_id = reg_ticket_type_i18n.ticket_type_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE service_type_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM service_type_i18n b WHERE b.service_type_id = service_type_i18n.service_type_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE team_i18n SET locale = 'pt-BR' WHERE locale = 'pt'
+  AND NOT EXISTS (SELECT 1 FROM team_i18n b WHERE b.team_id = team_i18n.team_id AND b.locale = 'pt-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
-UPDATE campus_settings SET key = replace(key, '.pt', '.pt-BR') WHERE key LIKE 'site.%.pt';
-UPDATE campus_settings SET value = replace(value, '"pt":', '"pt-BR":') WHERE key = 'nav.items' AND position('"pt":' in value) > 0;
+-- Language settings. A list that already names both loses `pt`, which was the same Brazilian text.
+UPDATE settings SET value = 'pt-BR' WHERE key = 'locale.default' AND value = 'pt'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE settings SET value = replace(value, '"pt"', '"pt-BR"')
+WHERE key = 'locale.enabled' AND replace(value, '"pt-BR"', '') = value
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE settings SET value = replace(replace(replace(replace(value, '"pt", ', ''), '"pt",', ''), ', "pt"', ''), ',"pt"', '')
+WHERE key = 'locale.enabled' AND replace(value, '"pt-BR"', '') <> value
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
 
-UPDATE custom_pages SET layout_json = replace(layout_json, '"pt":', '"pt-BR":') WHERE layout_json IS NOT NULL AND position('"pt":' in layout_json) > 0;
+-- Site identity per language, and the labels of the navigation menu, for the installation and per campus.
+UPDATE settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
+  AND NOT EXISTS (SELECT 1 FROM settings b WHERE b.key = settings.key || '-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE campus_settings SET key = key || '-BR' WHERE key IN ('site.name.pt', 'site.tagline.pt', 'site.service_times.pt')
+  AND NOT EXISTS (SELECT 1 FROM campus_settings b WHERE b.campus_id = campus_settings.campus_id AND b.key = campus_settings.key || '-BR')
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE settings SET value = replace(value, '"pt":', '"pt-BR":')
+WHERE key = 'nav.items' AND replace(value, '"pt":', '') <> value AND replace(value, '"pt-BR":', '') = value
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE campus_settings SET value = replace(value, '"pt":', '"pt-BR":')
+WHERE key = 'nav.items' AND replace(value, '"pt":', '') <> value AND replace(value, '"pt-BR":', '') = value
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+
+-- Page builder texts.
+UPDATE custom_pages SET layout_json = replace(layout_json, '"pt":', '"pt-BR":')
+WHERE replace(layout_json, '"pt":', '') <> layout_json AND replace(layout_json, '"pt-BR":', '') = layout_json
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+
+-- Earlier versions of content, which an editor can restore. A builder page keeps its layout as
+-- JSON inside the snapshot, so the quotes there are escaped.
+UPDATE revisions SET snapshot_json = replace(snapshot_json, '"pt":', '"pt-BR":')
+WHERE replace(snapshot_json, '"pt":', '') <> snapshot_json AND replace(snapshot_json, '"pt-BR":', '') = snapshot_json
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE revisions SET snapshot_json = replace(snapshot_json, '\"pt\":', '\"pt-BR\":')
+WHERE entity = 'custom_page' AND replace(snapshot_json, '\"pt\":', '') <> snapshot_json AND replace(snapshot_json, '\"pt-BR\":', '') = snapshot_json
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE revisions SET snapshot_json = replace(snapshot_json, '"locale":"pt"', '"locale":"pt-BR"')
+WHERE entity = 'prayer_sheet'
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+
+-- Saved column mappings of the people import (the language given to imported people).
+UPDATE people_import_mappings SET constants_json = replace(constants_json, ':"pt"', ':"pt-BR"')
+WHERE length(replace(constants_json, ':"pt"', ':"pt-BR"')) <= 4096
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+UPDATE people_import_mappings SET enum_translations_json = replace(enum_translations_json, ':"pt"', ':"pt-BR"')
+WHERE length(replace(enum_translations_json, ':"pt"', ':"pt-BR"')) <= 65536
+  AND EXISTS (SELECT 1 FROM settings m WHERE m.key = 'locale.portuguese_split' AND m.value LIKE 'migrating%');
+
+UPDATE settings SET value = replace(value, 'migrating_', '') WHERE key = 'locale.portuguese_split';

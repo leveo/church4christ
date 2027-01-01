@@ -7,14 +7,15 @@
 import type { AppDb } from './appDb';
 import { loadDict } from './i18n';
 import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, type LocaleSettings } from './localeSettings';
-import { isSupportedLocale, type SupportedLocale } from './locales';
+import { servedLocale, type SupportedLocale } from './locales';
 
 export function emailLanguages(
   recipientLang: string | null | undefined,
   settings: LocaleSettings,
   viewing?: SupportedLocale | null,
 ): SupportedLocale[] {
-  if (isSupportedLocale(recipientLang) && settings.enabled.includes(recipientLang)) return [recipientLang];
+  const own = servedLocale(recipientLang, settings.enabled);
+  if (own) return [own];
   const { enabled } = settings;
   if (enabled.length === 1) return [enabled[0]];
   if (enabled.length === 2) {

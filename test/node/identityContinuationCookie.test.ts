@@ -24,6 +24,14 @@ describe('identity continuation cookie', () => {
     expect(clearIdentityContinuationCookieHeader()).toContain('Max-Age=0');
   });
 
+  it.each(['/pt-BR/give', '/pt-BR/register/12', '/pt-BR/identity/continue'])('accepts a language with a region: %s', async (returnPath) => {
+    const brazilian = { ...value, locale: 'pt-BR' as const, returnPath };
+    expect(await openIdentityContinuationCookie('x'.repeat(32), await sealIdentityContinuationCookie('x'.repeat(32), brazilian))).toEqual(brazilian);
+    for (const bad of ['/pt-br/give', '/pt-BR-x/give', '//pt-BR/give']) {
+      await expect(sealIdentityContinuationCookie('x'.repeat(32), { ...brazilian, returnPath: bad })).rejects.toThrow();
+    }
+  });
+
   it('rejects tampered payload and open redirects', async () => {
     const sealed = await sealIdentityContinuationCookie('x'.repeat(32), value);
     const [payload, signature] = sealed.split('.');

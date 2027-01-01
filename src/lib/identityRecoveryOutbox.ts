@@ -14,6 +14,8 @@ import {
   type IdentityRecoveryKeyEnv,
 } from './identityRecoveryKey';
 import { MAX_NOTICE_ATTEMPTS } from './identityRecoveryWait';
+import { loadDict } from './i18n';
+import { storedLocale } from './localeSettings';
 import type { Locale } from './locales';
 
 export type IdentityRecoveryNotificationCategory = 'request_old_contact' | 'hold_old_contact' | 'completed_old_contact';
@@ -124,14 +126,16 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
     let ok = false;
     let errorCode: 'send_failed' | 'payload_invalid' = 'send_failed';
     try {
+      const locale = await storedLocale(db, row.locale);
+      await loadDict(locale);
       if (row.category === 'request_old_contact') {
-        ok = await sendIdentityRecoveryNotice(env, db, { to: row.normalized_value, locale: row.locale });
+        ok = await sendIdentityRecoveryNotice(env, db, { to: row.normalized_value, locale });
       } else if (row.category === 'completed_old_contact') {
-        ok = await sendIdentityRecoveryCompletedNotice(env, db, { to: row.normalized_value, locale: row.locale });
+        ok = await sendIdentityRecoveryCompletedNotice(env, db, { to: row.normalized_value, locale });
       } else {
         const vetoToken = await decryptIdentityRecoveryPayload(material, row.payload_key_id ?? '', row.payload_ciphertext ?? '');
         if (!/^[A-Za-z0-9_-]{43}$/u.test(vetoToken)) throw new Error('identity_recovery_outbox_payload_invalid');
-        ok = await sendIdentityRecoveryHoldNotice(env, db, { to: row.normalized_value, locale: row.locale, vetoToken });
+        ok = await sendIdentityRecoveryHoldNotice(env, db, { to: row.normalized_value, locale, vetoToken });
       }
     } catch {
       errorCode = 'payload_invalid';

@@ -1,0 +1,91 @@
+// Migration D1 0061 / Postgres 0055 moved everything stored as `pt` to `pt-BR`, because the
+// only Portuguese this site had shown was Brazilian. Between that migration and the
+// deployment of this version, the previous version is still running: an open registration
+// form or a saved profile can store `pt` once more. The migration leaves a marker when the
+// site offered Portuguese, and the first request of this version moves those rows too, once.
+//
+// Settings, page layouts and history are not touched here: the previous version could not
+// offer Portuguese after the migration, so nobody could edit them in that language.
+import type { AppDb } from './appDb';
+import type { DbBackend } from './dbProvider';
+import { errorText } from './errorText';
+import { LOCALE_ENABLED_KEY, PORTUGUESE_SPLIT_KEY, takePortugueseCatchUp } from './localeSettings';
+import { getSettings } from './settings';
+
+/** Tables whose rows name one language: [table, column]. */
+export const LANGUAGE_COLUMNS = [
+  ['people', 'lang'],
+  ['newcomer_submissions', 'locale'],
+  ['pledges', 'locale'],
+  ['prayer_sheets', 'locale'],
+  ['registrations', 'locale'],
+  ['testimonies', 'locale'],
+] as const;
+
+/** Tables with one row per language: [table, the rest of the key]. */
+export const TRANSLATION_TABLES = [
+  ['announcement_i18n', ['announcement_id']],
+  ['custom_page_i18n', ['page_id']],
+  ['email_templates', ['template_key']],
+  ['event_i18n', ['event_id']],
+  ['ministry_i18n', ['ministry_id']],
+  ['mission_trip_i18n', ['trip_id']],
+  ['newcomer_field_i18n', ['field_id']],
+  ['newcomer_field_option_i18n', ['field_id', 'value']],
+  ['newcomer_status_i18n', ['status_id']],
+  ['pledge_campaign_i18n', ['campaign_id']],
+  ['position_i18n', ['position_id']],
+  ['reg_event_i18n', ['event_id']],
+  ['reg_question_i18n', ['question_id']],
+  ['reg_ticket_type_i18n', ['ticket_type_id']],
+  ['service_type_i18n', ['service_type_id']],
+  ['team_i18n', ['team_id']],
+] as const;
+/** Postgres only. */
+export const SUPABASE_TRANSLATION_TABLES = [['fund_i18n', ['fund_id']]] as const;
+
+/** Rows that triggers keep unchanged once written. They keep `pt`, which
+ *  `storedLocale` reads as Brazilian while the site does not offer European Portuguese. */
+export const FIXED_LANGUAGE_TABLES = [
+  'identity_giving_checkout_continuations',
+  'identity_recovery_notification_outbox',
+  'identity_registration_continuations',
+] as const;
+
+// Checked inside every statement, so a second Worker that runs this at the same time, or
+// after the first one finished, changes nothing.
+const PENDING = `EXISTS (SELECT 1 FROM settings m WHERE m.key = '${PORTUGUESE_SPLIT_KEY}' AND m.value = 'catch_up')`;
+
+/** Move rows stored as `pt` since the migration. Call with the unscoped database: it covers
+ *  every campus. */
+export async function finishPortugueseSplit(db: AppDb, backend: DbBackend): Promise<void> {
+  const rows = await getSettings(db, [PORTUGUESE_SPLIT_KEY, LOCALE_ENABLED_KEY]);
+  if (rows[PORTUGUESE_SPLIT_KEY] !== 'catch_up') return;
+  const translations = backend === 'supabase'
+    ? [...TRANSLATION_TABLES, ...SUPABASE_TRANSLATION_TABLES]
+    : TRANSLATION_TABLES;
+  // European Portuguese is already on offer: a `pt` row can be a European one. Leave them.
+  const european = (rows[LOCALE_ENABLED_KEY] ?? '').includes('"pt"');
+  await db.batch([
+    ...(european ? [] : [
+      ...LANGUAGE_COLUMNS.map(([table, column]) =>
+        db.prepare(`UPDATE ${table} SET ${column} = 'pt-BR' WHERE ${column} = 'pt' AND ${PENDING}`)),
+      ...translations.map(([table, keys]) =>
+        db.prepare(`UPDATE ${table} SET locale = 'pt-BR' WHERE locale = 'pt'
+          AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE ${keys.map((key) => `b.${key} = ${table}.${key}`).join(' AND ')} AND b.locale = 'pt-BR')
+          AND ${PENDING}`)),
+    ]),
+    db.prepare(`UPDATE settings SET value = 'done' WHERE key = '${PORTUGUESE_SPLIT_KEY}'`),
+  ]);
+}
+
+/** The middleware's call, which does nothing unless the last read of the language settings
+ *  found the marker. A failure is tried again after the next read, within about a minute. */
+export async function settlePortugueseSplit(db: AppDb, backend: DbBackend): Promise<void> {
+  if (!takePortugueseCatchUp()) return;
+  try {
+    await finishPortugueseSplit(db, backend);
+  } catch (error) {
+    console.error('portuguese split catch-up failed', errorText(error));
+  }
+}

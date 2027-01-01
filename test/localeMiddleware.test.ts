@@ -74,14 +74,6 @@ describe('language routing middleware', () => {
     expect(loc(res)).toBe('/en/');
   });
 
-  it('redirects legacy Brazilian /pt/ URLs to /pt-BR/ when only Brazilian is enabled', async () => {
-    await saveLocaleSettings(db, ['en', 'pt-BR'], 'en');
-    const get = await run('/pt/sermons/2026?x=1');
-    expect(get.res.status).toBe(302);
-    expect(loc(get.res)).toBe('/pt-BR/sermons/2026?x=1');
-    expect(get.next).not.toHaveBeenCalled();
-  });
-
   it('redirects a disabled locale to the same path in the default locale (GET only)', async () => {
     await saveLocaleSettings(db, ['en'], 'en');
     const get = await run('/zh/sermons/2026?x=1');
@@ -183,5 +175,114 @@ describe('language routing middleware', () => {
     expect(sameOriginTarget('http://localhost', '/\\evil.example')).toBe('/evil.example');
     expect(sameOriginTarget('http://localhost', '/%2F%2Fevil.example')).toBe('/%2F%2Fevil.example');
     expect(sameOriginTarget('http://localhost', '/en/about?x=1')).toBe('/en/about?x=1');
+  });
+});
+
+describe('addresses from before European Portuguese', () => {
+  const brazilian = () => saveLocaleSettings(db, ['en', 'pt-BR'], 'pt-BR');
+
+  it.each([
+    ['/pt/sermons/2026?x=1&x=2', '/pt-BR/sermons/2026?x=1&x=2'],
+    ['/pt', '/pt-BR/'],
+    ['/pt/', '/pt-BR/'],
+    ['/pt/register/manage?campus=norte', '/pt-BR/register/manage?campus=norte'],
+    ['/pt/signin?next=%2Fpt%2Fmy%3Fa%3D1', '/pt-BR/signin?next=%2Fpt%2Fmy%3Fa%3D1'],
+    ['/pt/recovery-veto/abc_DEF-123', '/pt-BR/recovery-veto/abc_DEF-123'],
+    ['/pt/app/manifest.webmanifest', '/pt-BR/app/manifest.webmanifest'],
+    ['/pt-br/visit?y=%C3%A3', '/pt-BR/visit?y=%C3%A3'],
+    ['/PT-BR', '/pt-BR/'],
+  ])('leads %s to %s, uncached and in one step', async (from, to) => {
+    await brazilian();
+    const { res, next } = await run(from);
+    expect(res.status).toBe(302);
+    expect(loc(res)).toBe(to);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(next).not.toHaveBeenCalled();
+    expect((await run(to)).res.headers.get('location')).toBeNull();
+  });
+
+  it('sends a submitted form on with its method and body', async () => {
+    await brazilian();
+    const { res, next } = await run('/pt/new-here?campus=norte', { method: 'POST' });
+    expect(res.status).toBe(307);
+    expect(loc(res)).toBe('/pt-BR/new-here?campus=norte');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('stays on this site whatever the path holds', async () => {
+    await brazilian();
+    for (const path of ['/pt//evil.example/x', '/pt/%2F%2Fevil.example', '/pt-br//evil.example']) {
+      const { res } = await run(path);
+      expect(new URL(res.headers.get('location')!).origin, path).toBe('http://localhost');
+    }
+  });
+
+  it('answers the installed app\'s service worker at its old address', async () => {
+    await brazilian();
+    const { res, next } = await run('/pt/app/sw.js');
+    expect(res.status).toBe(200);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('serves /pt/ itself once the site offers European Portuguese', async () => {
+    await saveLocaleSettings(db, ['en', 'pt', 'pt-BR'], 'pt-BR');
+    for (const code of ['pt', 'pt-BR']) {
+      const { ctx, res } = await run(`/${code}/visit`);
+      expect(res.status).toBe(200);
+      expect(ctx.locals.locale).toBe(code);
+    }
+  });
+
+  it('leads /pt-BR/ to European Portuguese where only that is offered, and elsewhere to the default', async () => {
+    await saveLocaleSettings(db, ['en', 'pt'], 'en');
+    expect(loc((await run('/pt-BR/visit')).res)).toBe('/pt/visit');
+    await saveLocaleSettings(db, ['en'], 'en');
+    expect(loc((await run('/pt/visit')).res)).toBe('/en/visit');
+  });
+
+  it('reads an old `pt` cookie as Brazilian and keeps a European choice apart', async () => {
+    await saveLocaleSettings(db, ['en', 'pt', 'pt-BR'], 'en');
+    expect(loc((await run('/', { cookie: 'pt' })).res)).toBe('/pt-BR/');
+    const chosen = (await run('/pt/visit?setlang=pt')).res;
+    expect(chosen.headers.get('set-cookie')).toContain('c4c_locale=pt-PT;');
+    expect(loc(chosen)).toBe('/pt/visit');
+    expect(loc((await run('/', { cookie: 'pt-PT', acceptLanguage: 'en' })).res)).toBe('/pt/');
+    await brazilian();
+    expect(loc((await run('/', { cookie: 'pt', acceptLanguage: 'en' })).res)).toBe('/pt-BR/');
+    expect((await run('/pt/visit?setlang=pt')).res.headers.get('set-cookie')).toContain('c4c_locale=pt-BR;');
+  });
+});
+
+describe('Portuguese rows stored by the previous version after the migration', () => {
+  const lang = async () => (await db.prepare("SELECT lang FROM people WHERE email = 'ana.split@example.test'").first<{ lang: string }>())!.lang;
+  const marker = async () => (await db.prepare("SELECT value FROM settings WHERE key = 'locale.portuguese_split'").first<{ value: string }>())?.value;
+  const start = async (enabled: string[], value: string) => {
+    await saveLocaleSettings(db, enabled, 'en');
+    await db.batch([
+      db.prepare("DELETE FROM people WHERE email = 'ana.split@example.test'"),
+      db.prepare("INSERT INTO people (display_name, email, role, lang) VALUES ('Ana Souza', 'ana.split@example.test', 'member', 'pt')"),
+      db.prepare("INSERT INTO settings (key, value) VALUES ('locale.portuguese_split', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(value),
+    ]);
+    clearLocaleSettingsCache();
+  };
+
+  it('are moved once, by the first request', async () => {
+    await start(['en', 'pt-BR'], 'catch_up');
+    await run('/en/visit');
+    expect(await lang()).toBe('pt-BR');
+    expect(await marker()).toBe('done');
+    await db.prepare("UPDATE people SET lang = 'pt' WHERE email = 'ana.split@example.test'").run();
+    clearLocaleSettingsCache();
+    await run('/en/visit');
+    expect(await lang()).toBe('pt');
+  });
+
+  it('are left alone where European Portuguese is already offered', async () => {
+    await start(['en', 'pt', 'pt-BR'], 'catch_up');
+    await run('/en/visit');
+    expect(await lang()).toBe('pt');
+    expect(await marker()).toBe('done');
   });
 });

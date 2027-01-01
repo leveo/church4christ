@@ -4,14 +4,16 @@ import {
   DEFAULT_LOCALE,
   LOCALE_COOKIE,
   SUPPORTED_LOCALES,
-  isSupportedLocale,
+  localeCookieValue,
   localeMeta,
   localePath,
   negotiateLocale,
   parseLocale,
   pathWithoutLocale,
+  servedLocale,
 } from './lib/locales';
 import { LEGACY_LOCALE_SETTINGS, getLocaleSettings, userLocale, type LocaleSettings } from './lib/localeSettings';
+import { settlePortugueseSplit } from './lib/portugueseSplit';
 import { kioskFailure } from './lib/kioskToken';
 import { loadDict } from './lib/i18n';
 import { sameOriginTarget } from './lib/safeRedirect';
@@ -224,6 +226,7 @@ const handleRequest = (async (context, next) => {
       localeSettings = fallbackLocales;
     }
     context.locals.locales = localeSettings;
+    await settlePortugueseSplit(db, backend);
     const readsLocale = context.request.method === 'GET' || context.request.method === 'HEAD';
 
     // Bare root: negotiate a locale (cookie from the switcher, then
@@ -251,30 +254,32 @@ const handleRequest = (async (context, next) => {
       const cleanTarget = sameOriginTarget(context.url.origin, `${clean.pathname}${clean.search}`);
       if (!cleanTarget) return finish(badRequest());
       const redirect = context.redirect(cleanTarget, 302);
-      const chosenLang = requestedLang === 'pt' && !localeSettings.enabled.includes('pt') && localeSettings.enabled.includes('pt-BR')
-        ? 'pt-BR'
-        : requestedLang;
-      if (isSupportedLocale(chosenLang) && localeSettings.enabled.includes(chosenLang)) {
+      const chosenLang = servedLocale(requestedLang, localeSettings.enabled);
+      if (chosenLang) {
         redirect.headers.append(
           'set-cookie',
-          `${LOCALE_COOKIE}=${chosenLang}; Path=/; Max-Age=31536000; SameSite=Lax${context.url.protocol === 'https:' ? '; Secure' : ''}`,
+          `${LOCALE_COOKIE}=${localeCookieValue(chosenLang)}; Path=/; Max-Age=31536000; SameSite=Lax${context.url.protocol === 'https:' ? '; Secure' : ''}`,
         );
       }
       applySecurityHeaders(redirect.headers);
       return finish(redirect);
     }
 
-    // Legacy Brazilian URLs used `/pt/…`. After the pt / pt-BR split, send those
-    // requests to `/pt-BR/…` when Brazilian is enabled and European `pt` is not.
-    if (
-      locale === 'pt' &&
-      readsLocale &&
-      !localeSettings.enabled.includes('pt') &&
-      localeSettings.enabled.includes('pt-BR')
-    ) {
-      const localeTarget = sameOriginTarget(context.url.origin, `${localePath('pt-BR', rest)}${context.url.search}`);
+    // `/pt/` was the Brazilian site until `pt` became European Portuguese, and mails, printed
+    // codes and open pages still carry it. Where the site offers only one of the two languages,
+    // the other one's address leads there, with its path and query. A submitted form goes along:
+    // 307 makes the browser send the same request again instead of dropping what was typed.
+    // Nothing keeps the answer, because it changes the day the site offers both.
+    // The one exception is the installed app's service worker, which browsers refuse to update
+    // through a redirect; its route answers for the old address itself.
+    const portuguese = locale ?? (/^\/pt-br(?=\/|$)/iu.test(pathname) ? 'pt-BR' : null);
+    const served = portuguese && servedLocale(portuguese, localeSettings.enabled);
+    if (served && served !== locale && rest !== '/app/sw.js') {
+      const path = locale ? rest : pathname.slice('/pt-br'.length) || '/';
+      const localeTarget = sameOriginTarget(context.url.origin, `${localePath(served, path)}${context.url.search}`);
       if (!localeTarget) return finish(badRequest());
-      const redirect = context.redirect(localeTarget, 302);
+      const redirect = context.redirect(localeTarget, readsLocale ? 302 : 307);
+      redirect.headers.set('cache-control', 'no-store');
       applySecurityHeaders(redirect.headers);
       return finish(redirect);
     }
@@ -282,7 +287,7 @@ const handleRequest = (async (context, next) => {
     // A supported-but-disabled locale prefix redirects to the same path in the
     // default locale; an unknown code never reaches here (it is not a locale
     // segment, so the router 404s it as before).
-    if (locale && !localeSettings.enabled.includes(locale) && readsLocale) {
+    if (locale && !served && readsLocale) {
       const localeTarget = sameOriginTarget(context.url.origin, `${localePath(localeSettings.default, rest)}${context.url.search}`);
       if (!localeTarget) return finish(badRequest());
       const redirect = context.redirect(localeTarget, 302);

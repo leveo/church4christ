@@ -123,6 +123,19 @@ export function toSupportedLocale(value: unknown): SupportedLocale | null {
   return isSupportedLocale(value) ? value : null;
 }
 
+/**
+ * The enabled language that answers a requested or stored code, or null when none does.
+ * Normally that is the code itself. The two Portuguese languages stand in for each other:
+ * `pt` was the code for Brazilian until it became European, so an address, a cookie, a form
+ * or a row from before must still find Brazilian where a site offers only that one.
+ */
+export function servedLocale(code: unknown, enabled: readonly SupportedLocale[]): SupportedLocale | null {
+  if (!isSupportedLocale(code)) return null;
+  if (enabled.includes(code)) return code;
+  const other = code === 'pt' ? 'pt-BR' : code === 'pt-BR' ? 'pt' : null;
+  return other && enabled.includes(other) ? other : null;
+}
+
 /** Ordered, de-duplicated lookup chain: requested -> installation default -> en.
  *  `defaultLocale` defaults to the isolate's runtime default (set by middleware). */
 export function fallbackChain(locale: string, defaultLocale: string = runtimeDefaultLocale): SupportedLocale[] {
@@ -238,29 +251,19 @@ function rankedTags(accept: string | null): string[] {
     .map((entry) => entry.tag);
 }
 
-/** Match one language tag to a supported locale.
- *  Exact codes win (`pt-BR` → `pt-BR`). Regional Portuguese tags map next
- *  (`pt-PT` → `pt`). A bare `pt` prefers Brazilian when that locale is enabled,
- *  because existing churches and most `pt` browsers on this product have been
- *  Brazilian; Portugal browsers normally send `pt-PT`. Other tags fall back to
- *  the primary subtag (`zh-TW` → `zh`). */
+/** Match one language tag to a supported locale. Exact codes win, then the primary
+ *  subtag (`zh-TW` -> `zh`). Portuguese has two: a Brazilian tag wants `pt-BR`, any other
+ *  regional tag (`pt-PT`, `pt-AO`) wants `pt`, and a bare `pt` says nothing about the region
+ *  and gets Brazilian first. Whichever of the two is missing, the other one answers. */
 function matchTag(tag: string, candidates: readonly SupportedLocale[]): SupportedLocale | null {
   const lower = tag.toLowerCase();
-  if (lower === 'pt-br' || lower.startsWith('pt-br-')) {
-    return candidates.includes('pt-BR') ? 'pt-BR' : null;
+  const [primary, ...subtags] = lower.split('-');
+  if (primary === 'pt') {
+    return servedLocale(subtags.length === 0 || subtags.includes('br') ? 'pt-BR' : 'pt', candidates);
   }
-  if (lower === 'pt-pt' || lower.startsWith('pt-pt-')) {
-    return candidates.includes('pt') ? 'pt' : null;
-  }
-  if (lower === 'pt') {
-    if (candidates.includes('pt-BR')) return 'pt-BR';
-    if (candidates.includes('pt')) return 'pt';
-    return null;
-  }
-  const exact = candidates.find((code) => code.toLowerCase() === lower);
-  if (exact) return exact;
-  const primary = lower.split('-')[0];
-  return candidates.find((code) => code === primary) ?? null;
+  return candidates.find((code) => code.toLowerCase() === lower)
+    ?? candidates.find((code) => code === primary)
+    ?? null;
 }
 
 /**
@@ -284,14 +287,26 @@ export function pickLocaleFromHeader(
 /** Name of the cookie remembering a visitor's explicit language choice. */
 export const LOCALE_COOKIE = 'c4c_locale';
 
+/** The cookie's value for a chosen language. European Portuguese is written `pt-PT`: the
+ *  cookie lives for a year, and a plain `pt` in it dates from when that meant Brazilian. */
+export function localeCookieValue(locale: SupportedLocale): string {
+  return locale === 'pt' ? 'pt-PT' : locale;
+}
+
+/** The enabled language a cookie asks for, or null. */
+export function localeFromCookie(
+  value: string | null | undefined,
+  enabled: readonly SupportedLocale[],
+): SupportedLocale | null {
+  if (value === 'pt-PT') return servedLocale('pt', enabled);
+  return servedLocale(value === 'pt' ? 'pt-BR' : value, enabled);
+}
+
 /** Bare-root negotiation: explicit cookie choice, then Accept-Language, then default. */
 export function negotiateLocale(
   input: { cookie?: string | null; acceptLanguage: string | null },
   enabled: readonly SupportedLocale[],
   defaultLocale: SupportedLocale,
 ): SupportedLocale {
-  const cookie = input.cookie ?? null;
-  const aliasedCookie = cookie === 'pt' && !enabled.includes('pt') && enabled.includes('pt-BR') ? 'pt-BR' : cookie;
-  const fromCookie = aliasedCookie && isSupportedLocale(aliasedCookie) && enabled.includes(aliasedCookie) ? aliasedCookie : null;
-  return fromCookie ?? pickLocaleFromHeader(input.acceptLanguage, enabled, defaultLocale);
+  return localeFromCookie(input.cookie, enabled) ?? pickLocaleFromHeader(input.acceptLanguage, enabled, defaultLocale);
 }

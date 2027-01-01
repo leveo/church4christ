@@ -8,6 +8,7 @@ import { sendEmail, escapeHtml, type EmailEnv } from './email';
 import { formatDate } from './dates';
 import { t } from './i18n';
 import { formatCents } from './money';
+import { storedLocale } from './localeSettings';
 import { isSupportedLocale, localePath, type Locale } from './locales';
 import { campaignCampusDb, getCampaign, getPledge, recordEmailOutcome } from './pledgeDb';
 import { getSiteIdentity } from './settings';
@@ -43,7 +44,7 @@ export async function sendPledgeConfirmation(
   if (!pledge) return 'not_found';
   if (pledge.archived_at) return 'archived';
   if (!pledge.email) return 'no_email';
-  const locale: Locale = isSupportedLocale(pledge.locale) ? pledge.locale : 'en';
+  const locale: Locale = isSupportedLocale(pledge.locale) ? await storedLocale(requestDb, pledge.locale) : 'en';
   // The church name and the email log belong to the campaign's campus, also under All campuses
   // and for a pledge from before that is stored under another one.
   const db = await campaignCampusDb(requestDb, pledge.campaign_id);

@@ -61,7 +61,7 @@ import {
 } from '../../../lib/teamDb';
 import { sendServeInvite } from '../../../lib/notify';
 import { type EmailEnv } from '../../../lib/email';
-import { LOCALES, localePath, type Locale } from '../../../lib/locales';
+import { LOCALES, localeMeta, localePath, type Locale } from '../../../lib/locales';
 import { paymentOperationsEnabled } from '../../../lib/modules';
 import { canTakePayments } from '../../../lib/backendCapabilities';
 import {
@@ -550,7 +550,7 @@ const copy = careCopy(lang);
       <select name="lang" class={tin}>
         <option value="" selected={v.lang === ''}>{t(lang, 'admin.person.langNone')}</option>
         {LOCALES.map((loc) => (
-          <option value={loc} selected={v.lang === loc}>{t(lang, `locale.${loc}`)}</option>
+          <option value={loc} selected={v.lang === loc}>{localeMeta(loc).nativeName}</option>
         ))}
       </select>
     </label>
