@@ -90,6 +90,10 @@ const { checkoutRequestId: renderedCheckoutId, isFull: eventFull } = registratio
 const errorKey =
   errParam === 'full'
     ? 'register.error.full'
+    : errParam === 'not_enough'
+    ? 'register.error.notEnough'
+    : errParam === 'sold_out'
+    ? 'register.ticket.soldOut'
     : errParam === 'paid_unavailable'
       ? 'register.error.paidUnavailable'
       : errParam === 'closed'

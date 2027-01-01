@@ -3,7 +3,7 @@ import { normalizeEmail } from './identityNormalize';
 
 type IdentifierRow = { id: number; identifier: string; display_value?: string };
 
-// Every page is one query of the request, and D1 Free allows 50. A check reads the whole directory.
+// Every page is one query of the request, and D1 limits them (1,000 on the Free plan). A check reads the whole directory.
 const PAGE_SIZE = 5_000;
 
 // An address is in use when a person, a household or an account has it, or had it: a link counts also when it has

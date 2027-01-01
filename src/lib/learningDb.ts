@@ -54,8 +54,8 @@ export class LearningAtomicLimitError extends Error {
  */
 export const LEARNING_MAX_ATOMIC_ENTITIES = 4_000;
 
-// Cloudflare D1 Free permits at most 50 queries per Worker invocation and D1
-// limits one bound value to 2 MB. Keep these counts beside the statement builders
+// The Learning sync keeps its own ceiling of 50 queries per Worker invocation, far below
+// what D1 allows (1,000 on the Free plan, see docs/deploy.md). D1 limits one bound value to 2 MB. Keep these counts beside the statement builders
 // so the planner and executed paths cannot drift apart.
 const LEARNING_D1_FREE_QUERY_LIMIT = 50;
 const LEARNING_D1_PAYLOAD_BYTE_LIMIT = 1_900_000;
@@ -676,7 +676,7 @@ interface PendingEvent {
 }
 
 /**
- * The whole invocation must fit D1 Free: starting the run, the finalization batch,
+ * The whole invocation must fit this ceiling: starting the run, the finalization batch,
  * and the expired-lease recovery that follows a rejected batch.
  */
 const LEARNING_SYNC_MAXIMUM_QUERY_COUNT = LEARNING_SYNC_START_QUERY_COUNT

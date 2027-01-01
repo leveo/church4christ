@@ -22,8 +22,8 @@
 //            read: everyone, once approved.
 //   group    post: a member of the group (→ pending). moderate: that group's
 //            admins, or a church admin. read: the group's members, once approved.
-//   event    post: someone registered for the event (person_id OR email match,
-//            non-cancelled) or one of its event_admins (→ pending). moderate: the
+//   event    post: someone registered for the event (ownRegistrationSql,
+//            neither cancelled nor declined) or one of its event_admins (→ pending). moderate: the
 //            event's admins, or a church admin. read: registrants + event admins,
 //            once approved.
 //   private  post: anyone; AUTO-APPROVED (no moderation). read: the author only.
@@ -36,7 +36,10 @@
 import type { AppDb } from './appDb';
 import type { Locale } from './db';
 import type { SessionUser } from './types';
+import { EVERY_CAMPUS } from './campusScope';
+import { recordCampusDb, staffCampus, staffCampusDb } from './staffCampus';
 import { isGroupAdmin, isGroupMember } from './groupDb';
+import { ownRegistrationSql } from './regOwner';
 
 export type PrayerScope = 'church' | 'group' | 'event' | 'private';
 
@@ -60,7 +63,9 @@ export interface PrayerItem {
 // the single-column `groups.name` (no i18n), event_title uses the same
 // localized-with-en-fallback join as regDb's EVENT_SELECT, and both read null
 // when the row has no group_id / reg_event_id.
-function prayerSelect(registration: boolean): string {
+// The author is read whatever their campus is: the prayer itself decides who sees it, and a
+// super administrator need not be a member of the campus they post in. Only the name is read.
+function prayerSelect(registration: boolean, from: string = 'prayer_items'): string {
   // With Registration off the event title is not joinable (no reg_event_i18n),
   // so it is NULL; the CASE keeps ?1 (locale) referenced so the bind count still
   // matches the statement's parameters.
@@ -72,8 +77,8 @@ function prayerSelect(registration: boolean): string {
          p.reg_event_id AS reg_event_id,
          ${registration ? 'COALESCE(el.title, ed.title)' : `CASE WHEN ?1 = '' THEN '' END`} AS event_title,
          p.body AS body, p.status AS status, p.created_at AS created_at
-  FROM prayer_items p
-  JOIN people ppl ON ppl.id = p.author_person_id
+  FROM ${from} p
+  JOIN ${EVERY_CAMPUS.people} ppl ON ppl.id = p.author_person_id
   LEFT JOIN groups g ON g.id = p.group_id${registration ? `
   LEFT JOIN reg_event_i18n el ON el.event_id = p.reg_event_id AND el.locale = ?1
   LEFT JOIN reg_event_i18n ed ON ed.event_id = p.reg_event_id AND ed.locale = 'en'` : ''}`;
@@ -96,10 +101,8 @@ function hasChurchWideModeration(moderator: PrayerModerator): boolean {
   return moderator.isSuperAdmin;
 }
 
-/** True when the person holds a non-cancelled registration for the event, matched
- *  by person_id OR a case-insensitive email match — the same rule as
- *  regDb.listRegistrationsForPerson (covers a registration made anonymously with
- *  the same email before signup). */
+/** True when the person holds a registration that is neither cancelled nor declined for the event, by the
+ *  same ownership rule as My events (ownRegistrationSql). */
 async function isRegisteredForEvent(
   db: AppDb,
   eventId: number,
@@ -109,7 +112,7 @@ async function isRegisteredForEvent(
   const row = await db
     .prepare(
       `SELECT 1 AS x FROM registrations
-       WHERE event_id = ?1 AND (person_id = ?2 OR LOWER(email) = LOWER(?3)) AND status != 'cancelled'`,
+       WHERE event_id = ?1 AND ${ownRegistrationSql('registrations', '?2', '?3')} AND status NOT IN ('cancelled', 'declined')`,
     )
     .bind(eventId, personId, email)
     .first<{ x: number }>();
@@ -122,8 +125,9 @@ async function isRegisteredForEvent(
  * blank, 'too_long' past 2000 chars), then the author's eligibility for the scope
  * ('not_eligible'): group → a member of the group; event → registered or an event
  * admin; church/private → open to any signed-in member. private is AUTO-APPROVED
- * (status 'approved'); every other scope enters moderation as 'pending'. Returns
- * the new id.
+ * (status 'approved'); every other scope enters moderation as 'pending'. A church
+ * prayer belongs to one campus: under All campuses with several active ones this
+ * throws CampusRequiredError. Returns the new id.
  */
 export async function postPrayerItem(
   db: AppDb,
@@ -169,7 +173,12 @@ export async function postPrayerItem(
   }
 
   const status = scope === 'private' ? 'approved' : 'pending';
-  const row = await db
+  // A prayer for a group or an event belongs to its campus, also when it is posted under All campuses.
+  // A private one is shown to its author in every campus, so it needs no choice.
+  const target = scope === 'group' ? await recordCampusDb(db, 'groups', groupId!)
+    : scope === 'event' ? await recordCampusDb(db, 'reg_events', regEventId!)
+      : scope === 'church' ? await staffCampusDb(db) : (await staffCampus(db)).db ?? db;
+  const row = await target
     .prepare(
       `INSERT INTO prayer_items (author_person_id, scope, group_id, reg_event_id, body, status)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id`,
@@ -214,7 +223,7 @@ export async function listGroupPrayersForPerson(
 }
 
 /** The event tab: approved event items for events the person is registered for
- *  (person_id OR email match, non-cancelled) OR is an event admin of, newest
+ *  (ownRegistrationSql, neither cancelled nor declined) OR is an event admin of, newest
  *  first. Someone with neither tie sees none of the event's items. */
 export async function listEventPrayersForPerson(
   db: AppDb,
@@ -231,7 +240,7 @@ export async function listEventPrayersForPerson(
          AND (
            p.reg_event_id IN (
              SELECT event_id FROM registrations
-             WHERE (person_id = ?2 OR LOWER(email) = LOWER(?3)) AND status != 'cancelled'
+             WHERE ${ownRegistrationSql('registrations', '?2', '?3')} AND status NOT IN ('cancelled', 'declined')
            )
            OR p.reg_event_id IN (SELECT reg_event_id FROM event_admins WHERE person_id = ?2)
          )
@@ -244,7 +253,8 @@ export async function listEventPrayersForPerson(
 
 /** The "my requests" view: all of the author's own items regardless of scope or
  *  status (private, pending, rejected included), newest first. Soft-deleted rows
- *  are excluded. */
+ *  are excluded. Private items are listed whichever campus is selected, the others
+ *  in their own campus. */
 export async function listMyPrayerItems(
   db: AppDb,
   personId: number,
@@ -253,8 +263,9 @@ export async function listMyPrayerItems(
 ): Promise<PrayerItem[]> {
   const { results } = await db
     .prepare(
-      `${prayerSelect(regOn(opts))}
+      `${prayerSelect(regOn(opts), EVERY_CAMPUS.prayerItems)}
        WHERE p.author_person_id = ?2 AND p.deleted_at IS NULL
+         AND (p.scope = 'private' OR p.id IN (SELECT id FROM prayer_items))
        ORDER BY p.created_at DESC, p.id DESC`,
     )
     .bind(locale, personId)
@@ -364,7 +375,8 @@ export async function decidePrayerItem(
  * Soft-delete an item. Allowed for the author (own item), a moderator of the
  * item's scope (group admin / event admin), or a church admin. Throws
  * 'not_authorized' when the actor is none of those. Returns false when the item
- * is missing or already deleted (idempotent).
+ * is missing or already deleted (idempotent). Authors can delete a private item
+ * whichever campus is selected, because they see it there.
  */
 export async function deletePrayerItem(
   db: AppDb,
@@ -373,9 +385,10 @@ export async function deletePrayerItem(
   const { itemId, actorId, moderator } = args;
   const item = await db
     .prepare(
-      `SELECT author_person_id, scope, group_id, reg_event_id, deleted_at FROM prayer_items WHERE id = ?`,
+      `SELECT author_person_id, scope, group_id, reg_event_id, deleted_at FROM ${EVERY_CAMPUS.prayerItems}
+       WHERE id = ?1 AND ((scope = 'private' AND author_person_id = ?2) OR id IN (SELECT id FROM prayer_items))`,
     )
-    .bind(itemId)
+    .bind(itemId, actorId)
     .first<{
       author_person_id: number;
       scope: PrayerScope;
@@ -389,7 +402,7 @@ export async function deletePrayerItem(
   if (!authorized) throw new Error('not_authorized');
 
   await db
-    .prepare(`UPDATE prayer_items SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`)
+    .prepare(`UPDATE ${EVERY_CAMPUS.prayerItems} SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`)
     .bind(itemId)
     .run();
   return true;
@@ -431,12 +444,15 @@ export async function listPeopleWithAccount(db: AppDb): Promise<{ id: number; di
   return results;
 }
 
-/** Grant event-admin. Idempotent via UNIQUE(reg_event_id, person_id). */
+/** Grant event-admin, in the campus of the event. Idempotent via UNIQUE(reg_event_id, person_id);
+ *  an entry stored in another campus moves to the right one. An event of another campus than the
+ *  selected one is not found, so nothing is written. */
 export async function addEventAdmin(db: AppDb, regEventId: number, personId: number): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO event_admins (reg_event_id, person_id) VALUES (?, ?)
-       ON CONFLICT(reg_event_id, person_id) DO NOTHING`,
+      `INSERT INTO event_admins (reg_event_id, person_id, campus_id)
+       SELECT e.id, ?2, e.campus_id FROM reg_events e WHERE e.id = ?1
+       ON CONFLICT(reg_event_id, person_id) DO UPDATE SET campus_id = excluded.campus_id`,
     )
     .bind(regEventId, personId)
     .run();

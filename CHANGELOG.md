@@ -14,8 +14,9 @@ than published to npm.
 
 - **Sign-ups to check.** When a person confirms an email address that a profile, a household or a Planning Center record already
   has, a super administrator now decides under **People → Sign-ups to check**: the same person, a different person with a new
-  account, or decline. An account of another campus can be added to the campus where the person signed up. The page shows what each profile holds, says why a decision is not possible and what to do then, and
-  the person gets an email. An address given to a different person can be put back while the new account is empty. Decisions need
+  account, or decline. An account of another campus can be added to the campus where the person signed up. The page shows
+  what each profile holds, says why a decision is not possible and what to do then, and the person gets an email. An address
+  given to a different person can be put back while the new account is empty. Decisions need
   a recent confirmation of the administrator's own email address. Operator impact: no database migration; requests that were already
   waiting appear in the list. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
 
@@ -23,6 +24,24 @@ than published to npm.
 
 - **Adding a person whose address an account recovery has reserved** now shows the same message as for another address that is
   in use, instead of an error page. The people import names the row. A recovery that has ended no longer holds the address.
+- **Guests can register for a free event with an address that the church already has.** When staff had added or imported the
+  person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
+  right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,
+  a sign-in or a link to the known person, and the guest gets the usual confirmation. Staff who may open People see
+  **May be somebody you know** on it. If the event filled up in the meantime, the page says so. Paid events and gifts cannot be finished
+  online with such an address yet; the page says that the code was right and asks the guest to contact the church office.
+  Registrations of guests who confirm their address with a code now also belong to the campus of the event. Before, they were stored under the main
+  campus, so staff of another campus did not see them and the private link did not open.
+  Operator impact: no database migration. Earlier tries were not stored; the
+  [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
+- **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
+  the personal calendar and its feed, and the event prayers go by the linked person. A registration
+  without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to
+  the account that had its address when it was made. Such a guest who gets an account later does not see it there and uses the private link. A
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
+  Whoever signed up several people keeps access to all of them, and the
+  private links in emails work as before. Operator impact: no database migration and no setting; see the
+  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
 - **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
   or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
   queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
@@ -35,6 +54,22 @@ than published to npm.
   Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
+  **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
+  was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave
+  out campuses where the feature is switched off. Operator impact: no database migration. Churches with several campuses should
+  check older groups; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new texts of this and the next entry were
+  translated with AI help in the ten languages other than English and Chinese.
+- **Prayers in the member portal appear in the right campus.** A prayer for a group or a registration event that is posted under
+  **All campuses** is stored in the campus of that group or event. For a prayer for the whole church the form asks for the campus, unless only one is
+  active. People who may see a prayer now see it, with the name of its author, also when the author is not an active member of that campus, as is
+  usual for super administrators; older prayers that were missing for this reason appear too. Authors see their private prayers whichever campus
+  is selected. An event admin added under **All campuses** is stored in the campus of the event. Operator impact: no database
+  migration. Look through the waiting prayers after the upgrade. Churches with several campuses should also check older prayers and event admins; the
+  [upgrade notes](docs/upgrade.md#new-groups-and-prayers) have a query and a correction for both.
+- **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
+  invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
+  all twelve languages. Operator impact: none.
 
 ## [1.9.3] - 2027-01-01
 
