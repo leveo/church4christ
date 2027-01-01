@@ -43,6 +43,7 @@ export function registrationOwner() {
     /** Everything a member reaches through a registration, for somebody it does not belong to. */
     async function expectNothing(as: string) {
       expect(await text('/en/my/events', as)).not.toContain(link());
+      expect(await text('/en/my', as)).not.toContain('Neighbors Potluck Night');
       expect((await get(`/en/my/events/${id}`, { cookie: as })).status).toBe(404);
       const before = await row();
       const people = (await db.prepare('SELECT id FROM reg_attendees WHERE registration_id = ?1 ORDER BY sort').bind(id).all<{ id: number }>()).results;
@@ -63,6 +64,7 @@ export function registrationOwner() {
 
     async function expectOwner(as: string) {
       expect(await text('/en/my/events', as)).toContain(link());
+      expect(await text('/en/my', as)).toContain('Neighbors Potluck Night');
       const page = await text(`/en/my/events/${id}`, as);
       expect(page).toContain('Mia Johnson');
       expect(page).toContain('Noah Johnson');
@@ -162,6 +164,8 @@ export function registrationOwner() {
       await run(`UPDATE registrations SET person_id = NULL, email = 'Grace.Lin@Example.com' WHERE id = ?1`, id);
       await expectOwner(sameAddress);
       await expectNothing(owner);
+      expect(await feed(4)).toContain('Neighbors Potluck Night');
+      expect(await feed(3)).not.toContain('Neighbors Potluck Night');
     });
   });
 }

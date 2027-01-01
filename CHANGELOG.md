@@ -13,7 +13,7 @@ than published to npm.
 ### Fixed
 
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
-  the personal calendar and its feed, and the event prayers now go by the linked person. The contact address of a
+  the personal calendar and its feed, and the event prayers go by the linked person. The contact address of a
   registration counts only when no person is linked. Whoever signed up several people keeps access to all of them, and the
   private links in emails work as before. Operator impact: no database migration and no setting; see
   [changes by the registrant](docs/features/registration.md#changes-by-the-registrant).

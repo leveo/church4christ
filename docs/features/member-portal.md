@@ -144,7 +144,7 @@ A member chooses one of four scopes when posting:
   moderation queue and appears to portal members after approval.
 - **Group** — only an active member of that group can post or read approved requests;
   that group's administrators or a full site administrator moderate it.
-- **Event** — registrants (by the same rule as **My Events**) and designated event administrators can post or read approved
+- **Event** — registrants (the people whose registration it is, as in **My Events**) and designated event administrators can post or read approved
   requests; event administrators or a full site administrator moderate it.
 - **Private** — it is auto-approved but visible only to its author. It never enters a
   moderation queue.

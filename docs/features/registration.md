@@ -317,8 +317,8 @@ this page. A new person needs a new sign-up. Turn off **Allow self-service chang
 want to handle all changes yourself.
 
 Signed-in members can do the same from **My events**. A registration that is linked to a person
-belongs to that person only, also when its contact address is the address of another account: it is
-in the **My events**, calendar, and event prayers of that person and of nobody else. Whoever signed
+belongs to that person only, also when its contact address is the address of another account: only
+that person finds it under **My events** and in the calendar, and can use the event prayers through it. Whoever signed
 up several people keeps all of them. A registration without a linked person, such as one that
 staff entered, is found by the address of the account.
 

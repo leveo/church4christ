@@ -98,7 +98,7 @@ function hasChurchWideModeration(moderator: PrayerModerator): boolean {
 }
 
 /** True when the person holds a non-cancelled registration for the event, by the
- *  same rule as My events (ownRegistrationSql). */
+ *  same ownership rule as My events (ownRegistrationSql). */
 async function isRegisteredForEvent(
   db: AppDb,
   eventId: number,
