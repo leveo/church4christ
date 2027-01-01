@@ -170,8 +170,9 @@ export async function postPrayerItem(
   }
 
   const status = scope === 'private' ? 'approved' : 'pending';
-  // A group prayer belongs to the group's campus, also when it is posted under All campuses.
-  const target = scope === 'group' ? await recordCampusDb(db, 'groups', groupId!) : db;
+  // A prayer for a group or an event belongs to its campus, also when it is posted under All campuses.
+  const target = scope === 'group' ? await recordCampusDb(db, 'groups', groupId!)
+    : scope === 'event' ? await recordCampusDb(db, 'reg_events', regEventId!) : db;
   const row = await target
     .prepare(
       `INSERT INTO prayer_items (author_person_id, scope, group_id, reg_event_id, body, status)

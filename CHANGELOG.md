@@ -26,9 +26,9 @@ than published to npm.
   [upgrade notes](docs/upgrade.md#newcomer-cards).
 - **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
   **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
-  was open, the page shows what was typed, to copy it. A prayer for a group that is posted under **All campuses** is stored in the campus of the group, so its
-  members and leaders see it. With one active campus nothing changes. Operator impact: no database migration. Churches with several campuses should
-  check older groups and group prayers; see the [upgrade notes](docs/upgrade.md#new-groups-and-group-prayers). The new text was
+  was open, the page shows what was typed, to copy it. A prayer for a group or a registration event that is posted under **All campuses** is stored in
+  the campus of that group or event, so the people there see it. With one active campus nothing changes. Operator impact: no database migration. Churches with several campuses should
+  check older groups and prayers; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new text was
   translated with AI help in the ten languages other than English and Chinese.
 
 ## [1.9.3] - 2027-01-01

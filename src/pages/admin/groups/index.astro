@@ -182,11 +182,11 @@ const h2 = 'font-display text-heading-sm font-bold';
   </div>
 </section><aside>  {target.choices && !editId ? (
   <div class={`${card} group-editor space-y-6`} id="group-editor">
-    <ChooseCampus lang={lang} choices={target.choices} next="/admin/groups#group-editor" hint={t(lang, 'admin.groups.chooseCampus')} />
     {refused && <section class="space-y-3" data-entered>
       <h2 class={h2}>{t(lang, 'admin.pageCampus.entered')}</h2>
       {entered.map(([key, value]) => <label class="block"><span class={lab}>{t(lang, `admin.groups.${key}`)}</span><textarea readonly rows={key === 'description' ? 3 : 1} class={tin} set:text={value} /></label>)}
     </section>}
+    <ChooseCampus lang={lang} choices={target.choices} next="/admin/groups#group-editor" hint={t(lang, 'admin.groups.chooseCampus')} />
   </div>
   ) : (
   <form method="post" id="group-editor" class="group-editor">

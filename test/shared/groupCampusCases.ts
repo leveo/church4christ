@@ -17,7 +17,7 @@ import {
 } from '../../src/lib/groupEventDb';
 import { listGroupFiles, saveGroupFile } from '../../src/lib/groupFiles';
 import { createSpecialEvent, linkSpecialEvent, listLinkableEvents, listSpecialEventsForGroup } from '../../src/lib/groupRegDb';
-import { listGroupPrayersForPerson, listPendingForApprover, postPrayerItem } from '../../src/lib/prayerDb';
+import { listEventPrayersForPerson, listGroupPrayersForPerson, listPendingForApprover, postPrayerItem } from '../../src/lib/prayerDb';
 import { CampusRequiredError } from '../../src/lib/staffCampus';
 
 const GROUP = 7700;
@@ -220,7 +220,7 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       expect(await stored()).toEqual([2, 2]);
     });
 
-    it('stores a group prayer in the campus of the group, and the guide corrects one stored before', async () => {
+    it('stores a prayer in the campus of its group or event, and the guide corrects one stored before', async () => {
       const db = open();
       await db.prepare(`INSERT INTO groups (id, campus_id, name) VALUES (${GROUP}, 2, 'North group') ON CONFLICT DO NOTHING`).run();
       for (const id of PEOPLE) {
@@ -232,25 +232,32 @@ export function groupCampusCases(open: () => AppDb, guide: string) {
       await db.prepare(`DELETE FROM group_members WHERE group_id = ${GROUP}`).run();
       await addMemberByPerson(db, GROUP, PEOPLE[0], true);
       await addMemberByPerson(db, GROUP, PEOPLE[1]);
-      const post = (scope: 'group' | 'private') => postPrayerItem(db, {
-        authorPersonId: PEOPLE[1], authorEmail: 'person7702@example.test', scope, groupId: scope === 'group' ? GROUP : null, body: 'For our circle',
+      const event = await createSpecialEvent(db, GROUP, { title_en: 'Prayer retreat', starts_at: '2099-01-01 18:00:00' });
+      for (const person of [PEOPLE[0], PEOPLE[1]]) await db.prepare('INSERT INTO event_admins (reg_event_id, campus_id, person_id) VALUES (?1, 2, ?2)').bind(event, person).run();
+      const post = (scope: 'group' | 'event' | 'private') => postPrayerItem(db, {
+        authorPersonId: PEOPLE[1], authorEmail: 'person7702@example.test', scope, body: 'For our circle',
+        groupId: scope === 'group' ? GROUP : null, regEventId: scope === 'event' ? event : null, registration: true,
       });
-      const id = Number(await post('group'));
+      const ids = [Number(await post('group')), Number(await post('event'))];
       const own = await post('private');
-      const waiting = async () => (await listPendingForApprover(north(), PEOPLE[0], false, 'en')).map((item) => Number(item.id));
-      expect(await waiting()).toEqual([id]);
-      await db.prepare("UPDATE prayer_items SET campus_id = 1, status = 'approved' WHERE id = ?1").bind(id).run();
-      const shown = async () => (await listGroupPrayersForPerson(north(), PEOPLE[0], 'en')).map((item) => Number(item.id));
+      const waiting = async () => (await listPendingForApprover(north(), PEOPLE[0], { isSuperAdmin: false }, 'en', { registration: true })).map((item) => Number(item.id)).sort((a, b) => a - b);
+      expect(await waiting()).toEqual(ids);
+      await db.prepare("UPDATE prayer_items SET campus_id = 1, status = 'approved' WHERE id <> ?1").bind(own).run();
+      const shown = async () => [
+        ...await listGroupPrayersForPerson(north(), PEOPLE[0], 'en', { registration: true }),
+        ...await listEventPrayersForPerson(north(), PEOPLE[0], 'person7701@example.test', 'en', { registration: true }),
+      ].map((item) => Number(item.id));
       expect(await shown()).toEqual([]);
-      expect((await find<{ id: number }>('find-group-prayers')).map((row) => Number(row.id))).toEqual([id]);
+      expect((await find<{ id: number }>('find-prayers')).map((row) => Number(row.id))).toEqual(ids);
       for (let run = 0; run < 2; run++) {
-        for (const statement of block('correct-group-prayers')) await db.prepare(statement).run();
-        expect(await shown()).toEqual([id]);
-        expect(await find('find-group-prayers')).toEqual([]);
+        for (const statement of block('correct-prayers')) await db.prepare(statement).run();
+        expect(await shown()).toEqual(ids);
+        expect(await find('find-prayers')).toEqual([]);
       }
       // A prayer without a group is not touched.
       expect(Number(await db.prepare('SELECT campus_id FROM prayer_items WHERE id = ?1').bind(own).first('campus_id'))).toBe(1);
       await db.prepare('DELETE FROM prayer_items').run();
+      await db.prepare('DELETE FROM event_admins WHERE reg_event_id = ?1').bind(event).run();
     });
   });
 
