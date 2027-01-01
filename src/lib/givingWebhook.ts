@@ -698,7 +698,8 @@ async function onDispute(
   if (!gift) return await startedByGiving(deps, paymentIntentId) ? deferred('gift_not_visible') : ignored('not_our_charge');
   await checked(deps);
   if (!closed) {
-    await markGiftDisputed(deps.db, gift.id);
+    // Not when the closing message of this dispute is known already: that one decides, whichever comes first.
+    await markGiftDisputed(deps.db, gift.id, strOrNull(dispute.id));
     return processed('disputed');
   }
   // Closed: won (or a warning that closed without escalating) is money in hand
@@ -707,6 +708,8 @@ async function onDispute(
     await reinstateDisputedGift(deps.db, gift.id);
     return processed('dispute_won');
   }
+  // The message that opened it may come later and then changes nothing, so a lost dispute takes the gift out here.
+  if (dispute.status === 'lost') await markGiftDisputed(deps.db, gift.id);
   return processed(dispute.status === 'lost' ? 'dispute_lost' : 'dispute_closed');
 }
 

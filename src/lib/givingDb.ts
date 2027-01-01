@@ -792,11 +792,22 @@ export async function applyGiftRefund(
   return r.meta.changes > 0;
 }
 
-/** A dispute opened: a settled gift becomes 'disputed' (out of totals and statements). */
-export async function markGiftDisputed(db: AppDb, giftId: number): Promise<boolean> {
+/**
+ * A dispute opened or was lost: a settled gift becomes 'disputed' (out of totals and statements).
+ * `unlessClosed`: the id of a dispute that was opened. Stripe does not keep the order, so this changes nothing when the message
+ * that closes the same dispute is stored already; that one decides.
+ */
+export async function markGiftDisputed(db: AppDb, giftId: number, unlessClosed: string | null = null): Promise<boolean> {
   const r = await db
-    .prepare(`UPDATE gifts SET status = 'disputed' WHERE id = ?1 AND status IN ('succeeded', 'pending')`)
-    .bind(giftId)
+    .prepare(
+      `UPDATE gifts SET status = 'disputed' WHERE id = ?1 AND status IN ('succeeded', 'pending')
+         AND (CAST(?2 AS TEXT) IS NULL OR NOT EXISTS (
+           SELECT 1 FROM church_private.stripe_webhook_events closed
+           WHERE closed.event_type = 'charge.dispute.closed' AND closed.payload_json IS NOT NULL
+             AND CAST(closed.payload_json AS jsonb) -> 'data' -> 'object' ->> 'id' = CAST(?2 AS TEXT)
+         ))`,
+    )
+    .bind(giftId, unlessClosed)
     .run();
   return r.meta.changes > 0;
 }

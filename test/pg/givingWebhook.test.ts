@@ -476,6 +476,22 @@ describe.skipIf(!hasPg)('handleStripeEvent (Postgres)', () => {
     }))).toEqual(ignored('not_our_charge'));
   });
 
+  it.each([['won', 'succeeded'], ['warning_closed', 'succeeded'], ['lost', 'disputed']])('ends a dispute in the same way in whichever order its messages come (%s)', async (result, status) => {
+    for (const order of [['created', 'closed'], ['closed', 'created'], ['closed', 'created', 'closed', 'created']]) {
+      const name = `${result}_${order.join('_')}`; const pi = `pi_dp_${name}`; const dispute = { id: `dp_${name}`, charge: `ch_dp_${name}`, payment_intent: pi };
+      await handleStripeEvent({ db, env: ENV }, ev('checkout.session.completed', { id: `cs_dp_${name}`, mode: 'payment', payment_status: 'paid', payment_intent: pi, amount_total: 1000, currency: 'usd', metadata: { kind: 'gift', fund_id: String(fund), person_id: '', donor_name: 'Dora' } }));
+      for (const [n, type] of order.entries()) {
+        const event = ev(`charge.dispute.${type}`, { ...dispute, status: type === 'closed' ? result : 'needs_response' }, { id: `evt_dp_${name}_${n}` });
+        // The site stores every message before it works on it.
+        await sql.unsafe("INSERT INTO church_private.stripe_webhook_events (event_id, payload_json, payload_sha256, event_type, event_created, livemode) VALUES ($1, $2, $3, $4, 1, 0)", [event.id, JSON.stringify(event), '0'.repeat(64), event.type]);
+        await handleStripeEvent({ db, env: ENV }, event);
+      }
+      expect((await giftRow('stripe_payment_intent_id', pi))[0], name).toMatchObject({ status });
+      // Another dispute of the same gift is a new one.
+      if (status === 'succeeded') { await handleStripeEvent({ db, env: ENV }, ev('charge.dispute.created', { ...dispute, id: `dp_${name}_2`, status: 'needs_response' })); expect((await giftRow('stripe_payment_intent_id', pi))[0]).toMatchObject({ status: 'disputed' }); }
+    }
+  });
+
   // ── subscription lifecycle ───────────────────────────────────────────────────
   it('customer.subscription.updated syncs status (past_due), .deleted cancels', async () => {
     expect(
