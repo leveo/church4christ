@@ -6,7 +6,7 @@ import { buildServiceWorker } from '../../src/lib/memberApp';
 
 describe('member app service worker source', () => {
   it('is valid JavaScript for every shape of locale code', () => {
-    for (const locale of ['en', 'zh', 'pt']) {
+    for (const locale of ['en', 'zh', 'pt', 'pt-BR']) {
       expect(() => new Script(buildServiceWorker(locale, '1.2.3'))).not.toThrow();
     }
   });

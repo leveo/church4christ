@@ -102,7 +102,7 @@ describe('Learning module introduction documentation', () => {
       es: ['normalmente', "puede conservar el acceso"], fr: ['en général', "peut garder l'accès"],
       hi: ['आम तौर पर', 'पहुँच'], id: ['biasanya', 'mungkin tetap punya akses'], ja: ['通常', '引き続き閲覧できる'],
       ko: ['보통', '계속 볼 수도'], ms: ['biasanya', 'mungkin masih mempunyai akses'],
-      pt: ['normalmente', 'pode manter o acesso'], vi: ['thường', 'vẫn còn quyền truy cập'], zh: ['通常', '仍可访问'],
+      pt: ['normalmente', 'pode manter o acesso'], 'pt-BR': ['normalmente', 'pode manter o acesso'], vi: ['thường', 'vẫn còn quyền truy cập'], zh: ['通常', '仍可访问'],
     };
     expect(Object.keys(wording).sort()).toEqual([...LOCALES].sort());
     for (const [locale, [usually, access]] of Object.entries(wording)) {

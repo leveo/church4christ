@@ -9,7 +9,7 @@
 
 # Church4Christ: open-source church management software and church website
 
-<p align="center"><b>English</b> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
+<p align="center"><b>English</b> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Portugal)</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
 <p align="center">
   <a href="https://church4christ.org"><b>Website</b></a> ·
@@ -21,12 +21,12 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
-[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![13 languages](https://img.shields.io/badge/languages-13-317c67?labelColor=143c35)](docs/i18n.md)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
 
 **An AI-native, open-source church management system (ChMS) and church CMS with a
-multilingual church website in 12 interface languages, including English and Chinese. A self-hosted, modular Planning Center
+multilingual church website in 13 interface languages, including English and Chinese. A self-hosted, modular Planning Center
 alternative for small and mid-size churches, fellowships, and nonprofits, built on Astro
 and Cloudflare Workers.**
 
@@ -86,10 +86,10 @@ Admin → Navigation is preserved inside each group, and empty groups disappear.
 
 ![The Connect menu with its own links and community image](docs/images/public/grouped-navigation.png)
 
-Twelve interface languages are included: English and Chinese, plus Spanish, Brazilian
+Thirteen interface languages are included: English and Chinese, plus Spanish, European Portuguese, Brazilian
 Portuguese, French, German, Japanese, Korean, Malay, Indonesian, Vietnamese, and Hindi. Each
 church picks which languages its site offers and a default during setup or later in
-Settings → Languages. The ten newer translations are AI-assisted; corrections from native
+Settings → Languages. The eleven newer translations are AI-assisted; corrections from native
 speakers are welcome. Three ready-made looks and a modular starting point for further
 customization are included too.
 
@@ -117,7 +117,7 @@ rights.
 | **Customization** | Source-level changes and optional modules | Themes, plugins, and source changes where available | Provider-supported templates and extensions | Provider-supported configuration and integrations |
 | **Operations** | Your team or implementation partner deploys, updates, monitors, and backs up | Your team or host manages core and plugin upkeep | Provider manages most platform operations | Provider manages most platform operations |
 | **Portability** | Code and database access support migration, but migration is manual | Depends on hosting, plugins, and formats | Depends on provider exports and terms | Depends on provider exports, APIs, and terms |
-| **Language starting point** | Twelve interface languages included; each church picks its own set | Depends on selected extensions | Depends on the service and plan | Depends on the service and plan |
+| **Language starting point** | Thirteen interface languages included; each church picks its own set | Depends on selected extensions | Depends on the service and plan | Depends on the service and plan |
 
 **The trade-offs.** Church4Christ is optimized for Cloudflare Workers and its bindings;
 moving to another hosting stack is possible source work, not a supported one-click path.
@@ -316,7 +316,7 @@ Every feature has its own plain-English guide. Start with any of these:
 |  | **[Missions](docs/features/missions.md)** | Optional: show mission trips on a world map with a year filter, a timeline, and a story page per trip, with a way to list sensitive trips without a pin. With Giving on, a trip can take gifts to its own fund. |
 |  | **[Email & text announcements](docs/features/announcements.md)** | Optional: send an announcement by email, text (SMS or WhatsApp through [Twilio, Brevo or Meta](docs/sms.md)) or both, with a recipient count and cost estimate first. Choose which notices may go by text, and brand every email and text with your own colors, logo, footer or HTML template. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Member portal](docs/features/member-portal.md)** | One signed-in hub for current participation and open opportunities, plus household profiles, events, serving, calendar, giving, and scoped prayer. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Twelve languages](docs/features/i18n.md)** | Choose from 12 interface languages per site, with an English fallback and one-click Simplified-to-Traditional Chinese. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Thirteen languages](docs/features/i18n.md)** | Choose from 13 interface languages per site, with an English fallback and one-click Simplified-to-Traditional Chinese. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[Email & automation](docs/features/email-automation.md)** | Sign-in links, reminders, and digests, with local logging and a paid-capable production configuration. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[Modules](docs/features/modules.md)** | Switch off the features you don't use; nothing is deleted, flip back anytime. |
 
@@ -618,7 +618,7 @@ better operating model are laid out in
 
 **What is Church4Christ?**
 An open-source church management system (ChMS) and church CMS. It combines a multilingual
-church website (12 interface languages) with staff tools for people and households, groups,
+church website (13 interface languages) with staff tools for people and households, groups,
 volunteer scheduling, children's check-in, attendance, newcomer follow-up, and prayer care.
 
 **Is there a free, open-source alternative to Planning Center?**
@@ -635,7 +635,7 @@ depending on your setup and usage; some small deployments fit within provider fr
 allowances. See [Deployment profiles and costs](#deployment-profiles-and-costs).
 
 **Which languages does it support?**
-Twelve interface languages: English, Chinese, Spanish, Brazilian Portuguese, French, German,
+Thirteen interface languages: English, Chinese, Spanish, European Portuguese, Brazilian Portuguese, French, German,
 Japanese, Korean, Malay, Indonesian, Vietnamese, and Hindi. Each church chooses which ones its
 site offers and a default; Chinese pages also get one-click Simplified-to-Traditional
 conversion. More languages can be added; see [docs/i18n.md](docs/i18n.md).
@@ -655,7 +655,7 @@ Cloudflare R2 for media. Public pages ship no client-side framework.
 
 External contributions are welcome: bug reports, feature requests and enhancements,
 translations, documentation, and pull requests. We especially welcome native speakers to
-review and validate the existing translations across the 12 interface languages for
+review and validate the existing translations across the 13 interface languages for
 accuracy, natural phrasing, and church or theological terminology. Start with
 [`CONTRIBUTING.md`](CONTRIBUTING.md) for the fork-and-pull-request workflow, the dev setup,
 and the project's five rules, and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

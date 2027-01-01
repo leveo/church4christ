@@ -27,6 +27,7 @@ import { parseCampaignForm, type FieldErrors } from '../../../../lib/pledgeForms
 import { giftGuideText } from '../../../../lib/pledgePlan';
 import { SUPPORTED_LOCALES, type Locale, type SupportedLocale } from '../../../../lib/locales';
 import { badForm, readFormData } from '../../../../lib/http';
+import { keepStoredBrazilian } from '../../../../lib/oldPortugueseForms';
 import { staffCampus } from '../../../../lib/staffCampus';
 
 export const prerender = false;
@@ -66,6 +67,7 @@ if (target.choices && Astro.request.method === 'POST') {
 } else if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
+  keepStoredBrazilian(fd, { ...texts['pt-BR'] });
   values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   const parsed = parseCampaignForm(fd);
   if (parsed.ok && !givingOn) delete parsed.value.fundId;

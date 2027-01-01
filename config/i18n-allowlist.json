@@ -99,6 +99,42 @@
       ],
       "values": []
     },
+    "pt-BR": {
+      "keys": [
+        "admin.announcements.colUrl",
+        "admin.attendance.total",
+        "admin.builder.slug",
+        "admin.bulletins.programItem",
+        "admin.campuses.role.editor",
+        "admin.children.chart.colTotal",
+        "admin.console.wiz.freqIrregular",
+        "admin.events.colUrl",
+        "admin.giving.colLocal",
+        "admin.groups.colAdmins",
+        "admin.identityMerge.global",
+        "admin.identityMerge.totalCount",
+        "admin.navigation.typeLink",
+        "admin.pages.colSlug",
+        "admin.pages.design",
+        "admin.pages.slug",
+        "admin.prayerWall.stats.total",
+        "admin.role.admin",
+        "admin.role.editor",
+        "admin.settings.linksTitle",
+        "catalog.readiness.backups.title",
+        "common.menu",
+        "giving.statement.total",
+        "groups.manage.members.admin",
+        "kiosk.title",
+        "learning.kind.material",
+        "my.giving.total",
+        "planning.rs.item",
+        "planning.rs.min",
+        "register.review.total",
+        "admin.reg.lx.kind.hotel"
+      ],
+      "values": []
+    },
     "fr": {
       "keys": [
         "admin.signupReview.date",

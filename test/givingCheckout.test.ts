@@ -152,7 +152,7 @@ describe('stable giving Checkout browser identity', () => {
     email: String(data.get('email') ?? 'ada@example.com'),
   }) => ({
     request: new Request('https://church.example/api/giving/checkout', { method: 'POST', body: data }),
-    locals: { modules: new Set(['giving']), locale: 'en', user, rawDb: {}, campusMode: 'single', db: {} },
+    locals: { modules: new Set(['giving']), locale: 'en', locales: { enabled: ['en', 'zh'], default: 'en' }, user, rawDb: {}, campusMode: 'single', db: {} },
   } as never);
   const deps = (overrides: Record<string, unknown> = {}) => ({
     sessionSecret: SESSION_SECRET,

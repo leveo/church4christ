@@ -38,7 +38,7 @@ describe('registration links on a second campus', () => {
       perform: performManageAction, notify: vi.fn(async () => {}) as never, limit: 1000,
     }))({
       request: new Request('https://church.example/api/register/manage?campus=north', { method: 'POST', body: JSON.stringify({ token: created.manageToken, action: 'view' }) }),
-      locals: { modules: new Set(['registration']), db, dbBackend: 'd1', locale: 'en' },
+      locals: { modules: new Set(['registration']), db, dbBackend: 'd1', locale: 'en', locales: { enabled: ['en', 'zh'], default: 'en' } },
     } as never) as Promise<Response>;
 
   it('finds the registration through the campus selector and returns the uniform 404 without it', async () => {

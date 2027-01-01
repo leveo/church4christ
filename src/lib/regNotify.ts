@@ -11,14 +11,14 @@
 // whose mail then fails is rolled back, so a broken mail sender can never invalidate
 // working links. A token is never written to a log, a query string or email_log.
 import type { AppDb } from './appDb';
-import { campusIdForDatabase, everyCampusDatabase, scopeDatabase } from './campusScope';
+import { campusIdForDatabase, unscopedDatabase, scopeDatabase } from './campusScope';
 import { getBackend, type DbEnv } from './dbProvider';
 import { getEffectiveCampusModules } from './campusDb';
 import { toUtcSql } from './dates';
 import { sendEmail, type EmailEnv } from './email';
 import { getLocaleSettings, LEGACY_LOCALE_SETTINGS } from './localeSettings';
 import { loadDict } from './i18n';
-import { isSupportedLocale, type Locale } from './locales';
+import { servedLocale, type Locale } from './locales';
 import { getEnabledModules, logisticsModuleEnabled } from './modules';
 import { cancelRegistrationPromoting, hashManageToken } from './regDb';
 import type { DecisionResult } from './regAdmin';
@@ -37,13 +37,11 @@ export async function emailLocale(db: AppDb, registrationLocale: string | null):
   let settings = LEGACY_LOCALE_SETTINGS;
   try {
     // The languages are one setting for the whole installation, also when a campus is selected.
-    settings = await getLocaleSettings(everyCampusDatabase(db));
+    settings = await getLocaleSettings(unscopedDatabase(db));
   } catch {
     /* fail safe to the legacy en + zh state */
   }
-  const locale: Locale = isSupportedLocale(registrationLocale) && settings.enabled.includes(registrationLocale)
-    ? registrationLocale
-    : settings.default;
+  const locale: Locale = servedLocale(registrationLocale, settings.enabled) ?? settings.default;
   await loadDict(locale);
   return locale;
 }

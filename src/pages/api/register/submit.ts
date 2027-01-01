@@ -24,7 +24,8 @@ import {
 } from '../../../lib/regDb';
 import { restrictAttendeePersons, validateSubmission } from '../../../lib/regManage';
 import { bagFromFormData, manageLanding, replayLanding, submissionFromBag } from '../../../lib/regPublic';
-import { parseLocale, type Locale } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
+import type { Locale } from '../../../lib/locales';
 import { canTakePayments } from '../../../lib/backendCapabilities';
 import { continuationPayloadDigest, signedInExistingIdentitySourceContext, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
 import { classifyRegistrationCheckoutFailure } from '../../../lib/registrationCheckoutFailure';
@@ -85,7 +86,7 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
 
     const form = await readFormData(request);
     if (!form) return backToList(locals.locale);
-    const locale: Locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
+    const locale: Locale = formLocale(form.get('locale'), locals.locales) ?? locals.locale;
     if (String(form.get('website') ?? '') !== '') return redirect(`/${locale}/register/done?ok=1`);
 
     const eventId = Number(form.get('event_id'));

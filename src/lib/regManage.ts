@@ -8,7 +8,7 @@
 // dialect-neutral SQL. The manage token itself is created in regDb.ts
 // (generateManageToken); only its SHA-256 is stored.
 import type { AppDb, AppStatement } from './appDb';
-import { campusIdForDatabase, everyCampusDatabase, EVERY_CAMPUS } from './campusScope';
+import { campusIdForDatabase, unscopedDatabase, EVERY_CAMPUS } from './campusScope';
 import { i18nJoin, type Locale } from './db';
 import { toUtcSql } from './dates';
 import { getRuntimeDefaultLocale } from './locales';
@@ -280,7 +280,7 @@ export async function findRegistrationByToken(db: AppDb, token: unknown): Promis
 export async function registrationDatabase(db: AppDb, id: number): Promise<AppDb> {
   const campusId = campusIdForDatabase(db);
   if (campusId === null) return db;
-  const everywhere = everyCampusDatabase(db);
+  const everywhere = unscopedDatabase(db);
   const apart = await everywhere
     .prepare(
       `SELECT 1 AS apart FROM registrations r JOIN reg_events e ON e.id = r.event_id

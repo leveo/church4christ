@@ -5,7 +5,7 @@ import { SUPPORTED_LOCALES } from '../../src/lib/locales';
 
 // Native names shown in the README language bar, in registry order.
 const BAR_NAMES: Record<(typeof SUPPORTED_LOCALES)[number], string> = {
-  en: 'English', zh: '简体中文', es: 'Español', pt: 'Português (Brasil)', fr: 'Français', de: 'Deutsch',
+  en: 'English', zh: '简体中文', es: 'Español', pt: 'Português (Portugal)', 'pt-BR': 'Português (Brasil)', fr: 'Français', de: 'Deutsch',
   ja: '日本語', ko: '한국어', ms: 'Bahasa Melayu', id: 'Bahasa Indonesia', vi: 'Tiếng Việt', hi: 'हिन्दी',
 };
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -37,7 +37,7 @@ const headingSlugs = (md: string) => {
 };
 
 describe('README translations', () => {
-  it.each([...SUPPORTED_LOCALES])('%s has a README with the twelve-language bar and working links', (code) => {
+  it.each([...SUPPORTED_LOCALES])('%s has a README with the language bar and working links', (code) => {
     const file = fileFor(code);
     expect(existsSync(root + file), `${file} is missing`).toBe(true);
     const md = readFileSync(root + file, 'utf8');

@@ -21,7 +21,8 @@ import {
   identityContinuationCookieHeader,
   sealIdentityContinuationCookie,
 } from '../../../../lib/identityContinuationCookie';
-import { parseLocale, type Locale } from '../../../../lib/locales';
+import { formLocale } from '../../../../lib/localeSettings';
+import type { Locale } from '../../../../lib/locales';
 import { getSetting } from '../../../../lib/settings';
 import { canTakePayments } from '../../../../lib/backendCapabilities';
 import { CHURCH_CURRENCY } from '../../../../lib/money';
@@ -38,7 +39,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!locals.modules.has('giving') && !locals.modules.has('registration')) return new Response(null, { status: 404, headers });
   const form = await readFormData(request);
   if (!form) return redirect(`/${locals.locale}/identity/continue`, headers);
-  const locale: Locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
+  const locale: Locale = formLocale(form.get('locale'), locals.locales) ?? locals.locale;
   const flow = String(form.get('flow') ?? '');
   if (String(form.get('website') ?? '') !== '') return redirect(`/${locale}/identity/continue`, headers);
   const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;

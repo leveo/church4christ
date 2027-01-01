@@ -9,7 +9,7 @@
 
 # Church4Christ: perisian pengurusan gereja sumber terbuka dan laman web gereja
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>Bahasa Melayu</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Portugal)</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>Bahasa Melayu</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
 <p align="center">
   <a href="https://church4christ.org/ms/"><b>Laman web</b></a> ·
@@ -21,14 +21,14 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
-[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![13 languages](https://img.shields.io/badge/languages-13-317c67?labelColor=143c35)](docs/i18n.md)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
 
 *Ini ialah terjemahan [README.md](README.md), iaitu versi bahasa Inggeris yang menjadi rujukan sah. Dibantu AI; pembetulan daripada penutur asli amat dialu-alukan.*
 
 **Sistem pengurusan gereja (ChMS) dan CMS gereja sumber terbuka yang berteraskan AI, dengan
-laman web gereja berbilang bahasa dalam 12 bahasa antara muka, termasuk bahasa Inggeris dan Cina. Alternatif Planning Center yang dihoskan sendiri dan
+laman web gereja berbilang bahasa dalam 13 bahasa antara muka, termasuk bahasa Inggeris dan Cina. Alternatif Planning Center yang dihoskan sendiri dan
 modular untuk gereja kecil dan sederhana, persekutuan, dan organisasi bukan untung, dibina di atas Astro
 dan Cloudflare Workers.**
 
@@ -87,10 +87,10 @@ Admin → Navigasi dikekalkan dalam setiap kumpulan, dan kumpulan kosong akan hi
 
 ![Menu Berhubung dengan pautan tersendiri dan imej komuniti](docs/images/public/grouped-navigation.png)
 
-Dua belas bahasa antara muka disertakan: bahasa Inggeris dan Cina, serta Sepanyol, Portugis
-Brazil, Perancis, Jerman, Jepun, Korea, Melayu, Indonesia, Vietnam, dan Hindi. Setiap
+Tiga belas bahasa antara muka disertakan: bahasa Inggeris dan Cina, serta Sepanyol, Portugis
+Eropah, Portugis Brazil, Perancis, Jerman, Jepun, Korea, Melayu, Indonesia, Vietnam, dan Hindi. Setiap
 gereja memilih bahasa yang ditawarkan lamannya dan satu bahasa lalai semasa persediaan atau kemudian dalam
-Tetapan → Bahasa. Sepuluh terjemahan yang lebih baharu dibantu AI; pembetulan daripada penutur
+Tetapan → Bahasa. Sebelas terjemahan yang lebih baharu dibantu AI; pembetulan daripada penutur
 asli amat dialu-alukan. Tiga rupa siap pakai dan titik permulaan modular untuk penyesuaian
 lanjut turut disertakan.
 
@@ -117,7 +117,7 @@ membandingkan model operasi, bukan menjanjikan harga, kebolehpindahan, atau hak 
 | **Penyesuaian** | Perubahan di peringkat kod sumber dan modul pilihan | Tema, pemalam, dan perubahan kod sumber jika ada | Templat dan sambungan yang disokong pembekal | Konfigurasi dan integrasi yang disokong pembekal |
 | **Operasi** | Pasukan anda atau rakan pelaksana menempatkan, mengemas kini, memantau, dan membuat sandaran | Pasukan anda atau hos mengurus penyelenggaraan teras dan pemalam | Pembekal mengurus kebanyakan operasi platform | Pembekal mengurus kebanyakan operasi platform |
 | **Kebolehpindahan** | Akses kepada kod dan pangkalan data menyokong migrasi, tetapi migrasi dibuat secara manual | Bergantung pada pengehosan, pemalam, dan format | Bergantung pada eksport dan syarat pembekal | Bergantung pada eksport, API, dan syarat pembekal |
-| **Titik permulaan bahasa** | Dua belas bahasa antara muka disertakan; setiap gereja memilih set bahasanya sendiri | Bergantung pada sambungan yang dipilih | Bergantung pada perkhidmatan dan pelan | Bergantung pada perkhidmatan dan pelan |
+| **Titik permulaan bahasa** | Tiga belas bahasa antara muka disertakan; setiap gereja memilih set bahasanya sendiri | Bergantung pada sambungan yang dipilih | Bergantung pada perkhidmatan dan pelan | Bergantung pada perkhidmatan dan pelan |
 
 **Pertukaran yang perlu diterima.** Church4Christ dioptimumkan untuk Cloudflare Workers dan bindingnya;
 berpindah ke tindanan pengehosan lain boleh dilakukan dengan kerja kod sumber, tetapi bukan laluan satu klik yang disokong.
@@ -315,7 +315,7 @@ Setiap ciri mempunyai panduan bahasa mudahnya sendiri. Mulakan dengan mana-mana 
 |  | **[Misi](docs/features/missions.md)** | Pilihan: paparkan perjalanan misi pada peta dunia dengan penapis tahun, garis masa, dan halaman cerita bagi setiap perjalanan, dengan cara untuk menyenaraikan perjalanan sensitif tanpa pin. Dengan Pemberian dihidupkan, sesebuah perjalanan boleh menerima pemberian ke dalam dananya sendiri. |
 |  | **[Pengumuman e-mel & teks](docs/features/announcements.md)** | Pilihan: hantar pengumuman melalui e-mel, teks (SMS atau WhatsApp melalui [Twilio, Brevo atau Meta](docs/sms.md)) atau kedua-duanya, dengan kiraan penerima dan anggaran kos terlebih dahulu. Pilih notis mana yang boleh dihantar melalui teks, dan jenamakan setiap e-mel dan teks dengan warna, logo, pengaki atau templat HTML anda sendiri. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[Portal ahli](docs/features/member-portal.md)** | Satu hab log masuk untuk penyertaan semasa dan peluang terbuka, serta profil isi rumah, acara, pelayanan, kalendar, pemberian, dan doa yang berskop. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Dua belas bahasa](docs/features/i18n.md)** | Pilih daripada 12 bahasa antara muka bagi setiap laman, dengan sandaran bahasa Inggeris dan penukaran satu klik daripada Cina Ringkas kepada Cina Tradisional. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[Tiga belas bahasa](docs/features/i18n.md)** | Pilih daripada 13 bahasa antara muka bagi setiap laman, dengan sandaran bahasa Inggeris dan penukaran satu klik daripada Cina Ringkas kepada Cina Tradisional. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[E-mel & automasi](docs/features/email-automation.md)** | Pautan log masuk, peringatan, dan ringkasan, dengan pengelogan setempat dan konfigurasi pengeluaran yang boleh berbayar. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[Modul](docs/features/modules.md)** | Matikan ciri yang tidak anda gunakan; tiada apa dipadam, hidupkan semula bila-bila masa. |
 
@@ -615,7 +615,7 @@ model operasi yang lebih baik dihuraikan dalam
 
 **Apakah Church4Christ?**
 Sistem pengurusan gereja (ChMS) dan CMS gereja sumber terbuka. Ia menggabungkan laman web
-gereja berbilang bahasa (12 bahasa antara muka) dengan alat kakitangan untuk individu dan isi rumah, kumpulan,
+gereja berbilang bahasa (13 bahasa antara muka) dengan alat kakitangan untuk individu dan isi rumah, kumpulan,
 jadual sukarelawan, daftar masuk kanak-kanak, kehadiran, susulan pengunjung baharu, dan penjagaan doa.
 
 **Adakah alternatif sumber terbuka yang percuma bagi Planning Center?**
@@ -632,7 +632,7 @@ bergantung pada persediaan dan penggunaan anda; sesetengah penempatan kecil muat
 percuma pembekal. Lihat [Profil penempatan dan kos](#profil-penempatan-dan-kos).
 
 **Bahasa apakah yang disokongnya?**
-Dua belas bahasa antara muka: Inggeris, Cina, Sepanyol, Portugis Brazil, Perancis, Jerman,
+Tiga belas bahasa antara muka: Inggeris, Cina, Sepanyol, Portugis Eropah, Portugis Brazil, Perancis, Jerman,
 Jepun, Korea, Melayu, Indonesia, Vietnam, dan Hindi. Setiap gereja memilih bahasa yang
 ditawarkan lamannya dan satu bahasa lalai; halaman Cina juga mendapat penukaran satu klik daripada
 Cina Ringkas kepada Cina Tradisional. Lebih banyak bahasa boleh ditambah; lihat [docs/i18n.md](docs/i18n.md).
@@ -652,7 +652,7 @@ Cloudflare R2 untuk media. Halaman awam tidak menghantar rangka kerja sisi klien
 
 Sumbangan luar dialu-alukan: laporan pepijat, permintaan ciri dan penambahbaikan,
 terjemahan, dokumentasi, dan pull request. Kami amat mengalu-alukan penutur asli untuk
-menyemak dan mengesahkan terjemahan sedia ada merentas 12 bahasa antara muka, bagi ketepatan,
+menyemak dan mengesahkan terjemahan sedia ada merentas 13 bahasa antara muka, bagi ketepatan,
 ungkapan semula jadi, dan istilah gereja atau teologi. Mulakan dengan
 [`CONTRIBUTING.md`](CONTRIBUTING.md) untuk aliran fork dan pull request, persediaan pembangunan,
 dan lima peraturan projek, serta ikut [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

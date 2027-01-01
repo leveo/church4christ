@@ -1,4 +1,4 @@
-import { LEGACY_ENABLED_LOCALES } from './locales.mjs';
+import { LEGACY_ENABLED_LOCALES, SITE_NAME_SQL, siteNameKeys } from './locales.mjs';
 import { fingerprintPlan } from './state.mjs';
 import { bootstrapFirstAdmin, isBootstrapAdminReady, moduleSettingsStatement } from '../../src/lib/setupDb.mjs';
 import { ensureD1Database, ensureR2Bucket } from './providers/d1.mjs';
@@ -42,10 +42,10 @@ function commonDatabaseSteps(options) {
       // legacy behavior when module settings already exist. Record the choice
       // before module writes, or in one transaction with them, so an interrupted
       // first initialization can resume.
-      const key = `site.name.${plan?.site?.locale}`;
+      const nameKeys = siteNameKeys(plan?.site?.locale);
       const [modules, siteName] = groupReads(options.db, [
         options.db.prepare("SELECT key FROM settings WHERE key LIKE 'module.%' LIMIT 1"),
-        options.db.prepare('SELECT value FROM settings WHERE key=?').bind(key),
+        options.db.prepare(SITE_NAME_SQL).bind(...nameKeys),
       ]);
       const writes = groupWrites(options.db);
       if (managedInstallation && !recovering) {
@@ -68,7 +68,9 @@ function commonDatabaseSteps(options) {
         }
       }
       await writes.add(moduleSettingsStatement(options.db, options.moduleKeys, plan?.modules ?? []));
-      const current = await siteName.first('value');
+      const named = await siteName.first();
+      const key = named?.key ?? nameKeys[0];
+      const current = named?.value;
       const validCurrent = typeof current === 'string' && current.trim() === current && current.length > 0 && current.length <= 200 && !/[\0-\x1f\x7f]/.test(current);
       const preserveImported = !managedInstallation;
       if (!(recovering || preserveImported) || !validCurrent) {

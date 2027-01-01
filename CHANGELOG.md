@@ -20,6 +20,18 @@ than published to npm.
   a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
   waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
 
+### Changed
+
+- **Brazilian and European Portuguese are now two languages.** `pt` meant Brazilian Portuguese until now. It is now `pt-BR`, and `pt` is
+  European Portuguese, the 13th interface language. Churches that offer Portuguese keep their Brazilian texts and settings: a migration moves
+  everything that was saved, and old `/pt/` addresses, private links, sign-in links and open forms still arrive. European
+  Portuguese is off until an administrator turns it on. It is an AI-assisted first version and needs a native speaker's review.
+  In Brazilian Portuguese a church location is now an "unidade", Learning is "Cursos", a prayer sheet is a "lista de pedidos de
+  oração", a donor is a "doador", and the pickup code is the "código para buscar a criança". Lists of languages, such as the one in the
+  profile, now show each language's own name. Operator impact: apply D1 migration `0061_pt_br_locale.sql` or Supabase migration
+  `0055_pt_br_locale.sql`, **deploy right after it**, and do not edit content in between. In import files `pt` now means European
+  Portuguese. See the [upgrade notes](docs/upgrade.md#portuguese-becomes-two-languages).
+
 ### Fixed
 
 - **Adding a person whose address an account recovery has reserved** now shows the same message as for another address that is
@@ -58,6 +70,21 @@ than published to npm.
   Operator impact: no database migration.
   Churches outside the US and Canada should set the default country calling code; see the
   [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **Adding and inviting people to a serving team.** Team leaders add, invite and approve active adults of the team's campus. Staff with
+  full serving rights can also choose young helpers under 18; the page says so and asks them to confirm. They find the applications that
+  only they decide first in the volunteer console. On a person's profile, a leader can invite the people whom the page of their team
+  suggests. When no invitation was sent, the page gives the reason. A leader can send 30 invitations in an hour and staff 300, and
+  one person receives up to three a day; the page keeps the chosen team. Each person who joins or leaves a team gets an entry in the
+  audit history, in the campus of the team. People are assigned to a date from the active members of the team in its campus, on the
+  matrix and on the page of a plan; the page gives the reason when nobody was assigned, and dates that people already have stay.
+  Schedules are changed by staff with the Serve grant and by the leaders of the team. With several campuses, service dates, needed
+  positions, assignments and team members belong to the campus of their schedule or team, also while All campuses is selected.
+  A new team belongs to the campus of its ministry; the pages ask for a campus before a team without a ministry, a new ministry or a new
+  service type is created, and keep what was typed. People whose campus membership has ended stay listed for those who manage the team,
+  with a note and without contact details or blockout dates, and can be removed. The number of pending applications agrees with the list, and the serving report lists people with equal numbers by name.
+  Cancelling the question about a young leader of a new ministry keeps what was typed. The new texts were translated with AI help.
+  Operator impact: no database migration and no new setting. Churches with several campuses should check older teams and dates with the queries
+  in the upgrade notes. See the [guide](docs/features/volunteer-serve.md#how-your-team-uses-it) and the [upgrade notes](docs/upgrade.md#serving-teams).
 - **A new group is created in the campus you choose.** While **All campuses** was selected, a new group was stored in the main campus.
   **Admin → Groups** now asks for one campus first, and nothing is saved without one. If a second campus was opened while the form
   was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave

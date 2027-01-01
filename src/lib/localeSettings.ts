@@ -13,6 +13,7 @@ import {
   LEGACY_ENABLED_LOCALES,
   SUPPORTED_LOCALES,
   isSupportedLocale,
+  servedLocale,
   setRuntimeDefaultLocale,
   type SupportedLocale,
 } from './locales';
@@ -20,6 +21,8 @@ import { getSettings, setSettings } from './settings';
 
 export const LOCALE_ENABLED_KEY = 'locale.enabled';
 export const LOCALE_DEFAULT_KEY = 'locale.default';
+/** Set by the migration that separated the two Portuguese languages (see ./portugueseSplit). */
+export const PORTUGUESE_SPLIT_KEY = 'locale.portuguese_split';
 
 export interface LocaleSettings {
   readonly enabled: readonly SupportedLocale[];
@@ -72,6 +75,15 @@ export function parseLocaleSettings(rows: Record<string, string | undefined>): L
 const CACHE_TTL_MS = 60_000;
 let cache: { value: LocaleSettings; expiresAt: number } | null = null;
 
+// Read along with the settings, so that it costs no query of its own.
+let portugueseCatchUp = false;
+/** True once after each settings read that found rows still to move (see ./portugueseSplit). */
+export function takePortugueseCatchUp(): boolean {
+  const due = portugueseCatchUp;
+  portugueseCatchUp = false;
+  return due;
+}
+
 export function clearLocaleSettingsCache(): void {
   cache = null;
 }
@@ -83,7 +95,8 @@ export async function getLocaleSettings(db: AppDb, now: number = Date.now()): Pr
     setRuntimeDefaultLocale(cache.value.default);
     return cache.value;
   }
-  const rows = await getSettings(db, [LOCALE_ENABLED_KEY, LOCALE_DEFAULT_KEY]);
+  const rows = await getSettings(db, [LOCALE_ENABLED_KEY, LOCALE_DEFAULT_KEY, PORTUGUESE_SPLIT_KEY]);
+  portugueseCatchUp = rows[PORTUGUESE_SPLIT_KEY] === 'catch_up';
   const value = parseLocaleSettings(rows);
   cache = { value, expiresAt: now + CACHE_TTL_MS };
   setRuntimeDefaultLocale(value.default);
@@ -109,5 +122,26 @@ export async function saveLocaleSettings(
 /** The language to render for a signed-in person: their saved `lang` when that
  *  locale is enabled, otherwise the installation default. */
 export function userLocale(lang: string | null | undefined, settings: LocaleSettings): SupportedLocale {
-  return isSupportedLocale(lang) && settings.enabled.includes(lang) ? lang : settings.default;
+  return servedLocale(lang, settings.enabled) ?? settings.default;
+}
+
+/** The language of a stored record, or of a form that names one. A language that is switched
+ *  off keeps its code, so its texts are still found; only an old Brazilian `pt` is read as
+ *  `pt-BR`, see {@link servedLocale}. */
+export function recordLocale(locale: SupportedLocale, settings: LocaleSettings): SupportedLocale {
+  return servedLocale(locale, settings.enabled) ?? locale;
+}
+
+/** The language a submitted form or a stored row names, or null when it names none we know. */
+export function formLocale(value: unknown, settings: LocaleSettings): SupportedLocale | null {
+  return isSupportedLocale(value) ? recordLocale(value, settings) : null;
+}
+
+/** {@link recordLocale} where the request's settings are not at hand (jobs, mail). */
+export async function storedLocale(db: AppDb, locale: SupportedLocale): Promise<SupportedLocale> {
+  try {
+    return recordLocale(locale, await getLocaleSettings(db));
+  } catch {
+    return locale;
+  }
 }

@@ -2,6 +2,7 @@
 import MinistryWorkspace from '../../../../components/ministry/MinistryWorkspace.astro';
 import MinistryHeader from '../../../../components/ministry/MinistryHeader.astro';
 import MinistrySearch from '../../../../components/ministry/MinistrySearch.astro';
+import YoungHelperConfirm from '../../../../components/ministry/YoungHelperConfirm.astro';
 import AvatarInitials from '../../../../components/AvatarInitials.astro';
 import { ministryCopy } from '../../../../i18n/designMinistry';
 // Team detail. View: members of this team + admins (others bounce back to the
@@ -11,28 +12,35 @@ import { ministryCopy } from '../../../../i18n/designMinistry';
 // team's ministry category, badged by source), add members, toggle leaders,
 // remove members. Members get a read-only roster + position chips. Every POST
 // re-checks (admin || leader-of-this-team) server-side and 403s otherwise.
+// Leaders add, invite and approve active adults of the team's campus. Staff with full
+// serving rights can also choose somebody under 18, after the page has said so.
 import { env } from 'cloudflare:workers';
 import Base from '../../../../layouts/Base.astro';
 import { localePath, parseLocale } from '../../../../lib/locales';
 import { t } from '../../../../lib/i18n';
 import {
   addTeamMember,
-  decideApplication,
+  applicationsForStaff,
   getTeam,
-  listActivePeople,
+  getTeamCandidate,
   listPendingApplicationsForTeams,
   listPotentialVolunteers,
+  listTeamCandidates,
   listTeamMembers,
   listTeamPositions,
   removeTeamMember,
+  reviewApplication,
   setTeamLeader,
   type ApplicationRow,
-  type PersonOption,
   type PotentialVolunteer,
+  type TeamCandidate,
 } from '../../../../lib/teamDb';
-import { sendApplicationResult, sendServeInvite } from '../../../../lib/notify';
+import { INVITE_MESSAGES, inviteOutcome, inviteToServe, manyInvites } from '../../../../lib/teamInvite';
+import { sendApplicationResult } from '../../../../lib/notify';
 import { type EmailEnv } from '../../../../lib/email';
-import { btn, btnSecondary, tin } from '../../../../lib/adminUi';
+import { btn, btnSecondary, noticeErr, noticeOk, tin } from '../../../../lib/adminUi';
+import { campusIdForDatabase } from '../../../../lib/campusScope';
+import { recordCampusDb } from '../../../../lib/staffCampus';
 import { hasAreaAccess } from '../../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../../lib/http';
 
@@ -42,11 +50,14 @@ if (!locale) {
   return Astro.rewrite('/404');
 }
 const user = Astro.locals.user!;
-const db = Astro.locals.db;
+const { rawDb } = Astro.locals;
+const anyAge = hasAreaAccess(user, 'serve');
 // "Invite to serve" is how a leader asks a suggested volunteer, so it does not depend on the
 // People module here. The team is fixed to this page's team (canEdit gate).
-const invited = Astro.url.searchParams.get('invited') === '1';
-const inviteFailed = Astro.url.searchParams.get('invited') === '0';
+const invited = inviteOutcome(Astro.url);
+const notAdded = Astro.url.searchParams.get('added') === '0';
+const notDecided = Astro.url.searchParams.get('decided');
+let young: { name: string; form: FormData } | null = null; // staff confirm this choice first
 
 const idOf = (v: string | FormDataEntryValue | null): number | null =>
   /^\d+$/.test(String(v ?? '')) ? Number(v) : null;
@@ -59,10 +70,10 @@ const canView = hasAreaAccess(user, 'serve') || user.memberTeamIds.includes(team
 const canEdit = hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(teamId);
 if (!canView) return Astro.redirect(localePath(locale, '/serve/teams'), 303);
 
-// Potential volunteers: interest ∪ latest gift recommendation for the team's ministry category.
+// Under All campuses, this page works in the campus of its team.
+const db = await recordCampusDb(Astro.locals.db, 'teams', teamId);
 const team = await getTeam(db, teamId, locale);
-const suggested = async (): Promise<PotentialVolunteer[]> =>
-  canEdit && team?.category ? listPotentialVolunteers(db, team.category, teamId, Astro.locals.dbBackend) : [];
+if (!team) return new Response(null, { status: 404 });
 
 if (Astro.request.method === 'POST') {
   if (!canEdit) return new Response(null, { status: 403 });
@@ -73,12 +84,19 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'addMember') {
     const personId = idOf(fd.get('person_id'));
-    if (personId) await addTeamMember(db, teamId, personId);
-    return back();
+    const person = await getTeamCandidate(rawDb, { teamId }, personId);
+    if (!person || (person.young && !anyAge)) {
+      return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?added=0`), 303);
+    }
+    if (!person.young || fd.get('confirm') === '1') {
+      const added = await addTeamMember(db, teamId, person.id, user.id, anyAge && fd.get('confirm') === '1');
+      return added ? back() : Astro.redirect(localePath(locale, `/serve/teams/${teamId}?added=0`), 303);
+    }
+    young = { name: person.display_name, form: fd };
   }
   if (action === 'removeMember') {
     const personId = idOf(fd.get('person_id'));
-    if (personId) await removeTeamMember(db, teamId, personId);
+    if (personId) await removeTeamMember(db, teamId, personId, user.id);
     return back();
   }
   if (action === 'setLeader') {
@@ -90,39 +108,50 @@ if (Astro.request.method === 'POST') {
     const appId = idOf(fd.get('application_id'));
     const approve = fd.get('decision') === 'approve';
     if (appId) {
-      // decideApplication is scoped to THIS team, so a leader can't decide
-      // another team's application by posting its id.
-      const decided = await decideApplication(db, appId, approve, user.email, teamId);
+      // Only applications of THIS team, so a leader can't decide another team's by posting its id.
+      const outcome = await reviewApplication(db, rawDb, {
+        applicationId: appId, teamId, approve, anyAge, confirmed: fd.get('confirm') === '1', decider: user,
+      });
+      if (outcome === 'staff' || outcome === 'inactive') {
+        return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?decided=${outcome}`), 303);
+      }
+      if (typeof outcome === 'object') young = { name: outcome.young, form: fd };
       // Best-effort application-result email to the applicant (approve → member).
-      if (decided) await sendApplicationResult(env as unknown as EmailEnv, db, appId, approve);
+      if (outcome === 'decided') await sendApplicationResult(env as unknown as EmailEnv, db, appId, approve);
     }
-    return back();
+    if (!young) return back();
   }
   if (action === 'invite') {
     // Outreach invite for THIS team, only to somebody the page suggests. canEdit already
-    // guarantees the actor is an admin or a leader of this team. Honest outcome:
-    // false (inactive/no-email invitee, or not suggested) → ?invited=0.
-    const personId = idOf(fd.get('person_id'));
-    let sent = false;
-    if (personId && (await suggested()).some((p) => p.person_id === personId)) {
-      sent = await sendServeInvite(env as unknown as EmailEnv, db, { personId, teamId, invitedByEmail: user.email });
+    // guarantees the actor is an admin or a leader of this team. ?invited= says what happened.
+    const outcome = await inviteToServe(env as unknown as EmailEnv, rawDb, {
+      campusId: campusIdForDatabase(db), teamId, personId: idOf(fd.get('person_id')) ?? 0, sender: user, staff: manyInvites(user), anyAge,
+      suggestedOnly: true, confirmed: fd.get('confirm') === '1', backend: Astro.locals.dbBackend,
+    });
+    if (typeof outcome === 'string') {
+      return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?invited=${outcome}`), 303);
     }
-    return Astro.redirect(localePath(locale, `/serve/teams/${teamId}?invited=${sent ? '1' : '0'}`), 303);
+    young = { name: outcome.confirm, form: fd };
   }
 }
 
-if (!team) return new Response(null, { status: 404 });
-
-const [members, positions] = await Promise.all([listTeamMembers(db, teamId), listTeamPositions(db, teamId, locale)]);
-// Leaders/admins additionally see pending applications, the add-member pool,
-// and potential volunteers.
-const [pendingApps, allPeople, potential] = await Promise.all([
+const [roster, positions] = await Promise.all([listTeamMembers(db, teamId), listTeamPositions(db, teamId, locale)]);
+// Somebody who does not belong to the campus now stays in the list of those who manage the team.
+const members = canEdit ? roster : roster.filter((m) => !Number(m.left_campus));
+// Leaders/admins additionally see pending applications, the add-member pool, and potential
+// volunteers: interest ∪ latest gift recommendation for the team's ministry category.
+const [pendingApps, candidates, suggested] = await Promise.all([
   canEdit ? listPendingApplicationsForTeams(db, [teamId], locale) : Promise.resolve([] as ApplicationRow[]),
-  canEdit ? listActivePeople(db) : Promise.resolve([] as PersonOption[]),
-  suggested(),
+  canEdit ? listTeamCandidates(rawDb, { teamId }, anyAge) : Promise.resolve([] as TeamCandidate[]),
+  canEdit && team.category
+    ? listPotentialVolunteers(db, team.category, teamId, Astro.locals.dbBackend)
+    : Promise.resolve([] as PotentialVolunteer[]),
 ]);
-const memberIds = new Set(members.map((m) => m.person_id));
-const addablePeople = allPeople.filter((p) => !memberIds.has(p.id));
+const memberIds = new Set(roster.map((m) => m.person_id));
+const addablePeople = candidates.filter((p) => !memberIds.has(p.id));
+const candidateIds = new Set(candidates.map((p) => p.id));
+const potential = suggested.filter((p) => candidateIds.has(p.person_id) && !memberIds.has(p.person_id));
+const staffApps = await applicationsForStaff(rawDb, pendingApps);
 const copy = ministryCopy(locale);
 ---
 
@@ -151,8 +180,11 @@ const copy = ministryCopy(locale);
       {canEdit && potential.length > 0 && <a href="#team-recruit">{copy.recruit}</a>}
     </nav>
 
-    {invited && <p class="mt-4 rounded-md border border-success bg-success-soft px-4 py-2 text-sm text-success">{t(locale, 'invite.sent')}</p>}
-    {inviteFailed && <p class="mt-4 rounded-md border border-danger bg-danger-soft px-4 py-2 text-sm text-danger">{t(locale, 'invite.failed')}</p>}
+    {young && <YoungHelperConfirm locale={locale} name={young.name} form={young.form} cancelHref={localePath(locale, `/serve/teams/${teamId}`)} />}
+    {!young && invited && <p class={`mt-4 ${invited === '1' ? noticeOk : noticeErr}`}>{t(locale, INVITE_MESSAGES[invited])}</p>}
+    {!young && notAdded && <p class={`mt-4 ${noticeErr}`}>{t(locale, 'serve.teams.notAdded')}</p>}
+    {!young && notDecided === 'staff' && <p class={`mt-4 ${noticeErr}`}>{t(locale, 'serve.teams.staffDecide')}</p>}
+    {!young && notDecided === 'inactive' && <p class={`mt-4 ${noticeErr}`}>{t(locale, 'serve.teams.cannotJoin')}</p>}
 
     {
       pendingApps.length > 0 && (
@@ -174,7 +206,8 @@ const copy = ministryCopy(locale);
                   <span class="ml-auto text-xs text-ink-subtle tabular-nums">{app.created_at.slice(0, 10)}</span>
                 </div>
                 {app.message && <p class="mt-2 text-sm text-ink-muted">{app.message}</p>}
-                <form method="post" class="mt-3 flex gap-2">
+                {staffApps.has(app.id) && <p class="mt-2 text-sm text-ink-muted">{t(locale, 'serve.teams.staffDecide')}</p>}
+                {(anyAge || !staffApps.has(app.id)) && <form method="post" class="mt-3 flex gap-2">
                   <input type="hidden" name="_action" value="decideApp" />
                   <input type="hidden" name="application_id" value={app.id} />
                   <button type="submit" name="decision" value="approve" class={btn}>
@@ -183,7 +216,7 @@ const copy = ministryCopy(locale);
                   <button type="submit" name="decision" value="reject" class={btnSecondary}>
                     {t(locale, 'serve.teams.reject')}
                   </button>
-                </form>
+                </form>}
               </li>
             ))}
           </ul>
@@ -206,16 +239,17 @@ const copy = ministryCopy(locale);
                   {t(locale, 'serve.teams.leader')}
                 </span>
               )}
+              {Number(m.left_campus) === 1 && <span class="text-xs text-ink-subtle">({t(locale, 'serve.teams.notInCampus')})</span>}
               {canEdit && (
                 <span class="ml-auto flex flex-wrap gap-x-3">
-                  <form method="post">
+                  {(!Number(m.left_campus) || m.is_leader === 1) && <form method="post">
                     <input type="hidden" name="_action" value="setLeader" />
                     <input type="hidden" name="person_id" value={m.person_id} />
                     <input type="hidden" name="leader" value={m.is_leader === 1 ? '0' : '1'} />
                     <button type="submit" class="inline-flex min-h-11 items-center px-1 text-primary hover:underline">
                       {m.is_leader === 1 ? t(locale, 'serve.teams.removeLeader') : t(locale, 'serve.teams.makeLeader')}
                     </button>
-                  </form>
+                  </form>}
                   <form
                     method="post"
                     data-confirm={t(locale, 'serve.teams.confirmRemove')}

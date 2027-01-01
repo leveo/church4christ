@@ -236,7 +236,7 @@ the outcome of each run goes to the site-wide `settings` table (`backup.last_suc
 
 - **Design tokens** (`design/*.json`) compile into CSS variables and three themes — see
   [`docs/design-system.md`](design-system.md).
-- **Twelve interface languages** share one codebase; each site enables its own set — see [`docs/i18n.md`](i18n.md).
+- **Thirteen interface languages** share one codebase; each site enables its own set — see [`docs/i18n.md`](i18n.md).
 
 ## Testing
 

@@ -6,6 +6,7 @@ import zh from '../../src/i18n/zh';
 import { DESIGN_SOURCES } from '../../src/i18n/designRegistry';
 import * as esMod from '../../src/i18n/es';
 import * as ptMod from '../../src/i18n/pt';
+import * as ptBRMod from '../../src/i18n/pt-BR';
 import * as frMod from '../../src/i18n/fr';
 import * as deMod from '../../src/i18n/de';
 import * as jaMod from '../../src/i18n/ja';
@@ -20,6 +21,7 @@ export const dicts: Record<string, Record<string, string>> = {
   zh,
   es: esMod.default,
   pt: ptMod.default,
+  'pt-BR': ptBRMod.default,
   fr: frMod.default,
   de: deMod.default,
   ja: jaMod.default,
@@ -32,6 +34,7 @@ export const dicts: Record<string, Record<string, string>> = {
 export const designs: Record<string, Record<string, Record<string, string | undefined>>> = {
   es: esMod.design as Record<string, Record<string, string | undefined>>,
   pt: ptMod.design as Record<string, Record<string, string | undefined>>,
+  'pt-BR': ptBRMod.design as Record<string, Record<string, string | undefined>>,
   fr: frMod.design as Record<string, Record<string, string | undefined>>,
   de: deMod.design as Record<string, Record<string, string | undefined>>,
   ja: jaMod.design as Record<string, Record<string, string | undefined>>,
@@ -44,6 +47,7 @@ export const designs: Record<string, Record<string, Record<string, string | unde
 export const catalogs: Record<string, unknown> = {
   es: esMod.catalog,
   pt: ptMod.catalog,
+  'pt-BR': ptBRMod.catalog,
   fr: frMod.catalog,
   de: deMod.catalog,
   ja: jaMod.catalog,

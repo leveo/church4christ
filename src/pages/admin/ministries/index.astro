@@ -9,26 +9,35 @@ import { ministryCopy } from '../../../i18n/designMinistry';
 // /admin/index.astro, adapted to church-cms: i18n names, non-locale admin routes,
 // and a page-level leader-or-admin gate. Every POST re-checks its own authority.
 import { env } from 'cloudflare:workers';
+import YoungHelperConfirm from '../../../components/ministry/YoungHelperConfirm.astro';
+import { campusIdForDatabase } from '../../../lib/campusScope';
 import Admin from '../../../layouts/Admin.astro';
 import OverviewTab from '../../../components/admin/OverviewTab.astro';
 import ApplicationsTab from '../../../components/admin/ApplicationsTab.astro';
 import MinistriesTab from '../../../components/admin/MinistriesTab.astro';
 import NewMinistryTab from '../../../components/admin/NewMinistryTab.astro';
+import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
+import EnteredValues from '../../../components/admin/EnteredValues.astro';
 import EmailTab from '../../../components/admin/EmailTab.astro';
 import AvailabilityTab from '../../../components/admin/AvailabilityTab.astro';
 import { t } from '../../../lib/i18n';
 import { extraLocalePosted, extraLocaleTextsFromForm } from '../../../lib/i18nExtras';
-import { type Locale, isSupportedLocale } from '../../../lib/locales';
+import { type Locale, localeMeta, SUPPORTED_LOCALES } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
 import { addDays, todayInTz } from '../../../lib/dates';
 import { MINISTRY_CATEGORIES } from '../../../lib/ministryMeta';
 import { getStats, getNeedsAttention, type Scope } from '../../../lib/adminOverviewDb';
 import { getTeamAvailability } from '../../../lib/planDb';
 import {
-  decideApplication,
+  applicationsForStaff,
+  applicationTeam,
+  reviewApplication,
+  getTeamCandidate,
   listActivePeople,
   countPendingApplicationsForTeams,
   listAllTeamIds,
   listPendingApplicationsForTeams,
+  listTeamCandidates,
   listTeamSummaries,
 } from '../../../lib/teamDb';
 import {
@@ -57,6 +66,7 @@ import { sendApplicationResult } from '../../../lib/notify';
 import { sendEmail, type EmailEnv } from '../../../lib/email';
 import { saveImageUpload, uploadErrorKey, type MediaBucket } from '../../../lib/mediaUpload';
 import { hasAreaAccess } from '../../../lib/adminAreas';
+import { staffCampus } from '../../../lib/staffCampus';
 import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
@@ -84,8 +94,12 @@ async function leadsTeam(teamId: number): Promise<boolean> {
   return hasAreaAccess(user, 'serve') || user.leaderTeamIds.includes(teamId);
 }
 
+// A new ministry belongs to one campus: under All campuses the page asks for it first.
+const target = await staffCampus(db);
 let flashKey: string | null = null;
 let errKey: string | null = null;
+let young: { name: string; form: FormData; tab: string } | null = null; // staff confirm this choice first
+let typed: FormData | undefined; // the new ministry, when that confirmation was cancelled
 
 if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
@@ -96,14 +110,18 @@ if (Astro.request.method === 'POST') {
   if (action === 'approveApp' || action === 'rejectApp') {
     const appId = idOf(fd.get('application_id'));
     if (appId) {
-      const appRow = await db.prepare(`SELECT team_id FROM team_applications WHERE id = ?`).bind(appId).first<{ team_id: number }>();
-      if (appRow && (await leadsTeam(appRow.team_id))) {
+      const teamId = await applicationTeam(db, appId);
+      if (teamId !== null && (await leadsTeam(teamId))) {
         const approve = action === 'approveApp';
-        const decided = await decideApplication(db, appId, approve, user.email, appRow.team_id);
-        if (decided) await sendApplicationResult(vars, db, appId, approve);
+        const outcome = await reviewApplication(db, Astro.locals.rawDb, {
+          applicationId: appId, teamId, approve, anyAge: canAdmin, confirmed: fd.get('confirm') === '1', decider: user,
+        });
+        if (outcome === 'staff' || outcome === 'inactive') return to('applications', `&err=${outcome}`);
+        if (typeof outcome === 'object') young = { name: outcome.young, form: fd, tab: 'applications' };
+        if (outcome === 'decided') await sendApplicationResult(vars, db, appId, approve);
       }
     }
-    return to('applications');
+    if (!young) return to('applications');
   }
 
   if (action === 'toggleMinistry') {
@@ -147,7 +165,13 @@ if (Astro.request.method === 'POST') {
     if (!errKey) return to('ministries');
   }
 
-  if (action === 'createMinistry') {
+  if (action === 'createMinistry' && target.db === null) {
+    typed = fd;
+    errKey = 'admin.chooseCampus.refused';
+    Astro.response.status = 409;
+  } else if (action === 'createMinistry' && fd.get('confirm') === '0') {
+    typed = fd;
+  } else if (action === 'createMinistry' && target.db) {
     const name_en = String(fd.get('name_en') ?? '').trim();
     const name_zh = String(fd.get('name_zh') ?? '').trim();
     const extraNames = extraLocaleTextsFromForm(fd, 'name');
@@ -170,13 +194,24 @@ if (Astro.request.method === 'POST') {
       extra: { names: extraNames, intros: extraLocaleTextsFromForm(fd, 'intro') },
       // A non-admin leader can only make THEMSELVES the ministry leader.
       leader_person_id: canAdmin ? idOf(fd.get('leader_person_id')) : user.id,
+      actor_person_id: user.id,
       meeting_time: String(fd.get('meeting_time') ?? '').trim() || null,
       positions,
       frequency: (['sun', 'sat', 'biweekly', 'monthly', 'irregular'].includes(freq) ? freq : 'sun') as MinistryWizardInput['frequency'],
       autoGenerate: fd.get('auto_generate') === '1',
     };
-    await createMinistryFromWizard(db, input);
-    return to('new', '&created=' + encodeURIComponent(name_en || name_zh || Object.values(extraNames)[0] || ''));
+    // The person who is named here joins the first team as its leader.
+    if (input.leader_person_id !== null) {
+      const leader = await getTeamCandidate(Astro.locals.rawDb, { campusId: campusIdForDatabase(target.db)! }, input.leader_person_id);
+      if (!leader) return to('new', '&err=leader');
+      if (leader?.young && !canAdmin) return to('new', '&err=serving');
+      if (leader?.young && fd.get('confirm') !== '1') young = { name: leader.display_name, form: fd, tab: 'new' };
+    }
+    if (!young) {
+      const made = await createMinistryFromWizard(target.db, { ...input, leader_any_age: canAdmin && fd.get('confirm') === '1' });
+      if (made === null) return to('new', '&err=leader'); // the leader changed meanwhile
+      return to('new', '&created=' + encodeURIComponent(name_en || name_zh || Object.values(extraNames)[0] || ''));
+    }
   }
 
   if (action === 'toggleRule' && canAdmin) {
@@ -187,8 +222,8 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'saveTemplate' && canAdmin) {
     const key = String(fd.get('template_key') ?? '');
-    const locale = String(fd.get('locale') ?? '');
-    if (key && isSupportedLocale(locale)) {
+    const locale = formLocale(fd.get('locale'), Astro.locals.locales);
+    if (key && locale) {
       await saveTemplate(db, key, locale, String(fd.get('subject') ?? ''), String(fd.get('body') ?? ''));
     }
     return to('email', `&tpl=${key}&flash=templateSaved`);
@@ -196,7 +231,7 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'sendTest' && canAdmin) {
     const key = String(fd.get('template_key') ?? 'request') as TemplateKey;
-    const locale = String(fd.get('locale') ?? lang) as Locale;
+    const locale = formLocale(fd.get('locale'), Astro.locals.locales) ?? lang;
     const stored = await getTemplate(db, key, locale);
     const subject = String(fd.get('subject') ?? '').trim() || stored?.subject || '';
     const body = String(fd.get('body') ?? '').trim() || stored?.body || '';
@@ -217,14 +252,21 @@ if (Astro.request.method === 'POST') {
     return to('email', `&tpl=${key}&test=${sent ? 'sent' : 'failed'}`);
   }
 
-  if (!errKey) return to(url.searchParams.get('tab') ?? 'overview');
+  if (!errKey && !young && !typed) return to(url.searchParams.get('tab') ?? 'overview');
 }
 
 // ── GET: resolve tab + load its data ──
 let tab = url.searchParams.get('tab') ?? 'overview';
 if (tab === 'email' && !canAdmin) tab = 'overview';
+if (young) tab = young.tab;
+if (typed) tab = 'new';
+if (typed) url.searchParams.delete('err'); // a message about an earlier attempt
 if (url.searchParams.get('flash') === 'templateSaved') flashKey = 'admin.form.saved';
 if (url.searchParams.get('err') === 'needName') errKey = 'admin.console.wiz.needName';
+if (url.searchParams.get('err') === 'staff') errKey = 'serve.teams.staffDecide';
+if (url.searchParams.get('err') === 'inactive') errKey = 'serve.teams.cannotJoin';
+if (url.searchParams.get('err') === 'leader') errKey = 'serve.teams.notAdded';
+if (url.searchParams.get('err') === 'serving') errKey = 'admin.console.wiz.staffOnly';
 
 // Pending-application badge (independent of the active tab).
 const badgeTeamIds = scopeAdmin ? await listAllTeamIds(db) : user.leaderTeamIds;
@@ -233,10 +275,33 @@ const pendingBadge = await countPendingApplicationsForTeams(db, badgeTeamIds);
 let overviewData: Awaited<ReturnType<typeof loadOverview>> | null = null;
 let appsData: Awaited<ReturnType<typeof loadApps>> | null = null;
 let ministriesData: Awaited<ReturnType<typeof loadMinistries>> | null = null;
+let entered: [string, string][] = []; // what was typed for a new ministry, when a campus must be chosen first
 let newData: { categories: { value: string; label: string }[]; leaders: { id: number; name: string }[]; published: boolean; publishedName: string } | null = null;
 let emailData: Awaited<ReturnType<typeof loadEmail>> | null = null;
 let availData: Awaited<ReturnType<typeof loadAvail>> | null = null;
 
+async function enteredMinistry(fd: FormData): Promise<[string, string][]> {
+  const label = (key: string) => t(lang, `admin.console.wiz.${key}`);
+  const inLanguages = (key: string, stem: string) => SUPPORTED_LOCALES.map((code): [string, string] =>
+    [`${label(key).replace(/\s*[（(][^）)]*[）)]\s*$/u, '')} · ${localeMeta(code).nativeName}`, String(fd.get(`${stem}_${code}`) ?? '')]);
+  const all = (name: string) => fd.getAll(name).map(String);
+  const [zh, needed, open] = ['pos_name_zh', 'pos_needed', 'pos_open'].map(all);
+  const category = String(fd.get('category') ?? '');
+  const freq = { sun: 'freqSun', sat: 'freqSat', biweekly: 'freqBiweekly', monthly: 'freqMonthly', irregular: 'freqIrregular' }[String(fd.get('frequency') ?? '')];
+  const leader = idOf(fd.get('leader_person_id'));
+  return [
+    ...inLanguages('nameEn', 'name'),
+    [label('category'), MINISTRY_CATEGORIES.some((c) => c === category) ? t(lang, `ministries.category.${category}`) : ''],
+    [label('icon'), String(fd.get('icon') ?? '')],
+    [label('leader'), (leader !== null && (await listActivePeople(db)).find((p) => p.id === leader)?.display_name) || ''],
+    ...inLanguages('intro', 'intro'),
+    ...all('pos_name_en').map((name, i): [string, string] => [label('roles'), name || zh[i]
+      ? [[name, zh[i]].filter(Boolean).join(' / '), `${label('needed')}: ${needed[i] ?? '1'}`, ...(open[i] === '1' ? [label('openSignup')] : [])].join(' · ') : '']),
+    [label('frequency'), freq ? label(freq) : ''],
+    [label('time'), String(fd.get('meeting_time') ?? '')],
+    [label('autoGen'), t(lang, fd.get('auto_generate') === '1' ? 'admin.newcomers.yes' : 'admin.newcomers.no')],
+  ];
+}
 async function loadOverview() {
   const [stats, attention, sent] = await Promise.all([
     getStats(db, scope, user, today),
@@ -247,7 +312,8 @@ async function loadOverview() {
 }
 async function loadApps() {
   const teamIds = scopeAdmin ? await listAllTeamIds(db) : user.leaderTeamIds;
-  return { applications: await listPendingApplicationsForTeams(db, teamIds, lang) };
+  const applications = await listPendingApplicationsForTeams(db, teamIds, lang);
+  return { applications, staffOnly: await applicationsForStaff(Astro.locals.rawDb, applications) };
 }
 async function loadMinistries() {
   let ministries = await listMinistrySummaries(db, lang, today);
@@ -279,9 +345,11 @@ async function loadAvail() {
 if (tab === 'overview') overviewData = await loadOverview();
 else if (tab === 'applications') appsData = await loadApps();
 else if (tab === 'ministries') ministriesData = await loadMinistries();
-else if (tab === 'new') {
+else if (tab === 'new' && target.db === null) {
+  if (typed) entered = await enteredMinistry(typed);
+} else if (tab === 'new' && target.db) {
   const categories = MINISTRY_CATEGORIES.map((c) => ({ value: c, label: t(lang, `ministries.category.${c}`) }));
-  const leaders = (await listActivePeople(db)).map((p) => ({ id: p.id, name: p.display_name }));
+  const leaders = (await listTeamCandidates(Astro.locals.rawDb, { campusId: campusIdForDatabase(target.db)! }, canAdmin)).map((p) => ({ id: p.id, name: p.display_name }));
   const created = url.searchParams.get('created');
   newData = { categories, leaders, published: created !== null, publishedName: created ?? '' };
 } else if (tab === 'email' && canAdmin) emailData = await loadEmail();
@@ -324,12 +392,19 @@ const copy = ministryCopy(lang);
 
   <div class="mw-console-content mt-6">
     {flashKey && <p class="mb-5 rounded-md border border-success bg-success-soft px-4 py-2 text-sm text-success">{t(lang, flashKey)}</p>}
-    {errKey && <p class="mb-5 rounded-md border border-danger bg-danger-soft px-4 py-2 text-sm text-danger">{t(lang, errKey)}</p>}
+    {young && <YoungHelperConfirm locale={lang} name={young.name} form={young.form} cancelHref={young.tab === 'new' ? undefined : `/admin/ministries?tab=${young.tab}${scopeQ}`} />}
+    {!young && errKey && <p class="mb-5 rounded-md border border-danger bg-danger-soft px-4 py-2 text-sm text-danger">{t(lang, errKey)}</p>}
 
     {tab === 'overview' && overviewData && <OverviewTab lang={lang} scope={scope} stats={overviewData.stats} attention={overviewData.attention} sent={overviewData.sent} />}
-    {tab === 'applications' && appsData && <ApplicationsTab lang={lang} applications={appsData.applications} />}
+    {tab === 'applications' && appsData && <ApplicationsTab lang={lang} applications={appsData.applications} staffOnly={appsData.staffOnly} canDecideAll={canAdmin} />}
     {tab === 'ministries' && ministriesData && <MinistriesTab lang={lang} title={ministriesData.title} ministries={ministriesData.ministries} editRows={ministriesData.editRows} categories={ministriesData.categories} leaders={ministriesData.leaders} />}
-    {tab === 'new' && newData && <NewMinistryTab lang={lang} categories={newData.categories} leaders={newData.leaders} published={newData.published} publishedName={newData.publishedName} />}
+    {tab === 'new' && newData && !young && <NewMinistryTab lang={lang} categories={newData.categories} leaders={newData.leaders} published={newData.published} publishedName={newData.publishedName} typed={typed} />}
+    {tab === 'new' && target.choices && (
+      <div class="max-w-2xl space-y-6">
+        {typed && <EnteredValues lang={lang} entries={entered} />}
+        <ChooseCampus lang={lang} choices={target.choices} next={`/admin/ministries?tab=new${scopeQ}`} hint={t(lang, 'admin.console.wiz.chooseCampus')} />
+      </div>
+    )}
     {tab === 'email' && emailData && <EmailTab lang={lang} rules={emailData.rules} templates={emailData.templates} selectedKey={emailData.selectedKey} log={emailData.log} testResult={emailData.testResult} />}
     {tab === 'availability' && availData && <AvailabilityTab lang={lang} teams={availData.teams} selectedTeamId={availData.selectedTeamId} selectedTeamName={availData.selectedTeamName} availability={availData.availability} scope={scope} />}
   </div>

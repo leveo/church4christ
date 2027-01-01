@@ -545,12 +545,24 @@ export function scopeDatabase(db: AppDb, campusId: number | null): AppDb {
   return campusId === null ? db : new CampusScopedDb(db, campusId);
 }
 
-/** The database behind a scoped one. Only for one record that the caller already has the right to, never for a list. */
-export function everyCampusDatabase(db: AppDb): AppDb {
-  return DATABASE_SOURCES.get(db) ?? db;
-}
-
 /** Cache/diagnostic identity for a request-scoped database; null means global. */
 export function campusIdForDatabase(db: AppDb): number | null {
   return DATABASE_CAMPUS_IDS.get(db) ?? null;
+}
+
+/**
+ * The database without the campus partition, for statements that name the campus themselves:
+ * limit each one with inCampus(), or to records that the scoped database has found.
+ */
+export function unscopedDatabase(db: AppDb): AppDb {
+  const source = DATABASE_SOURCES.get(db);
+  return source ? unscopedDatabase(source) : db;
+}
+
+/** ` AND <column> = <campus>` for the campus of `db`; nothing under All campuses. */
+export function inCampus(db: AppDb, column: string): string {
+  const campusId = campusIdForDatabase(db);
+  if (campusId === null) return '';
+  if (!Number.isSafeInteger(campusId) || campusId <= 0) throw new Error('invalid_campus_id');
+  return ` AND ${column} = ${campusId}`;
 }

@@ -16,7 +16,7 @@ import {
   type PendingTestimonyRow,
 } from '../../../lib/testimonyDb';
 import { badge, badgeScheduled, noticeOk, noticeErr } from '../../../lib/adminUi';
-import type { Locale } from '../../../lib/locales';
+import { localeMeta, type Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { readFormData } from '../../../lib/http';
 
@@ -92,7 +92,7 @@ const copy = ministryCopy(lang);
           <article class="rounded-lg border border-border bg-surface-raised p-5">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <div class="flex items-center gap-2">
-                <span class={`${badge} ${badgeScheduled}`}>{t(lang, `locale.${ti.locale}`)}</span>
+                <span class={`${badge} ${badgeScheduled}`}>{localeMeta(ti.locale).nativeName}</span>
                 <h2 class="font-display text-lg font-semibold">{ti.title}</h2>
               </div>
               <span class="text-xs text-ink-subtle">

@@ -4,6 +4,7 @@
 import type { AppDb } from './appDb';
 import type { DbBackend } from './dbProvider';
 import type { Locale } from './locales';
+import { withBrazilianTexts } from './oldPortugueseForms';
 import { listQuestionsAdmin, listTicketTypesAdmin, saveEventForm, type FormError, type RegQuestionAdmin, type RegTicketTypeAdmin } from './regDb';
 
 export type FormSaveResponse =
@@ -19,7 +20,7 @@ export async function saveFormRequest(
 ): Promise<FormSaveResponse> {
   let payload: unknown;
   try {
-    payload = JSON.parse(rawBody);
+    payload = withBrazilianTexts(JSON.parse(rawBody));
   } catch {
     return { status: 400, body: { ok: false, error: 'bad_request' } };
   }

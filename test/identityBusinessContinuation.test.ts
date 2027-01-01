@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppDb, AppDbResult, AppStatement } from '../src/lib/appDb';
 import { identityTrustedRequestContext } from '../src/lib/identityAuth';
 import { claimSignupSessionDelivery } from '../src/lib/identityAccount';
+import { saveLocaleSettings } from '../src/lib/localeSettings';
 import { IDENTITY_CONTINUATION_COOKIE, sealIdentityContinuationCookie } from '../src/lib/identityContinuationCookie';
 import * as continuation from '../src/lib/identityBusinessContinuation';
 import { findRegistrationByToken } from '../src/lib/regManage';
@@ -48,6 +49,7 @@ async function replayThroughCompletionRoute(input: {
   return completeContinuationRoute({
     request,
     locals: {
+      locales: { enabled: ['en', 'zh'], default: 'en' },
       locale: 'en', campusMode: 'single', rawDb: env.DB,
       modules: new Set(input.modules ?? ['giving', 'registration']),
     },
@@ -159,6 +161,32 @@ describe('identity business continuations', () => {
     expect(saved).toMatchObject({ event_id: eventId, status: 'confirmed', child_state: 'consumed', intent_state: 'consumed' });
     expect(saved?.business_record_key).toBe(String(saved?.registration_id));
     expect(saved?.receipt_key).toBe(String(saved?.registration_id));
+  });
+
+  it('completes a registration that began as `pt` before the questions moved to pt-BR', async () => {
+    const eventId = 810_091;
+    const intentId = crypto.randomUUID();
+    await createD1RegistrationSchema(eventId, 5);
+    await env.DB.prepare(`INSERT INTO reg_questions(id,event_id,sort,type,required,options) VALUES(810091,?1,1,'text',0,NULL)`).bind(eventId).run();
+    await env.DB.prepare(`INSERT INTO reg_question_i18n(question_id,locale,label) VALUES(810091,'en','Diet'),(810091,'pt','Dieta')`).run();
+    const begun = await beginRegistrationContinuation(env.DB, continuationEnv, {
+      campusId: 1, intentId, event: freeEvent(eventId), name: 'Ana Souza', email: `split-${intentId}@example.test`,
+      locale: 'pt', answers: [[810091, 'Vegetariana']], now: '2032-01-01 00:00:00',
+      requestContext: identityTrustedRequestContext(new Headers({ 'CF-Connecting-IP': '203.0.113.122' }), intentId),
+    });
+    if (begun.status !== 'verification_required') throw new Error(begun.status);
+    await env.DB.prepare(`UPDATE reg_question_i18n SET locale='pt-BR' WHERE locale='pt'`).run();
+    await saveLocaleSettings(env.DB, ['en', 'pt-BR'], 'en');
+    try {
+      const result = await completeRegistrationContinuation(env.DB, continuationEnv, {
+        campusId: 1, intentId, publicId: begun.delivery.publicId, code: begun.delivery.code,
+        appOrigin: 'https://church.example', now: '2032-01-01 00:01:00',
+      });
+      expect(result.status).toBe('done');
+      expect(await env.DB.prepare('SELECT locale FROM registrations WHERE event_id=?1').bind(eventId).first()).toEqual({ locale: 'pt-BR' });
+    } finally {
+      await saveLocaleSettings(env.DB, ['en', 'zh'], 'en');
+    }
   });
 
   it('carries a guest party through the continuation: digest, immutable party_json, N attendees, phone, locale and a one-time manage token', async () => {

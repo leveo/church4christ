@@ -23,7 +23,8 @@ import {
   signRetryGivingCheckoutProof,
   verifyGivingCheckoutProof,
 } from '../../../lib/givingCheckout';
-import { parseLocale, type Locale } from '../../../lib/locales';
+import { formLocale } from '../../../lib/localeSettings';
+import type { Locale } from '../../../lib/locales';
 import { continuationPayloadDigest, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
 import { readFormData } from '../../../lib/http';
 
@@ -67,7 +68,7 @@ export function createGivingCheckoutHandler(deps: GivingCheckoutDeps = defaultDe
     if (stripeMode === null) return back(locals.locale, 'unavailable');
     const form = await readFormData(request);
     if (!form) return back(locals.locale, 'form');
-    const locale: Locale = parseLocale(String(form.get('locale') ?? '')) ?? locals.locale;
+    const locale: Locale = formLocale(form.get('locale'), locals.locales) ?? locals.locale;
     const user = locals.user;
     if (!user) return redirect(`/${locale}/signin?next=${encodeURIComponent(`/${locale}/give`)}`);
     let candidateRequestId: string;

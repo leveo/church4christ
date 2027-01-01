@@ -34,7 +34,7 @@ async function call(body: unknown, opts: { handler?: ReturnType<typeof makeHandl
       headers: { 'content-type': 'application/json', ...(opts.ip ? { 'cf-connecting-ip': opts.ip } : {}) },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
-    locals: { modules: new Set(opts.modules ?? ['registration']), db: env.DB, dbBackend: 'd1', locale: 'en' },
+    locals: { modules: new Set(opts.modules ?? ['registration']), db: env.DB, dbBackend: 'd1', locale: 'en', locales: { enabled: ['en', 'zh'], default: 'en' } },
   } as never);
 }
 
@@ -135,7 +135,7 @@ describe('manage API: authorization', () => {
   it('404s when the registration module is off', async () => {
     const res = await makeHandler()({
       request: new Request('https://church.example/api/register/manage', { method: 'POST', body: '{}' }),
-      locals: { modules: new Set(), db: env.DB, dbBackend: 'd1', locale: 'en' },
+      locals: { modules: new Set(), db: env.DB, dbBackend: 'd1', locale: 'en', locales: { enabled: ['en', 'zh'], default: 'en' } },
     } as never);
     expect(res.status).toBe(404);
   });

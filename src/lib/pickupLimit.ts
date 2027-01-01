@@ -34,19 +34,20 @@ function connection(address: string | null): string {
 
 /**
  * Count one try in the current ten-minute window of the shared limiter table, or in the
- * current full hour with `hourly`. Returns null when `limit` is used up, otherwise a function
+ * current full hour with `hourly`, or the current day (UTC) with `daily`. Returns null when `limit` is used up, otherwise a function
  * that gives the try back.
  */
 export async function takeTry(
   db: AppDb,
-  input: { secret: string; scope: Array<string | number>; limit: number; hourly?: boolean; now?: string },
+  input: { secret: string; scope: Array<string | number>; limit: number; hourly?: boolean; daily?: boolean; now?: string },
 ): Promise<(() => Promise<void>) | null> {
   const clock = clockParts(input.now);
   if (!clock) throw new Error('invalid_time');
-  if (input.hourly) {
-    // The table wants the end 48 hours after the start, so both move to the full hour.
-    clock.window = `${clock.window.slice(0, 14)}00:00`;
-    clock.expires = `${clock.expires.slice(0, 14)}00:00`;
+  if (input.hourly || input.daily) {
+    // The table wants the end 48 hours after the start, so both move to the start of the hour or day.
+    const start = (time: string) => (input.daily ? `${time.slice(0, 11)}00:00:00` : `${time.slice(0, 14)}00:00`);
+    clock.window = start(clock.window);
+    clock.expires = start(clock.expires);
   }
   const bucket = await keyedHash(input.secret, input.scope.join('\0'));
   // The table does not store zero, so a row holds one more than the tries in use. A

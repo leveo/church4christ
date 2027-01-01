@@ -1,4 +1,6 @@
+import { getLocaleSettings, recordLocale, storedLocale } from './localeSettings';
 import { isSupportedLocale, type SupportedLocale } from './locales';
+import { unscopedDatabase } from './campusScope';
 import type { AppDb, AppStatement } from './appDb';
 import { getFund } from './fundDb';
 import {
@@ -656,6 +658,11 @@ export type GivingContinuationResult =
   | { status: 'redirect'; guest: true; sessionId: string; url: string; replay?: never }
   | { status: 'office' | 'waiting' | 'retry' | 'invalid'; replay?: never };
 
+/** The language that the guest chose, as the site names it now. Throws when the settings could not be read: with another
+ *  language the questions would look changed, and a repeated code would send Stripe another text. */
+const continuationLocale = async (db: AppDb, locale: ContinuationLocale): Promise<ContinuationLocale> =>
+  recordLocale(locale, await getLocaleSettings(unscopedDatabase(db)));
+
 /**
  * A one-time gift from a donor whose address belongs to somebody the church knows: no account was made or opened, so the
  * gift goes to Stripe without a person. Nothing is stored here about the payment page. A repeated code sends the
@@ -667,7 +674,10 @@ async function completeGuestGift(db: AppDb, env: IdentityBusinessContinuationEnv
     .bind(intent.intent_id, intent.signup_operation_id)
     .first<{ fund_id: number; amount_cents: number; currency: string; locale: ContinuationLocale; checkout_request_id: string; typed_name: string | null }>();
   let fund;
-  try { fund = child && await getFund(db, child.locale, child.fund_id); } catch { return { status: 'waiting' }; }
+  try {
+    if (child) child.locale = await continuationLocale(db, child.locale);
+    fund = child && await getFund(db, child.locale, child.fund_id);
+  } catch { return { status: 'waiting' }; }
   if (!child || !fund || fund.active !== 1 || !child.typed_name || !intent.normalized_email) return { status: 'office' };
   try {
     // A repeated code must send Stripe the same text, so the language is loaded first.
@@ -729,6 +739,7 @@ export async function completeGivingContinuation(db: AppDb, env: IdentityBusines
       updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!).run();
     return { status: 'invalid' };
   }
+  child.locale = await storedLocale(db, child.locale);
   let fund;
   try { fund = await getFund(db, child.locale, child.fund_id); } catch {
     await db.prepare(`UPDATE identity_giving_checkout_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,
@@ -847,6 +858,8 @@ async function checkedRegistration(db: AppDb, intentId: string, now?: string) {
     .bind(intentId).first<{ event_id: number; amount_cents: number; currency: string; locale: ContinuationLocale;
       answers_json: string; question_digest: string; checkout_request_id: string | null; party_json: string | null; campus_id: number }>();
   if (!child) return 'changed' as const;
+  // The digest covers the questions as the guest read them, so read them in that language.
+  child.locale = await continuationLocale(db, child.locale);
   let answers: Array<[number, string]>;
   try { answers = JSON.parse(child.answers_json) as Array<[number, string]>; } catch { return 'changed' as const; }
   const event = await db.prepare(`SELECT e.id,COALESCE(el.title,en.title,'') title,e.price_cents,e.currency,e.max_party_size,e.campus_id,

@@ -41,14 +41,14 @@ const cellCls = { scheduled: badgeScheduled, available: badgeActive, blocked: ba
     <ul class="mt-4 grid gap-3 sm:hidden" data-availability-cards>
       {availability.rows.map((row) => (
         <li class="rounded-lg border border-border bg-surface-raised p-4">
-          <a href={`/${lang}/profile/${row.person_id}`} class="inline-flex min-h-11 items-center text-base font-semibold text-ink hover:text-primary">{row.name}</a>
+          <a href={`/${lang}/profile/${row.person_id}`} class="inline-flex min-h-11 items-center text-base font-semibold text-ink hover:text-primary">{row.name}</a>{row.left_campus === 1 && <span class="ml-1 text-xs text-ink-subtle">({t(lang, 'serve.teams.notInCampus')})</span>}
           <ul class="mt-1 divide-y divide-border">
             {row.cells.map((c, i) => (
               <li class="flex items-center justify-between gap-3 py-2 text-sm">
                 <span class="text-ink-muted">{formatDateWithWeekday(availability.plans[i].plan_date, lang, true)}</span>
-                <span class={`${badge} ${cellCls[c.state]}`}>
+                {c.state === 'none' ? <span class="text-ink-subtle">—</span> : <span class={`${badge} ${cellCls[c.state]}`}>
                   {c.state === 'scheduled' ? c.label : c.state === 'blocked' ? t(lang, 'admin.console.availBlocked') : t(lang, 'admin.console.availFree')}
-                </span>
+                </span>}
               </li>
             ))}
           </ul>
@@ -69,13 +69,13 @@ const cellCls = { scheduled: badgeScheduled, available: badgeActive, blocked: ba
           {availability.rows.map((row) => (
             <tr class="border-t border-border">
               <td class="px-4 py-2.5">
-                <a href={`/${lang}/profile/${row.person_id}`} class="font-medium text-ink hover:text-primary">{row.name}</a>
+                <a href={`/${lang}/profile/${row.person_id}`} class="font-medium text-ink hover:text-primary">{row.name}</a>{row.left_campus === 1 && <span class="ml-1 text-xs text-ink-subtle">({t(lang, 'serve.teams.notInCampus')})</span>}
               </td>
               {row.cells.map((c) => (
                 <td class="px-2 py-2.5 text-center">
-                  <span title={c.label} class={`${badge} ${cellCls[c.state]}`}>
+                  {c.state === 'none' ? <span class="text-ink-subtle">—</span> : <span title={c.label} class={`${badge} ${cellCls[c.state]}`}>
                     {c.state === 'scheduled' ? c.label : c.state === 'blocked' ? t(lang, 'admin.console.availBlocked') : t(lang, 'admin.console.availFree')}
-                  </span>
+                  </span>}
                 </td>
               ))}
             </tr>

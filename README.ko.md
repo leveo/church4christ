@@ -9,7 +9,7 @@
 
 # Church4Christ: 오픈소스 교회 관리 소프트웨어와 교회 웹사이트
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português (Portugal)</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.ms.md">Bahasa Melayu</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.hi.md">हिन्दी</a></p>
 
 <p align="center">
   <a href="https://church4christ.org/ko/"><b>웹사이트</b></a> ·
@@ -21,13 +21,13 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/EquipWorks/church4christ/ci.yml?branch=main&label=CI&labelColor=143c35)](https://github.com/EquipWorks/church4christ/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/EquipWorks/church4christ?label=release&labelColor=143c35&color=317c67)](https://github.com/EquipWorks/church4christ/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-317c67?labelColor=143c35)](LICENSE)
-[![12 languages](https://img.shields.io/badge/languages-12-317c67?labelColor=143c35)](docs/i18n.md)
+[![13 languages](https://img.shields.io/badge/languages-13-317c67?labelColor=143c35)](docs/i18n.md)
 [![Built with Astro](https://img.shields.io/badge/built%20with-Astro-416889?labelColor=143c35)](https://astro.build/)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-416889?labelColor=143c35)](https://workers.cloudflare.com/)
 
 *이 문서는 [README.md](README.md)의 번역본이며, 공식 기준은 영어 README.md입니다. AI의 도움으로 번역했으며, 원어민의 수정 제안을 환영합니다.*
 
-**AI 네이티브 오픈소스 교회 관리 시스템(ChMS)이자 교회 CMS입니다. 영어와 중국어를 포함한 12개 화면 언어로 제공되는 다국어 교회 웹사이트를 갖추고 있습니다. 직접 호스팅할 수 있는 모듈형 Planning Center 대안으로, 소규모·중규모 교회, 교제 모임, 비영리 단체를 위해 Astro와 Cloudflare Workers 위에 만들었습니다.**
+**AI 네이티브 오픈소스 교회 관리 시스템(ChMS)이자 교회 CMS입니다. 영어와 중국어를 포함한 13개 화면 언어로 제공되는 다국어 교회 웹사이트를 갖추고 있습니다. 직접 호스팅할 수 있는 모듈형 Planning Center 대안으로, 소규모·중규모 교회, 교제 모임, 비영리 단체를 위해 Astro와 Cloudflare Workers 위에 만들었습니다.**
 
 사람과 가정, 소그룹, 봉사 일정, 어린이 체크인, 출석, 새가족 후속 돌봄, 기도 돌봄, 설교, 주보, 행사, 그리고 선택 사항인 교인 포털, 헌금 장부, 행사 등록까지, 직접 읽고 바꾸고 호스팅할 수 있는 하나의 코드베이스에 담았습니다.
 
@@ -55,7 +55,7 @@ Church4Christ는 다국어 공개 사이트와, 콘텐츠·기도 돌봄·봉사
 
 ![자체 링크와 공동체 이미지를 담은 연결 메뉴](docs/images/public/grouped-navigation.png)
 
-12개 화면 언어를 기본으로 제공합니다. 영어와 중국어에 더해 스페인어, 브라질 포르투갈어, 프랑스어, 독일어, 일본어, 한국어, 말레이어, 인도네시아어, 베트남어, 힌디어입니다. 각 교회는 설치할 때, 또는 나중에 설정 → 언어에서 사이트가 제공할 언어와 기본 언어를 고릅니다. 나중에 추가된 10개 언어 번역은 AI의 도움으로 만들었으며, 원어민의 수정 제안을 환영합니다. 바로 쓸 수 있는 세 가지 디자인과, 더 맞춤화하기 위한 모듈형 출발점도 함께 들어 있습니다.
+13개 화면 언어를 기본으로 제공합니다. 영어와 중국어에 더해 스페인어, 유럽 포르투갈어, 브라질 포르투갈어, 프랑스어, 독일어, 일본어, 한국어, 말레이어, 인도네시아어, 베트남어, 힌디어입니다. 각 교회는 설치할 때, 또는 나중에 설정 → 언어에서 사이트가 제공할 언어와 기본 언어를 고릅니다. 나중에 추가된 10개 언어 번역은 AI의 도움으로 만들었으며, 원어민의 수정 제안을 환영합니다. 바로 쓸 수 있는 세 가지 디자인과, 더 맞춤화하기 위한 모듈형 출발점도 함께 들어 있습니다.
 
 ---
 
@@ -74,7 +74,7 @@ Church4Christ는 소규모·중규모 교회, 교제 모임, 비영리 단체를
 | **맞춤 설정** | 소스 수준의 변경과 선택 모듈 | 테마, 플러그인, 가능한 경우 소스 변경 | 제공업체가 지원하는 템플릿과 확장 기능 | 제공업체가 지원하는 설정과 연동 |
 | **운영** | 우리 팀이나 구축 파트너가 배포, 업데이트, 모니터링, 백업을 맡음 | 우리 팀이나 호스팅 업체가 코어와 플러그인 관리를 맡음 | 제공업체가 플랫폼 운영 대부분을 맡음 | 제공업체가 플랫폼 운영 대부분을 맡음 |
 | **이식성** | 코드와 데이터베이스에 접근할 수 있어 이전은 가능하지만, 이전 작업은 수동 | 호스팅, 플러그인, 형식에 따라 다름 | 제공업체의 내보내기 기능과 약관에 따라 다름 | 제공업체의 내보내기 기능, API, 약관에 따라 다름 |
-| **언어 출발점** | 12개 화면 언어를 기본 제공하며, 교회마다 필요한 언어를 선택 | 선택한 확장 기능에 따라 다름 | 서비스와 요금제에 따라 다름 | 서비스와 요금제에 따라 다름 |
+| **언어 출발점** | 13개 화면 언어를 기본 제공하며, 교회마다 필요한 언어를 선택 | 선택한 확장 기능에 따라 다름 | 서비스와 요금제에 따라 다름 | 서비스와 요금제에 따라 다름 |
 
 **감수해야 할 점.** Church4Christ는 Cloudflare Workers와 그 바인딩에 맞춰 최적화되어 있습니다. 다른 호스팅 환경으로 옮기는 것은 소스를 고치면 가능하지만, 공식 지원하는 원클릭 방식은 아닙니다. D1에서 Supabase로 콘텐츠를 자동 이전하는 기능도 없습니다. 기본 제공 페이지의 모양은 테마가 정하며, 드래그 앤 드롭 편집은 사용자 지정 페이지에만 적용됩니다. 프로젝트에 버전이 있기는 하지만, 도입하는 쪽은 구현 작업과 신중하게 검토한 업그레이드가 필요하다고 보아야 합니다.
 
@@ -204,7 +204,7 @@ Planning Center를 비롯해 위에서 언급한 다른 제품 이름은 각 소
 |  | **[선교](docs/features/missions.md)** | 선택 사항: 연도 필터가 있는 세계 지도, 연표, 여행마다의 이야기 페이지로 선교 여행을 보여 주며, 민감한 여행은 지도에 표시하지 않고 목록에만 올릴 수 있습니다. 헌금 모듈을 켜면 각 여행이 자체 헌금 항목으로 헌금을 받을 수 있습니다. |
 |  | **[이메일과 문자 공지](docs/features/announcements.md)** | 선택 사항: 공지를 이메일, 문자([Twilio, Brevo, Meta](docs/sms.md)를 통한 SMS 또는 WhatsApp), 또는 둘 다로 보내며, 보내기 전에 수신자 수와 비용 예상을 먼저 보여 줍니다. 문자로 보낼 수 있는 알림을 고르고, 모든 이메일과 문자에 우리 교회의 색상, 로고, 바닥글, HTML 템플릿을 적용할 수 있습니다. |
 | [![](docs/images/portal/member-opportunities.png)](docs/features/member-portal.md) | **[교인 포털](docs/features/member-portal.md)** | 현재 참여 중인 활동과 참여할 수 있는 기회를 한곳에 모은 로그인 허브이며, 가정 프로필, 행사, 봉사, 캘린더, 헌금, 범위가 제한된 기도도 함께 제공합니다. |
-| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[열두 개 언어](docs/features/i18n.md)** | 사이트마다 12개 화면 언어 중에서 고를 수 있고, 영어로 대체되며, 중국어 간체를 번체로 바꾸는 원클릭 변환도 있습니다. |
+| [![](docs/images/public/home-zh.png)](docs/features/i18n.md) | **[열세 개 언어](docs/features/i18n.md)** | 사이트마다 13개 화면 언어 중에서 고를 수 있고, 영어로 대체되며, 중국어 간체를 번체로 바꾸는 원클릭 변환도 있습니다. |
 | [![](docs/images/admin/email-tab.png)](docs/features/email-automation.md) | **[이메일과 자동화](docs/features/email-automation.md)** | 로그인 링크, 알림, 요약 메일을 제공하며, 로컬에서는 기록만 남기고 유료 서비스도 쓸 수 있는 운영 환경 구성을 갖췄습니다. |
 | [![](docs/images/admin/settings-modules.png)](docs/features/modules.md) | **[모듈](docs/features/modules.md)** | 쓰지 않는 기능은 끕니다. 아무것도 삭제되지 않으며 언제든 다시 켤 수 있습니다. |
 
@@ -369,7 +369,7 @@ npm run --silent setup -- --mode local --preset website --site-slug my-church \
 ## 자주 묻는 질문
 
 **Church4Christ는 무엇인가요?**
-오픈소스 교회 관리 시스템(ChMS)이자 교회 CMS입니다. 다국어 교회 웹사이트(12개 화면 언어)와, 사람과 가정, 그룹, 봉사 일정, 어린이 체크인, 출석, 새가족 후속 돌봄, 기도 돌봄을 위한 교역자용 도구를 하나로 합쳤습니다.
+오픈소스 교회 관리 시스템(ChMS)이자 교회 CMS입니다. 다국어 교회 웹사이트(13개 화면 언어)와, 사람과 가정, 그룹, 봉사 일정, 어린이 체크인, 출석, 새가족 후속 돌봄, 기도 돌봄을 위한 교역자용 도구를 하나로 합쳤습니다.
 
 **무료 오픈소스 Planning Center 대안이 있나요?**
 Church4Christ가 그 한 가지 선택지입니다. 소스 코드는 GPL-3.0에 따라 무료이며, Cloudflare Workers에서 직접 호스팅합니다. 사람, 그룹, 체크인, 봉사 일정, 출석, 교회 웹사이트를 다루고, 전환하는 동안에는 선택 사항인 읽기 전용 동기화로 Planning Center People를 읽어 올 수 있습니다. 공지는 이메일로 보내며, 선택적으로 SMS나 WhatsApp으로도 보낼 수 있습니다. Planning Center의 네이티브 모바일 앱이나 예배 찬양곡 계획 기능은 없습니다. [오픈소스 Planning Center 대안을 찾고 계신가요?](#오픈소스-planning-center-대안을-찾고-계신가요)를 참고하세요.
@@ -378,7 +378,7 @@ Church4Christ가 그 한 가지 선택지입니다. 소스 코드는 GPL-3.0에 
 소프트웨어는 무료입니다. 호스팅, 이메일, 데이터베이스, 도메인 서비스는 구성과 사용량에 따라 비용이 들 수 있으며, 일부 소규모 배포는 제공업체의 무료 한도 안에 들어갑니다. [배포 유형과 비용](#배포-유형과-비용)을 참고하세요.
 
 **어떤 언어를 지원하나요?**
-12개 화면 언어를 지원합니다. 영어, 중국어, 스페인어, 브라질 포르투갈어, 프랑스어, 독일어, 일본어, 한국어, 말레이어, 인도네시아어, 베트남어, 힌디어입니다. 각 교회는 사이트가 제공할 언어와 기본 언어를 고릅니다. 중국어 페이지에는 간체를 번체로 바꾸는 원클릭 변환도 있습니다. 언어는 더 추가할 수 있습니다. [docs/i18n.md](docs/i18n.md)를 참고하세요.
+13개 화면 언어를 지원합니다. 영어, 중국어, 스페인어, 유럽 포르투갈어, 브라질 포르투갈어, 프랑스어, 독일어, 일본어, 한국어, 말레이어, 인도네시아어, 베트남어, 힌디어입니다. 각 교회는 사이트가 제공할 언어와 기본 언어를 고릅니다. 중국어 페이지에는 간체를 번체로 바꾸는 원클릭 변환도 있습니다. 언어는 더 추가할 수 있습니다. [docs/i18n.md](docs/i18n.md)를 참고하세요.
 
 **개발자가 없는 작은 교회도 운영할 수 있나요?**
 기술에 익숙한 교역자, 봉사자, 또는 파트너가 배포와 업데이트를 맡을 때 가장 잘 맞습니다. 브라우저 온보딩과 AI 어시스턴트 안내서가 그 수고를 줄여 주지만, 변경 사항을 검토하고, 데이터를 백업하고, 배포할 사람은 여전히 필요합니다.
@@ -390,7 +390,7 @@ Cloudflare Workers 위의 Astro이며, 데이터는 Cloudflare D1 또는 Supabas
 
 ## 기여와 로드맵
 
-외부 기여를 환영합니다. 버그 제보, 기능 요청과 개선, 번역, 문서, 풀 리퀘스트 모두 좋습니다. 특히 12개 인터페이스 언어의 기존 번역을 정확성, 자연스러운 표현, 교회·신학 용어 면에서 검토하고 확인해 주실 원어민을 환영합니다. fork 후 풀 리퀘스트를 보내는 흐름, 개발 환경 설정, 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)를 따라 주세요.
+외부 기여를 환영합니다. 버그 제보, 기능 요청과 개선, 번역, 문서, 풀 리퀘스트 모두 좋습니다. 특히 13개 인터페이스 언어의 기존 번역을 정확성, 자연스러운 표현, 교회·신학 용어 면에서 검토하고 확인해 주실 원어민을 환영합니다. fork 후 풀 리퀘스트를 보내는 흐름, 개발 환경 설정, 프로젝트의 다섯 가지 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에서 시작하고, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)를 따라 주세요.
 
 - 버그 제보나 기능 제안은 [GitHub Issues](https://github.com/EquipWorks/church4christ/issues)에 올려 주세요. 버그 제보 또는 기능 요청 템플릿을 사용하세요. 열린 아이디어와 질문은 [GitHub Discussions](https://github.com/EquipWorks/church4christ/discussions)에 남겨 주세요.
 - 원어민은 [번역 검토 및 업데이트 템플릿](https://github.com/EquipWorks/church4christ/issues/new?template=translation_review.md)으로 번역을 확인하거나 고치거나 제안할 수 있습니다. 코딩은 필요하지 않습니다. 언어 파일을 직접 수정하려면 [`docs/i18n.md`](docs/i18n.md)와 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 따르세요.

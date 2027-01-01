@@ -1,0 +1,19 @@
+---
+// What was typed into a form that was not saved, to copy it: each name with its value, without the empty ones.
+import { t } from '../../lib/i18n';
+import { lab, tin } from '../../lib/adminUi';
+import type { Locale } from '../../lib/locales';
+
+interface Props {
+  lang: Locale;
+  entries: readonly (readonly [label: string, value: string])[];
+}
+const { lang, entries } = Astro.props;
+---
+
+<section class="space-y-3" data-entered>
+  <h2 class="font-display text-heading-sm font-bold">{t(lang, 'admin.pageCampus.entered')}</h2>
+  {entries.filter(([, value]) => value.trim()).map(([label, value]) => (
+    <label class="block"><span class={lab}>{label}</span><textarea readonly rows={Math.min(6, value.split('\n').length)} class={tin} set:text={value} /></label>
+  ))}
+</section>

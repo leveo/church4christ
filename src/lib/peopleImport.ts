@@ -1,4 +1,4 @@
-import { isSupportedLocale, type SupportedLocale } from './locales';
+import { canonicalSupportedLocale, type SupportedLocale } from './locales';
 import { unprotectCsvText } from './csv';
 import { parseUtf8CsvWithRowNumbers, type CsvParseErrorCode } from './csvParse';
 import { isValidDateStr } from './dates';
@@ -287,9 +287,10 @@ function normalizePerson(
   const phone = lengthValue(record.phone, 40, 'phone', invalid);
   const address = lengthValue(record.address, 200, 'address', invalid);
 
-  const languageValue = record.language.toLowerCase();
+  const languageValue = record.language.trim();
   let language: PeopleImportPerson['language'] = null;
-  if (isSupportedLocale(languageValue)) language = languageValue;
+  const canonicalLanguage = canonicalSupportedLocale(languageValue);
+  if (canonicalLanguage) language = canonicalLanguage;
   else if (languageValue !== '') invalid('invalid_option', 'language');
 
   const membershipValue = record.membership_status.toLowerCase();

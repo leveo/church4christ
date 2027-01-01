@@ -14,7 +14,8 @@ import { env } from 'cloudflare:workers';
 import AvatarInitials from '../../components/AvatarInitials.astro';
 import ServingHistory from '../../components/ServingHistory.astro';
 import GroupActivity from '../../components/GroupActivity.astro';
-import { localePath, parseLocale } from '../../lib/locales';
+import { isSupportedLocale, localeMeta, localePath, parseLocale } from '../../lib/locales';
+import { recordLocale } from '../../lib/localeSettings';
 import { t } from '../../lib/i18n';
 import { getPerson, savePerson, setPersonAvatar } from '../../lib/adminDb';
 import { listPersonGroupActivity, type PersonGroupActivity } from '../../lib/groupDb';
@@ -187,6 +188,9 @@ if (Astro.request.method === 'POST') {
     if (current.active === 1) fd.set('active', 'on');
     else fd.delete('active');
 
+    // A form opened before Portuguese was split still says `pt` for the Brazilian text.
+    const asked = fd.get('lang');
+    if (isSupportedLocale(asked)) fd.set('lang', recordLocale(asked, Astro.locals.locales));
     const parsed = parsePersonForm(fd);
     if (parsed.ok) {
       const avatarFile = fd.get('avatar');
@@ -334,7 +338,7 @@ if (hasGroups) {
         <select name="lang" class={tin}>
           <option value="" selected={person.lang === null}>{t(locale, 'profile.langNone')}</option>
           {Astro.locals.locales.enabled.map((l) => (
-            <option value={l} selected={person.lang === l}>{t(locale, `admin.settings.locale${l[0].toUpperCase()}${l.slice(1)}`)}</option>
+            <option value={l} selected={person.lang === l}>{localeMeta(l).nativeName}</option>
           ))}
         </select>
       </label>

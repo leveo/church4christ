@@ -1,5 +1,7 @@
 ---
 import LocaleFields from '../../../components/admin/LocaleFields.astro';
+import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
+import EnteredValues from '../../../components/admin/EnteredValues.astro';
 import MinistryWorkspace from '../../../components/ministry/MinistryWorkspace.astro';
 import MinistryHeader from '../../../components/ministry/MinistryHeader.astro';
 import { ministryCopy } from '../../../i18n/designMinistry';
@@ -9,14 +11,18 @@ import { ministryCopy } from '../../../i18n/designMinistry';
 import Admin from '../../../layouts/Admin.astro';
 import { t } from '../../../lib/i18n';
 import { extraLocalePosted, localeValues } from '../../../lib/i18nExtras';
-import { pickPair, type Locale } from '../../../lib/locales';
+import { localeMeta, pickPair, SUPPORTED_LOCALES, type Locale } from '../../../lib/locales';
 import { listServiceTypesAdmin, saveServiceType, softDeleteServiceType } from '../../../lib/teamDb';
-import { card, tin, lab, btn, btnDanger, th, td } from '../../../lib/adminUi';
+import { card, tin, lab, btn, btnDanger, noticeErr, th, td } from '../../../lib/adminUi';
+import { staffCampus } from '../../../lib/staffCampus';
 import { badForm, readFormData } from '../../../lib/http';
 
 const user = Astro.locals.user!;
 const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.db;
+// Under All campuses a service type is edited in its own campus; a new one needs a campus first.
+const target = await staffCampus(db);
+let refused: FormData | null = null; // a new one without a campus: nothing is saved, what was typed is shown
 const idOf = (v: FormDataEntryValue | null): number | null => (/^\d+$/.test(String(v ?? '')) ? Number(v) : null);
 const TIME_RE = /^\d{2}:\d{2}$/;
 const timeOf = (v: FormDataEntryValue | null): string | null => (TIME_RE.test(String(v ?? '')) ? String(v) : null);
@@ -35,10 +41,14 @@ if (Astro.request.method === 'POST') {
   const extraNames = extraLocalePosted(fd, 'name');
   // The English row is the final fallback: use the first language that has a name.
   const nameEn = String(fd.get('name_en') ?? '').trim() || nameZh || Object.values(extraNames).find(Boolean) || '';
-  if (!nameEn) {
+  const id = (action === 'save' && idOf(fd.get('id'))) || null;
+  if (id === null && target.choices) {
+    refused = fd;
+    Astro.response.status = 409;
+  } else if (!nameEn) {
     errKey = 'errors.required';
   } else {
-    await saveServiceType(db, action === 'save' ? idOf(fd.get('id')) : null, {
+    await saveServiceType(target.db ?? db, id, {
       nameEn,
       nameZh: nameZh || null,
       extraNames,
@@ -52,6 +62,12 @@ if (Astro.request.method === 'POST') {
 
 const types = await listServiceTypesAdmin(db);
 const copy = ministryCopy(lang);
+const entered = refused ? [
+  ...SUPPORTED_LOCALES.map((code) => [`${t(lang, 'admin.serviceTypes.nameEn').replace(/\s*[（(][^）)]*[）)]\s*$/u, '')} · ${localeMeta(code).nativeName}`, String(refused!.get(`name_${code}`) ?? '')] as const),
+  [t(lang, 'admin.serviceTypes.start'), String(refused.get('start_time') ?? '')] as const,
+  [t(lang, 'admin.serviceTypes.end'), String(refused.get('end_time') ?? '')] as const,
+  [t(lang, 'admin.serviceTypes.sort'), String(refused.get('sort') ?? '')] as const,
+] : [];
 ---
 <Admin title={t(lang, 'admin.serviceTypes.title')}>
 <MinistryWorkspace locale={lang} variant="admin">
@@ -60,6 +76,8 @@ const copy = ministryCopy(lang);
   </MinistryHeader>
 
   {errKey && <p class="mt-4 rounded-md border border-danger bg-danger-soft px-4 py-2 text-sm text-danger">{t(lang, errKey)}</p>}
+
+  {refused && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.chooseCampus.refused')}</p>}
 
   <div class="mt-6 space-y-3">
     {types.length === 0 && <p class="text-sm text-ink-muted">{t(lang, 'admin.serviceTypes.none')}</p>}
@@ -81,6 +99,12 @@ const copy = ministryCopy(lang);
 
   <section id="new-service" class="mt-8 mw-panel">
     <h2 class="font-display text-heading-sm font-bold mb-4">{t(lang, 'admin.serviceTypes.create')}</h2>
+    {target.choices ? (
+      <div class="space-y-6">
+        {refused && <EnteredValues lang={lang} entries={entered} />}
+        <ChooseCampus lang={lang} choices={target.choices} next="/admin/service-types#new-service" hint={t(lang, 'admin.serviceTypes.chooseCampus')} />
+      </div>
+    ) : (
     <form method="post" class="flex flex-wrap items-end gap-3">
       <input type="hidden" name="_action" value="create" />
       <div class="flex-1 basis-60 min-w-40"><LocaleFields name="name" label={t(lang, 'admin.serviceTypes.nameEn')} lang={lang} /></div>
@@ -89,6 +113,7 @@ const copy = ministryCopy(lang);
       <label class="w-20"><span class={lab}>{t(lang, 'admin.serviceTypes.sort')}</span><input name="sort" type="number" inputmode="numeric" value="0" class={tin} /></label>
       <button class={btn}>{t(lang, 'admin.serviceTypes.create')}</button>
     </form>
+    )}
   </section>
 </MinistryWorkspace>
 </Admin>

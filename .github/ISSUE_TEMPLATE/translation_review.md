@@ -15,8 +15,8 @@ Use fictional demo content only; do not paste real member data.
 
 ## Target language
 
-Which language is this about? The 12 supported interface languages are English, Chinese,
-Spanish, Brazilian Portuguese, French, German, Japanese, Korean, Malay, Indonesian,
+Which language is this about? The 13 supported interface languages are English, Chinese,
+Spanish, European Portuguese, Brazilian Portuguese, French, German, Japanese, Korean, Malay, Indonesian,
 Vietnamese, and Hindi. If you are proposing a language that is not on that list, name it
 and its usual language code if you know it (for example Italian, `it`).
 
