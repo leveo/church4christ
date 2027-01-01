@@ -81,7 +81,7 @@ toggling a fund writes an audit row, as does each manual gift.
 **With several campuses,** every gift belongs to the campus of its fund, and each campus has its own
 funds, default fund and statement details. While **All campuses** is selected you can read everything,
 but recording a gift, changing a fund, and statements ask you to choose one campus first. A payment from
-Stripe takes the campus of its fund, whichever campus its metadata names. **Reconcile**
+Stripe takes the campus of its fund, whichever campus its metadata names. **Reconciliation**
 also lists gifts whose campus differs from their fund's campus, and recurring gifts, pledges and trips stored
 under another campus than they belong to; see
 [how to correct them](../upgrade.md#giving-pledges-and-mission-trips-under-all-campuses).
@@ -110,7 +110,7 @@ per-year total, and a link to each year's statement.
 
 ![A member's household giving history and recurring gifts](../images/giving/my-giving.png)
 
-**Checking records (reconciliation).** The optional **Reconcile** page at
+**Checking records (reconciliation).** The optional **Reconciliation** page at
 `/admin/giving/reconcile` cross-checks the ledger against Stripe through a read-only
 connection and flags a missing record, an amount mismatch, or a refund the ledger missed. It
 is read-only; without the connection it shows setup notes.

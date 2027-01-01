@@ -87,14 +87,8 @@ export const D1_CAMPUS_SCOPED_TABLES = [
   'mission_trips',
   'newcomer_activity',
   'newcomer_answers',
-  'newcomer_field_i18n',
-  'newcomer_field_option_i18n',
-  'newcomer_field_options',
-  'newcomer_fields',
   'newcomer_notes',
   'newcomer_rate_limits',
-  'newcomer_status_i18n',
-  'newcomer_statuses',
   'newcomer_submissions',
   'onboarding_acknowledgements',
   'people_import_mappings',
@@ -179,6 +173,12 @@ export const CAMPUS_SCOPED_TABLES = [
   ...D1_CAMPUS_SCOPED_TABLES,
   ...POSTGRES_ONLY_CAMPUS_SCOPED_TABLES,
 ] as const;
+
+/**
+ * A table read across campuses on purpose. The rewriter leaves quoted names alone, so a
+ * statement that uses one of these must itself say which rows may be read.
+ */
+export const EVERY_CAMPUS = { people: '"people"', prayerItems: '"prayer_items"' } as const;
 
 const CLAUSE_WORDS = new Set([
   'where', 'join', 'left', 'right', 'inner', 'outer', 'cross', 'full', 'on',

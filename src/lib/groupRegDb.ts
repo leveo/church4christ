@@ -205,7 +205,7 @@ export async function listLinkableEvents(db: AppDb, groupId: number): Promise<Li
  *  status), newest first — the profile/admin history feed consumed by Slice H.
  *  Person_id only, all statuses (a cancelled registration is still activity).
  *  The portal's /my events page and dashboard use regDb.listRegistrationsForPerson
- *  instead, which matches on email too, drops cancelled, and carries price/venue —
+ *  instead, which follows regOwner.ts, drops cancelled, and carries price/venue —
  *  the two are deliberately kept distinct (different shape and filtering). */
 export async function listRegistrationActivityForPerson(db: AppDb, personId: number, locale: Locale): Promise<PersonRegistration[]> {
   const { results } = await db
