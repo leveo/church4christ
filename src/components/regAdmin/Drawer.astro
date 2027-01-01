@@ -13,6 +13,8 @@ import { formatCents } from '../../lib/money';
 import { tin, lab, btn, btnSecondary, btnDanger, rowBtn } from '../../lib/adminUi';
 import { t } from '../../lib/i18n';
 import type { Locale } from '../../lib/locales';
+import type { KnownAddress as Known } from '../../lib/regKnown';
+import KnownAddress from './KnownAddress.astro';
 import QuestionFields from './QuestionFields.astro';
 
 interface Props {
@@ -31,8 +33,10 @@ interface Props {
   requiresApproval: boolean;
   /** Event logistics (module on and an area switched on): each person's room, table and group; null otherwise. */
   assignments?: Map<number, AttendeeAssignments> | null;
+  /** Who else has the address of this registration (lib/regKnown.ts). */
+  known: Known[];
 }
-const { detail, questions, types, lang, eventId, back, closeHref, canManage, canRefund, isPg, requiresApproval, assignments = null } = Astro.props;
+const { detail, questions, types, lang, eventId, back, closeHref, canManage, canRefund, isPg, requiresApproval, assignments = null, known } = Astro.props;
 const lxBase = `/admin/registration/${eventId}`;
 const notYet = t(lang, 'admin.reg.lx.notAssigned');
 const reg = detail.summary.registration;
@@ -90,7 +94,7 @@ const box = 'mt-4 rounded-lg border border-border p-4';
   )}
 
   <dl class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-testid="reg-summary">
-    <div><dt class="text-ink-muted">{t(lang, 'register.email')}</dt><dd class="break-all">{reg.email}</dd></div>
+    <div><dt class="text-ink-muted">{t(lang, 'register.email')}</dt><dd class="break-all">{reg.email}</dd>{known.length > 0 && <dd><KnownAddress known={known} lang={lang} /></dd>}</div>
     <div><dt class="text-ink-muted">{t(lang, 'admin.reg.phone')}</dt><dd>{reg.phone ?? '—'}</dd></div>
     <div><dt class="text-ink-muted">{t(lang, 'admin.reg.partySize')}</dt><dd>{reg.party_size}</dd></div>
     <div><dt class="text-ink-muted">{t(lang, 'admin.reg.registered')}</dt><dd class="tabular-nums">{reg.created_at.slice(0, 16)}</dd></div>

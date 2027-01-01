@@ -11,6 +11,7 @@
 import { listCommunityGroups, listFellowships, assignFellowshipGroup } from '../../../lib/fellowshipDb';
 import { positiveId } from '../../../lib/communityValidation';
 import Admin from '../../../layouts/Admin.astro';
+import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import { t } from '../../../lib/i18n';
 import { parseGroupForm } from '../../../lib/groupForms';
 import { listGroups, createGroup, updateGroup, softDeleteGroup, listMembers } from '../../../lib/groupDb';
@@ -18,15 +19,19 @@ import { tin, lab, card, errorText, btn, rowBtn, badge, badgeActive, badgeInacti
 import type { Locale } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { readFormData } from '../../../lib/http';
+import { staffCampus } from '../../../lib/staffCampus';
 
 const user = Astro.locals.user;
 if (!user || !hasAreaAccess(user, 'groups')) return new Response(null, { status: 403 });
 const lang: Locale = user.lang ?? 'en';
 const db = Astro.locals.db;
+// Under All campuses a group is edited in its own campus; a new one needs a campus first.
+const target = await staffCampus(db);
 
 let errors: Record<string, string> = {};
 let fd: FormData | null = null;
 let failedId: string | null = null; // id whose form failed ('' = the create form)
+let refused = false; // a new group without a campus: nothing is saved, what was typed is shown
 let badRequest = false; // unparseable POST body → generic localized banner, not a 500
 
 if (Astro.request.method === 'POST') {
@@ -48,13 +53,17 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect('/admin/groups?deleted=1', 303);
     }
     if (action === 'save') {
-      const parsed = parseGroupForm(fd);
-      if (parsed.ok) {
-        if (id !== null) await updateGroup(db, id, parsed.data);
-        else await createGroup(db, parsed.data);
-        return Astro.redirect('/admin/groups?saved=1', 303);
+      refused = id === null && target.choices !== null;
+      if (refused) Astro.response.status = 409;
+      else {
+        const parsed = parseGroupForm(fd);
+        if (parsed.ok) {
+          if (id !== null) await updateGroup(db, id, parsed.data);
+          else await createGroup(target.db ?? db, parsed.data);
+          return Astro.redirect('/admin/groups?saved=1', 303);
+        }
+        errors = parsed.errors;
       }
-      errors = parsed.errors;
       failedId = id === null ? '' : String(id);
     }
   }
@@ -91,6 +100,15 @@ const v =
         }
       : { name: '', description: '', isPublic: false, kind: 'fellowship', termLabel: '', termStart: '', termEnd: '' };
 const GROUP_KINDS = ['fellowship', 'sunday_school'] as const;
+// Only when a second campus was opened while the form was open: the values to copy.
+const entered = refused
+  ? ([
+      ['name', v.name], ['description', v.description],
+      ['isPublic', v.isPublic ? t(lang, 'admin.groups.public') : t(lang, 'admin.groups.private')],
+      ['kind', GROUP_KINDS.some((k) => k === v.kind) ? t(lang, `admin.groups.kind.${v.kind}`) : ''],
+      ['termLabel', v.termLabel], ['termStart', v.termStart], ['termEnd', v.termEnd],
+    ] as const).filter(([, value]) => value.trim())
+  : [];
 
 const hasErrors = Object.keys(errors).length > 0;
 const heading = t(lang, 'admin.groups.title');
@@ -101,11 +119,13 @@ const h2 = 'font-display text-heading-sm font-bold';
 <Admin title={heading}>
   <div class="flex flex-wrap items-center justify-between gap-4"><h1 class="font-display text-heading-md font-bold">{heading}</h1><a href="#group-editor" class={btn}>{t(lang, 'admin.groups.newTitle')}</a></div>
   <p class="mt-3 text-sm text-ink-muted"><a class="text-primary underline" href="/admin/community">Manage campuses and optional fellowships</a> · <a class="text-primary underline" href="/admin/workflows">Follow-up workflows</a></p>
-  {saved && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.form.saved')}</p>}
-  {deleted && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.form.deleted')}</p>}
+  {saved && !refused && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.form.saved')}</p>}
+  {deleted && !refused && <p class={`mt-4 ${noticeOk}`}>{t(lang, 'admin.form.deleted')}</p>}
   {badRequest && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.form.badRequest')}</p>}
 
-  <div class:list={['group-admin-grid', { 'is-editing': Boolean(editId) || hasErrors }]}><section>  <h2 class={h2}>{t(lang, 'admin.groups.existing')}</h2>
+  {refused && <p class={`mt-4 ${noticeErr}`} role="alert">{t(lang, 'admin.chooseCampus.refused')}</p>}
+
+  <div class:list={['group-admin-grid', { 'is-editing': Boolean(editId) || hasErrors || refused }]}><section>  <h2 class={h2}>{t(lang, 'admin.groups.existing')}</h2>
   <div class="mt-4 overflow-x-auto rounded-xl border border-border">
     <table class="w-full border-collapse">
       <thead class="bg-surface-sunken">
@@ -160,7 +180,16 @@ const h2 = 'font-display text-heading-sm font-bold';
       </tbody>
     </table>
   </div>
-</section><aside>  <form method="post" id="group-editor" class="group-editor">
+</section><aside>  {target.choices && !editId ? (
+  <div class={`${card} group-editor space-y-6`} id="group-editor">
+    {refused && <section class="space-y-3" data-entered>
+      <h2 class={h2}>{t(lang, 'admin.pageCampus.entered')}</h2>
+      {entered.map(([key, value]) => <label class="block"><span class={lab}>{t(lang, `admin.groups.${key}`)}</span><textarea readonly rows={key === 'description' ? 3 : 1} class={tin} set:text={value} /></label>)}
+    </section>}
+    <ChooseCampus lang={lang} choices={target.choices} next="/admin/groups#group-editor" hint={t(lang, 'admin.groups.chooseCampus')} />
+  </div>
+  ) : (
+  <form method="post" id="group-editor" class="group-editor">
     <section class={`${card} space-y-4`}>
       <h2 class={h2}>{formHeading}</h2>
       <input type="hidden" name="action" value="save" />
@@ -210,6 +239,7 @@ const h2 = 'font-display text-heading-sm font-bold';
       </div>
     </section>
   </form>
+  )}
 
 </aside></div>
 </Admin>

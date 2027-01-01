@@ -60,6 +60,7 @@
     },
     "pt": {
       "keys": [
+        "admin.signupReview.campus",
         "admin.announcements.colUrl",
         "admin.attendance.total",
         "admin.builder.slug",
@@ -100,6 +101,8 @@
     },
     "fr": {
       "keys": [
+        "admin.signupReview.date",
+        "admin.signupReview.holds.notes",
         "admin.activityScore.score",
         "admin.announcements.colActions",
         "admin.attendance.date",
@@ -206,6 +209,8 @@
     },
     "de": {
       "keys": [
+        "admin.signupReview.name",
+        "admin.signupReview.holds.teams",
         "reg.email.label.status",
         "admin.activityScore.name",
         "admin.activityScore.search",

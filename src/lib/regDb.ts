@@ -25,6 +25,7 @@ import { parseCondition, validateConditions, type Condition, type ConditionScope
 import { logisticsReleaseNeeded, releaseLogisticsStatements } from './regLogisticsRelease';
 import { isUniqueViolation } from './dbErrors';
 import { integerList } from './sqlIn';
+import { ownRegistrationSql } from './regOwner';
 
 export type { RegPhase } from './regPhase';
 
@@ -236,9 +237,8 @@ export async function getPublicEvent(
 }
 
 // A signed-in member's own registrations, for the /my portal (events page +
-// dashboard card). Matched by person_id OR the account's email (case-insensitive
-// - a registration made before the account was linked, or under a typo'd email,
-// still surfaces), seat-holding and waitlist rows only (cancelled / declined are
+// dashboard card). Matched by the rule in regOwner.ts (their person_id, or the
+// account's confirmed email on a later registration without a person), seat-holding and waitlist rows only (cancelled / declined are
 // hidden), newest event first. This is the portal-facing sibling of
 // groupRegDb.listRegistrationActivityForPerson, which serves the profile/admin
 // activity feed (person_id only, includes cancelled, created_at order); the two
@@ -276,7 +276,7 @@ export async function listRegistrationsForPerson(
        FROM registrations r
        JOIN reg_events e ON e.id = r.event_id
        ${joins}
-       WHERE (r.person_id = ?1 OR LOWER(r.email) = LOWER(?2))
+       WHERE ${ownRegistrationSql('r', '?1', '?2')}
          AND r.status IN ('pending','review','confirmed','waitlist')
          AND e.is_template = 0
        ORDER BY e.starts_at DESC`,
@@ -706,6 +706,9 @@ export interface RegistrationInsertInput {
   answers: Array<[number, string]>;
   /** Extra conditions for the guest continuation: still active, not closed at `now`, free, same currency. */
   guard?: { now: string; currency: string };
+  /** For the unscoped database: the new rows get the campus of the event, and the limits still count every registration of
+   *  the event, also one that is stored under another campus. A scoped database does not need this and counts its campus only. */
+  inEventCampus?: true;
   /** Staff-created (the back office's manual add): the status is stored as given (never 'review', never a
    *  waitlist fallback), `payment_method` is recorded, the ticket prices need not add up to the amount
    *  (offline payments are entered by hand), and `overCapacity` skips the seat and ticket limits (the caller
@@ -791,14 +794,16 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
                      THEN CASE WHEN CAST(?5 AS TEXT) = 'confirmed' AND e.requires_approval = 1 THEN 'review' ELSE CAST(?5 AS TEXT) END
                      ELSE 'waitlist' END`;
 
+  const campusColumn = input.inEventCampus ? 'campus_id, ' : '';
+  const campusOf = (row: string): string => (input.inEventCampus ? `${row}.campus_id, ` : '');
   const stmts: AppStatement[] = [
     db.prepare(EVENT_LOCK_AND_NUMBER_SQL).bind(input.eventId),
     db
       .prepare(
         `INSERT INTO registrations
-           (${idColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
+           (${idColumn}${campusColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
             locale, phone, manage_token_hash, payment_method)
-         SELECT ${idValue}e.id, CAST(?2 AS INTEGER), CAST(?3 AS TEXT), CAST(?4 AS TEXT),
+         SELECT ${idValue}${campusOf('e')}e.id, CAST(?2 AS INTEGER), CAST(?3 AS TEXT), CAST(?4 AS TEXT),
                 ${statusExpr},
                 CAST(?6 AS INTEGER), CAST(?7 AS TEXT), CAST(?8 AS TEXT), ${confirmationNoSql('e')}, CAST(?9 AS INTEGER),
                 CAST(?11 AS TEXT), CAST(?12 AS TEXT), CAST(?13 AS TEXT), ${paymentMethod}
@@ -820,8 +825,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     stmts.push(
       db
         .prepare(
-          `INSERT INTO reg_attendees (registration_id, sort, name, person_id, ticket_type_id)
-           SELECT r.id, CAST(?3 AS INTEGER), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER) FROM registrations r
+          `INSERT INTO reg_attendees (${campusColumn}registration_id, sort, name, person_id, ticket_type_id)
+           SELECT ${campusOf('r')}r.id, CAST(?3 AS INTEGER), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER) FROM registrations r
            WHERE r.event_id = ?1 AND r.submission_key = ?2
              AND NOT EXISTS (SELECT 1 FROM reg_attendees a WHERE a.registration_id = r.id AND a.sort = CAST(?3 AS INTEGER))`,
         )
@@ -832,8 +837,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     stmts.push(
       db
         .prepare(
-          `INSERT INTO reg_answers (registration_id, question_id, value)
-           SELECT r.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM registrations r
+          `INSERT INTO reg_answers (${campusColumn}registration_id, question_id, value)
+           SELECT ${campusOf('r')}r.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM registrations r
            WHERE r.event_id = ?1 AND r.submission_key = ?2
            ON CONFLICT DO NOTHING`,
         )
@@ -845,8 +850,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
       stmts.push(
         db
           .prepare(
-            `INSERT INTO reg_attendee_answers (attendee_id, question_id, value)
-             SELECT a.id, CAST(?4 AS INTEGER), ${storedAnswerSql('?5')}
+            `INSERT INTO reg_attendee_answers (${campusColumn}attendee_id, question_id, value)
+             SELECT ${campusOf('a')}a.id, CAST(?4 AS INTEGER), ${storedAnswerSql('?5')}
              FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id
              WHERE r.event_id = ?1 AND r.submission_key = ?2 AND a.sort = CAST(?3 AS INTEGER)
              ON CONFLICT DO NOTHING`,

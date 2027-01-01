@@ -7,7 +7,7 @@ import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
 import { operationsCopy } from '../../../i18n/designOperations';
 import Admin from '../../../layouts/Admin.astro';
 import { hasAreaAccess } from '../../../lib/adminAreas';
-import { listCampusesForUser } from '../../../lib/campusDb';
+import { campusesWithModule, listCampusesForUser } from '../../../lib/campusDb';
 import { badge, btn, btnSecondary, card, lab, tin } from '../../../lib/adminUi';
 import { t } from '../../../lib/i18n';
 import { formatLearningDateTime } from '../../../lib/learningLearnerUi';
@@ -38,7 +38,11 @@ if (Astro.request.method !== 'GET' && Astro.request.method !== 'HEAD') {
 const lang: Locale = userLocale(user!.lang, Astro.locals.locales);
 // With several campuses, everything on this page belongs to one of them, so the campus comes first.
 const campusChoices = Astro.locals.campusMode === 'all'
-  ? (await listCampusesForUser(Astro.locals.rawDb, user!.id, user!.isSuperAdmin)).filter((campus) => campus.active) : null;
+  ? await campusesWithModule(
+    Astro.locals.rawDb,
+    (await listCampusesForUser(Astro.locals.rawDb, user!.id, user!.isSuperAdmin)).filter((campus) => campus.active),
+    'learning',
+  ) : null;
 const connections = await listLearningConnections(Astro.locals.db, { includeDeleted: true, limit: 100 });
 const COURSES_PER_PAGE = 50;
 let coursesPage = learningCoursesPage(Astro.url.searchParams.get('courses_page'));
@@ -119,6 +123,7 @@ if (queryEntries.length === 1) {
       <p class="mt-2 text-sm text-ink-muted">{t(lang, 'admin.learning.page.chooseCampusHint')}</p>
       <form method="post" action="/campus/switch" class="mt-4 flex flex-wrap gap-3">
         <input type="hidden" name="next" value="/admin/learning" />
+        {campusChoices.length === 0 && <p class="text-sm">{t(lang, 'admin.chooseCampus.none')}</p>}
         {campusChoices.map((campus) => <button class={btn} type="submit" name="campus" value={campus.slug}>{campus.name}</button>)}
       </form>
     </section>

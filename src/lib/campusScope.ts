@@ -174,6 +174,12 @@ export const CAMPUS_SCOPED_TABLES = [
   ...POSTGRES_ONLY_CAMPUS_SCOPED_TABLES,
 ] as const;
 
+/**
+ * A table read across campuses on purpose. The rewriter leaves quoted names alone, so a
+ * statement that uses one of these must itself say which rows may be read.
+ */
+export const EVERY_CAMPUS = { people: '"people"', prayerItems: '"prayer_items"' } as const;
+
 const CLAUSE_WORDS = new Set([
   'where', 'join', 'left', 'right', 'inner', 'outer', 'cross', 'full', 'on',
   'group', 'order', 'limit', 'offset', 'union', 'intersect', 'except', 'having',

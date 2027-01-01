@@ -200,6 +200,25 @@ delete it. Templates never appear on the public site and nobody can register for
 The public page at `/register` lists the events that are open or in preview. Opening an
 event shows its details and its form.
 
+A guest without an account confirms the email address with a one-time code before the registration is stored. What happens
+then depends on the address:
+
+- **The church does not have it yet.** The guest gets an account and is signed in.
+- **It belongs to an account that can sign in and is an active member of the campus of the event.** The guest is signed in to that
+  account.
+- **The church has it in another way**, for example because staff added or imported the person, from a visitor card, for a
+  household, for a profile that is deactivated, or for an account that is not an active member of the campus of the event. The
+  registration is stored with the name that was typed. The guest is
+  not signed in, gets no account, and is not linked to anybody. The confirmation email and its private link work as
+  usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
+
+In the third case a **paid event** cannot be finished online yet: the page says that the code was right and asks the guest to
+contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
+
+If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is
+full, or that not enough places are left for the group. The guest can go back to the page for the code: if a place becomes free within
+a short time, the same code still works.
+
 ![The public list of events](../images/registration/public-list.png)
 
 ![An event page and its sign-up form](../images/registration/event-detail.png)
@@ -316,7 +335,24 @@ If the last person is removed, the registration is cancelled. People cannot add 
 this page. A new person needs a new sign-up. Turn off **Allow self-service changes** if you
 want to handle all changes yourself.
 
-Signed-in members can do the same from **My events**.
+Signed-in members can do the same from **My events**. A registration that is linked to a person
+belongs to that person only, also when its contact address is the address of another account: only
+that person finds it under **My events** and in the calendar, and can use the event prayers through it. Whoever signed
+up several people keeps all of them.
+
+A registration without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to a member only if the
+account has the same address and has had it, confirmed and without a break, since before the registration was made. For accounts from before version 1.2.0
+the site knows this only from its upgrade to 1.2.0 on. In all other cases, for example after a change
+of address or when the account is newer than the registration, the newest private link from its emails
+still opens it. So a guest whose address the church already had, and who gets an account later, does not see that
+registration under **My events** and uses the private link. A registration that staff entered without sending a confirmation has no link yet. Your team can send a new link with **Resend confirmation** in the registration's
+detail panel, as long as the registration is confirmed, on the waitlist, or waiting for approval.
+The email goes to the address on the registration. Before you correct an old address or send the link,
+check that the person who asks is really the one who registered: whoever has the link can open the registration.
+
+Correcting the address does not always bring the registration back under **My events**. A registration
+without a linked person is listed only if the account already had the new address, confirmed and without a break, when the
+registration was made. A linked one stays with its person. A short note under **My events** tells members about the link.
 
 **Paid sign-ups are not refunded automatically.** The page tells people to contact the church
 office. Staff with the payment operations permission can refund from the registration's
@@ -414,6 +450,19 @@ try again. Changes the registrant makes on their private page count too.
 
 **Going over the limit.** If a change would put the event or a ticket type over its limit, the
 page asks first. Press **Do it anyway** to go ahead.
+
+### May be somebody you know
+
+A registration that belongs to no person can show **May be somebody you know** under the contact, in the roster and in
+the detail panel. It means that the church has this email address in the campus of the registration, for a person or a
+household. It is not proof that it is the same person: families share addresses.
+
+- Press the name to open the profile. A deactivated profile is marked **Deactivated profile**.
+- There is no name when the address comes from a visitor card or from a group and the profile is not in People yet, or
+  when a deactivated profile is not shown in the campus you have selected.
+- Only staff who may open **People** see the hint. Somebody with a role on one event does not.
+- The site compares the addresses each time the page opens. It stores nothing and links nobody. If the address is corrected,
+  the hint changes too.
 
 ### Approval
 
@@ -601,7 +650,9 @@ available on D1 too, once Registration is enabled. A person who is an event admi
 merged away into another person in the identity merge tool. The tool reports it as a conflict.
 
 Event admins are separate from the roles in **Access to this event**. An event admin approves
-prayer requests for the event. It does not open the event's roster or check-in desk.
+prayer requests for the event. It does not open the event's roster or check-in desk. With several campuses, an event
+admin belongs to the campus of the event, also when added under **All campuses**. To work there, the person must be an active member of that campus
+(**Admin → Campuses**) or a super administrator.
 
 ### Rooms, tables, and small groups
 

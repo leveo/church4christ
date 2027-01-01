@@ -66,6 +66,7 @@ const copy = careCopy(lang);
           </>
         )
       }
+      {user.isSuperAdmin && <a href="/admin/people/identity/signups" class={btnSecondary}>{t(lang, 'admin.signupReview.title')}</a>}
       {user.isSuperAdmin && <a href="/admin/people/identity/merge" class={btnSecondary}>{t(lang, 'admin.identityMerge.queue')}</a>}
       {user.isSuperAdmin && <a href="/admin/people/identity/recovery" class={btnSecondary}>{t(lang, 'admin.identityRecovery.queue')}</a>}
       {user.isSuperAdmin && <a href="/admin/people/identity/planning-center" class={btnSecondary}>Planning Center</a>}

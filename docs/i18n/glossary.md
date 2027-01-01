@@ -41,11 +41,11 @@ a human check and is not machine-enforced.
 | ministry | 事工 | ministerio | ministério | ministère | Dienstbereich | ミニストリー | 사역 | pelayanan | pelayanan | mục vụ | सेवकाई |  |
 | serving team | 服事团队 | equipo de servicio | equipe de serviço | équipe de service | Dienstteam | 奉仕チーム | 봉사팀 | pasukan pelayan | tim pelayanan | đội hầu việc | सेवा दल |  |
 | small group | 小组 | grupo pequeño | pequeno grupo | petit groupe | Kleingruppe | 小グループ | 소그룹 | kumpulan kecil | kelompok kecil | nhóm nhỏ | छोटा समूह |  |
-| fellowship | 团契 | compañerismo | comunhão | communauté fraternelle | Gemeinschaft | フェローシップ | 교제 모임 | persekutuan | persekutuan | đoàn thể | संगति |  |
+| fellowship | 团契 | compañerismo | grupos de comunhão | communauté fraternelle | Gemeinschaft | フェローシップ | 교제 모임 | persekutuan | persekutuan | đoàn thể | संगति | Em pt-BR evangélico, "comunhão" sozinha remete à Santa Ceia; o grupo é "grupo de comunhão". |
 | Sunday school | 主日学 | escuela dominical | escola bíblica dominical | école du dimanche | Sonntagsschule | 教会学校 | 주일학교 | Sekolah Minggu | Sekolah Minggu | Trường Chúa Nhật | संडे स्कूल |  |
 | prayer wall | 祷告墙 | muro de oración | mural de oração | mur de prière | Gebetswand | 祈りの壁 | 기도 게시판 | dinding doa | dinding doa | bảng cầu nguyện | प्रार्थना दीवार |  |
 | prayer request | 祷告事项 | petición de oración | pedido de oração | sujet de prière | Gebetsanliegen | 祈りの課題 | 기도 제목 | permohonan doa | pokok doa | nhu cầu cầu nguyện | प्रार्थना निवेदन |  |
-| prayer sheet | 祷告单 | hoja de oración | folha de oração | feuille de prière | Gebetsblatt | 祈り会シート | 기도 자료 | lembaran doa | lembar doa | phiếu cầu nguyện | प्रार्थना पत्रक |  |
+| prayer sheet | 祷告单 | hoja de oración | lista de pedidos de oração | feuille de prière | Gebetsblatt | 祈り会シート | 기도 자료 | lembaran doa | lembar doa | phiếu cầu nguyện | प्रार्थना पत्रक |  |
 | testimony | 见证 | testimonio | testemunho | témoignage | Zeugnis | 証し | 간증 | kesaksian | kesaksian | lời chứng | गवाही |  |
 | spiritual gift | 恩赐 | don espiritual | dom espiritual | don spirituel | Geistesgabe | 霊的賜物 | 은사 | karunia rohani | karunia rohani | ân tứ thuộc linh | आत्मिक वरदान |  |
 | serving opportunity | 服事机会 | oportunidad de servicio | oportunidade de servir | occasion de servir | Mitarbeitsmöglichkeit | 奉仕の機会 | 봉사 기회 | peluang melayani | kesempatan melayani | cơ hội hầu việc | सेवा का अवसर |  |
@@ -67,7 +67,7 @@ a human check and is not machine-enforced.
 | giving | 奉献 | donación (acción: dar) | contribuição | don | Spende | 献金 | 헌금 | pemberian | pemberian | dâng hiến | दान |  |
 | tithe | 十一奉献 | diezmo | dízimo | dîme | Zehnten | 十分の一献金 | 십일조 | persepuluhan | persepuluhan | phần mười | दशमांश |  |
 | fund | 奉献项目 | fondo | fundo | fonds | Spendenzweck | 献金項目 | 헌금 항목 | dana | dana | quỹ | निधि |  |
-| donor | 奉献人 | donante | contribuinte | donateur | Spender/Spenderin | 献金者 | 헌금자 | pemberi | pemberi | người dâng hiến | दानकर्ता |  |
+| donor | 奉献人 | donante | doador | donateur | Spender/Spenderin | 献金者 | 헌금자 | pemberi | pemberi | người dâng hiến | दानकर्ता |  |
 | recurring gift | 定期奉献 | donación recurrente | contribuição recorrente | don récurrent | Dauerspende | 定期献金 | 정기 헌금 | pemberian berulang | pemberian berkala | dâng hiến định kỳ | नियमित दान |  |
 | giving statement | 奉献报表 | estado de donaciones | extrato de contribuições | relevé de dons | Spendenbescheinigung | 献金明細書 | 헌금 내역서 | penyata pemberian | laporan pemberian | bản kê dâng hiến | दान विवरण |  |
 | receipt | 收据 | recibo | recibo | reçu | Beleg | 領収書 | 영수증 | resit | tanda terima | biên nhận | रसीद |  |
@@ -78,11 +78,11 @@ a human check and is not machine-enforced.
 | scheduling / roster | 服事排班 | programación de servicio | escala de serviço | planning de service | Dienstplanung | 奉仕スケジュール | 봉사 일정 | jadual pelayanan | penjadwalan pelayan | lịch hầu việc | सेवा रोस्टर |  |
 | availability | 可服事时间 | disponibilidad | disponibilidade | disponibilités | Verfügbarkeit | 奉仕可能日 | 가능 시간 | kesediaan | ketersediaan | thời gian có thể phục vụ | उपलब्धता |  |
 | blockout date | 不能服事的日期 | fecha no disponible | data indisponível | date d'indisponibilité | Sperrtermin | 奉仕できない日 | 불가능한 날짜 | tarikh tidak boleh melayani | tanggal tidak bisa melayani | ngày không thể hầu việc | अनुपलब्ध तिथि |  |
-| assignment | 服事安排 | asignación | escalação | affectation | Einteilung | 奉仕の割り当て | 봉사 배정 | tugasan | penugasan | phân công | सेवा दायित्व |  |
+| assignment | 服事安排 | asignación | designação/escala | affectation | Einteilung | 奉仕の割り当て | 봉사 배정 | tugasan | penugasan | phân công | सेवा दायित्व |  |
 | **Care & follow-up** |  |  |  |  |  |  |  |  |  |  |  |  |
 | check-in | 签到 | registro de entrada | check-in | enregistrement | Check-in | 受付(チェックイン) | 체크인 | daftar masuk | check-in | điểm danh | चेक-इन |  |
 | kiosk | 签到台 | quiosco | totem de check-in | borne | Kiosk | 受付端末 | 체크인 키오스크 | kiosk | kios check-in | máy điểm danh | चेक-इन कियोस्क |  |
-| pickup code | 接送码 | código de recogida | código de retirada | code de récupération | Abholcode | お迎えコード | 픽업 코드 | kod pengambilan | kode penjemputan | mã đón | लेने का कोड |  |
+| pickup code | 接送码 | código de recogida | código para buscar a criança | code de récupération | Abholcode | お迎えコード | 픽업 코드 | kod pengambilan | kode penjemputan | mã đón | लेने का कोड |  |
 | attendance | 出席 | asistencia | presença | présence | Anwesenheit | 出席 | 출석 | kehadiran | kehadiran | sự tham dự | उपस्थिति |  |
 | follow-up | 跟进 | seguimiento | acompanhamento | suivi | Nachfassen | フォローアップ | 후속 돌봄 | susulan | tindak lanjut | theo dõi | फॉलो-अप |  |
 | care | 关怀 | cuidado pastoral | cuidado | accompagnement | Seelsorge | ケア | 돌봄 | penjagaan pastoral | penggembalaan | chăm sóc | देखभाल |  |
@@ -95,7 +95,7 @@ a human check and is not machine-enforced.
 | language | 语言 | idioma | idioma | langue | Sprache | 言語 | 언어 | bahasa | bahasa | ngôn ngữ | भाषा |  |
 | theme | 主题 | tema | tema | thème | Design | テーマ | 테마 | tema | tema | giao diện | थीम |  |
 | backup | 备份 | copia de seguridad | backup | sauvegarde | Sicherung | バックアップ | 백업 | sandaran | cadangan | sao lưu | बैकअप |  |
-| learning (course) | 学习 | aprendizaje | aprendizado | formation | Lernen (Kurs) | 学び | 학습 | pembelajaran | pembelajaran | học tập | शिक्षण |  |
+| learning (course) | 学习 | aprendizaje | cursos | formation | Lernen (Kurs) | 学び | 학습 | pembelajaran | pembelajaran | học tập | शिक्षण |  |
 | page builder | 页面编辑器 | editor de páginas | editor de páginas | éditeur de pages | Seiteneditor | ページビルダー | 페이지 빌더 | pembina halaman | pembuat halaman | trình tạo trang | पेज बिल्डर |  |
 
 ## Do not translate
@@ -118,7 +118,7 @@ goes in `config/i18n-allowlist.json` under `locales.<code>`, never as an untrans
 ## Translator notes
 
 - **es**: Neutral Latin-American Spanish, informal tú for members/visitors, Protestant/evangelical usage (culto, Santa Cena, diezmo, ofrenda, anciano, diácono). Admin labels concise, infinitive/noun style for buttons. 'Giving' as nav action is 'Dar', as noun 'donación'.
-- **pt**: Português do Brasil, registro 'você', vocabulário evangélico/protestante (Santa Ceia, oferta, dízimo, culto, mensagem para sermon, pequeno grupo, escola bíblica dominical).
+- **pt**: Português do Brasil, registro 'você', vocabulário evangélico/protestante (Santa Ceia, oferta, dízimo, culto, mensagem para sermon, pequeno grupo, escola bíblica dominical). Grupos de comunhão (não "comunhão" sozinha, que remete à Santa Ceia); doador (não contribuinte); escala/designação (não escalação); lista de pedidos de oração (não folha de oração); cursos como nome da área de learning; código para buscar a criança no check-in infantil. "Campus" permanece na interface por consistência; igrejas com vários locais em pt-BR costumam dizer "unidade" — decisão pendente com o mantenedor.
 - **fr**: Protestant/evangelical usage assumed (France/Francophone). Register: vous. Plain spaces before : ; ? !. Quotes written as guillemets.
 - **de**: Register: durchgehend informelles 'du' (Freikirchen-Stil), auch in Admin-Oberflächen; Freikirche/evangelisch assumed (Gemeinde, Gottesdienst, Kleingruppe/Hauskreis, Abendmahl, Kollekte/Spende). Gendered roles use Schrägstrich forms sparingly; neutral Mitarbeitende/Ehrenamtliche preferred.
 - **ja**: Assumed Japanese Protestant usage (礼拝, 牧師, 長老, 執事, 洗礼, 聖餐). Polite です/ます for sentences, noun phrases for buttons and labels. 'worship' as music is 賛美, 'service' is 礼拝. 'check-in' is チェックイン in buttons. Fellowship uses the katakana 'フェローシップ' (fellowship groups) rather than Chinese 团契.

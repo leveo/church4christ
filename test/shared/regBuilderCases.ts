@@ -41,6 +41,7 @@ import { listLinkableEvents, listOpenSpecialEventsForGroup } from '../../src/lib
 import { cancelAttendee, registrationSummary, updateRegistrationSelf, validateSubmission } from '../../src/lib/regManage';
 import { TERMS_ACCEPTED } from '../../src/lib/regDb';
 import { integerList } from '../../src/lib/sqlIn';
+import { ownAddress } from '../support/addressOwner';
 
 const DAY = 24 * 3600_000;
 export const tsAt = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
@@ -739,7 +740,9 @@ export function defineRegBuilderCases(label: string, getDb: () => AppDb, backend
         const owner = `tpl-owner-${key()}@example.com`;
         await getDb().prepare(`INSERT INTO registrations (event_id, name, email, status, submission_key) VALUES (?1, 'T', ?3, 'confirmed', ?2)`).bind(templateId, key(), owner).run();
         await getDb().prepare(`INSERT INTO registrations (event_id, name, email, status, submission_key) VALUES (?1, 'T', ?3, 'confirmed', ?2)`).bind(id, key(), owner).run();
-        expect((await listRegistrationsForPerson(getDb(), 'en', 987654, owner)).map((r) => r.event_id)).toEqual([id]);
+        const person = (await getDb().prepare(`INSERT INTO people (display_name, email) VALUES ('Member', ?1) RETURNING id`).bind(owner).first<{ id: number }>())!.id;
+        await ownAddress(getDb(), person, owner, '2026-01-01 00:00:00');
+        expect((await listRegistrationsForPerson(getDb(), 'en', person, owner)).map((r) => r.event_id)).toEqual([id]);
       });
 
       it('createFromTemplate makes a regular inactive event with everything copied; only a template qualifies', async () => {

@@ -171,7 +171,7 @@ describe.skipIf(!hasPg)('identity business continuation claims (PostgreSQL)', ()
         campusId: 1, intentId: intents[index], publicId: result.delivery.publicId, code: result.delivery.code,
         appOrigin: 'https://church.example', now: '2032-01-01 00:01:00',
       })));
-      expect(results.map((result) => result.status).sort()).toEqual(['done', 'invalid']);
+      expect(results.map((result) => result.status).sort()).toEqual(['done', 'full']);
       const [{ registrations }] = await sql.unsafe(`SELECT count(*)::int registrations FROM registrations
         WHERE event_id=$1 AND status IN ('pending','confirmed')`, [event.id]);
       expect(registrations).toBe(1);

@@ -7,6 +7,7 @@
 // only maps insert races to a clean result.
 import type { AppDb, AppStatement } from './appDb';
 import { adultBirthday, adultSql } from './adultRule';
+import { staffCampusDb } from './staffCampus';
 import { isUniqueViolation } from './dbErrors';
 
 /** Fellowship (open small group) vs Sunday-school class (term-scoped). Mirrors
@@ -58,8 +59,9 @@ export interface GroupMemberRow {
 
 // ── Groups CRUD (soft delete) ──────────────────────────────────────────────
 
-/** Create a group; returns the new id. */
-export async function createGroup(db: AppDb, input: GroupInput): Promise<number> {
+/** Create a group; returns the new id. A new group names no campus yet: under All campuses this throws CampusRequiredError. */
+export async function createGroup(requestDb: AppDb, input: GroupInput): Promise<number> {
+  const db = await staffCampusDb(requestDb);
   const created = await db
     .prepare(
       `INSERT INTO groups (name, description, is_public, kind, term_label, term_start, term_end)
