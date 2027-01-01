@@ -17,7 +17,7 @@ import { SEAT_STATUSES, seatsTakenSql, ticketTakenSql } from './regDb';
 /** A soft failure: the caller shows `reason` and resends with confirm:true to override. */
 export type NeedsConfirm = { ok: false; code: 'NEEDS_CONFIRM'; reason: string };
 export type OpFailure =
-  | { ok: false; code: 'not_found' | 'version_conflict' | 'not_editable' | 'invalid' | 'paid_registration' | 'ticket_type_invalid' | 'party_too_large' | 'approval_requires_free' | 'payment_method_required' | 'event_not_found' | 'person_not_found'; errors?: Array<{ path: string; code: string }> }
+  | { ok: false; code: 'not_found' | 'version_conflict' | 'not_editable' | 'invalid' | 'paid_registration' | 'ticket_type_invalid' | 'party_too_large' | 'approval_requires_free' | 'payment_method_required' | 'event_not_found' | 'person_not_found' | 'payment_open'; errors?: Array<{ path: string; code: string }> }
   | NeedsConfirm;
 
 export const SEAT_LIST = SEAT_STATUSES.map((s) => `'${s}'`).join(',');

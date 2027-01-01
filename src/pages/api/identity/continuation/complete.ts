@@ -75,7 +75,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     headers.append('set-cookie', sessionCookie(jwt, import.meta.env.PROD));
     return businessRedirect(pending, result, locale, headers, locals.campus?.slug);
   } catch {
-    return redirect(`/${locale}/identity/continue?error=invalid`, headers);
+    // For example the database did not answer: the code still works.
+    return redirect(`/${locale}/identity/continue?error=waiting`, headers);
   }
 };
 

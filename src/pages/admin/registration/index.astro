@@ -1,6 +1,8 @@
 ---
 import LocaleFields from '../../../components/admin/LocaleFields.astro';
 import GatheringSurface from '../../../components/gatherings/GatheringSurface.astro';
+import PaidNoPlace from '../../../components/regAdmin/PaidNoPlace.astro';
+import { listPaidNoPlace } from '../../../lib/regLatePayment';
 import { gatheringsCopy } from '../../../i18n/designGatherings';
 
 // Registration events admin (console class — editors run events, so this re-checks
@@ -41,6 +43,7 @@ let fd: FormData | null = null;
 let failedId: string | null = null; // id whose form failed ('' = the create form)
 let badRequest = false; // unparseable POST body -> generic localized banner, not a 500
 const isD1 = !canTakePayments(Astro.locals.dbBackend);
+const unplaced = await listPaidNoPlace(db, lang);
 // The Logistics section (housing, tables, groups) shows only with the event-logistics module on.
 const logisticsOn = logisticsModuleEnabled(Astro.locals.modules);
 
@@ -215,6 +218,7 @@ const actionBtn =
   {actionError === 'close_required' && <p class={`mt-4 ${noticeErr}`} data-testid="close-required">{t(lang, 'admin.reg.closeRequired')}</p>}
   {(actionError === 'invalid' || actionError === 'not_found') && <p class={`mt-4 ${noticeErr}`}>{t(lang, 'admin.form.badRequest')}</p>}
 
+  <PaidNoPlace rows={unplaced} lang={lang} linked />
   <dl class="gathering-stats">{stats.map((stat) => <div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}</dl>
 
 

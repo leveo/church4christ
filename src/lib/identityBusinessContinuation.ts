@@ -14,7 +14,8 @@ import {
 import { completeVerifiedSignup, prepareSignup } from './identityAccount';
 import { consumeIdentityOtpDeliveryRetryLimit, type IdentityAuthEnv, type IdentityTrustedRequestContext } from './identityAuth';
 import { getStripeCustomer } from './givingDb';
-import { createOneTimeCheckout, createRegistrationCheckoutFromParams, stripeMode, type StripeEnv } from './stripe';
+import { mailPromoted } from './regPromoted';
+import { createOneTimeCheckout, createRegistrationCheckoutFromParams, StripeError, stripeMode, type StripeEnv } from './stripe';
 import {
   attachRegistrationCheckoutRequest,
   cancelRegistrationCheckoutRequest,
@@ -696,9 +697,14 @@ async function completeGuestGift(db: AppDb, env: IdentityBusinessContinuationEnv
     ]);
     return { status: 'redirect', guest: true, sessionId: session.id, url: session.url };
   } catch (error) {
-    return { status: classifyRegistrationCheckoutFailure(error) === 'cancel' ? 'office' : 'waiting' };
+    return { status: giftRefused(error) || classifyRegistrationCheckoutFailure(error) === 'cancel' ? 'office' : 'waiting' };
   }
 }
+
+/** Something that Stripe was told (the name of the fund, a setting) changed between two tries with the same code. An earlier try
+ *  can have made a payment page, so there is no second one, and trying again never helps: the office has to look. (409 only
+ *  says that the same request is being answered at this moment.) */
+const giftRefused = (error: unknown): boolean => error instanceof StripeError && error.type === 'idempotency_error' && error.status !== 409;
 
 export async function completeGivingContinuation(db: AppDb, env: IdentityBusinessContinuationEnv, input: {
   campusId: number; intentId: string; publicId: string; code: string; now?: string;
@@ -759,8 +765,9 @@ export async function completeGivingContinuation(db: AppDb, env: IdentityBusines
       { requestId: parseCheckoutRequestId(child.checkout_request_id) });
     await markGivingConsumed(db, intent, auth.personId, session, claim.claimHash!);
     return { status: 'redirect', personId: auth.personId, sessionEpoch: auth.sessionEpoch, sessionId: session.id, url: session.url };
-  } catch {
+  } catch (error) {
     await db.prepare(`UPDATE identity_giving_checkout_continuations SET state='ready',claim_token_hash=NULL,claim_expires_at=NULL,updated_at=datetime('now') WHERE intent_id=?1 AND state='creating' AND claim_token_hash=?2`).bind(input.intentId, claim.claimHash!).run();
+    if (giftRefused(error)) return { status: 'office' };
     return { status: 'waiting', personId: auth.personId, sessionEpoch: auth.sessionEpoch };
   }
 }
@@ -822,7 +829,10 @@ export async function continuePaidRegistrationCheckout(
   } catch (error) {
     if (classifyRegistrationCheckoutFailure(error) === 'cancel') {
       try {
-        if (await deps.cancelRequest(db, resolution.requestId, resolution.registrationId)) return { kind: 'expired' };
+        let promoted: number[] = [];
+        const cancelled = await deps.cancelRequest(db, resolution.requestId, resolution.registrationId, (ids) => { promoted = ids; });
+        await mailPromoted(env, db, promoted);
+        if (cancelled) return { kind: 'expired' };
       } catch { /* Recovery service owns an unresolved compensation. */ }
     }
     return { kind: 'waiting', registrationId: resolution.registrationId };
@@ -975,7 +985,7 @@ async function completeGuestCheckout(
     const { child, event, answers, party, typedAmount } = checked;
     try {
       const tickets = await ticketLines(db, child, typedAmount);
-      resolution = await resolveRegistrationCheckoutRequest(db, { inEventCampus: true,
+      resolution = await resolveRegistrationCheckoutRequest(db, {
         requestId: intent.checkout_request_id, eventId: child.event_id, personId: null,
         name: intent.typed_name, email: intent.normalized_email, amountCents: child.amount_cents, currency: child.currency, answers,
         ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee) => ({ ...attendee, personId: null })) } } : {}),
@@ -1032,7 +1042,7 @@ async function completeGuestRegistration(
   const manage = await generateManageToken();
   try {
     const created = readRegistrationInsert(await db.batch([
-      ...registrationInsertStatements(db, { inEventCampus: true,
+      ...registrationInsertStatements(db, {
         id: registrationId, eventId: child.event_id, personId: null, name: intent.typed_name, email: intent.normalized_email,
         status: 'confirmed', amountCents: 0, currency: child.currency, submissionKey, allowWaitlist: true, answers,
         guard: { now: current, currency: child.currency },
@@ -1130,8 +1140,8 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
           // free, same currency). When the event is full and has no waitlist nothing
           // is inserted, and the foreign key on registration_id below aborts the
           // whole batch (counter included) - handled in the catch.
-          // Not scoped: the limits count every registration, and inEventCampus stores the rows in the campus of the event.
-          ...registrationInsertStatements(db, { inEventCampus: true,
+          // Not scoped: the limits count every registration, and the rows are stored in the campus of the event.
+          ...registrationInsertStatements(db, {
             id: registrationId, eventId: child.event_id, personId: auth.personId,
             name: owner.display_name, email: owner.email, status: 'confirmed',
             amountCents: 0, currency: child.currency, submissionKey: `continuation:${input.intentId}`,
@@ -1161,7 +1171,7 @@ export async function completeRegistrationContinuation(db: AppDb, env: IdentityB
     if (!child.checkout_request_id) return { status: 'invalid' };
     try {
       const tickets = await ticketLines(db, child, typedAmount);
-      resolution = await resolveRegistrationCheckoutRequest(db, { inEventCampus: true, requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
+      resolution = await resolveRegistrationCheckoutRequest(db, { requestId: child.checkout_request_id, eventId: child.event_id, personId: auth.personId,
         name: owner.display_name, email: owner.email, amountCents: child.amount_cents, currency: child.currency,
         answers, ...(party ? { party: { phone: party.phone, attendees: party.attendees.map((attendee, index) => ({
           name: attendee.name, personId: index === 0 ? auth.personId : null,

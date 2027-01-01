@@ -63,6 +63,11 @@ guest is not signed in and gets no account. The gift is stored **without a perso
 - In the ledger, choose **Donor → Without a person** to see these gifts, and check them before you send the annual statements.
   **Export CSV** then has only these gifts. Staff who may open **People** see **May be somebody you know** with the name; it is a hint, not proof. No page can
   give a stored gift to a person yet.
+- When a donor asks to have such a gift on a statement, find it in the ledger and give the donor a separate written confirmation of it. The
+  receipt from Stripe also shows the gift. **Do not enter the gift again by hand for the person:** the totals would count it twice.
+- A donor who has an account can sign in before giving. Then the gift is on the annual statement.
+- If the name of the fund or a setting changes while the donor is confirming the address, and an answer from Stripe was lost just before, the site asks the donor to
+  contact the church office before trying again. Look in Stripe whether a payment was made. The same code never leads to a second payment.
 - With Pledges on, staff see the gift counted towards a pledge with the same email address, as for every gift.
 
 ![The online giving form](../images/giving/give-form.png)

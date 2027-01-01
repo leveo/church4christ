@@ -301,7 +301,7 @@ describe('stable registration Checkout browser identity', () => {
     const dependencies = deps({ createCheckout: vi.fn(async () => { throw error; }) });
     const response = await createRegistrationSubmitHandler(dependencies as never)(context(form()));
     expect(response.headers.get('location')).toBe('/en/register/7?error=invalid');
-    expect(dependencies.cancelRequest).toHaveBeenCalledWith({}, REQUEST_ID, 41);
+    expect(dependencies.cancelRequest).toHaveBeenCalledWith({}, REQUEST_ID, 41, expect.any(Function));
   });
 
   it('leaves the pair recoverable when guarded attachment fails after Stripe responds', async () => {

@@ -1,0 +1,234 @@
+// A payment that meets a cancelled registration, and the places of a payment that was never made, against real Postgres:
+// staff close the payment page before they cancel; a payment that arrives all the same is always recorded, with its place
+// while that is free and as "paid, no place" otherwise; and the waitlist moves up when a payment page expires or is refused.
+// Stripe is a stand-in behind `fetcher`, the mail a capturing one. Self-skips without DATABASE_URL.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../src/lib/email', async () => (await import('../shared/regMail')).mockEmailModule());
+
+import { hasPg, pgClient } from './helpers';
+import { PgAdapter } from '../../src/lib/pgAdapter';
+import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
+import { createRegistration, saveEvent } from '../../src/lib/regDb';
+import { handleStripeEvent } from '../../src/lib/givingWebhook';
+import { continuePaidRegistrationCheckout } from '../../src/lib/identityBusinessContinuation';
+import { getRegistrationAdmin, listActivity } from '../../src/lib/regAdmin';
+import { runRegAdminAction, type RegActionContext } from '../../src/lib/regAdminPage';
+import { listPaidNoPlace } from '../../src/lib/regLatePayment';
+import { mailPromoted } from '../../src/lib/regPromoted';
+import { sendConfirmation, sweepUnsentConfirmations } from '../../src/lib/regNotify';
+import { refundRegistration } from '../../src/lib/regRefunds';
+import { cancelPendingCheckoutRequest, drainStripeCheckoutRecovery } from '../../src/lib/stripeCheckoutRecovery';
+import { StripeError } from '../../src/lib/stripe';
+import { attachRegistrationCheckoutRequest, cancelRegistrationCheckoutRequest, resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckoutRequests';
+import { mail } from '../shared/regMail';
+import { stripeEvent } from '../stripeFixtures';
+
+const DAY = 24 * 3600_000;
+const ts = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
+const ENV = { DB_BACKEND: 'supabase', STRIPE_MODE: 'test', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', APP_ORIGIN: 'https://church.example' } as RegActionContext['env'];
+
+describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgres)', () => {
+  const sql = hasPg ? pgClient() : (null as never);
+  let db: AppDb;
+  let staff: RegActionContext['user'];
+  let seq = 0;
+
+  beforeAll(async () => {
+    db = new PgAdapter(sql);
+    const person = await db.prepare(`INSERT INTO people (display_name, email) VALUES ('Office', ?1) RETURNING id`).bind(`office${Date.now()}@example.com`).first<{ id: number }>();
+    staff = { id: person!.id, email: 'office@example.com', displayName: 'Office', role: 'admin', isAdmin: true, isEditor: false, finance: 1, memberTeamIds: [], leaderTeamIds: [], lang: null, isSuperAdmin: true, adminAreas: [] } as never;
+    await db.prepare("INSERT INTO campuses (id, slug, name, active) VALUES (7, 'north', 'North Campus', 1) ON CONFLICT (id) DO NOTHING").run();
+  });
+  afterAll(async () => { await sql?.end(); });
+  beforeEach(() => { mail.sent.length = 0; mail.fail = false; });
+
+  type Page = 'open' | 'expired' | 'complete';
+  /** One paid registration that waits for its payment, with its page at the stand-in. `free` is a ticket without a price. */
+  async function pending(options: { capacity?: number | null; people?: number; attached?: boolean; db?: AppDb; campus?: number } = {}) {
+    const n = ++seq; const people = options.people ?? 1;
+    const eventId = await saveEvent(db, { title_en: 'Gala', starts_at: ts(30 * DAY), capacity: options.capacity ?? null, active: 1, waitlist_enabled: 1, max_party_size: 6 });
+    if (options.campus) for (const table of ['reg_event_i18n SET campus_id = ?2 WHERE event_id', 'reg_events SET campus_id = ?2 WHERE id']) await db.prepare(`UPDATE ${table} = ?1`).bind(eventId, options.campus).run();
+    const [paid, free] = await sql.unsafe(`INSERT INTO reg_ticket_types (event_id, sort, price_cents, active, campus_id) VALUES ($1, 0, 2500, 1, $2), ($1, 1, 0, 1, $2) RETURNING id`, [eventId, options.campus ?? 1]);
+    const requestId = crypto.randomUUID(); const key = `late-${Date.now()}-${n}`;
+    const resolved = await resolveRegistrationCheckoutRequest(options.db ?? db, {
+      requestId, eventId, personId: null, name: 'Pia', email: `${key}@example.com`, amountCents: 2500, currency: 'usd', answers: [],
+      party: { phone: null, attendees: Array.from({ length: people }, (_, i) => ({ name: `Pia ${i + 1}`, personId: null, ticketTypeId: paid.id })) },
+      tickets: [{ ticketTypeId: paid.id, unitAmountCents: 2500, label: 'Paid' }], eventTitle: 'Gala', locale: 'en', appOrigin: 'https://church.example',
+    });
+    if (resolved.kind !== 'create') throw new Error('expected create');
+    const id = resolved.registrationId; const sessionId = `cs_test_${key.replaceAll('-', '')}`; const pi = `pi_${key.replaceAll('-', '')}`;
+    const page = { state: 'open' as Page, paid: false, answers: true, calls: [] as string[] };
+    const session = () => ({ id: sessionId, object: 'checkout.session', mode: 'payment', livemode: false, status: page.state, url: page.state === 'open' ? `https://checkout.stripe.com/c/pay/${sessionId}` : null,
+      payment_status: page.paid ? 'paid' : 'unpaid', payment_intent: page.paid ? pi : null, amount_total: 2500 * people, currency: 'usd',
+      metadata: { kind: 'registration', registration_id: String(id), request_id: requestId } });
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      const call = `${init?.method ?? 'GET'} ${url.replace('https://api.stripe.com/v1/checkout/sessions', '').replace(sessionId, ':id')}`; page.calls.push(call);
+      if (!page.answers) throw new TypeError('network');
+      if (call.endsWith('/expire')) {
+        if (page.state !== 'open') return Response.json({ error: { type: 'invalid_request_error', message: 'not open' } }, { status: 400 });
+        page.state = 'expired';
+      }
+      return Response.json(session());
+    }) as unknown as typeof fetch;
+    if (options.attached !== false) expect(await attachRegistrationCheckoutRequest(db, { requestId, registrationId: id, sessionId, sessionUrl: `https://checkout.stripe.com/c/pay/${sessionId}`, amountCents: 2500 * people, currency: 'usd' })).toBe(true);
+    const pays = () => { page.state = 'complete'; page.paid = true; };
+    const told: number[] = [];
+    const event = (type: string) => handleStripeEvent({ db, env: ENV, onRegistrationConfirmed: async (who) => { told.push(who); await sendConfirmation(ENV, db, who); }, onWaitlistPromoted: (ids) => mailPromoted(ENV, db, ids) }, stripeEvent(type, session()));
+    const act = (fields: Record<string, string>, env = ENV) => { const form = new FormData(); for (const [name, value] of Object.entries({ registration_id: String(id), ...fields })) form.set(name, value);
+      return runRegAdminAction({ db, env, user: staff, eventId, portal: false, defaultLocale: 'en', fetcher }, form); };
+    /** Somebody else takes a place, or waits for one: with the ticket that costs nothing. */
+    const other = async (waits = false) => (await createRegistration(db, { eventId, personId: null, name: waits ? 'Wanda' : 'Otto', email: `${waits ? 'wanda' : 'otto'}${++seq}@example.com`, status: 'confirmed', amountCents: 0, currency: 'usd',
+      answers: [], attendees: [{ name: 'Other', ticketTypeId: free.id }], submissionKey: `${key}-${seq}`, allowWaitlist: waits })).id;
+    return { id, eventId, requestId, sessionId, pi, page, fetcher, resolved, pays, event, act, other, told, email: `${key}@example.com` };
+  }
+  const row = async (id: number) => (await sql.unsafe('SELECT status, stripe_payment_intent_id AS pi, cancelled_at, party_size, campus_id FROM registrations WHERE id = $1', [id]))[0];
+  const people = async (id: number) => (await sql.unsafe('SELECT status FROM reg_attendees WHERE registration_id = $1 ORDER BY sort', [id])).map((person) => person.status);
+  const request = async (id: number) => (await sql.unsafe('SELECT state, request_json, session_url FROM church_private.stripe_checkout_requests WHERE registration_id = $1', [id]))[0];
+  const actions = async (id: number) => (await listActivity(db, id)).map((entry) => entry.action);
+  const open = async (eventId: number) => (await listPaidNoPlace(db, 'en', eventId)).map((entry) => [entry.id, entry.open_cents]);
+
+  describe('staff cancel', () => {
+    it('closes the payment page first, then cancels, and nothing is left to ask Stripe', async () => {
+      const reg = await pending({ people: 2 });
+      expect(await reg.act({ action: 'cancel' })).toMatchObject({ kind: 'ok', notice: 'cancelled' });
+      expect(reg.page.calls).toEqual(['POST /:id/expire']); expect(reg.page.state).toBe('expired');
+      expect(await row(reg.id)).toMatchObject({ status: 'cancelled', pi: null });
+      expect(await request(reg.id)).toEqual({ state: 'resolved', request_json: null, session_url: null });
+      // Stripe's own message about the closed page changes nothing more.
+      await reg.event('checkout.session.expired');
+      expect(await people(reg.id)).toEqual(['cancelled', 'cancelled']); expect(await open(reg.eventId)).toEqual([]);
+    });
+
+    it('finds the page of a request whose answer was lost, and closes it', async () => {
+      const reg = await pending({ attached: false });
+      expect(await reg.act({ action: 'cancel' })).toMatchObject({ kind: 'ok' });
+      expect(reg.page.calls).toEqual(['POST ', 'POST /:id/expire']); expect(reg.page.state).toBe('expired');
+    });
+
+    it.each(['cancel', 'remove_person'])('does not cancel when Stripe says that it was paid, or does not answer (%s)', async (action) => {
+      const reg = await pending(); const [{ id: person }] = await sql.unsafe('SELECT id FROM reg_attendees WHERE registration_id = $1', [reg.id]);
+      const [{ version }] = await sql.unsafe('SELECT version FROM registrations WHERE id = $1', [reg.id]);
+      const fields = { action, version: String(version), attendee_id: String(person) };
+      reg.page.answers = false;
+      expect(await reg.act(fields)).toMatchObject({ kind: 'failed', code: 'payment_unreachable' });
+      reg.page.answers = true; reg.pays();
+      expect(await reg.act(fields)).toMatchObject({ kind: 'failed', code: 'payment_made' });
+      expect(await row(reg.id)).toMatchObject({ status: 'pending' }); expect(await people(reg.id)).toEqual(['active']);
+      await reg.event('checkout.session.completed');
+      expect(await row(reg.id)).toMatchObject({ status: 'confirmed', pi: reg.pi });
+      expect(mail.sent.map((message) => message.kind)).toEqual(['regConfirm']);
+    });
+
+    it('takes nobody out of a group while its payment is open, and the last person only after the page is closed', async () => {
+      const group = await pending({ people: 2 }); const one = await pending();
+      const removal = async (reg: typeof one) => { const [person] = await sql.unsafe('SELECT a.id, r.version FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.id = $1 ORDER BY a.sort DESC', [reg.id]);
+        return reg.act({ action: 'remove_person', version: String(person.version), attendee_id: String(person.id) }); };
+      expect(await removal(group)).toMatchObject({ kind: 'failed', code: 'payment_open' }); expect(group.page.calls).toEqual([]); expect(await people(group.id)).toEqual(['active', 'active']);
+      expect(await removal(one)).toMatchObject({ kind: 'ok' }); expect(one.page.state).toBe('expired'); expect(await row(one.id)).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('lets payment operations cancel only after the page is closed', async () => {
+      const reg = await pending(); const confirm = `cancel-registration-${reg.id}`;
+      const cancel = () => cancelPendingCheckoutRequest({ env: ENV, openDb: () => ({ db, backend: 'supabase', end: async () => {} }), fetcher: reg.fetcher } as never, reg.requestId, staff.id, confirm);
+      reg.page.answers = false; expect(await cancel()).toEqual({ state: 'payment_unreachable' });
+      reg.page.answers = true; reg.page.state = 'complete'; expect(await cancel()).toEqual({ state: 'payment_made' });
+      expect(await row(reg.id)).toMatchObject({ status: 'pending' });
+      reg.page.state = 'open'; expect(await cancel()).toEqual({ state: 'applied' });
+      expect(await row(reg.id)).toMatchObject({ status: 'cancelled' }); expect(await people(reg.id)).toEqual(['cancelled']);
+    });
+  });
+
+  describe('a payment that arrives after the cancellation', () => {
+    /** As when the payment was already on its way while the page was closed. */
+    const cancelled = async (options: Parameters<typeof pending>[0] = {}) => { const reg = await pending(options); await reg.act({ action: 'cancel' }); reg.pays(); mail.sent.length = 0; return reg; };
+
+    it('gives the place back with its people while it is free, once, and sends the confirmation', async () => {
+      const reg = await cancelled({ people: 2, capacity: 2 });
+      expect(await reg.event('checkout.session.completed')).toEqual({ state: 'processed', outcome: 'registration_restored' });
+      expect(await row(reg.id)).toMatchObject({ status: 'confirmed', pi: reg.pi, cancelled_at: null }); expect(await people(reg.id)).toEqual(['active', 'active']);
+      expect(mail.sent.map((message) => [message.kind, message.to])).toEqual([['regConfirm', reg.email]]);
+      await reg.event('checkout.session.completed');
+      expect(mail.sent).toHaveLength(1); expect((await actions(reg.id)).filter((action) => action === 'paid_restored')).toHaveLength(1);
+      expect(await open(reg.eventId)).toEqual([]);
+    });
+
+    it.each(['the place', 'one of two places'])('records it and shows "paid, no place" when somebody else has %s, and nothing is refunded by itself', async (what) => {
+      const size = what === 'the place' ? 1 : 2; const reg = await cancelled({ people: size, capacity: size }); const winner = await reg.other(); const calls = reg.page.calls.length;
+      expect(await reg.event('checkout.session.completed')).toEqual({ state: 'processed', outcome: 'registration_paid_no_place' });
+      expect(await reg.event('checkout.session.completed')).toEqual({ state: 'processed', outcome: 'registration_payment_known' });
+      expect(await row(reg.id)).toMatchObject({ status: 'cancelled', pi: reg.pi }); expect(await row(winner)).toMatchObject({ status: 'confirmed' });
+      expect(await open(reg.eventId)).toEqual([[reg.id, 2500 * size]]); expect((await listPaidNoPlace(db, 'en')).map((entry) => entry.id)).toContain(reg.id);
+      expect((await listPaidNoPlace(scopeDatabase(db, 7), 'en')).map((entry) => entry.id)).not.toContain(reg.id);
+      expect((await actions(reg.id)).filter((action) => action === 'paid_no_place')).toHaveLength(1);
+      expect(mail.sent).toEqual([]); expect(reg.page.calls).toHaveLength(calls);
+      expect(await getRegistrationAdmin(db, reg.id, 'en')).toMatchObject({ hasStripePayment: true });
+    });
+
+    it.each(['the event was closed for good', 'the waitlist moved up'])('has no place when %s', async (what) => {
+      const reg = await pending({ capacity: 1 }); const waits = await reg.other(true); await reg.act({ action: 'cancel' }); reg.pays();
+      if (what === 'the event was closed for good') await sql.unsafe('UPDATE reg_events SET active = 0, capacity = NULL WHERE id = $1', [reg.eventId]);
+      expect(await row(waits)).toMatchObject({ status: 'confirmed' });
+      await reg.event('checkout.session.completed'); expect(await open(reg.eventId)).toEqual([[reg.id, 2500]]);
+    });
+
+    it('goes away with the full refund, or when staff settle it in another way', async () => {
+      const refunded = await cancelled({ capacity: 1 }); await refunded.other(); await refunded.event('checkout.session.completed');
+      const refund = (amountCents: number) => refundRegistration(ENV as never, db, { registrationId: refunded.id, amountCents, actor: staff.id }, { fetcher: (async () => Response.json({ id: 're_1', amount: amountCents, status: 'succeeded' })) as never });
+      expect(await refund(1000)).toMatchObject({ ok: true }); expect(await open(refunded.eventId)).toEqual([[refunded.id, 1500]]);
+      expect(await refund(1500)).toMatchObject({ ok: true }); expect(await open(refunded.eventId)).toEqual([]);
+      const settled = await cancelled({ capacity: 1 }); await settled.other(); await settled.event('checkout.session.completed');
+      expect(await settled.act({ action: 'settle_payment' })).toMatchObject({ kind: 'ok', notice: 'payment_settled' });
+      expect(await settled.act({ action: 'settle_payment' })).toMatchObject({ kind: 'failed', code: 'not_editable' });
+      expect(await open(settled.eventId)).toEqual([]);
+    });
+
+    it('takes only the payment of this registration, and has nothing to refund in the panel before one is recorded', async () => {
+      const reg = await cancelled();
+      expect(await getRegistrationAdmin(db, reg.id, 'en')).toMatchObject({ paymentMethod: 'stripe', hasStripePayment: false });
+      const strange = (change: Record<string, unknown>) => handleStripeEvent({ db, env: ENV }, stripeEvent('checkout.session.completed', { id: reg.sessionId, mode: 'payment', payment_status: 'paid', payment_intent: reg.pi, amount_total: 2500, currency: 'usd',
+        metadata: { kind: 'registration', registration_id: String(reg.id), request_id: reg.requestId }, ...change }));
+      for (const change of [{ amount_total: 1 }, { currency: 'cad' }, { id: 'cs_test_other' }, { payment_intent: null }]) await strange(change);
+      expect(await row(reg.id)).toMatchObject({ status: 'cancelled', pi: null }); expect(await open(reg.eventId)).toEqual([]);
+    });
+  });
+
+  describe('a payment that is never made', () => {
+    const recovery = (reg: Awaited<ReturnType<typeof pending>>) => drainStripeCheckoutRecovery({ env: ENV, openDb: (() => ({ db, backend: 'supabase', end: async () => {} })) as never, now: () => new Date(Date.now() + 2 * DAY), limit: 100,
+      createCheckout: vi.fn(async () => { throw new Error('not now'); }) as never, retrieveCheckout: vi.fn(async (_env, id) => { if (id !== reg.sessionId) throw new Error('not now'); return (await reg.fetcher(`https://api.stripe.com/v1/checkout/sessions/${id}`)).json(); }) as never });
+    const ends: Array<[string, boolean, (reg: Awaited<ReturnType<typeof pending>>) => Promise<unknown>]> = [
+      ['Stripe says that the page expired', true, (reg) => { reg.page.state = 'expired'; return reg.event('checkout.session.expired'); }],
+      ['the regular check finds the page expired', true, (reg) => { reg.page.state = 'expired'; return recovery(reg); }],
+      ['payment operations cancel it', true, (reg) => cancelPendingCheckoutRequest({ env: ENV, openDb: () => ({ db, backend: 'supabase', end: async () => {} }), fetcher: reg.fetcher } as never, reg.requestId, staff.id, `cancel-registration-${reg.id}`)],
+      ['Stripe refuses it', false, (reg) => continuePaidRegistrationCheckout(db, ENV as never, reg.resolved, reg.eventId, {
+        createCheckout: async () => { throw new StripeError('refused', { stage: 'response', status: 400, type: 'invalid_request_error' }); },
+        attachRequest: attachRegistrationCheckoutRequest, cancelRequest: cancelRegistrationCheckoutRequest, continueRequest: vi.fn() })],
+    ];
+    it.each(ends)('gives the place to the waitlist and tells the person, once: %s', async (_, attached, end) => {
+      const reg = await pending({ capacity: 1, attached }); const waits = await reg.other(true); const later = await reg.other(true);
+      expect(await row(waits)).toMatchObject({ status: 'waitlist' }); await sql.unsafe("UPDATE registrations SET confirmation_sent_at = '2026-01-01 00:00:00' WHERE id = ANY($1)", [[waits, later]]);
+      await end(reg);
+      expect(await row(reg.id)).toMatchObject({ status: 'cancelled' }); expect((await row(reg.id)).cancelled_at).not.toBeNull(); expect(await people(reg.id)).toEqual(['cancelled']);
+      expect([(await row(waits)).status, (await row(later)).status]).toEqual(['confirmed', 'waitlist']);
+      expect(mail.sent.map((message) => message.kind)).toEqual(['regPromoted']);
+      await end(reg).catch(() => undefined); await sweepUnsentConfirmations(ENV, db); expect(mail.sent.filter((message) => message.kind === 'regPromoted')).toHaveLength(1);
+    });
+
+    it('tells the person later when the mail failed', async () => {
+      const reg = await pending({ capacity: 1 }); const waits = await reg.other(true); await sql.unsafe("UPDATE registrations SET confirmation_sent_at = '2026-01-01 00:00:00' WHERE id = $1", [waits]);
+      mail.fail = true; reg.page.state = 'expired'; await reg.event('checkout.session.expired'); mail.fail = false; expect(mail.sent).toEqual([]);
+      await sql.unsafe("UPDATE registrations SET updated_at = datetime('now','-20 minutes'), created_at = datetime('now','-20 minutes') WHERE id = $1", [waits]);
+      await sweepUnsentConfirmations(ENV, db); await sweepUnsentConfirmations(ENV, db);
+      expect(mail.sent.filter((message) => message.to.startsWith('wanda'))).toHaveLength(1);
+    });
+  });
+
+  it('keeps a paid registration in the campus of the event, whatever campus is selected', async () => {
+    for (const handle of [db, scopeDatabase(db, 7)]) {
+      const reg = await pending({ campus: 7, db: handle });
+      expect(await row(reg.id)).toMatchObject({ campus_id: 7 });
+      expect(await sql.unsafe('SELECT a.campus_id AS a, q.campus_id AS q FROM reg_attendees a JOIN church_private.stripe_checkout_requests q ON q.registration_id = a.registration_id WHERE a.registration_id = $1', [reg.id])).toEqual([{ a: 7, q: 7 }]);
+    }
+  });
+});

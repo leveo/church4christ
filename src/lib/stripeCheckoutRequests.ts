@@ -2,7 +2,7 @@ import { isSupportedLocale, type SupportedLocale } from './locales';
 import type { AppDb, AppStatement } from './appDb';
 import { isUniqueViolation } from './dbErrors';
 import { sha256Utf8 } from './stripeWebhookInbox';
-import { EVENT_LOCK_AND_NUMBER_SQL, eventOpenSql, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql, ticketTakenSql } from './regDb';
+import { cancelledCheckoutRelease, EVENT_LOCK_AND_NUMBER_SQL, eventOpenSql, confirmationNoSql, priceTicketSelection, seatsTakenSql, storedAnswerSql, ticketTakenSql } from './regDb';
 
 export interface StripeCheckoutParams {
   mode: 'payment';
@@ -73,8 +73,6 @@ export interface RegistrationCheckoutRequestInput {
   /** The guest continuation: nothing is stored unless the event is open at this time (UTC) and allows this many people.
    *  Not part of the digest. */
   openAt?: string;
-  /** For the unscoped database: see RegistrationInsertInput. Not part of the digest. */
-  inEventCampus?: true;
 }
 
 export type CheckoutRequestResolution =
@@ -549,6 +547,31 @@ async function loadRequest(db: AppDb, requestId: string): Promise<CheckoutReques
     .first<CheckoutRequestRow>();
 }
 
+export interface OpenCheckout {
+  /** Null for a registration from before requests were kept. */
+  requestId: string | null;
+  sessionId: string | null;
+  /** What was sent to Stripe, as long as no payment page is known. */
+  params: StripeCheckoutParams | null;
+  createdAt: Date;
+}
+
+/** The payment of a registration that waits for Stripe, or null when it waits for nothing there. */
+export async function loadOpenCheckout(db: AppDb, registrationId: number): Promise<OpenCheckout | null> {
+  const reg = await db.prepare(
+    `SELECT r.stripe_checkout_session_id AS session_id, r.created_at,
+            (SELECT q.request_id FROM church_private.stripe_checkout_requests q WHERE q.registration_id = r.id ORDER BY q.created_at DESC LIMIT 1) AS request_id
+     FROM registrations r WHERE r.id = ?1 AND r.status = 'pending'`,
+  ).bind(registrationId).first<{ session_id: string | null; created_at: string; request_id: string | null }>();
+  if (!reg || (reg.session_id === null && reg.request_id === null)) return null;
+  const row = reg.request_id === null ? null : await loadRequest(db, reg.request_id);
+  let params: StripeCheckoutParams | null = null;
+  if (row?.request_json) {
+    try { params = requireStoredParams(row.request_json, row); } catch { /* unreadable: no page can be asked for */ }
+  }
+  return { requestId: reg.request_id, sessionId: reg.session_id, params, createdAt: new Date(dbTimeMs(row?.created_at ?? reg.created_at)) };
+}
+
 export interface RegistrationCheckoutRecoveryClaim {
   requestId: string;
   registrationId: number;
@@ -907,10 +930,8 @@ export async function resolveRegistrationCheckoutRequest(
   const approval = await db.prepare(`SELECT requires_approval FROM reg_events WHERE id = ?1`).bind(normalized.eventId).first<{ requires_approval: number }>();
   if (approval?.requires_approval === 1) throw new Error('approval_requires_free');
   const serializedRequest = JSON.stringify(requestJson);
-  const campusColumn = input.inEventCampus ? 'campus_id, ' : '';
-  const campusOf = (row: string): string => (input.inEventCampus ? `${row}.campus_id, ` : '');
   /** For a VALUES list whose parameter `id` is the registration. */
-  const campusValue = (id: string): string => (input.inEventCampus ? `(SELECT r.campus_id FROM registrations r WHERE r.id = ${id}), ` : '');
+  const campusOf = (id: string): string => `(SELECT r.campus_id FROM registrations r WHERE r.id = ${id})`;
   // Only the types that somebody holds; the numbers were checked by normalizeInput, so they can stand in the SQL.
   const held = new Set((normalized.party?.attendees ?? []).map((person) => person.ticketTypeId));
   const billed = (normalized.tickets ?? []).filter((ticket) => held.has(ticket.ticketTypeId));
@@ -939,9 +960,9 @@ export async function resolveRegistrationCheckoutRequest(
     db
       .prepare(
         `INSERT INTO registrations
-           (id, ${campusColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
+           (id, campus_id, event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
             locale, phone, payment_method)
-         SELECT ?1, ${campusOf('e')}e.id, ?3, ?4, ?5, 'pending', ?6, ?7, ?8, ${confirmationNoSql('e')}, ?9, ?10, ?11, 'stripe'
+         SELECT ?1, e.campus_id, e.id, ?3, ?4, ?5, 'pending', ?6, ?7, ?8, ${confirmationNoSql('e')}, ?9, ?10, ?11, 'stripe'
          FROM reg_events e WHERE e.id = ?2 AND e.is_template = 0 AND e.requires_approval = 0${
            input.openAt === undefined ? '' : ` AND ${eventOpenSql('CAST(?12 AS TEXT)')} AND CAST(?9 AS INTEGER) <= e.max_party_size`}`,
       )
@@ -967,14 +988,14 @@ export async function resolveRegistrationCheckoutRequest(
     const personId = index === 0 ? (attendee.personId ?? normalized.personId) : attendee.personId;
     statements.push(
       db
-        .prepare(`INSERT INTO reg_attendees (${campusColumn}registration_id, sort, name, person_id, ticket_type_id) VALUES (${campusValue('?1')}?1, ?2, ?3, ?4, ?5)`)
+        .prepare(`INSERT INTO reg_attendees (campus_id, registration_id, sort, name, person_id, ticket_type_id) VALUES (${campusOf('?1')}, ?1, ?2, ?3, ?4, ?5)`)
         .bind(registrationId, index, attendee.name, personId, (attendee as { ticketTypeId?: number | null }).ticketTypeId ?? null),
     );
   });
   for (const [questionId, value] of normalized.answers) {
     statements.push(
       db
-        .prepare(`INSERT INTO reg_answers (${campusColumn}registration_id, question_id, value) VALUES (${campusValue('?1')}?1, ?2, ${storedAnswerSql('?3')})`)
+        .prepare(`INSERT INTO reg_answers (campus_id, registration_id, question_id, value) VALUES (${campusOf('?1')}, ?1, ?2, ${storedAnswerSql('?3')})`)
         .bind(registrationId, questionId, value),
     );
   }
@@ -983,8 +1004,8 @@ export async function resolveRegistrationCheckoutRequest(
       statements.push(
         db
           .prepare(
-            `INSERT INTO reg_attendee_answers (${campusColumn}attendee_id, question_id, value)
-             SELECT ${campusOf('a')}a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
+            `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+             SELECT a.campus_id, a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
              WHERE a.registration_id = ?1 AND a.sort = CAST(?2 AS INTEGER)`,
           )
           .bind(registrationId, index, questionId, value),
@@ -995,8 +1016,8 @@ export async function resolveRegistrationCheckoutRequest(
     db
       .prepare(
         `INSERT INTO church_private.stripe_checkout_requests
-           (${campusColumn}request_id, request_sha256, registration_id, request_json, state, next_reconcile_at)
-         VALUES (${campusValue('?3')}?1, ?2, ?3, ?4, 'creating', datetime('now','+45 minutes'))`,
+           (campus_id, request_id, request_sha256, registration_id, request_json, state, next_reconcile_at)
+         VALUES (${campusOf('?3')}, ?1, ?2, ?3, ?4, 'creating', datetime('now','+45 minutes'))`,
       )
       .bind(requestId, digest, registrationId, serializedRequest),
   );
@@ -1134,18 +1155,31 @@ export async function attachRegistrationCheckoutRequest(
   }
 }
 
+/** Staff cancelled a registration after its payment page was closed: nothing is left to ask Stripe, and the data of the request goes. */
+export async function resolveCancelledCheckout(db: AppDb, registrationId: number): Promise<void> {
+  await db.prepare(
+    `UPDATE church_private.stripe_checkout_requests
+     SET state='resolved',request_json=NULL,session_url=NULL,next_reconcile_at=NULL,last_error=NULL,updated_at=datetime('now')
+     WHERE registration_id=?1 AND state<>'resolved'
+       AND EXISTS (SELECT 1 FROM registrations r WHERE r.id=?1 AND r.status='cancelled')`,
+  ).bind(registrationId).run();
+}
+
 /** Definitive preflight/4xx compensation; never used for ambiguous failures. */
 export async function cancelRegistrationCheckoutRequest(
   db: AppDb,
   requestIdValue: string,
   registrationId: number,
+  onPromoted?: (ids: number[]) => void,
 ): Promise<boolean> {
   const requestId = parseCheckoutRequestId(requestIdValue);
   if (!Number.isSafeInteger(registrationId) || registrationId <= 0) return false;
+  const release = await cancelledCheckoutRelease(db, registrationId);
   try {
-    await db.batch([
+    const results = await db.batch([
+      ...release.lock,
       db.prepare(`
-        UPDATE registrations SET status='cancelled',updated_at=datetime('now')
+        UPDATE registrations SET status='cancelled',cancelled_at=datetime('now'),updated_at=datetime('now')
         WHERE id=?1 AND status='pending' AND stripe_checkout_session_id IS NULL
       `).bind(registrationId),
       db.prepare(`
@@ -1163,7 +1197,9 @@ export async function cancelRegistrationCheckoutRequest(
             AND q.state='resolved' AND q.request_json IS NULL AND q.session_url IS NULL
         ) THEN 1 ELSE 0 END AS cancellation_guard
       `).bind(registrationId, requestId),
+      ...release.statements,
     ]);
+    onPromoted?.(release.promoted(results));
     return true;
   } catch (error) {
     if (isPgError(error, '22012')) return false;

@@ -384,7 +384,7 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
     expect(await row(secondRequest)).toMatchObject({ state: 'attached', stripe_checkout_session_id: recovered.id });
   });
 
-  it('keeps manual-cancel healing authority through an expired webhook for an attached session', async () => {
+  it('closes the payment page before staff cancel, and records a payment that arrives all the same', async () => {
     const { registrationId } = await createRequest();
     const attached = session(registrationId);
     await sql.unsafe(`UPDATE registrations SET stripe_checkout_session_id=$2 WHERE id=$1`, [registrationId, attached.id]);
@@ -393,10 +393,13 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
        SET state='attached',request_json=NULL,next_reconcile_at=$2 WHERE request_id=$1`,
       [REQUEST, sqlTime(plusMinutes(T0, 45))],
     );
-    const deps = { env: ENV, openDb: opened, now: () => plusMinutes(T0, 10) };
+    const expired = session(registrationId, REQUEST, { status: 'expired', url: null });
+    const expireCheckout = vi.fn(async () => { expect(await row()).toMatchObject({ status: 'pending' }); return expired; });
+    const deps = { env: ENV, openDb: opened, now: () => plusMinutes(T0, 10), expireCheckout };
     expect(await cancelPendingCheckoutRequest(
       deps, REQUEST, 5, `cancel-registration-${registrationId}`,
     )).toEqual({ state: 'applied' });
+    expect(expireCheckout).toHaveBeenCalledExactlyOnceWith(ENV, attached.id, expect.anything());
     expect(await handleStripeEvent({ db, env: ENV }, {
       id: 'evt_test_expired_after_manual_cancel', type: 'checkout.session.expired', livemode: false,
       data: { object: session(registrationId, REQUEST, { status: 'expired', url: null }) },

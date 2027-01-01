@@ -1,0 +1,24 @@
+---
+// Registrations that were paid after they had been cancelled, when the place was no longer free (lib/regLatePayment.ts). Shown where
+// staff work with registrations and where finance staff look at payments; each row leads to the registration when the reader may open it.
+import type { PaidNoPlace } from '../../lib/regLatePayment';
+import { noticeErr } from '../../lib/adminUi';
+import { formatCents } from '../../lib/money';
+import { t } from '../../lib/i18n';
+import type { Locale } from '../../lib/locales';
+
+interface Props { rows: PaidNoPlace[]; lang: Locale; linked: boolean }
+const { rows, lang, linked } = Astro.props;
+---
+{rows.length > 0 && (
+  <section class={`mt-4 ${noticeErr}`} aria-labelledby="paid-no-place" data-paid-no-place>
+    <h2 id="paid-no-place" class="font-semibold">{t(lang, 'admin.reg.late.title')} ({rows.length})</h2>
+    <p class="mt-1 text-sm">{t(lang, 'admin.reg.late.hint')}</p>
+    <ul class="mt-2 list-disc pl-5 text-sm">
+      {rows.map((row) => {
+        const text = [row.event_title ?? `#${row.event_id}`, row.name, row.confirmation_no].filter(Boolean).join(' · ');
+        return <li data-registration={row.id}>{linked ? <a class="underline" href={`/admin/registration/${row.event_id}?reg=${row.id}#reg-drawer`}>{text}</a> : text} · {formatCents(row.open_cents, row.currency, lang)}</li>;
+      })}
+    </ul>
+  </section>
+)}

@@ -54,9 +54,9 @@ export function defineRegNotifyCases(label: string, getDb: () => AppDb, backend:
       for (const table of ['reg_event_i18n SET campus_id = 7 WHERE event_id', 'reg_events SET campus_id = 7 WHERE id']) await db.prepare(`UPDATE ${table} = ?1`).bind(eventId).run();
       const leaves = await register(eventId); const waits = await register(eventId, { email: 'waits@example.com', allowWaitlist: true }); const later = await register(eventId, { email: 'later@example.com', allowWaitlist: true });
       await age(waits.id, 2 * MIN); await age(later.id, MIN);
-      for (const id of [leaves.id, later.id]) {
-        await db.prepare('UPDATE registrations SET campus_id = 7 WHERE id = ?1').bind(id).run();
-        await db.prepare('UPDATE reg_attendees SET campus_id = 7 WHERE registration_id = ?1').bind(id).run();
+      for (const [id, campus] of [[leaves.id, 7], [waits.id, 1], [later.id, 7]]) {
+        await db.prepare('UPDATE registrations SET campus_id = ?2 WHERE id = ?1').bind(id, campus).run();
+        await db.prepare('UPDATE reg_attendees SET campus_id = ?2 WHERE registration_id = ?1').bind(id, campus).run();
       }
       expect(await cancelAndNotify(env, north, leaves.id)).toBe(true);
       expect(mail.sent.map((m) => [m.kind, m.to])).toEqual([['regCancelled', 'ada@example.com'], ['regPromoted', 'waits@example.com']]);

@@ -1,0 +1,57 @@
+// With "All campuses" selected the database is not scoped to a campus. What is stored for a registration still belongs to the campus of
+// its event. Run against D1 (test/regOffice.d1.test.ts) and Postgres (test/pg/regOffice.pg.test.ts), unscoped and scoped.
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
+import { adminAddPerson, adminCreateRegistration, adminUpdateRegistration } from '../../src/lib/regAdmin';
+import { createRegistration, saveEvent } from '../../src/lib/regDb';
+import { updateRegistrationSelf } from '../../src/lib/regManage';
+import { tsAt } from './regOfficeCases';
+
+const CAMPUS = 9;
+
+export function defineRegAllCampusesCases(label: string, getDb: () => AppDb): void {
+  describe(`registrations of another campus, with all campuses selected (${label})`, () => {
+    beforeAll(async () => { await getDb().prepare(`INSERT INTO campuses (id, slug, name, active) VALUES (${CAMPUS}, 'west', 'West Campus', 1) ON CONFLICT (id) DO NOTHING`).run(); });
+
+    async function westEvent() {
+      const db = getDb(); const eventId = await saveEvent(db, { title_en: 'West Dinner', starts_at: tsAt(30 * 24 * 3600_000), active: 1, max_party_size: 6 });
+      await db.prepare(`UPDATE reg_event_i18n SET campus_id = ${CAMPUS} WHERE event_id = ?1`).bind(eventId).run();
+      await db.prepare(`UPDATE reg_events SET campus_id = ${CAMPUS} WHERE id = ?1`).bind(eventId).run();
+      await db.prepare(`INSERT INTO reg_questions (campus_id, event_id, type, required, sort, scope) VALUES (${CAMPUS}, ?1, 'text', 0, 0, 'registration'), (${CAMPUS}, ?1, 'text', 0, 1, 'attendee')`).bind(eventId).run();
+      const { results } = await db.prepare('SELECT id FROM reg_questions WHERE event_id = ?1 ORDER BY sort').bind(eventId).all<{ id: number }>();
+      return { eventId, once: results[0].id, each: results[1].id };
+    }
+    /** The campus of each row that belongs to this registration, by table. */
+    async function campuses(id: number) {
+      const people = 'attendee_id IN (SELECT id FROM reg_attendees WHERE registration_id = ?1)'; const found: Record<string, number[]> = {};
+      for (const [table, where] of [['registrations', 'id = ?1'], ['reg_attendees', 'registration_id = ?1'], ['reg_answers', 'registration_id = ?1'], ['reg_attendee_answers', people], ['reg_activity', 'registration_id = ?1']]) {
+        found[table] = (await getDb().prepare(`SELECT campus_id FROM ${table} WHERE ${where}`).bind(id).all<{ campus_id: number }>()).results.map((row) => Number(row.campus_id));
+      }
+      return found;
+    }
+    const people = async (id: number) => (await getDb().prepare('SELECT id FROM reg_attendees WHERE registration_id = ?1 ORDER BY sort').bind(id).all<{ id: number }>()).results;
+    const every = (rows: number) => Array.from({ length: rows }, () => CAMPUS);
+
+    for (const [mode, handle] of [['all campuses', getDb], ['the campus', () => scopeDatabase(getDb(), CAMPUS)]] as const) {
+      it(`stores what staff add and change in the campus of the event (${mode})`, async () => {
+        const { eventId, once, each } = await westEvent();
+        const made = await adminCreateRegistration(handle(), { eventId, contact: { name: 'Will West', email: 'will@example.com' }, attendees: [{ name: '', answers: { [String(each)]: 'M' } }, { name: 'Guest', answers: { [String(each)]: 'S' } }], answers: { [String(once)]: 'Nuts' } }, { actor: null });
+        if (!made.ok) throw new Error(made.code);
+        expect(await campuses(made.registrationId)).toEqual({ registrations: every(1), reg_attendees: every(2), reg_answers: every(1), reg_attendee_answers: every(2), reg_activity: every(1) });
+        const [first] = await people(made.registrationId);
+        expect(await adminUpdateRegistration(handle(), made.registrationId, { version: 1, answers: { [String(once)]: 'Milk' }, attendees: [{ id: first.id, answers: { [String(each)]: 'L' } }] }, { actor: null })).toMatchObject({ ok: true });
+        expect(await adminAddPerson(handle(), made.registrationId, { version: 2, name: 'One More' }, { actor: null })).toMatchObject({ ok: true });
+        expect(await campuses(made.registrationId)).toEqual({ registrations: every(1), reg_attendees: every(3), reg_answers: every(1), reg_attendee_answers: every(2), reg_activity: every(3) });
+      });
+
+      it(`stores a registration of the public form, and the answers the person changes, in the campus of the event (${mode})`, async () => {
+        const { eventId, once, each } = await westEvent();
+        const { id } = await createRegistration(handle(), { eventId, personId: null, name: 'Wim', email: 'wim@example.com', status: 'confirmed', amountCents: 0, currency: 'usd', answers: [[once, 'Nuts']], attendees: [{ name: 'Wim', answers: [[each, 'M']] }], submissionKey: crypto.randomUUID() });
+        expect(await campuses(id)).toMatchObject({ registrations: every(1), reg_attendees: every(1), reg_answers: every(1), reg_attendee_answers: every(1) });
+        expect(await updateRegistrationSelf(handle(), id, { answers: { [String(once)]: 'Milk' }, attendees: [{ id: (await people(id))[0].id, answers: { [String(each)]: 'L' } }] })).toEqual({ ok: true });
+        expect(await campuses(id)).toMatchObject({ reg_answers: every(1), reg_attendee_answers: every(1) });
+      });
+    }
+  });
+}

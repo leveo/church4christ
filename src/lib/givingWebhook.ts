@@ -55,6 +55,7 @@ import {
   upsertRecurringGift,
   type GiftIdentity,
 } from './givingDb';
+import { recordLateRegistrationPayment } from './regLatePayment';
 import { registrationIdByPaymentIntent, syncRefundedTotal } from './regOutbox';
 import {
   applyRegistrationCheckoutSession,
@@ -67,6 +68,8 @@ export interface WebhookDeps {
   env: StripeEnv;
   fetcher?: typeof fetch;
   checkpoint?: () => Promise<void>;
+  /** Called with the registrations that moved up from the waitlist, because a payment was not made. Must not throw. */
+  onWaitlistPromoted?: (registrationIds: number[]) => Promise<void>;
   /** Called once, after a Checkout session first moved a registration to confirmed (never on a redelivery). Must not throw. */
   onRegistrationConfirmed?: (registrationId: number) => Promise<void>;
 }
@@ -311,6 +314,7 @@ async function applyRegistrationSession(
     || (amountCents as number) < 0
     || !currency
   ) return ignored();
+  let promoted: number[] = [];
   const transition = await applyRegistrationCheckoutSession(deps.db, {
     registrationId,
     requestId,
@@ -319,13 +323,30 @@ async function applyRegistrationSession(
     amountCents: amountCents as number,
     currency,
     action,
-  }, deps.checkpoint);
+  }, deps.checkpoint, (ids) => { promoted = ids; });
+  if (promoted.length > 0) {
+    try { await deps.onWaitlistPromoted?.(promoted); } catch { /* as below */ }
+  }
   if (transition === 'applied' && action === 'confirm' && deps.onRegistrationConfirmed) {
     // Best-effort: the receipt must not fail or retry over a mail; the daily sweep covers a miss.
     try {
       await deps.onRegistrationConfirmed(registrationId);
     } catch {
       /* swallowed on purpose */
+    }
+  }
+  // Paid, but the registration was cancelled meanwhile (or the event comes again).
+  if (transition === 'mismatch' && action === 'confirm') {
+    await deps.checkpoint?.();
+    const late = await recordLateRegistrationPayment(deps.db, {
+      registrationId, requestId, sessionId, paymentIntentId: paymentIntentIdOrNull(session.payment_intent), amountCents: amountCents as number, currency,
+    });
+    if (late === 'busy') return deferred('registration_busy');
+    if (late === 'no_place') return processed('registration_paid_no_place');
+    if (late === 'converged') return processed('registration_payment_known');
+    if (late === 'restored') {
+      try { await deps.onRegistrationConfirmed?.(registrationId); } catch { /* as above */ }
+      return processed('registration_restored');
     }
   }
   return registrationResult(transition, action);

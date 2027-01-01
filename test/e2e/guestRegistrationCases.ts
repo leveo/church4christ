@@ -24,7 +24,7 @@ import { get, ORIGIN, post, send } from './helpers';
 
 const vars = env as unknown as Record<string, string>;
 const INVALID = 'That code is invalid or expired';
-const OFFICE = 'Your code was right, but this can’t be finished online. Please contact the church office.';
+const OFFICE = 'Your code was right, but this can’t be finished online. Please contact the church office before you try again.';
 const HINT = 'May be somebody you know';
 const MANAGE = /^\/en\/register\/manage\?new=1&campus=[a-z0-9-]+#t=[A-Za-z0-9_-]{43}$/;
 const tokenOf = (location: string) => location.split('#t=')[1];
@@ -194,16 +194,27 @@ async function withBrazilian(use: (db: AppDb) => Promise<void>) {
 
 /**
  * Stands in for Stripe: nothing leaves this computer. It answers like the Checkout API, gives the same session for the
- * same idempotency key, and sends the signed event of a paid session to the site.
+ * same idempotency key, leaves out metadata with an empty value, closes a page on request, and sends the signed event of a
+ * paid or expired session to the site. `lost`: it makes the page, but the answer does not arrive. `busy`: the same request is being answered.
  */
 function stubStripe() {
   const sessions: Array<Record<string, unknown> & { url: string; sent: Record<string, string> }> = [];
-  const state = { sessions, keys: [] as string[], answer: 'ok' as 'ok' | 'none' | 'refused', paid };
+  const state = { sessions, keys: [] as string[], answer: 'ok' as 'ok' | 'none' | 'lost' | 'busy' | 'refused', closed: [] as string[], paid, expired };
   const byKey = new Map<string, (typeof sessions)[number]>(); const bodies = new Map<string, string>();
   vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    const known = sessions.find((session) => String(url).startsWith(`https://api.stripe.com/v1/checkout/sessions/${String(session.id)}`));
+    if (known) {
+      if (state.answer === 'none') throw new TypeError('network');
+      if (String(url).endsWith('/expire')) {
+        if (known.status !== 'open') return Response.json({ error: { type: 'invalid_request_error', message: 'not open' } }, { status: 400 });
+        known.status = 'expired'; state.closed.push(String(known.id));
+      }
+      return Response.json(known);
+    }
     if (String(url) !== 'https://api.stripe.com/v1/checkout/sessions') throw new Error(`unexpected request to ${String(url)}`);
     const key = new Headers(init?.headers).get('idempotency-key')!; state.keys.push(key);
     if (state.answer === 'none') throw new TypeError('network');
+    if (state.answer === 'busy') return Response.json({ error: { type: 'idempotency_error', message: 'in progress' } }, { status: 409 });
     const text = String(init?.body); const earlier = bodies.get(key);
     if (earlier !== undefined && earlier !== text) return Response.json({ error: { type: 'idempotency_error', message: 'other parameters' } }, { status: 400 });
     if (state.answer === 'refused') return Response.json({ error: { type: 'invalid_request_error', message: 'refused' } }, { status: 400 });
@@ -215,16 +226,19 @@ function stubStripe() {
         .reduce((sum, name) => sum + Number(sent[name]) * Number(sent[name.replace('[quantity]', '[price_data][unit_amount]')]), 0);
       session = { id, url: `https://checkout.stripe.com/c/pay/${id}`, object: 'checkout.session', mode: 'payment', livemode: false, status: 'open',
         payment_status: 'unpaid', payment_intent: null, amount_total: total, currency: sent['line_items[0][price_data][currency]'], customer: null,
-        metadata: Object.fromEntries(Object.entries(sent).flatMap(([name, value]) => { const match = /^metadata\[(.+)\]$/.exec(name); return match ? [[match[1], value]] : []; })), sent };
+        metadata: Object.fromEntries(Object.entries(sent).flatMap(([name, value]) => { const match = /^metadata\[(.+)\]$/.exec(name); return match && value !== '' ? [[match[1], value]] : []; })), sent };
       byKey.set(key, session); bodies.set(key, text); sessions.push(session);
     }
+    if (state.answer === 'lost') throw new TypeError('network');
     return Response.json(session);
   });
-  async function paid(index: number) {
-    const { sent, ...session } = sessions[index]; const bytes = (text: string) => new TextEncoder().encode(text);
+  async function paid(index: number) { await event(index, 'checkout.session.completed', { status: 'complete', payment_status: 'paid', payment_intent: `pi_${String(sessions[index].id).slice(8)}` }); }
+  async function expired(index: number) { await event(index, 'checkout.session.expired', { status: 'expired', url: null }); }
+  async function event(index: number, type: string, change: Record<string, unknown>) {
+    Object.assign(sessions[index], change); const { sent, ...session } = sessions[index]; const bytes = (text: string) => new TextEncoder().encode(text);
     const at = Math.floor(Date.now() / 1000);
     const body = JSON.stringify({ id: `evt_${crypto.randomUUID().replaceAll('-', '')}`, object: 'event', api_version: '2024-06-20', created: at, livemode: false,
-      type: 'checkout.session.completed', data: { object: { ...session, status: 'complete', payment_status: 'paid', payment_intent: `pi_${String(session.id).slice(8)}`,
+      type, data: { object: { ...session,
         customer_details: { email: sent.customer_email } } } });
     const key = await crypto.subtle.importKey('raw', bytes(vars.STRIPE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const signature = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(`${at}.${body}`)))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -379,6 +393,15 @@ export function guestRegistrationCases(postgres: boolean) {
         expect(await visitor.enter(code)).toMatch(MANAGE);
         expect(await registrations(eventId)).toHaveLength(1);
       }
+    });
+
+    it.each(['a known', 'an unknown'])('takes the same code of %s guest again when the database could not answer', async (who) => {
+      const email = address('nodb'); if (who === 'a known') await staffAdds(email);
+      const eventId = await newEvent(); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
+      await run('ALTER TABLE identity_business_intents RENAME TO identity_business_intents_away');
+      try { expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting'); } finally { await run('ALTER TABLE identity_business_intents_away RENAME TO identity_business_intents'); }
+      expect(await visitor.page('/en/identity/continue?error=waiting')).not.toContain(INVALID);
+      expect(await visitor.enter(code)).toMatch(MANAGE);
     });
 
     it('accepts only the code of this registration, and keeps the limit on attempts', async () => {
@@ -541,17 +564,22 @@ export function guestRegistrationCases(postgres: boolean) {
       const correct = (name: string) => new RegExp(`-- ${name}\\s+([\\s\\S]*?)\`\`\``).exec(upgradeGuide)![1].split(';').map((part) => part.trim()).filter((part) => part && part !== 'BEGIN');
       const corrections = [...(postgres ? correct('correct-registration-payment-campus') : []), ...correct('correct-registration-campus')];
       const stored = () => Promise.all(['registrations', 'reg_attendees', 'reg_activity', 'reg_checkins'].map((table) => all(`SELECT * FROM ${table} ORDER BY 1, 2`)));
+      // The check of the guide: the sum of its numbers.
+      const checks = ['check-registration-campus', ...(postgres ? ['check-registration-payment-campus'] : [])].flatMap(correct);
+      const wrong = async () => { let sum = 0; for (const check of checks) for (const number of Object.values((await all<Record<string, unknown>>(check))[0])) sum += Number(number); return sum; };
+      expect(await wrong()).toBeGreaterThan(0);
       for (const statement of corrections) await run(statement);
-      expect(await all(elsewhere)).toEqual([]); expect(await kept()).toEqual(before);
+      expect(await all(elsewhere)).toEqual([]); expect(await kept()).toEqual(before); expect(await wrong()).toBe(0);
       // A second run changes nothing.
       const corrected = await stored(); for (const statement of corrections) await run(statement);
       expect(await stored()).toEqual(corrected);
-      // Stopped after any of its statements, the list still shows that it is not finished, and running all of it again finishes it.
+      // Stopped after any of its statements, the list and the check still show that it is not finished, and running all of it again finishes it.
       for (let done = 1; done < corrections.length; done++) {
         await asBefore();
         for (const statement of corrections.slice(0, done)) await run(statement);
-        expect(await all(elsewhere), `stopped after ${done}`).toHaveLength(1);
+        expect(await all(elsewhere), `stopped after ${done}`).toHaveLength(1); expect(await wrong(), `stopped after ${done}`).toBeGreaterThan(0);
         for (const statement of corrections) await run(statement);
+        expect(await wrong(), `repeated after ${done}`).toBe(0);
         expect(await stored(), `repeated after ${done}`).toEqual(corrected);
       }
       for (const table of ['reg_activity', 'reg_attendees']) {
@@ -1029,6 +1057,68 @@ export function guestRegistrationCases(postgres: boolean) {
           expect(stripe.sessions).toHaveLength(1); expect(await registrations(eventId)).toHaveLength(1);
         });
 
+        describe('a registration that staff cancel while the guest is on the page of Stripe', () => {
+          const paying = async (stripe: ReturnType<typeof stubStripe>, capacity = 1) => {
+            const email = address('paying'); await staffAdds(email); const eventId = await newEvent({ price: 1500, capacity }); const visitor = new Visitor();
+            expect(await visitor.enter(await codeOf(await visitor.begin(eventId, { email, family: capacity > 1 ? ['Kid One'] : undefined })))).toBe(stripe.sessions.at(-1)!.url);
+            const [{ id }] = await registrations(eventId);
+            const cancel = async () => (await post(`/admin/registration/${eventId}`, form([['action', 'cancel'], ['registration_id', String(id)]]), await superAdmin()));
+            return { email, eventId, id, cancel };
+          };
+          const page = async (path: string, as = superAdmin()) => (await get(path, await as)).text();
+          const notice = (html: string) => /<section[^>]*data-paid-no-place[\s\S]*?<\/section>/.exec(html)?.[0] ?? null;
+
+          it('closes the page first, and leaves the registration alone when it was paid or Stripe does not answer', async () => {
+            const stripe = stubStripe(); const one = await paying(stripe);
+            stripe.answer = 'none'; expect(await (await one.cancel()).text()).toContain('Stripe');
+            expect(await registrations(one.eventId)).toMatchObject([{ status: 'pending' }]);
+            stripe.answer = 'ok'; await one.cancel();
+            expect(stripe.closed).toEqual([stripe.sessions[0].id]); expect(await registrations(one.eventId)).toMatchObject([{ status: 'cancelled' }]);
+            const two = await paying(stripe); Object.assign(stripe.sessions[1], { status: 'complete', payment_status: 'paid' }); await two.cancel();
+            expect(await registrations(two.eventId)).toMatchObject([{ status: 'pending' }]);
+            await stripe.paid(1); await expect.poll(async () => (await registrations(two.eventId))[0].status, { timeout: 15_000 }).toBe('confirmed');
+          });
+
+          it('gets its place back with its people when the payment arrives all the same and the place is free', async () => {
+            const stripe = stubStripe(); const { email, eventId, cancel } = await paying(stripe, 2); await cancel();
+            expect(await registrations(eventId)).toMatchObject([{ status: 'cancelled' }]); await stripe.paid(0);
+            await expect.poll(async () => (await registrations(eventId))[0].status, { timeout: 15_000 }).toBe('confirmed');
+            expect(await all('SELECT a.status FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.event_id = ?1', eventId)).toEqual([{ status: 'active' }, { status: 'active' }]);
+            await expect.poll(async () => (await mails(email)).filter((kind) => kind === 'regConfirm'), { timeout: 15_000 }).toHaveLength(1);
+            expect(notice(await page(`/admin/registration/${eventId}`))).toBeNull();
+          });
+
+          it('is shown as paid without a place to registration staff and to finance staff when the place is taken, until somebody decides', async () => {
+            const stripe = stubStripe(); const { eventId, id, cancel } = await paying(stripe); await cancel();
+            const panel = () => page(`/admin/registration/${eventId}?reg=${id}`); expect(await panel()).not.toContain('value="refund"');
+            await run(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, submission_key, party_size) VALUES (?1, 'Quick Guest', 'quick@example.test', 'confirmed', 1500, 'usd', ?2, 1)`, eventId, crypto.randomUUID());
+            await stripe.paid(0); const places = [`/admin/registration/${eventId}`, '/admin/registration', '/admin/giving', '/admin/stripe-events'];
+            await expect.poll(async () => (await all<{ pi: string | null }>('SELECT stripe_payment_intent_id AS pi FROM registrations WHERE id = ?1', id))[0].pi, { timeout: 15_000 }).not.toBeNull();
+            expect((await registrations(eventId)).map((row) => row.status)).toEqual(['cancelled', 'confirmed']);
+            for (const place of places) { const shown = notice(await page(place)); expect(shown, place).toContain(`data-registration="${id}"`); expect(shown, place).toContain('Typed Name'); expect(shown, place).toContain('$15.00'); expect(shown, place).toContain(`href="/admin/registration/${eventId}?reg=${id}`); }
+            expect(await panel()).toContain('data-testid="paid-no-place"'); expect(await panel()).toContain('value="refund"');
+            // Finance staff who may not open registrations see it in the ledger, without a link.
+            await run("INSERT INTO people (id, display_name, email, role, finance) VALUES (9503, 'Finance Only', 'finance.only@example.test', 'member', 1) ON CONFLICT DO NOTHING");
+            const ledger = notice(await page('/admin/giving', session(9503, 'finance.only@example.test'))); expect(ledger).toContain(`data-registration="${id}"`); expect(ledger).not.toContain('href=');
+            await post(`/admin/registration/${eventId}`, form([['action', 'settle_payment'], ['registration_id', String(id)]]), await superAdmin());
+            for (const place of places) expect(notice(await page(place)) ?? '', place).not.toContain(`data-registration="${id}"`);
+          });
+        });
+
+        it.each(['expires', 'is refused'])('gives the place to the waiting list and tells the person when the payment page %s', async (what) => {
+          const stripe = stubStripe(); const eventId = await newEvent({ capacity: 1, waitlist: true }); const email = address('leaves'); const waits = address('waits'); await staffAdds(email);
+          for (const [id, label, price] of [[eventId * 10, 'Paid', 1500], [eventId * 10 + 1, 'Free', 0]] as const) {
+            await run('INSERT INTO reg_ticket_types (id, event_id, price_cents, sort, active) VALUES (?1, ?2, ?3, 0, 1)', id, eventId, price); await run("INSERT INTO reg_ticket_type_i18n (ticket_type_id, locale, label) VALUES (?1, 'en', ?2)", id, label);
+          }
+          const first = new Visitor(); const code = await codeOf(await first.begin(eventId, { email, ticket: eventId * 10 }));
+          stripe.answer = what === 'expires' ? 'ok' : 'none'; await first.enter(code);
+          await withDb((db) => createRegistration(db, { eventId, personId: null, name: 'Wanda Waits', email: waits, status: 'confirmed', amountCents: 0, currency: 'usd', answers: [], attendees: [{ name: 'Wanda Waits', ticketTypeId: eventId * 10 + 1 }], submissionKey: crypto.randomUUID() }));
+          const status = async () => Object.fromEntries((await registrations(eventId)).map((row) => [row.email, row.status])); expect(await status()).toEqual({ [email]: 'pending', [waits]: 'waitlist' });
+          if (what === 'expires') await stripe.expired(0); else { stripe.answer = 'refused'; expect(await first.enter(code)).toBe('/en/identity/continue?error=office'); }
+          await expect.poll(status, { timeout: 15_000 }).toEqual({ [email]: 'cancelled', [waits]: 'confirmed' });
+          await expect.poll(async () => (await mails(waits)).filter((kind) => kind === 'regPromoted'), { timeout: 15_000 }).toHaveLength(1);
+        });
+
         it('finishes a registration of another campus that an earlier version stored under the main campus and did not finish', async () => {
           await northCampus(); const email = address('interrupted'); const stripe = stubStripe(); stripe.answer = 'none';
           const eventId = await newEvent({ price: 1500, campus: 7, capacity: 1 }); const visitor = new Visitor(); const intentId = await visitor.begin(eventId, { email, campus: 'north' }); const code = await codeOf(intentId);
@@ -1083,7 +1173,8 @@ export function guestRegistrationCases(postgres: boolean) {
           // Stripe's page says it before the donor pays, and the page after the payment says it again.
           const { sent } = stripe.sessions[0];
           expect(sent['custom_text[submit][message]']).toContain(NOTE);
-          expect(sent).toMatchObject({ customer_email: email, 'payment_intent_data[receipt_email]': email, 'metadata[person_id]': '', 'metadata[fund_id]': String(fundId), 'metadata[campus_id]': '1' });
+          expect(sent).toMatchObject({ customer_email: email, 'payment_intent_data[receipt_email]': email, 'metadata[fund_id]': String(fundId), 'metadata[campus_id]': '1' });
+          expect(Object.keys(sent).filter((name) => name.includes('[person_id]'))).toEqual([]);
           const thanks = await visitor.page(sent.success_url.replace(ORIGIN, ''));
           expect(thanks).toContain(NOTE); expect(thanks).not.toContain('under My giving');
 
@@ -1129,13 +1220,21 @@ export function guestRegistrationCases(postgres: boolean) {
           expect(stripe.sessions).toHaveLength(1); expect(new Set(stripe.keys).size).toBe(1);
         });
 
-        it('asks the donor to try again, not to start over, when the fund got another name between two tries', async () => {
-          const email = address('giftname'); await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
-          const one = new Visitor(); const { code } = await give(one, fundId, email); const two = new Visitor(one);
-          expect(await one.enter(code)).toBe(stripe.sessions[0].url);
-          await run("UPDATE fund_i18n SET name = 'Renamed' WHERE fund_id = ?1", fundId);
-          expect(await two.enter(code)).toBe('/en/identity/continue?error=waiting');
+        it.each(['a known', 'an unknown'])('asks %s donor to contact the office when the answer of Stripe was lost and the fund got another name', async (who) => {
+          const email = address('giftname'); if (who === 'a known') await staffAdds(email); const stripe = stubStripe(); const fundId = await fund(7800 + ++serial);
+          const visitor = new Visitor(); const { code } = await give(visitor, fundId, email);
+          stripe.answer = 'lost'; expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting');
+          stripe.answer = 'ok'; await run("UPDATE fund_i18n SET name = 'Renamed' WHERE fund_id = ?1", fundId);
+          expect(await visitor.enter(code)).toBe('/en/identity/continue?error=office');
+          const page = await visitor.page('/en/identity/continue?error=office'); expect(page).toContain(OFFICE); expect(page).not.toContain('name="code"');
+          // There is only the first page, so the donor cannot pay twice.
           expect(stripe.sessions).toHaveLength(1);
+        });
+
+        it('finishes with the same code when only the answer of Stripe was lost', async () => {
+          const email = address('giftlost'); await staffAdds(email); const stripe = stubStripe(); const visitor = new Visitor(); const { code } = await give(visitor, await fund(7800 + ++serial), email);
+          for (const answer of ['lost', 'busy'] as const) { stripe.answer = answer; expect(await visitor.enter(code)).toBe('/en/identity/continue?error=waiting'); }
+          stripe.answer = 'ok'; expect(await visitor.enter(code)).toBe(stripe.sessions[0].url); expect(stripe.sessions).toHaveLength(1);
         });
 
         it('writes the note in the language of the donor, also in a process that has not loaded it yet', async () => {

@@ -10,6 +10,7 @@ import {
 } from './regDb';
 import {
   createRegistrationCheckoutFromParams,
+  expireCheckoutSession,
   requireRegistrationCheckoutSession,
   retrieveCheckoutSession,
   stripeConfiguredMode,
@@ -28,6 +29,8 @@ import {
   scheduleClaimedRegistrationCheckoutRequest,
   type RegistrationCheckoutRecoveryClaim,
 } from './stripeCheckoutRequests';
+import { closeRegistrationPayment } from './regPaymentClose';
+import { mailPromoted } from './regPromoted';
 import { sanitizeStripeDiagnostic } from './stripeWebhookInbox';
 
 const CHECKPOINT_MINUTES = [45, 90, 180, 480, 960, 1425] as const;
@@ -43,6 +46,7 @@ export interface StripeCheckoutRecoveryDeps {
   now?: () => Date;
   createCheckout?: typeof createRegistrationCheckoutFromParams;
   retrieveCheckout?: typeof retrieveCheckoutSession;
+  expireCheckout?: typeof expireCheckoutSession;
   limit?: number;
 }
 
@@ -170,6 +174,7 @@ async function applySession(
   if (!(await registrationCheckoutClaimIsCurrent(db, claimRow))) {
     return { requestId: claimRow.requestId, state: 'not_claimed' };
   }
+  let promoted: number[] = [];
   const applied = await applyClaimedRegistrationCheckoutSession(db, {
     requestId: claimRow.requestId,
     registrationId: claimRow.registrationId,
@@ -186,8 +191,9 @@ async function applySession(
       : null,
     actorId,
     updatedAt: toDbTime(addMs(now, 2)),
-  });
+  }, (ids) => { promoted = ids; });
   if (!applied) return { requestId: claimRow.requestId, state: 'not_claimed' };
+  await mailPromoted(env, db, promoted);
   return {
     requestId: claimRow.requestId,
     state: action === 'confirm'
@@ -362,7 +368,7 @@ export async function cancelPendingCheckoutRequest(
   requestIdValue: string,
   actorId: number,
   confirmation: string,
-): Promise<{ state: 'applied' | 'not_claimed' | 'confirmation_required' }> {
+): Promise<{ state: 'applied' | 'not_claimed' | 'confirmation_required' | 'payment_made' | 'payment_unreachable' }> {
   const requestId = parseCheckoutRequestId(requestIdValue);
   if (!Number.isSafeInteger(actorId) || actorId <= 0) throw new Error('checkout_actor_invalid');
   const opened = (deps.openDb ?? openDb)(deps.env);
@@ -381,9 +387,16 @@ export async function cancelPendingCheckoutRequest(
     if (confirmation !== `cancel-registration-${identity.registration_id}`) {
       return { state: 'confirmation_required' };
     }
+    const closed = await closeRegistrationPayment(deps.env, opened.db, identity.registration_id, deps);
+    if (closed !== 'closed') return { state: closed };
     const now = (deps.now ?? (() => new Date()))();
     const claimed = await claim(opened.db, requestId, now, true, actorId, false, true);
-    if (!claimed) return { state: 'not_claimed' };
+    if (!claimed) {
+      // Stripe's message that the page was closed can come first and cancel the registration.
+      const current = await opened.db.prepare(`SELECT status FROM registrations WHERE id=?1`).bind(identity.registration_id).first<{ status: string }>();
+      return { state: current?.status === 'cancelled' ? 'applied' : 'not_claimed' };
+    }
+    let promoted: number[] = [];
     const applied = await cancelClaimedRegistrationCheckoutRequest(opened.db, {
       requestId,
       registrationId: claimed.registrationId,
@@ -391,7 +404,8 @@ export async function cancelPendingCheckoutRequest(
       claimVersion: claimed.claimVersion,
       actorId,
       updatedAt: toDbTime(addMs(now, 2)),
-    });
+    }, (ids) => { promoted = ids; });
+    await mailPromoted(deps.env, opened.db, promoted);
     return { state: applied ? 'applied' : 'not_claimed' };
   } finally {
     await opened.end();

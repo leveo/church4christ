@@ -10,6 +10,9 @@ import FinanceSurface from '../../../components/finance/FinanceSurface.astro';
 import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import FinanceHeader from '../../../components/finance/FinanceHeader.astro';
 import { financeCopy } from '../../../i18n/designFinance';
+import PaidNoPlace from '../../../components/regAdmin/PaidNoPlace.astro';
+import { hasRegistrationArea } from '../../../lib/regAccess';
+import { listPaidNoPlace } from '../../../lib/regLatePayment';
 import { t } from '../../../lib/i18n';
 import { parseManualGiftForm } from '../../../lib/validate';
 import { listFunds, listFundsAdmin } from '../../../lib/fundDb';
@@ -109,6 +112,8 @@ const [allFunds, activeFunds, people, gifts, totals, monthTotals, ytdTotals, mis
   target.db !== null && target.db !== db ? listFunds(target.db, lang, { activeOnly: true }) : null,
   target.db !== null && target.db !== db ? listPeople(target.db, {}) : null,
 ]);
+// Registrations that were paid after they had been cancelled: not gifts, but money that somebody has to decide about.
+const unplaced = await listPaidNoPlace(db, lang);
 // "May be somebody you know", only for staff who may open People.
 const known = mayKnowPeople(user)
   ? await knownDonors(Astro.locals.rawDb, gifts.filter((gift) => gift.person_id === null && gift.donor_email).map((gift) => gift.id), Astro.locals.campusMode === 'all')
@@ -166,6 +171,7 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
       {t(lang, 'admin.giving.misplacedNotice', { count: misplaced.length })} <a class="underline" href="/admin/giving/reconcile#gift-campus">{t(lang, 'admin.giving.misplacedLink')}</a>
     </p>
   )}
+  <PaidNoPlace rows={unplaced} lang={lang} linked={Astro.locals.modules.has('registration') && hasRegistrationArea(user)} />
   {recorded && <p class={`mt-4 ${noticeOk}`} role="status">{t(lang, 'admin.giving.recorded')}</p>}
   <p class="finance-scope">{mode === 'live' ? t(lang, 'admin.giving.modeLive') : mode === 'test' ? t(lang, 'admin.giving.modeTest') : t(lang, 'admin.giving.stripeNotConfigured')}</p>
   <dl class="finance-summary">

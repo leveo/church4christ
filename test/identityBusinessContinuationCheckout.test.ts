@@ -40,7 +40,7 @@ describe('paid registration continuation checkout saga', () => {
       attachRequest: vi.fn(), cancelRequest: cancel, continueRequest: vi.fn(),
     });
     expect(result).toEqual({ kind: 'expired' });
-    expect(cancel).toHaveBeenCalledWith(db, resolution.requestId, resolution.registrationId);
+    expect(cancel).toHaveBeenCalledWith(db, resolution.requestId, resolution.registrationId, expect.any(Function));
   });
 
   it('converges an attach race without creating a second Stripe session', async () => {

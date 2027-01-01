@@ -714,9 +714,6 @@ export interface RegistrationInsertInput {
   answers: Array<[number, string]>;
   /** Extra conditions for the guest continuation: open at `now`, the party within the event's limit, free, same currency. */
   guard?: { now: string; currency: string };
-  /** For the unscoped database: the new rows get the campus of the event, and the limits still count every registration of
-   *  the event, also one that is stored under another campus. A scoped database does not need this. */
-  inEventCampus?: true;
   /** Staff-created (the back office's manual add): the status is stored as given (never 'review', never a
    *  waitlist fallback), `payment_method` is recorded, the ticket prices need not add up to the amount
    *  (offline payments are entered by hand), and `overCapacity` skips the seat and ticket limits (the caller
@@ -801,16 +798,14 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
                      THEN CASE WHEN CAST(?5 AS TEXT) = 'confirmed' AND e.requires_approval = 1 THEN 'review' ELSE CAST(?5 AS TEXT) END
                      ELSE 'waitlist' END`;
 
-  const campusColumn = input.inEventCampus ? 'campus_id, ' : '';
-  const campusOf = (row: string): string => (input.inEventCampus ? `${row}.campus_id, ` : '');
   const stmts: AppStatement[] = [
     db.prepare(EVENT_LOCK_AND_NUMBER_SQL).bind(input.eventId),
     db
       .prepare(
         `INSERT INTO registrations
-           (${idColumn}${campusColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
+           (${idColumn}campus_id, event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
             locale, phone, manage_token_hash, payment_method)
-         SELECT ${idValue}${campusOf('e')}e.id, CAST(?2 AS INTEGER), CAST(?3 AS TEXT), CAST(?4 AS TEXT),
+         SELECT ${idValue}e.campus_id, e.id, CAST(?2 AS INTEGER), CAST(?3 AS TEXT), CAST(?4 AS TEXT),
                 ${statusExpr},
                 CAST(?6 AS INTEGER), CAST(?7 AS TEXT), CAST(?8 AS TEXT), ${confirmationNoSql('e')}, CAST(?9 AS INTEGER),
                 CAST(?11 AS TEXT), CAST(?12 AS TEXT), CAST(?13 AS TEXT), ${paymentMethod}
@@ -832,8 +827,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     stmts.push(
       db
         .prepare(
-          `INSERT INTO reg_attendees (${campusColumn}registration_id, sort, name, person_id, ticket_type_id)
-           SELECT ${campusOf('r')}r.id, CAST(?3 AS INTEGER), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER) FROM registrations r
+          `INSERT INTO reg_attendees (campus_id, registration_id, sort, name, person_id, ticket_type_id)
+           SELECT r.campus_id, r.id, CAST(?3 AS INTEGER), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER) FROM registrations r
            WHERE r.event_id = ?1 AND r.submission_key = ?2
              AND NOT EXISTS (SELECT 1 FROM reg_attendees a WHERE a.registration_id = r.id AND a.sort = CAST(?3 AS INTEGER))`,
         )
@@ -844,8 +839,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     stmts.push(
       db
         .prepare(
-          `INSERT INTO reg_answers (${campusColumn}registration_id, question_id, value)
-           SELECT ${campusOf('r')}r.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM registrations r
+          `INSERT INTO reg_answers (campus_id, registration_id, question_id, value)
+           SELECT r.campus_id, r.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM registrations r
            WHERE r.event_id = ?1 AND r.submission_key = ?2
            ON CONFLICT DO NOTHING`,
         )
@@ -857,8 +852,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
       stmts.push(
         db
           .prepare(
-            `INSERT INTO reg_attendee_answers (${campusColumn}attendee_id, question_id, value)
-             SELECT ${campusOf('a')}a.id, CAST(?4 AS INTEGER), ${storedAnswerSql('?5')}
+            `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+             SELECT a.campus_id, a.id, CAST(?4 AS INTEGER), ${storedAnswerSql('?5')}
              FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id
              WHERE r.event_id = ?1 AND r.submission_key = ?2 AND a.sort = CAST(?3 AS INTEGER)
              ON CONFLICT DO NOTHING`,
@@ -1084,6 +1079,32 @@ export async function cancelBySession(db: AppDb, sessionId: string): Promise<boo
   return r.meta.changes > 0;
 }
 
+/**
+ * What belongs to the end of a payment that was never made: the people are cancelled too, they leave their rooms and groups, and
+ * the places go to the waitlist. `lock` goes before the change of the status and `statements` after it, in the same batch.
+ * `promoted` reads from the results of that batch who moved up; the caller tells them (mailPromoted), and the daily sweep
+ * tells those who were missed (see waitlistPromotion).
+ */
+export async function cancelledCheckoutRelease(db: AppDb, registrationId: number): Promise<{ lock: AppStatement[] } & WaitlistPromotion> {
+  const reg = await db.prepare(`SELECT event_id FROM registrations WHERE id = ?1`).bind(registrationId).first<{ event_id: number }>();
+  if (!reg) return { lock: [], statements: [], promoted: () => [] };
+  const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = await waitlistPromotion(db, reg.event_id);
+  return {
+    lock: [db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(reg.event_id)],
+    statements: [
+      db.prepare(
+        `UPDATE reg_attendees SET status = 'cancelled', updated_at = datetime('now')
+         WHERE registration_id = ?1 AND status = 'active'
+           AND EXISTS (SELECT 1 FROM registrations r WHERE r.id = ?1 AND r.status = 'cancelled')`,
+      ).bind(registrationId),
+      ...(release ? releaseLogisticsStatements(db, registrationId, null) : []),
+      ...promotion.statements,
+    ],
+    promoted: promotion.promoted,
+  };
+}
+
 export type RegistrationCheckoutAction = 'confirm' | 'cancel' | 'attach_waiting' | 'attach_open';
 export type RegistrationCheckoutTransition = 'applied' | 'converged' | 'deferred' | 'mismatch';
 
@@ -1104,36 +1125,27 @@ export async function applyRegistrationCheckoutSession(
     action: RegistrationCheckoutAction;
   },
   checkpoint?: () => Promise<void>,
+  onPromoted?: (ids: number[]) => void,
 ): Promise<RegistrationCheckoutTransition> {
   const terminalStatus = input.action === 'confirm'
     ? 'confirmed'
     : input.action === 'cancel'
       ? 'cancelled'
       : 'pending';
+  const release = input.action === 'cancel' ? await cancelledCheckoutRelease(db, input.registrationId) : null;
   await checkpoint?.();
-  const result = await db
+  const change = db
     .prepare(
       `UPDATE registrations
        SET status = ?1,
            stripe_checkout_session_id = ?2,
            payment_method = 'stripe',
            stripe_payment_intent_id = CASE WHEN ?1 = 'confirmed' THEN ?3 ELSE stripe_payment_intent_id END,
+           cancelled_at = CASE WHEN ?1 = 'cancelled' THEN datetime('now') ELSE cancelled_at END,
            version = version + 1,
            updated_at = datetime('now')
        WHERE id = ?4
-         AND (
-           status = 'pending'
-           OR (
-             ?1 = 'confirmed' AND status = 'cancelled'
-             AND EXISTS (
-               SELECT 1 FROM church_private.stripe_checkout_requests manual_q
-               WHERE manual_q.request_id = CAST(?7 AS TEXT)
-                 AND manual_q.registration_id = ?4
-                 AND manual_q.state = 'resolved'
-                 AND manual_q.last_error = 'manual_cancel'
-             )
-           )
-         )
+         AND status = 'pending'
          AND amount_cents = ?5
          AND currency = ?6
          AND (stripe_checkout_session_id IS NULL OR stripe_checkout_session_id = ?2)
@@ -1156,8 +1168,10 @@ export async function applyRegistrationCheckoutSession(
       input.amountCents,
       input.currency,
       input.requestId,
-    )
-    .run();
+    );
+  const released = release ? await db.batch([...release.lock, change, ...release.statements]) : null;
+  const result = released ? released[release!.lock.length] : await change.run();
+  if (released) onPromoted?.(release!.promoted(released));
 
   let transition: RegistrationCheckoutTransition;
   if (result.meta.changes > 0) {
@@ -1247,6 +1261,7 @@ export async function applyClaimedRegistrationCheckoutSession(
     actorId: number | null;
     updatedAt: string;
   },
+  onPromoted?: (ids: number[]) => void,
 ): Promise<boolean> {
   const terminal = input.action === 'confirm' || input.action === 'cancel';
   const status = input.action === 'confirm'
@@ -1255,11 +1270,14 @@ export async function applyClaimedRegistrationCheckoutSession(
       ? 'cancelled'
       : 'pending';
   const state = terminal ? 'resolved' : 'attached';
+  const release = input.action === 'cancel' ? await cancelledCheckoutRelease(db, input.registrationId) : { lock: [], statements: [], promoted: () => [] };
   try {
-    await db.batch([
+    const results = await db.batch([
+      ...release.lock,
       db.prepare(
         `UPDATE registrations r
          SET status=?1,stripe_checkout_session_id=?2,payment_method='stripe',
+             cancelled_at=CASE WHEN ?1='cancelled' THEN datetime('now') ELSE cancelled_at END,
              stripe_payment_intent_id=CASE WHEN ?1='confirmed' THEN ?3 ELSE stripe_payment_intent_id END,
              version=version+1,updated_at=datetime('now')
          WHERE r.id=?4 AND r.status='pending' AND r.amount_cents=?5 AND r.currency=?6
@@ -1322,7 +1340,9 @@ export async function applyClaimedRegistrationCheckoutSession(
         input.updatedAt,
         terminal ? 1 : 0,
       ),
+      ...release.statements,
     ]);
+    onPromoted?.(release.promoted(results));
     return true;
   } catch (error) {
     if (error && typeof error === 'object' && (error as { code?: unknown }).code === '22012') return false;
@@ -1419,11 +1439,14 @@ export async function cancelClaimedRegistrationCheckoutRequest(
     actorId: number;
     updatedAt: string;
   },
+  onPromoted?: (ids: number[]) => void,
 ): Promise<boolean> {
+  const release = await cancelledCheckoutRelease(db, input.registrationId);
   try {
-    await db.batch([
+    const results = await db.batch([
+      ...release.lock,
       db.prepare(
-        `UPDATE registrations r SET status='cancelled',version=version+1,updated_at=datetime('now')
+        `UPDATE registrations r SET status='cancelled',cancelled_at=datetime('now'),version=version+1,updated_at=datetime('now')
          WHERE r.id=?1 AND r.status='pending'
            AND EXISTS (
              SELECT 1 FROM church_private.stripe_checkout_requests q
@@ -1455,7 +1478,9 @@ export async function cancelClaimedRegistrationCheckoutRequest(
              AND q.last_action_by=?3 AND q.last_error='manual_cancel' AND q.updated_at=?4
          ) THEN 1 ELSE 0 END AS manual_cancel_guard`,
       ).bind(input.registrationId, input.requestId, input.actorId, input.updatedAt),
+      ...release.statements,
     ]);
+    onPromoted?.(release.promoted(results));
     return true;
   } catch (error) {
     if (error && typeof error === 'object' && (error as { code?: unknown }).code === '22012') return false;

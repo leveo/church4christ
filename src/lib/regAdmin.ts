@@ -130,6 +130,8 @@ export interface RegistrationAdminDetail {
   adminNote: string | null;
   paymentMethod: 'stripe' | 'offline' | 'comp' | null;
   refundedCents: number;
+  /** Stripe's number of the payment is stored, so it can be refunded here. */
+  hasStripePayment: boolean;
   decidedAt: string | null;
   decidedBy: { personId: number; name: string } | null;
   confirmationSentAt: string | null;
@@ -149,13 +151,13 @@ export async function getRegistrationAdmin(db: AppDb, id: number, locale: Locale
   const row = await db
     .prepare(
       `SELECT r.version AS version, r.admin_note AS admin_note, r.payment_method AS payment_method, r.refunded_cents AS refunded_cents,
-              r.decided_at AS decided_at, r.decided_by AS decided_by, d.display_name AS decided_name,
+              CASE WHEN r.stripe_payment_intent_id IS NULL THEN 0 ELSE 1 END AS has_payment, r.decided_at AS decided_at, r.decided_by AS decided_by, d.display_name AS decided_name,
               r.confirmation_sent_at AS confirmation_sent_at, r.reminder_sent_at AS reminder_sent_at
        FROM registrations r LEFT JOIN people d ON d.id = r.decided_by WHERE r.id = ?1`,
     )
     .bind(id)
     .first<{
-      version: number; admin_note: string | null; payment_method: 'stripe' | 'offline' | 'comp' | null; refunded_cents: number;
+      version: number; admin_note: string | null; payment_method: 'stripe' | 'offline' | 'comp' | null; refunded_cents: number; has_payment: number;
       decided_at: string | null; decided_by: number | null; decided_name: string | null;
       confirmation_sent_at: string | null; reminder_sent_at: string | null;
     }>();
@@ -183,6 +185,7 @@ export async function getRegistrationAdmin(db: AppDb, id: number, locale: Locale
     adminNote: row.admin_note,
     paymentMethod: row.payment_method,
     refundedCents: row.refunded_cents,
+    hasStripePayment: Number(row.has_payment) === 1,
     decidedAt: row.decided_at,
     decidedBy: row.decided_by === null ? null : { personId: row.decided_by, name: row.decided_name ?? '' },
     confirmationSentAt: row.confirmation_sent_at,
@@ -558,8 +561,8 @@ export async function adminUpdateRegistration(
           stmts.push(
             db
               .prepare(
-                `INSERT INTO reg_attendee_answers (attendee_id, question_id, value)
-                 SELECT a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
+                `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+                 SELECT a.campus_id, a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
                  WHERE a.id = ?1 AND a.registration_id = ?2 AND a.status = 'active' AND ${held}
                  ON CONFLICT DO NOTHING`,
               )
@@ -574,8 +577,8 @@ export async function adminUpdateRegistration(
         stmts.push(
           db
             .prepare(
-              `INSERT INTO reg_answers (registration_id, question_id, value)
-               SELECT r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND ${held}
+              `INSERT INTO reg_answers (campus_id, registration_id, question_id, value)
+               SELECT r.campus_id, r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND ${held}
                ON CONFLICT DO NOTHING`,
             )
             .bind(registrationId, questionId, value),
@@ -697,13 +700,16 @@ export async function adminRemovePerson(
   db: AppDb,
   registrationId: number,
   input: { version: number; attendeeId: number },
-  opts: { actor: number | null },
+  opts: { actor: number | null; paymentClosed?: boolean },
 ): Promise<(OkVersion & ReleaseResult) | OpFailure> {
   if (badVersion(input.version)) return { ok: false, code: 'invalid', errors: [{ path: 'version', code: 'invalid' }] };
   const reg = await loadReg(db, registrationId);
   if (!reg || reg.is_template === 1) return { ok: false, code: 'not_found' };
   if (closed(reg.status)) return { ok: false, code: 'not_editable' };
-  if (!activeOf(await loadAttendees(db, registrationId)).some((a) => a.id === input.attendeeId)) return { ok: false, code: 'not_found' };
+  const active = activeOf(await loadAttendees(db, registrationId));
+  if (!active.some((a) => a.id === input.attendeeId)) return { ok: false, code: 'not_found' };
+  // While the payment is open the amount covers everybody: only the whole registration can go.
+  if (reg.status === 'pending' && (active.length > 1 || !opts.paymentClosed)) return { ok: false, code: 'payment_open' };
 
   const activeCount = `(SELECT COUNT(*) FROM reg_attendees ca WHERE ca.registration_id = ?1 AND ca.status = 'active')`;
   const release = await logisticsReleaseNeeded(db, registrationId);
@@ -729,16 +735,18 @@ export async function adminRemovePerson(
   return { ok: true, version: input.version + 1, registrationCancelled, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
-/** Cancel a whole registration (and every person on it). Freed seats go to the waitlist. Refunds are separate. */
+/** Cancel a whole registration (and every person on it). Freed seats go to the waitlist. Refunds are separate. One that
+ *  waits for its payment is refused unless the caller has closed the payment page (`paymentClosed`, regPaymentClose.ts). */
 export async function adminCancelRegistration(
   db: AppDb,
   registrationId: number,
   input: { version?: number },
-  opts: { actor: number | null },
+  opts: { actor: number | null; paymentClosed?: boolean },
 ): Promise<(OkVersion & ReleaseResult) | OpFailure> {
   const reg = await loadReg(db, registrationId);
   if (!reg || reg.is_template === 1) return { ok: false, code: 'not_found' };
   if (reg.status === 'cancelled') return { ok: false, code: 'not_editable' };
+  if (reg.status === 'pending' && !opts.paymentClosed) return { ok: false, code: 'payment_open' };
   if (input.version !== undefined && badVersion(input.version)) return { ok: false, code: 'invalid', errors: [{ path: 'version', code: 'invalid' }] };
   const expected = input.version ?? reg.version;
   const release = await logisticsReleaseNeeded(db, registrationId);

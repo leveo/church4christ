@@ -1735,9 +1735,35 @@ WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = registrati
 
 On PostgreSQL, finish with `COMMIT;`.
 
-Run the query above again: it returns nothing. Then select the campus of the event and open its list. Private links in emails from
-before the upgrade name the main campus, and no longer open after the correction. Send these people a new one with **Resend confirmation** in the
-detail panel of the registration.
+Then check the result (D1 and PostgreSQL). This query only reads, and counts what is still in another campus:
+
+```sql
+-- check-registration-campus
+SELECT
+  (SELECT COUNT(*) FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.campus_id <> e.campus_id) AS registrations,
+  (SELECT COUNT(*) FROM reg_attendees x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS people,
+  (SELECT COUNT(*) FROM reg_answers x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS answers,
+  (SELECT COUNT(*) FROM reg_activity x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS history,
+  (SELECT COUNT(*) FROM reg_outbox x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS emails,
+  (SELECT COUNT(*) FROM reg_attendee_answers x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS answers_of_people,
+  (SELECT COUNT(*) FROM reg_attendee_tags x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS tags,
+  (SELECT COUNT(*) FROM reg_checkins x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS checkins,
+  (SELECT COUNT(*) FROM reg_group_members x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS group_places,
+  (SELECT COUNT(*) FROM reg_table_seats x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS table_places,
+  (SELECT COUNT(*) FROM reg_room_assignments x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS rooms;
+```
+
+On PostgreSQL, also check the payment requests:
+
+```sql
+-- check-registration-payment-campus
+SELECT COUNT(*) AS payment_requests FROM church_private.stripe_checkout_requests q JOIN registrations r ON r.id = q.registration_id WHERE q.campus_id <> r.campus_id;
+```
+
+**If a number is not 0, run the whole correction again.** When every number is 0, select the campus of the event and open its list.
+
+Private links and the images of QR codes in emails from before the upgrade name the main campus, and no longer open after the correction.
+**Resend confirmation** in the detail panel of the registration sends these people an email with a new link and a new QR code.
 
 ### Newcomer cards
 

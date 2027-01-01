@@ -28,6 +28,7 @@ import { formLocale } from '../../../lib/localeSettings';
 import type { Locale } from '../../../lib/locales';
 import { canTakePayments } from '../../../lib/backendCapabilities';
 import { continuationPayloadDigest, signedInExistingIdentitySourceContext, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
+import { mailPromoted } from '../../../lib/regPromoted';
 import { classifyRegistrationCheckoutFailure } from '../../../lib/registrationCheckoutFailure';
 import { sendConfirmation, type RegNotifyEnv } from '../../../lib/regNotify';
 import { readFormData } from '../../../lib/http';
@@ -124,7 +125,9 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
       } catch (error) {
         if (classifyRegistrationCheckoutFailure(error) === 'cancel') {
           try {
-            const cancelled = await deps.cancelRequest(locals.db, resolution.requestId, resolution.registrationId);
+            let promoted: number[] = [];
+            const cancelled = await deps.cancelRequest(locals.db, resolution.requestId, resolution.registrationId, (ids) => { promoted = ids; });
+            await mailPromoted(deps.stripeEnv, locals.db, promoted);
             if (!cancelled) return backWaiting(locale, eventId, requestId);
           } catch {
             // A failed compensating write remains pending for the recovery service.

@@ -2,6 +2,7 @@ import type { DbEnv } from './dbProvider';
 import { openDb } from './dbProvider';
 import { canTakePayments } from './backendCapabilities';
 import { handleStripeEvent } from './givingWebhook';
+import { mailPromoted } from './regPromoted';
 import { stripeConfiguredMode, type StripeEnv } from './stripe';
 import {
   STRIPE_ATTEMPT_MS,
@@ -75,6 +76,7 @@ export async function processStripeWebhookEvent(
       env: deps.env,
       fetcher: deps.fetcher,
       checkpoint,
+      onWaitlistPromoted: (ids) => mailPromoted(deps.env, opened!.db, ids),
       // A paid registration's confirmation (with a fresh manage link). Imported lazily so
       // the mail runtime loads only when a registration is actually confirmed.
       onRegistrationConfirmed: async (registrationId) => {
