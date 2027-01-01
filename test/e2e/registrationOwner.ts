@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { MODULE_KEYS } from '../../src/lib/modules';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
+import { ownAddress } from '../support/addressOwner';
 import { get, ORIGIN, post, send } from './helpers';
 
 const secret = (env as unknown as { SESSION_SECRET: string }).SESSION_SECRET;
@@ -88,6 +89,7 @@ export function registrationOwner() {
       await run('UPDATE reg_events SET capacity = 20 WHERE id = 920');
       for (const [person, email] of [[5, 'mark.liu@example.com'], [3, 'sarah.johnson@example.com'], [4, 'grace.lin@example.com']] as const) {
         await run('UPDATE people SET email = ?2, calendar_token = ?3 WHERE id = ?1', person, email, FEEDS.get(person) ?? null);
+        await ownAddress(db, person, email, '2020-01-01 00:00:00', 'legacy_unique');
       }
 
       // The owner signs up with two children through the public form.
@@ -160,12 +162,43 @@ export function registrationOwner() {
       expect(await row()).toMatchObject({ status: 'cancelled' });
     });
 
-    it('still finds a registration without a person by the address of the account', async () => {
+    it('finds a registration without a person for the account that held its address at that time', async () => {
       await run(`UPDATE registrations SET person_id = NULL, email = 'Grace.Lin@Example.com' WHERE id = ?1`, id);
       await expectOwner(sameAddress);
       await expectNothing(owner);
       expect(await feed(4)).toContain('Neighbors Potluck Night');
       expect(await feed(3)).not.toContain('Neighbors Potluck Night');
+      expect(await text('/en/my/events', sameAddress)).toContain('The church office can send you the link again.');
+    });
+
+    it('does not pass a registration without a person on with its address', async () => {
+      await run(`UPDATE registrations SET person_id = NULL, created_at = '2026-01-10 10:00:00' WHERE id = ?1`, id);
+      await run(`UPDATE people SET email = 'sarah.new@example.com' WHERE id = 3`);
+      await run(`UPDATE people SET email = 'sarah.johnson@example.com' WHERE id = 5`);
+      await ownAddress(db, 5, 'sarah.johnson@example.com', '2026-02-01 00:00:00');
+      await expectNothing(await cookie(5, 'sarah.johnson@example.com'));
+      await expectNothing(await cookie(3, 'sarah.new@example.com'));
+      // One that was made afterwards is theirs.
+      await run(`UPDATE registrations SET created_at = '2026-02-02 10:00:00' WHERE id = ?1`, id);
+      await expectOwner(await cookie(5, 'sarah.johnson@example.com'));
+    });
+
+    it('takes the safe side for accounts from older versions', async () => {
+      await run(`UPDATE registrations SET person_id = NULL, email = 'grace.lin@example.com', created_at = '2026-08-01 10:00:00' WHERE id = ?1`, id);
+      // The upgrade wrote its own time: older registrations stay with the private link.
+      await ownAddress(db, 4, 'grace.lin@example.com', '2026-09-01 00:00:00', 'legacy_unique');
+      await expectNothing(sameAddress);
+      expect(await feed(4)).not.toContain('Neighbors Potluck Night');
+      // No time at all.
+      await run(`DELETE FROM verified_contact_owners WHERE person_id = 4`);
+      await expectNothing(sameAddress);
+    });
+
+    it('closes the event prayers when the registration was declined', async () => {
+      await run(`UPDATE registrations SET status = 'declined' WHERE id = ?1`, id);
+      expect(await text('/en/my/events', owner)).not.toContain(link());
+      expect(await text('/en/my/prayer?tab=events', owner)).not.toContain(PRAYER);
+      expect((await pray(owner)).headers.get('location')).toContain('err=not_eligible');
     });
   });
 }

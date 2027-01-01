@@ -87,6 +87,7 @@ const spotsLeft = (e: RegEvent) => seats.get(e.id)?.left ?? null;
           </ul>
         )
       }
+      {registrationOn && <p class="mt-4 text-sm text-ink-muted">{t(locale, 'portal.events.mineMissing')}</p>}
     </section>
 
     {

@@ -12,6 +12,7 @@
 // exist in the D1 schema (migrations/0003_people.sql).
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ownAddress } from './support/addressOwner';
 import { listRegistrationsForPerson } from '../src/lib/regDb';
 
 await env.DB.prepare(
@@ -96,6 +97,9 @@ async function reset(): Promise<void> {
     env.DB.prepare('DELETE FROM funds'),
     env.DB.prepare('DELETE FROM household_members'),
     env.DB.prepare('DELETE FROM households'),
+    env.DB.prepare('DELETE FROM verified_contact_owners'),
+    env.DB.prepare('DELETE FROM person_contact_links'),
+    env.DB.prepare('DELETE FROM contact_points'),
     env.DB.prepare('DELETE FROM people'),
   ]);
   const rows = [1, 2, 3].map((id) =>
@@ -126,6 +130,7 @@ describe('listRegistrationsForPerson', () => {
       )
       .run();
     // email-only hit, case-insensitive, no person_id linked.
+    await ownAddress(env.DB, 1, 'p1@example.com', '2026-01-01 00:00:00');
     await env.DB
       .prepare(
         `INSERT INTO registrations (event_id, person_id, name, email, status, amount_cents, currency, submission_key)

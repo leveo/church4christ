@@ -1212,6 +1212,43 @@ ORDER BY g.id, e.id;
 If nobody has signed up, create the event again on the group's page in the right campus and deactivate the old one. If people have
 signed up, keep it: it works in its own campus, and you find it there under **Registration**.
 
+### Registrations under My events
+
+**Who should read this.** Churches that use Registration with the Member Portal. There is no database migration, no setting,
+and the upgrade changes no record.
+
+**What changes for members.** **My events**, the calendar, its feed, and the event prayers use one rule:
+
+- A registration that is linked to a person belongs to that person. Everybody who signs up on the site is linked.
+- A registration without a linked person is shown to a member if the account had its address, confirmed, when the
+  registration was made. Staff create such registrations with **Add a registration by hand**, and sign-ups from before version 1.2.0 can be
+  of this kind.
+- A declined registration no longer counts for the event prayers.
+
+Some members may therefore miss an older registration, for example if they changed their address or signed up for an account later.
+For accounts from before version 1.2.0 the site does not know since when they had their address. It uses the time of the upgrade to
+1.2.0, so registrations without a linked person from before that upgrade are not listed.
+
+**What to tell them.** The private link in the latest email of the registration still works. Staff can send a new link with
+**Resend confirmation** in the registration's detail panel. It goes to the address on the registration. A note under **My events**
+says this too.
+
+**See how many it concerns** (D1 and PostgreSQL). This query only reads. It lists registrations with the address of an active
+account that are not listed for that account:
+
+```sql
+-- find-member-registrations
+SELECT r.id AS registration_id, r.event_id, r.status, r.created_at, p.id AS person_id
+FROM registrations r JOIN people p ON LOWER(p.email) = LOWER(r.email) AND p.active = 1 AND p.deleted_at IS NULL
+WHERE r.person_id IS NULL AND r.status IN ('pending', 'review', 'confirmed', 'waitlist')
+  AND NOT EXISTS (SELECT 1 FROM verified_contact_owners o
+    JOIN contact_points c ON c.id = o.contact_point_id AND c.kind = 'email'
+    WHERE o.person_id = p.id AND c.normalized_value = LOWER(r.email) AND o.verified_at <= r.created_at)
+ORDER BY r.created_at, r.id;
+```
+
+It also lists people who cannot sign in, such as imported profiles. For them nothing changes.
+
 ### Backup and restore advice on Supabase
 
 **Who should check.** Churches on Supabase that already acknowledged **Backups** or **Restore drill** in the

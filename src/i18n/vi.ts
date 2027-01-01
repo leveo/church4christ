@@ -1936,6 +1936,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "portal.events.title": "Sự kiện",
   "portal.events.mine": "Đăng ký của tôi",
   "portal.events.mineEmpty": "Bạn chưa đăng ký sự kiện nào.",
+  "portal.events.mineMissing": "Không thấy một đăng ký? Liên kết riêng trong email gần nhất của đăng ký đó vẫn mở được. Văn phòng hội thánh có thể gửi lại liên kết cho bạn.",
   "portal.events.registrationOff": "Đăng ký sự kiện chưa được bật trên trang này, nên không có đăng ký nào để hiển thị ở đây.",
   "portal.events.status.pending": "Đang chờ",
   "portal.events.status.confirmed": "Đã xác nhận",

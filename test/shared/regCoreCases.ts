@@ -29,6 +29,8 @@ import {
   promoteWaitlist,
   type RegQuestion,
 } from '../../src/lib/regDb';
+import upgradeGuide from '../../docs/upgrade.md?raw';
+import { ownAddress } from '../support/addressOwner';
 import { createHousehold, linkPersonToHousehold } from '../../src/lib/householdDb';
 import {
   cancelAttendee,
@@ -545,7 +547,9 @@ export function defineRegCoreCases(label: string, getDb: () => AppDb): void {
       const waiting = await register(id, { email });
       const cancelled = await register(id, { email });
       await getDb().prepare(`UPDATE registrations SET status = 'cancelled' WHERE id = ?1`).bind(cancelled.id).run();
-      const mine = await listRegistrationsForPerson(getDb(), 'en', 0, email);
+      const person = (await getDb().prepare(`INSERT INTO people (display_name, email) VALUES ('Member', ?1) RETURNING id`).bind(email).first<{ id: number }>())!.id;
+      await ownAddress(getDb(), person, email, ts(-HOUR));
+      const mine = await listRegistrationsForPerson(getDb(), 'en', person, email);
       expect(mine.map((r) => [r.id, r.status, r.confirmation_no, r.party_size, r.event_title])).toEqual([
         [waiting.id, 'waitlist', waiting.confirmationNo, 1, 'Retreat'],
       ]);
@@ -825,19 +829,46 @@ export function defineRegCoreCases(label: string, getDb: () => AppDb): void {
         expect((await field(r.id)).status).toBe('confirmed');
       });
 
-      it('findRegistrationForPerson goes by the person, and by the email only without one', async () => {
+      it('findRegistrationForPerson goes by the person, and by a confirmed address only without one', async () => {
         const id = await newEvent();
-        const r = await register(id, { email: 'Owner@Example.com' });
-        expect(await findRegistrationForPerson(getDb(), r.id, 0, 'owner@example.com')).toEqual({ id: r.id, event_id: id, locale: null });
-        expect(await findRegistrationForPerson(getDb(), r.id, 0, 'someone@example.com')).toBeNull();
-        const mine = await register(id, { personId: null, email: 'p@example.com' });
-        await getDb().prepare(`UPDATE registrations SET status = 'cancelled' WHERE id = ?1`).bind(mine.id).run();
-        expect((await findRegistrationForPerson(getDb(), mine.id, 0, 'p@example.com'))?.id).toBe(mine.id);
+        const address = `owner-${key()}@example.com`;
+        const owner = await makePerson('Address owner');
+        const find = (registrationId: number, email = address) => findRegistrationForPerson(getDb(), registrationId, owner, email);
+        const r = await register(id, { email: address.toUpperCase() });
+        // Nobody confirmed the address for this account.
+        expect(await find(r.id)).toBeNull();
+        // Older than the time when the account got the address; the legacy method is how migration 0028 marks accounts from before.
+        await ownAddress(getDb(), owner, address, ts(HOUR), 'legacy_unique');
+        expect(await find(r.id)).toBeNull();
+        for (const method of ['legacy_unique', 'email_link', 'admin_review']) {
+          await ownAddress(getDb(), owner, address, ts(-HOUR), method);
+          expect(await find(r.id)).toEqual({ id: r.id, event_id: id, locale: null });
+        }
+        // The query of the upgrade guide lists exactly the rows that the rule leaves out.
+        const query = /```sql\n-- find-member-registrations\n([^;]+);/.exec(upgradeGuide.replaceAll('\r\n', '\n'))![1];
+        const listed = async () => (await getDb().prepare(query).all<{ registration_id: number }>()).results.some((row) => Number(row.registration_id) === r.id);
+        await getDb().prepare(`UPDATE people SET email = ?2 WHERE id = ?1`).bind(owner, address).run();
+        expect(await listed()).toBe(false);
+        await ownAddress(getDb(), owner, address, ts(HOUR));
+        expect(await listed()).toBe(true);
+        // The same second counts; one second later does not.
+        await getDb().prepare(`UPDATE registrations SET created_at = '2030-01-01 10:00:00' WHERE id = ?1`).bind(r.id).run();
+        await ownAddress(getDb(), owner, address, '2030-01-01 10:00:00');
+        expect(await find(r.id)).not.toBeNull();
+        await ownAddress(getDb(), owner, address, '2030-01-01 10:00:01');
+        expect(await find(r.id)).toBeNull();
+        await ownAddress(getDb(), owner, address, ts(-HOUR));
+        // The address must also be the sign-in address, and the account its holder.
+        expect(await find(r.id, 'someone@example.com')).toBeNull();
+        expect(await findRegistrationForPerson(getDb(), r.id, await makePerson('Other'), address)).toBeNull();
+        await getDb().prepare(`UPDATE registrations SET status = 'cancelled' WHERE id = ?1`).bind(r.id).run();
+        expect((await find(r.id))?.id).toBe(r.id);
         // Linked: only the person, whatever the address says.
         const linked = await register(id, { personId: await makePerson('Linked'), email: 'shared@example.com' });
-        const owner = (await getDb().prepare(`SELECT person_id FROM registrations WHERE id = ?1`).bind(linked.id).first<{ person_id: number }>())!.person_id;
-        expect(await findRegistrationForPerson(getDb(), linked.id, 0, 'shared@example.com')).toBeNull();
-        expect((await findRegistrationForPerson(getDb(), linked.id, owner, 'other@example.com'))?.id).toBe(linked.id);
+        const linkedTo = (await getDb().prepare(`SELECT person_id FROM registrations WHERE id = ?1`).bind(linked.id).first<{ person_id: number }>())!.person_id;
+        await ownAddress(getDb(), owner, 'shared@example.com', ts(-HOUR));
+        expect(await find(linked.id, 'shared@example.com')).toBeNull();
+        expect((await findRegistrationForPerson(getDb(), linked.id, linkedTo, 'other@example.com'))?.id).toBe(linked.id);
       });
 
       it('restrictAttendeePersons keeps only the contact and live household members', async () => {

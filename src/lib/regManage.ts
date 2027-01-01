@@ -278,7 +278,7 @@ export async function findRegistrationForPerson(
   const row = await db
     .prepare(
       `SELECT id, event_id, locale FROM registrations
-       WHERE id = ?1 AND ${ownRegistrationSql('', '?2', '?3')}`,
+       WHERE id = ?1 AND ${ownRegistrationSql('registrations', '?2', '?3')}`,
     )
     .bind(id, personId, email)
     .first<RegistrationRef>();

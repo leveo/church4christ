@@ -2035,6 +2035,7 @@ export default {
   'portal.events.title': 'Events',
   'portal.events.mine': 'My registrations',
   'portal.events.mineEmpty': "You haven't registered for any events yet.",
+  'portal.events.mineMissing': 'Missing a registration? The private link in its latest email still opens it. The church office can send you the link again.',
   'portal.events.registrationOff': 'Event registration is not enabled on this site, so there are no registrations to show here.',
   'portal.events.status.pending': 'Pending',
   'portal.events.status.confirmed': 'Confirmed',

@@ -13,10 +13,11 @@ than published to npm.
 ### Fixed
 
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
-  the personal calendar and its feed, and the event prayers go by the linked person. The contact address of a
-  registration counts only when no person is linked. Whoever signed up several people keeps access to all of them, and the
-  private links in emails work as before. Operator impact: no database migration and no setting; see
-  [changes by the registrant](docs/features/registration.md#changes-by-the-registrant).
+  the personal calendar and its feed, and the event prayers go by the linked person. A registration
+  without a linked person, such as one that staff entered, is shown to the account that had its address when it was made. A
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers. Whoever signed up several people keeps access to all of them, and the
+  private links in emails work as before. Operator impact: no database migration and no setting; see the
+  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
 - **A group's page now says when a new person was not added.** If a group leader or staff member entered an email or
   phone number that needs a check first, nobody was added, but the page answered **Saved**. It now says that the person
   was not added, keeps what was typed, and lists what to do. It does not show whose contact details they are.
