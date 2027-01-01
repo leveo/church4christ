@@ -36,9 +36,13 @@ async function authenticatedResponse(personId: number, sessionEpoch: number): Pr
   if (!person || person.active !== 1) return null;
   const user = await loadSessionUser(db, person.id, sessionEpoch);
   if (!user) return null;
-  // A remembered campus that this person may not open would refuse the page after the first one.
+  const named = modern ? await linkCampus(db, modern.campus.id) : null;
+  // The pages after the first one go by the remembered campus. Keep one that this person may open, and
+  // otherwise remember that of the link. Without any, super administrators start under All campuses.
   const remembered = Astro.cookies.get(CAMPUS_COOKIE)?.value;
-  if (modern && remembered && !await resolveCampusContext(db, remembered, { personId: person.id, isMasterAdmin: user.isSuperAdmin })) {
+  if (modern && (remembered
+    ? !await resolveCampusContext(db, remembered, { personId: person.id, isMasterAdmin: user.isSuperAdmin })
+    : named !== null && !user.isSuperAdmin)) {
     rememberCampus(Astro.cookies, modern.campus.slug, Astro.request.url);
   }
   const jwt = await mintSession(vars.SESSION_SECRET, {
@@ -52,7 +56,7 @@ async function authenticatedResponse(personId: number, sessionEpoch: number): Pr
     status: 303,
     headers: {
       // The browser may have another campus selected, or none.
-      location: withCampus(`/${target}/${landing}`, modern ? await linkCampus(db, modern.campus.id) : null),
+      location: withCampus(`/${target}/${landing}`, named),
       'set-cookie': sessionCookie(jwt, import.meta.env.PROD),
     },
   });

@@ -64,7 +64,10 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     await run('INSERT INTO campuses(id,slug,name) VALUES(?1,?2,?3)', id, `review-${id}`, `Review ${id}`);
     return id;
   }
+  /** As if the last request for a code was a while ago. */
+  const laterOn = () => run('DELETE FROM identity_rate_limits');
   async function signUp(email: string, displayName = 'Maria Muster', campusId = 1) {
+    await laterOn();
     const begun = await beginSignup(db, vars, { campusId, email, displayName, requestContext: context() });
     return completeVerifiedSignup(db, vars, { campusId, operationId: begun.public.operationId, publicId: begun.delivery.publicId, code: begun.delivery.code });
   }
@@ -83,7 +86,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     return { teamId, intentId, caseId: caseId! };
   }
   async function signsIn(email: string, campusId = 1) {
-    await run('DELETE FROM identity_rate_limits');
+    await laterOn();
     const { delivery } = await beginSignin(db, vars, { campusId, email, requestContext: context() });
     if (!delivery) return null;
     const result = await completeSigninLink(db, vars, { campusId, publicId: delivery.publicId, token: delivery.token });
@@ -116,6 +119,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
 
   /** A guest registers for a free event with an address that the church already has: stored without a person. */
   async function guestRegisters(email: string, campusId = 1) {
+    await laterOn();
     const event = next(); const starts = '2036-01-01 00:00:00';
     await run("INSERT INTO reg_events(id,campus_id,starts_at,price_cents,currency,active) VALUES(?1,?2,?3,0,'usd',1)", event, campusId, starts);
     const begun = await beginRegistrationContinuation(db, { ...vars, STRIPE_MODE: 'test' }, { campusId, intentId: crypto.randomUUID(), name: 'Typed Name', email, locale: 'en', answers: [], requestContext: context(),
@@ -127,6 +131,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
     return { id: done.registrationId!, event, operationId: begun.operationId };
   }
   async function guestGives(email: string) {
+    await laterOn();
     const begun = await beginGivingContinuation(db, { ...vars, STRIPE_MODE: 'test' }, { campusId: 1, intentId: crypto.randomUUID(), fundId: 1, fundName: 'General', amountCents: 1_000, currency: 'usd', frequency: 'once',
       name: 'Typed Name', email, locale: 'en', requestContext: context() });
     if (begun.status !== 'verification_required') throw new Error(begun.status);
@@ -296,7 +301,6 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
         for (const caseId of [stored, earlier, given]) expect(await getSignupReview(db, { caseId, campusId })).toBeNull();
       }
       // A sign-up with the same address is one request and is decided alone.
-      await run('DELETE FROM identity_rate_limits');
       const caseId = await review(email); expect(mine(await listSignupReviews(db, null))).toMatchObject([{ caseId, requests: 1 }]);
       expect(await decide(caseId, 'same_person')).toMatchObject({ status: 'done' });
       for (const open of [earlier, given]) expect(await caseOf(open)).toEqual({ state: 'open', resolution: null });
@@ -603,11 +607,11 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const email = address('two-campuses-account'); const home = await campus(); const account = await signUp(email, 'Maria Muster', home);
       const id = account.status === 'authenticated' ? account.personId : 0;
       // The requests come on different days; the limit for one address counts over all campuses.
-      await run('DELETE FROM identity_rate_limits'); const asked = await requests(email, 'Max Muster');
+      const asked = await requests(email, 'Max Muster');
       expect((await getSignupReview(db, { caseId: asked.caseId, campusId: null }))!.account!.missing.map((item) => item.id).sort((a, b) => a - b)).toEqual([1, asked.same]);
       expect(await decide(asked.caseId, 'add_campus')).toMatchObject({ status: 'done', personId: id }); expect(await memberships(id)).toEqual([1, home, asked.same].sort((a, b) => a - b));
       // When only the request with another name is for a campus without the account, staff can still decline it.
-      const shared = address('two-campuses-close'); const member = await signUp(shared, 'Maria Muster', home); await run('DELETE FROM identity_rate_limits');
+      const shared = address('two-campuses-close'); const member = await signUp(shared, 'Maria Muster', home);
       const { caseId } = await requests(shared, 'Max Muster');
       const places = (await getSignupReview(db, { caseId, campusId: null }))!.campuses;
       for (const place of places) await run('INSERT INTO campus_memberships(campus_id,person_id) VALUES(?1,?2)', place.id, member.status === 'authenticated' ? member.personId : 0);
@@ -788,7 +792,6 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const email = address('events-campus'); const other = await campus(); const account = await signUp(email, 'Max Muster', other); const id = account.status === 'authenticated' ? account.personId : 0;
       const before = await guestRegisters(email); await made(before.id, LONG_AGO); const after = await guestRegisters(email); await made(after.id, LATER);
       expect(await hint(after.id)).toEqual([]);
-      await run('DELETE FROM identity_rate_limits');
       expect(await decide(await review(email), 'add_campus')).toMatchObject({ status: 'done', personId: id });
       expect(await sees(id, email, [before.id, after.id])).toEqual([after.id]); expect(await sees(id, email, [before.id, after.id], other)).toEqual([]);
       expect(await hint(after.id)).toEqual([id]);

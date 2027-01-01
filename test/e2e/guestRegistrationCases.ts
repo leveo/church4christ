@@ -72,6 +72,7 @@ class Visitor {
 
   /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
   async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string; fields?: Array<[string, string]> }): Promise<string> {
+    await run('DELETE FROM identity_rate_limits'); // as if the last request for a code was a while ago
     const path = `/en/register/${eventId}`;
     if (guest.campus) this.cookies.set(CAMPUS_COOKIE, guest.campus);
     const review = await (await this.submit(path, form([

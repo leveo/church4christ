@@ -8,6 +8,7 @@ import { CAMPUS_COOKIE } from '../../src/lib/campusDb';
 import { openDb, type DbEnv } from '../../src/lib/dbProvider';
 import { t } from '../../src/lib/i18n';
 import { hmacIdentityValue } from '../../src/lib/identityAuth';
+import { IDENTITY_CONTINUATION_COOKIE, sealIdentityContinuationCookie } from '../../src/lib/identityContinuationCookie';
 import { resolveIdentityDeviceCookie } from '../../src/lib/identityDeviceCookie';
 import { mintSession, SESSION_COOKIE } from '../../src/lib/session';
 import { get, post } from './helpers';
@@ -64,6 +65,16 @@ async function linkFor(person: number): Promise<string> {
   return `/auth/${issued.public_id}.${token}?campus=${issued.slug}`;
 }
 
+const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
+const field = (html: string, name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] ?? '';
+const CODE = '123456';
+/** Make CODE the right one for a request, as with the link above. */
+async function useCode(publicId: string, purpose: 'signup' | 'recovery') {
+  const [{ person_id: person }] = await rows<{ person_id: number | null }>(`SELECT person_id FROM identity_challenges WHERE public_id='${publicId}'`);
+  const hash = await hmacIdentityValue(vars.IDENTITY_VERIFICATION_SECRET, `otp:${purpose}:web`, `${publicId}\0${person ?? 0}\0${CODE}`);
+  await run(`UPDATE identity_challenges SET code_hash='${hash}' WHERE public_id='${publicId}'`);
+}
+
 /** Follow the link the way a browser does, and then open a page without a campus in its address. */
 async function signIn(path: string, browser: Browser = {}) {
   const page = await get(path, cookies(browser));
@@ -102,6 +113,7 @@ export function signinCampusCases() {
 
   describe('a sign-in email reaches everybody who may sign in', () => {
     it.each([
+      // the campus of the link, and that of the email log where it is another one
       ['a member of another campus, nothing selected', NORA, undefined, NORTH],
       ['a member of another campus, the main campus selected', NORA, 'main', NORTH],
       ['a member of the selected campus', NORA, 'signin-north', NORTH],
@@ -109,18 +121,18 @@ export function signinCampusCases() {
       ['several campuses, one of them selected', BOTH, 'signin-north', NORTH],
       ['several campuses, a campus without access selected', BOTH, 'signin-east', 1],
       ['several campuses without the default one', AWAY, undefined, NORTH],
-      ['a super administrator, nothing selected', ROOT, undefined, 1],
-      ['a super administrator who is no member of the selected campus', ROOT, 'signin-north', NORTH],
-      ['All campuses left over after signing out', ROOT, 'all', 1],
+      ['a super administrator, nothing selected', ROOT, undefined, 1, EAST],
+      ['a super administrator who is no member of the selected campus', ROOT, 'signin-north', NORTH, EAST],
+      ['All campuses left over after signing out', ROOT, 'all', 1, EAST],
       ['a campus that was closed since', NORA, 'signin-shut', NORTH],
-    ] as const)('%s', async (_name, person, campus, expected) => {
+    ] as const)('%s', async (_name, person, campus, expected, listed: number = expected) => {
       // The page forgets a remembered campus that no longer works.
       const opened = await get('/en/signin', cookies({ campus }));
       await opened.text();
       const kept = (opened.headers.get('set-cookie') ?? '').includes(`${CAMPUS_COOKIE}=`) ? undefined : campus;
       const asked = await askLink(mail(person), { campus: kept });
       expect([asked.status, (await asked.text()).includes(t('en', 'signin.sentTitle'))]).toEqual([200, true]);
-      expect(await emails('identitySignin', 1)).toEqual([{ campus_id: expected, to_email: mail(person) }]);
+      expect(await emails('identitySignin', 1)).toEqual([{ campus_id: listed, to_email: mail(person) }]);
       const [{ slug }] = await rows<{ slug: string }>(`SELECT slug FROM campuses WHERE id=${expected}`);
       const link = await linkFor(person);
       expect(link).toContain(`?campus=${slug}`);
@@ -145,7 +157,7 @@ export function signinCampusCases() {
       const browser = { campus: 'all', session: await session(ROOT) };
       await askLink(mail(ROOT), browser);
       await askLink(mail(NORA), browser);
-      expect((await emails('identitySignin', 2)).map(({ campus_id }) => campus_id).sort()).toEqual([1, NORTH]);
+      expect((await emails('identitySignin', 2)).map(({ campus_id }) => campus_id).sort()).toEqual([NORTH, EAST]);
     });
 
     it('remembers the campus of the link only in place of one without access', async () => {
@@ -154,6 +166,23 @@ export function signinCampusCases() {
       await askLink(mail(BOTH));
       const other = await signIn(await linkFor(BOTH), { campus: 'signin-north' });
       expect([other.location, other.campus]).toEqual(['/en/my/opportunities?campus=main', 'signin-north']);
+    });
+
+    it('without a remembered campus the next pages stay in that of the link, for administrators under All campuses', async () => {
+      await askLink(mail(BOTH), {}, '/en/signin?campus=signin-north');
+      expect(await signIn(await linkFor(BOTH))).toMatchObject({ statuses: [303, 200, 200], location: '/en/my/opportunities?campus=signin-north', campus: 'signin-north' });
+      await askLink(mail(ROOT), {}, '/en/signin?campus=signin-north');
+      expect(await signIn(await linkFor(ROOT))).toMatchObject({ statuses: [303, 200, 200], campus: undefined });
+    });
+
+    it('signing out without an open campus ends the sessions on every device', async () => {
+      const device = { session: await session(CLARA) };
+      const out = await post('/signout', '', cookies({ session: await session(CLARA) }));
+      expect([out.status, await rows(`SELECT session_epoch FROM people WHERE id=${CLARA}`)]).toEqual([303, [{ session_epoch: 1 }]]);
+      await run(`UPDATE campuses SET active=1 WHERE id=${SHUT}`);
+      const later = await get('/en/settings/security', cookies(device));
+      await run(`UPDATE campuses SET active=0 WHERE id=${SHUT}`, `UPDATE people SET session_epoch=0 WHERE id=${CLARA}`);
+      expect([later.status, later.headers.get('location')]).toEqual([303, expect.stringContaining('/en/signin')]);
     });
   });
 
@@ -186,6 +215,94 @@ export function signinCampusCases() {
     }
     await emails('identitySignin', 3);
     expect(await emails('identitySignin', 0)).toHaveLength(3);
+  });
+
+  it('a sign-in email is sent after three requests for a code', async () => {
+    for (const campus of ['main', 'signin-east', 'signin-north']) {
+      const res = await post('/en/signup', form({ action: 'begin', first_name: 'Some', last_name: 'Body', email: mail(NORA) }), cookies({ campus }));
+      expect([res.status, (await res.text()).includes(t('en', 'signup.codeSentTitle'))]).toEqual([200, true]);
+    }
+    expect(await emails('identitySignupOtp', 2)).toHaveLength(2);
+    await askLink(mail(NORA));
+    expect(await emails('identitySignin', 1)).toHaveLength(1);
+    expect((await signIn(await linkFor(NORA))).statuses).toEqual([303, 200, 200]);
+  });
+
+  describe('under All campuses a request counts as one of the default campus', () => {
+    it('account recovery', async () => {
+      const browser = { campus: 'all', session: await session(ROOT) };
+      const begun = await (await post('/en/recover', form({ action: 'begin', account_email: mail(AWAY), reachable_email: 'reach.all@example.test' }), cookies(browser))).text();
+      const publicId = field(begun, 'public_id');
+      await useCode(publicId, 'recovery');
+      const done = await post('/en/recover', form({ action: 'verify', operation_id: field(begun, 'operation_id'), public_id: publicId, code: CODE }), cookies(browser));
+      expect(await done.text()).toContain(t('en', 'recovery.receivedTitle'));
+      expect((await emails('identityRecoveryOtp', 1)).map(({ to_email }) => to_email)).toEqual(['reach.all@example.test']);
+      expect(await rows(`SELECT campus_id FROM identity_recovery_cases WHERE person_id=${AWAY}`)).toEqual([{ campus_id: 1 }]);
+    });
+
+    it('sign-up', async () => {
+      const browser = { campus: 'all', session: await session(ROOT) };
+      const email = 'signup.all@example.test';
+      const begun = await (await post('/en/signup', form({ action: 'begin', first_name: 'Alma', last_name: 'Allcampus', email }), cookies(browser))).text();
+      const publicId = field(begun, 'public_id');
+      await useCode(publicId, 'signup');
+      const done = await post('/en/signup', form({ action: 'verify', operation_id: field(begun, 'operation_id'), public_id: publicId, code: CODE }), cookies(browser));
+      const set = done.headers.get('set-cookie') ?? '';
+      const campus = new RegExp(`${CAMPUS_COOKIE}=([^;]*)`).exec(set)?.[1];
+      expect([done.status, done.headers.get('location'), campus]).toEqual([303, '/en/my/opportunities?campus=main', 'main']);
+      const next = await get('/en/settings/security', cookies({ campus, session: new RegExp(`${SESSION_COOKIE}=[^;]+`).exec(set)?.[0] }));
+      expect(next.status).toBe(200);
+      expect((await emails('identitySignupOtp', 1)).map(({ to_email }) => to_email)).toEqual([email]);
+    });
+  });
+
+  it('after too many wrong codes in one day every page with a code says the same, and the sign-in link works', async () => {
+    const text = t('en', 'identity.codesPaused');
+    const start = async (path: 'signup' | 'recover', address: string) => {
+      const html = await (await post(`/en/${path}`, form({ action: 'begin', first_name: 'Some', last_name: 'Body', email: address,
+        account_email: mail(AWAY), reachable_email: address }), cookies({ campus: 'signin-north' }))).text();
+      return { operation: field(html, 'operation_id'), id: field(html, 'public_id') };
+    };
+    const enter = async (path: string, started: { operation: string; id: string }, code: string) => {
+      const res = await post(`/en/${path}`, form({ action: 'verify', operation_id: started.operation, intent_id: crypto.randomUUID(), public_id: started.id, code }), cookies({ campus: 'signin-north' }));
+      return [res.status, (await res.text()).replaceAll(/value="[0-9a-f-]{36}"/g, 'value=""')] as const;
+    };
+    const reachLimit = async (address: string) => {
+      const day = new Date().toISOString().slice(0, 10);
+      const hash = await hmacIdentityValue(vars.IDENTITY_VERIFICATION_SECRET, 'rate:contact', `email:${address}`);
+      await run(`INSERT INTO identity_rate_limits(campus_id,bucket_hash,scope,window_started_at,count,expires_at)
+        VALUES(1,'${hash}','otp_failure_day_address','${day} 00:00:00',20,'2999-01-01 00:00:00')
+        ON CONFLICT(campus_id,bucket_hash,scope,window_started_at) DO UPDATE SET count=20`);
+    };
+    for (const [path, purpose] of [['signup', 'signup'], ['recover', 'recovery']] as const) {
+      await run('DELETE FROM identity_rate_limits');
+      const answers: unknown[] = [];
+      for (const address of [mail(NORA), `nobody.${path}@example.test`]) {
+        const started = await start(path, address);
+        await useCode(started.id, purpose);
+        const before = await enter(path, started, '654321');
+        expect([before[0], before[1].includes(text)]).toEqual([200, false]);
+        await reachLimit(address);
+        for (const code of ['654321', CODE]) answers.push(await enter(path, started, code));
+      }
+      expect(answers[0]).toEqual([200, expect.stringContaining(text)]);
+      for (const answer of answers) expect(answer).toEqual(answers[0]);
+    }
+
+    await run('DELETE FROM identity_rate_limits');
+    const started = await start('signup', mail(NORA));
+    await reachLimit(mail(NORA));
+    expect(await enter('serve/apply', started, CODE)).toEqual([200, expect.stringContaining(text)]);
+    const sealed = await sealIdentityContinuationCookie(vars.IDENTITY_VERIFICATION_SECRET, { intentId: crypto.randomUUID(), operationId: started.operation,
+      publicId: started.id, kind: 'registration', locale: 'en', returnPath: '/en/register/1' });
+    const headers = { cookie: `${CAMPUS_COOKIE}=signin-north; ${IDENTITY_CONTINUATION_COOKIE}=${sealed}` };
+    const refused = await post('/api/identity/continuation/complete', form({ locale: 'en', code: CODE }), headers);
+    expect([refused.status, refused.headers.get('location')]).toEqual([303, '/en/identity/continue?error=paused']);
+    expect(await (await get('/en/identity/continue?error=paused', headers)).text()).toContain(text);
+
+    await askLink(mail(NORA));
+    await emails('identitySignin', 1);
+    expect((await signIn(await linkFor(NORA))).statuses).toEqual([303, 200, 200]);
   });
 
   it('account recovery finds an account of another campus and shows nothing of it', async () => {

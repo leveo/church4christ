@@ -107,11 +107,17 @@ than published to npm.
 - **The sign-in email arrives whichever campus is selected.** In a church with several campuses, the page said that an email was on its
   way, but none was sent when the browser had no campus of the person selected. This happened on a first visit to members of
   another campus than the default one, and to super administrators who had selected a campus without being a member there. The email is now sent, and its link opens the selected
-  campus if the person has access, and otherwise one of their own. The page still answers every address alike. The limits on sign-in
-  emails and emailed codes now count over all campuses. An account recovery asked for in another campus is linked to the
-  account, and super administrators can confirm or change their own address while All campuses or a campus without a membership is selected.
-  Signing out in such a campus now also ends their sessions on other devices.
+  campus if the person has access, and otherwise one of their own. The next pages stay in the campus of the link when the browser remembers
+  none. Sign-in, sign-up and account recovery work in the same way for every address and give the same answers. An account recovery asked for in
+  another campus is linked to the account, sign-up and recovery also work while All campuses is selected, and super administrators can confirm or
+  change their own address there or in a campus without a membership. Signing out ends the sessions on every device.
   Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
+- **Limits on sign-in emails and codes count for the whole church.** An address gets up to three of these emails within 15 minutes, and up to two
+  of them can be codes for a sign-up, a recovery or a guest. Wrong codes have a daily limit of 20 for an address and 100 for a
+  network address. When it is reached, the page says to use a sign-in link or to try again the next day; sign-in links keep
+  working. The new text was translated with AI help in the languages other than English and Chinese. Operator impact: no database migration and no setting.
+  Campuses that share one internet connection share its 20 requests within 15 minutes. See
+  [fraud safeguards](docs/features/member-identity.md#fraud-safeguards).
 - **Links in emails open in the right campus.** In a church with several campuses, the link to accept or decline a serving date did
   not work when its campus was not selected in the browser, which is usual for a first visit: the page
   called the link invalid. The link now works in every browser, whichever campus is selected and also when somebody else is

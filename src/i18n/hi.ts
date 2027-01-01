@@ -3601,6 +3601,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.review.total': 'कुल',
   'register.error.notEnough': 'इतने लोगों के लिए पर्याप्त स्थान नहीं बचे हैं। कृपया कम लोगों का पंजीकरण करें।',
   'identity.continue.office': 'आपका कोड सही था, लेकिन यह ऑनलाइन पूरा नहीं हो सकता। कृपया चर्च कार्यालय से संपर्क करें।',
+  'identity.codesPaused': 'आज अब कोड का उपयोग नहीं किया जा सकता। कृपया साइन-इन पेज से मिलने वाले लिंक से साइन इन करें, या कल फिर से कोशिश करें।',
   'admin.reg.known.title': 'शायद आप इस व्यक्ति को जानते हैं',
   'admin.reg.known.household': 'परिवार: {name}',
   'admin.reg.known.deactivated': 'निष्क्रिय प्रोफ़ाइल',

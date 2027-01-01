@@ -421,6 +421,12 @@ const handleRequest = (async (context, next) => {
       campusContext = await resolveCampusContext(db, null, campusActor);
       if (!campusContext && person && pathname.startsWith('/signout')) {
         campusContext = await resolveCampusContext(db, null, null);
+        // The page opens as for somebody signed out, so their sessions on every device end here (pages/signout).
+        try {
+          await db.prepare('UPDATE people SET session_epoch = session_epoch + 1 WHERE id = ?').bind(person.id).run();
+        } catch (error) {
+          console.error('session epoch bump failed', error);
+        }
         person = null;
         context.locals.assurance = null;
       }

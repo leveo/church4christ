@@ -3751,6 +3751,7 @@ export default {
   'register.review.total': 'Total',
   'register.error.notEnough': 'There aren’t enough places left for this many people. Please register fewer people.',
   'identity.continue.office': 'Your code was right, but this can’t be finished online. Please contact the church office.',
+  'identity.codesPaused': 'Codes can’t be used any more today. Please sign in with a link from the sign-in page, or try again tomorrow.',
   'admin.reg.known.title': 'May be somebody you know',
   'admin.reg.known.household': 'Household: {name}',
   'admin.reg.known.deactivated': 'Deactivated profile',

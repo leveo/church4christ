@@ -7,6 +7,7 @@ import {
   type IdentityBusinessContinuationEnv,
 } from '../../../../lib/identityBusinessContinuation';
 import { resolveSignupSessionDelivery } from '../../../../lib/identityAccount';
+import { identityCodesPaused } from '../../../../lib/identityAuth';
 import { IDENTITY_CONTINUATION_COOKIE, clearIdentityContinuationCookieHeader, openIdentityContinuationCookie } from '../../../../lib/identityContinuationCookie';
 import { mintSession, sessionCookie } from '../../../../lib/session';
 import { formLocale, recordLocale } from '../../../../lib/localeSettings';
@@ -30,6 +31,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const code = String(form.get('code') ?? '').trim();
   if (!pending || !campusId || recordLocale(pending.locale, locals.locales) !== locale || !/^\d{6}$/u.test(code)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
   if (!locals.modules.has(pending.kind)) return redirect(`/${locale}/identity/continue?error=invalid`, headers);
+  const refusedCode = async () => redirect(`/${locale}/identity/continue?error=${
+    await identityCodesPaused(locals.rawDb, { campusId, publicId: pending.publicId }) ? 'paused' : 'invalid'}`, headers);
   try {
     const result = pending.kind === 'giving'
       ? await completeGivingContinuation(locals.rawDb, vars, { campusId, intentId: pending.intentId, publicId: pending.publicId, code })
@@ -40,7 +43,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return redirect(`/${locale}/identity/continue?error=office`, headers);
     }
     if (result.status === 'full' || result.status === 'not_enough' || result.status === 'sold_out') return redirect(`${pending.returnPath}?error=${result.status}`, headers);
-    if (result.status === 'invalid') return redirect(`/${locale}/identity/continue?error=invalid`, headers);
+    if (result.status === 'invalid') return await refusedCode();
     // A freshly created free registration: mail its confirmation now, with the manage
     // link that only exists in this result. Awaited (the db client is drained once the
     // response returns) and never throws; the daily sweep retries a failed send.
@@ -75,7 +78,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     headers.append('set-cookie', sessionCookie(jwt, import.meta.env.PROD));
     return businessRedirect(pending, result, locale, headers, locals.campus?.slug);
   } catch {
-    return redirect(`/${locale}/identity/continue?error=invalid`, headers);
+    return await refusedCode();
   }
 };
 

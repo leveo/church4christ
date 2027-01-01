@@ -62,7 +62,7 @@ if (Astro.request.method === 'POST') {
         Astro.locals.cfContext,
         vars,
         delivery
-          ? (mailDb) => sendIdentitySigninLink(vars, scopeDatabase(mailDb, delivery.campus.id), delivery, locale, delivery.campus.slug)
+          ? (mailDb) => sendIdentitySigninLink(vars, scopeDatabase(mailDb, delivery.listedIn), delivery, locale, delivery.campus.slug)
           : async () => false,
       );
     } catch (error) {

@@ -17,7 +17,7 @@ import { sendApplicationReceived } from '../../../lib/notify';
 import type { DbEnv } from '../../../lib/dbProvider';
 import type { EmailEnv } from '../../../lib/email';
 import type { IdentityAuthEnv } from '../../../lib/identityAuth';
-import { identityTrustedRequestContext } from '../../../lib/identityAuth';
+import { identityCodesPaused, identityTrustedRequestContext } from '../../../lib/identityAuth';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../../lib/identityDeviceCookie';
 import { scheduleIdentityDelivery } from '../../../lib/identityDelivery';
 import {
@@ -60,7 +60,7 @@ let errorKeys: string[] = [];
 let postedTeamId: number | null = null;
 let intentId: string = crypto.randomUUID();
 let publicId = '';
-let verificationState: 'none' | 'code' | 'invalid' | 'retry' | 'review' | 'neutral' = 'none';
+let verificationState: 'none' | 'code' | 'invalid' | 'paused' | 'retry' | 'review' | 'neutral' = 'none';
 
 async function identityDeviceId(): Promise<string> {
   const resolved = await resolveIdentityDeviceCookie(vars, Astro.cookies.get(IDENTITY_DEVICE_COOKIE)?.value);
@@ -110,6 +110,7 @@ if (Astro.request.method === 'POST') {
     } catch {
       verificationState = 'invalid';
     }
+    if (verificationState === 'invalid' && await identityCodesPaused(identityDb, { campusId: campus.id, publicId })) verificationState = 'paused';
   } else {
     const parsed = parseApplicationForm(fd, !!user);
     postedTeamId = idOf(fd.get('team_id'));
@@ -182,11 +183,12 @@ const copy = ministryCopy(locale);
           <p class="font-semibold">{t(locale, 'signup.reviewTitle')}</p>
           <p>{t(locale, 'signup.reviewBody')}</p>
         </div>
-      ) : verificationState === 'code' || verificationState === 'invalid' || verificationState === 'retry' ? (
+      ) : verificationState === 'code' || verificationState === 'invalid' || verificationState === 'paused' || verificationState === 'retry' ? (
         <div class="mt-6 rounded-lg border border-border bg-surface-raised p-6">
           <p class="font-semibold">{t(locale, 'signup.codeSentTitle')}</p>
           <p class="mt-2 text-ink-muted">{t(locale, 'signup.codeSentBody')}</p>
           {verificationState === 'invalid' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'signup.invalidCode')}</p>}
+          {verificationState === 'paused' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'identity.codesPaused')}</p>}
           {verificationState === 'retry' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'signup.retryCode')}</p>}
           <form method="post" class="mt-6 space-y-4">
             <input type="hidden" name="action" value="verify" />

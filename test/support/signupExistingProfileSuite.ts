@@ -49,6 +49,8 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
     const begun = await beginSignup(db, vars, { campusId, email, displayName, requestContext: context(), now });
     return { campusId, operationId: begun.public.operationId, publicId: begun.delivery.publicId, code: begun.delivery.code, now: later };
   }
+  /** As if the last request was a while ago. */
+  const nextWindow = () => db.prepare('DELETE FROM identity_rate_limits').run();
   const signUp = async (email: string, displayName?: string) => completeVerifiedSignup(db, vars, await begin(email, displayName));
   const casesFor = (email: string) => count(`SELECT count(*) n FROM identity_account_review_cases r
     JOIN identity_account_operations o ON o.operation_id=r.operation_id JOIN identity_challenges c ON c.id=o.challenge_id
@@ -119,6 +121,7 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
     it('creates one account when several codes were requested, in this campus and in another', async () => {
       const email = address('unused-code'); const other = await campus();
       const old = await begin(email, 'Maria Muster'); await begin(email, 'Maria Muster', other);
+      await nextWindow();
       expect(await signUp(email)).toMatchObject({ status: 'authenticated', created: true });
       expect(await completeVerifiedSignup(db, vars, old)).toEqual({ status: 'invalid' });
       expect(await accountsFor(email)).toBe(1);
@@ -136,9 +139,9 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
         expect(signin.delivery).toMatchObject({ to: email });
       });
 
-    it('keeps the limit of three codes for one address', async () => {
+    it('keeps the limit of two codes for one address', async () => {
       const email = address('limit');
-      for (let request = 0; request < 3; request++) await begin(email);
+      for (let request = 0; request < 2; request++) await begin(email);
       await expect(begin(email)).rejects.toThrow('identity_rate_limited');
     });
   });
@@ -253,6 +256,7 @@ export function signupExistingProfileSuite(openDb: () => AppDb, backend: 'd1' | 
       expect(await accountsFor(email)).toBe(1); expect(await casesFor(email)).toBe(0);
       expect(await count('SELECT count(*) n FROM people WHERE email=?1', email)).toBe(1);
       // A new code then leads to the same account.
+      await nextWindow();
       const winner = results.find((result) => result.status === 'authenticated');
       expect(await signUp(email)).toMatchObject({ status: 'authenticated', created: false, personId: winner?.status === 'authenticated' ? winner.personId : 0 });
     });

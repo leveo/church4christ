@@ -13,6 +13,7 @@ import {
   hmacIdentityRecoveryValue,
   identityRecoveryKeyMaterial,
   type IdentityRecoveryKeyEnv,
+  type IdentityRecoveryKeyMaterial,
 } from './identityRecoveryKey';
 import { MAX_NOTICE_ATTEMPTS } from './identityRecoveryWait';
 import { loadDict } from './i18n';
@@ -63,6 +64,20 @@ export async function prepareIdentityRecoveryNotification(db: AppDb, env: Identi
     ${input.category === 'hold_old_contact' ? '' : 'ON CONFLICT(case_id,category,contact_point_id) DO NOTHING'}`)
     .bind(input.caseId, input.category, contactPointId, recipientHash, input.locale,
       input.category === 'hold_old_contact' ? material.keyId : null, payload);
+}
+
+/** The notices about a new request in one statement. Without recipients it reads instead, so the steps are the same for every address. */
+export async function prepareRecoveryRequestNotices(db: AppDb, material: IdentityRecoveryKeyMaterial, input: Readonly<{
+  caseId: number; locale: Locale; recipients: readonly Readonly<{ contact_point_id: number; normalized_value: string }>[];
+}>): Promise<AppStatement> {
+  if (!input.recipients.length) {
+    return db.prepare('SELECT id FROM identity_recovery_notification_outbox WHERE case_id=?1').bind(input.caseId);
+  }
+  const values = await Promise.all(input.recipients.map(async (recipient) => [recipient.contact_point_id,
+    await hmacIdentityRecoveryValue(material, 'notification-recipient', recipient.normalized_value.trim().toLowerCase())]));
+  return db.prepare(`INSERT INTO identity_recovery_notification_outbox(case_id,category,contact_point_id,recipient_hash,locale)
+    VALUES ${values.map((_, index) => `(?1,'request_old_contact',?${2 * index + 3},?${2 * index + 4},?2)`).join(',')}
+    ON CONFLICT(case_id,category,contact_point_id) DO NOTHING`).bind(input.caseId, input.locale, ...values.flat());
 }
 
 export async function enqueueIdentityRecoveryNotification(db: AppDb, env: IdentityRecoveryKeyEnv,

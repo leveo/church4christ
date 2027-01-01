@@ -18,8 +18,8 @@ import { hasRecentStepUp, RECENT_STEP_UP_SECONDS, type SessionAssurance } from '
 import { databaseErrorMentions } from './dbErrors';
 import { exactIdentityPersonCanonicalKeyStatement, identityIndexHolds, reindexIdentityPersonCanonicalKeysWithin, refreshIdentityPersonCanonicalKeys } from './identityCanonical';
 import { expireEndedRecoveries } from './identityRecoveryExpiry';
-import type { IdentityRecoveryKeyEnv } from './identityRecoveryKey';
-import { prepareIdentityRecoveryNotification } from './identityRecoveryOutbox';
+import { identityRecoveryKeyMaterial, type IdentityRecoveryKeyEnv } from './identityRecoveryKey';
+import { prepareRecoveryRequestNotices } from './identityRecoveryOutbox';
 import type { Locale } from './locales';
 
 // Keep route-facing response fields existence-neutral. Delivery is an internal
@@ -400,19 +400,23 @@ async function accountCampus(db: AppDb, personId: number, preferredId: number | 
 /** Where a signed-in person confirms their address: only members can do that, also super administrators. */
 export const confirmationCampus = (db: AppDb, personId: number, selectedId: number | null) => accountCampus(db, personId, selectedId, false);
 
-/** `campusId` is the campus of the request. The link is for that one or another campus that the person may open. */
+/**
+ * `campusId` is the campus of the request. The link is for that one or another campus that the person may open.
+ * Staff read the email log of their campus, so the email is `listedIn` a campus where the person is a member.
+ */
 export async function beginSignin(db: AppDb, env: IdentityAuthEnv, input: {
   campusId: number; email: string; requestContext: IdentityTrustedRequestContext; source?: IdentityChallengeSource; now?: string;
-}): Promise<{ public: NeutralPublic; delivery: (LinkDelivery & Readonly<{ campus: AccountCampus }>) | null }> {
+}): Promise<{ public: NeutralPublic; delivery: (LinkDelivery & Readonly<{ campus: AccountCampus; listedIn: number }>) | null }> {
   ensureCampus(input.campusId); const email = normalizeIdentityContact('email', input.email); if (!email) throw new Error('identity_signin_invalid');
   const owner = await findVerifiedContactOwner(db, { kind: 'email', value: email });
   const campus = await accountCampus(db, owner?.personId ?? 0, input.campusId, true);
+  const own = await confirmationCampus(db, owner?.personId ?? 0, input.campusId);
   const campusId = campus?.id ?? input.campusId;
   const issued = await issueEmailLinkChallenge(db, env, { campusId, email, purpose: 'login', source: input.source,
     requestContext: input.requestContext, now: input.now });
   const challenge = issued.limited ? null : await challengeRow(db, campusId, issued.publicId);
-  const delivery = !issued.limited && owner && campus && challenge?.person_id === owner.personId
-    ? Object.freeze({ to: owner.displayValue, publicId: issued.publicId, token: issued.token, expiresAt: issued.expiresAt, campus }) : null;
+  const delivery = !issued.limited && owner && campus && own && challenge?.person_id === owner.personId
+    ? Object.freeze({ to: owner.displayValue, publicId: issued.publicId, token: issued.token, expiresAt: issued.expiresAt, campus, listedIn: own.id }) : null;
   return { public: Object.freeze({ accepted: true }), delivery };
 }
 
@@ -637,19 +641,18 @@ export async function completeRecoveryRequest(db: AppDb, env: IdentityAuthEnv & 
 }): Promise<{ status: 'review'; recoveryCaseId: number } | { status: 'invalid' }> {
   const op = await operation(db, input.campusId, input.operationId, 'recovery'); if (!op || op.public_id !== input.publicId) return { status: 'invalid' };
   const priorResult = await savedRecoveryResult(db, env, op, input); if (priorResult) return priorResult;
+  // Before the code is used, and for everybody: every address takes the same steps and gets the same answer.
+  const material = await identityRecoveryKeyMaterial(db, env);
   const verified = await consumeOrRecover(db, env, { campusId: input.campusId, publicId: input.publicId, purpose: 'recovery', code: input.code, source: input.source, now: input.now });
   if (!verified.ok) return { status: 'invalid' };
   const caseId = databaseId(); const recoveryExpiry = input.now ? new Date(`${input.now.replace(' ', 'T')}Z`) : new Date();
   recoveryExpiry.setUTCDate(recoveryExpiry.getUTCDate() + 7);
   const expiresAt = recoveryExpiry.toISOString().slice(0, 19).replace('T', ' ');
-  const requestNoticeRows = op.target_person_id === null ? [] : (await db.prepare(`SELECT cp.id contact_point_id,cp.normalized_value
+  const recipients = (await db.prepare(`SELECT cp.id contact_point_id,cp.normalized_value
     FROM verified_contact_owners owner JOIN contact_points cp ON cp.id=owner.contact_point_id AND cp.kind='email'
-    WHERE owner.person_id=?1 ORDER BY cp.id`).bind(op.target_person_id)
+    WHERE owner.person_id=?1 ORDER BY cp.id`).bind(op.target_person_id ?? 0)
     .all<{ contact_point_id: number; normalized_value: string }>()).results;
-  const requestNotices = (await Promise.all(requestNoticeRows.map((recipient) => prepareIdentityRecoveryNotification(db, env, {
-    caseId, category: 'request_old_contact', contactPointId: recipient.contact_point_id,
-    recipient: recipient.normalized_value, locale: input.notificationLocale ?? 'en',
-  })))).filter((statement): statement is AppStatement => statement !== null);
+  const requestNotices = await prepareRecoveryRequestNotices(db, material, { caseId, locale: input.notificationLocale ?? 'en', recipients });
   try { await db.batch([
     db.prepare(`INSERT INTO identity_account_proof_uses(challenge_id,operation_id,contact_point_id,person_id,proof_category)
       VALUES(?1,?2,?3,?4,'recovery_case')`).bind(op.challenge_id, op.operation_id, verified.contact.id, op.target_person_id),
@@ -660,7 +663,7 @@ export async function completeRecoveryRequest(db: AppDb, env: IdentityAuthEnv & 
     db.prepare("UPDATE identity_account_operations SET state='review',result_case_id=?1,updated_at=datetime('now') WHERE operation_id=?2 AND state='pending'")
       .bind(caseId, op.operation_id),
     db.prepare("UPDATE identity_challenges SET ownership_consumed_at=datetime('now') WHERE id=?1 AND ownership_consumed_at IS NULL").bind(op.challenge_id),
-    ...requestNotices,
+    requestNotices,
     db.prepare(`INSERT INTO identity_audit_events(campus_id,event_type,subject_person_id,contact_point_id,metadata_json)
       VALUES(?1,'identity_recovery_requested',?2,?3,'{}')`).bind(op.campus_id, op.target_person_id, verified.contact.id),
   ]); } catch {

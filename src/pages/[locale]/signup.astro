@@ -3,10 +3,11 @@ import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
 import { btn, lab, tin } from '../../lib/adminUi';
+import { rememberCampus, resolveCampusContext } from '../../lib/campusDb';
 import type { EmailEnv } from '../../lib/email';
 import { getPersonById } from '../../lib/db';
 import { beginSignup, claimSignupSessionDelivery, completeVerifiedSignup } from '../../lib/identityAccount';
-import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
+import { identityCodesPaused, identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { deliveryErrorLabel } from '../../lib/identityDelivery';
 import { sendIdentitySignupOtp } from '../../lib/identityNotify';
@@ -25,8 +26,10 @@ if (!locale) {
 type SignupEnv = EmailEnv & IdentityAuthEnv & { SESSION_SECRET?: string };
 const vars = env as unknown as SignupEnv;
 const db = Astro.locals.rawDb;
-const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
-let state: 'form' | 'code' | 'invalid' | 'retry' | 'review' | 'neutral' = 'form';
+// Under All campuses a request counts as one of the default campus.
+const campus = Astro.locals.campus
+  ?? (Astro.request.method === 'POST' ? (await resolveCampusContext(db, null, null))?.campus ?? null : null);
+let state: 'form' | 'code' | 'invalid' | 'paused' | 'retry' | 'review' | 'neutral' = 'form';
 let operationId = '';
 let publicId = '';
 
@@ -69,6 +72,8 @@ if (Astro.request.method === 'POST') {
         } else {
           const person = await getPersonById(db, result.personId);
           if (person?.active === 1) {
+            // All campuses is only for administrators; the new member could not open the page after the first one.
+            if (Astro.locals.campusMode === 'all') rememberCampus(Astro.cookies, campus.slug, Astro.request.url);
             const jwt = await mintSession(vars.SESSION_SECRET, {
               id: person.id, sessionEpoch: deliveryClaimed.sessionEpoch,
             }, { authMethod: 'email_otp' });
@@ -91,6 +96,7 @@ if (Astro.request.method === 'POST') {
       console.error('verified signup completion failed', deliveryErrorLabel(error));
       state = 'invalid';
     }
+    if (state === 'invalid' && await identityCodesPaused(db, { campusId: campus.id, publicId })) state = 'paused';
   } else {
     const firstName = String(form.get('first_name') ?? '').trim();
     const lastName = String(form.get('last_name') ?? '').trim();
@@ -123,11 +129,12 @@ if (Astro.request.method === 'POST') {
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'signup.reviewTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'signup.reviewBody')}</p>
       </div>
-    ) : state === 'code' || state === 'invalid' || state === 'retry' ? (
+    ) : state === 'code' || state === 'invalid' || state === 'paused' || state === 'retry' ? (
       <div class="rounded-lg border border-border bg-surface-raised p-6">
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'signup.codeSentTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'signup.codeSentBody')}</p>
         {state === 'invalid' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'signup.invalidCode')}</p>}
+        {state === 'paused' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'identity.codesPaused')}</p>}
         {state === 'retry' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'signup.retryCode')}</p>}
         <form method="post" class="mt-6 space-y-4">
           <input type="hidden" name="action" value="verify" />
