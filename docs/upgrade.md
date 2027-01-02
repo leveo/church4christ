@@ -2460,14 +2460,16 @@ There is no database migration, no new setting, binding, secret, or cron trigger
 
 ### Disputes of event payments
 
-**Who should check.** Churches that take payments for events (Supabase only) and had a dispute with 1.9.5. If Stripe reported the dispute before the
-payment was recorded on the registration, 1.9.5 ignored the message, and a lost dispute is missing. From now on such a message waits
+**Who should check.** Churches that take payments for events (Supabase only) and had a dispute with 1.9.5 or an earlier version. If Stripe reported the dispute before the
+payment was recorded on the registration, 1.9.5 ignored the message, and a lost dispute is missing. Earlier versions ignored every dispute of an event payment. From now on such a message waits
 for the payment. The upgrade does not change earlier messages: **they still need a replay.** For each dispute that you lost, check that the registration shows
 the amount as **Refunded**. If it does not, follow the known limits in the
 [registration guide](features/registration.md#cancelling-while-somebody-pays), with the status **Ignored**. These messages are kept for about 90 days.
 
 ### Names in the giving ledger
 
-There is nothing to do. The ledger, the export, the failed statements and the gifts of a household now show the name of the donor also when the profile was removed or
-is not in the campus of the gift. The export still has the email address of the profile only for people of the selected campus.
-The history of a registration names the staff in the same way.
+There is nothing to do. The ledger now shows the name of the donor also when the profile was removed or is not in the selected campus. The
+export, the failed statements and the gifts of a household now have the name of a donor who is not in the selected campus, and the history of a registration names
+such staff. The export still has the email address of the profile only for people of the selected campus.
+
+Checks and cash of such a donor now count for the pledge with the same email address. So a pledge can show more received than before.

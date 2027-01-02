@@ -174,7 +174,7 @@ then invoice, then a Stripe invoice lookup), not by metadata, so a refund on a s
 payment is found. Refunds and lost disputes of a registration payment are recorded on the registration. A charge that
 matches neither (another app on the same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
 before its gift, or before the payment of its registration, waits until the payment is recorded. After about a day and a half the message ends as **Failed** and
-can be [replayed](registration.md#cancelling-while-somebody-pays); so can a dispute of a registration payment that version 1.9.5 ignored. A dispute of a gift that is known to be closed is not opened again by a late message
+can be [replayed](registration.md#cancelling-while-somebody-pays); so can a dispute of a registration payment that version 1.9.5 or an earlier one ignored. A dispute of a gift that is known to be closed is not opened again by a late message
 (the site keeps the messages for 90 days to compare). Every row records whether it is live or test, and an event
 whose mode differs from the configured mode is rejected.
 
