@@ -2163,10 +2163,10 @@ version, read the section of each version after yours first; its rules still hol
      the setup doctor does not notice a missing migration on D1.
    - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
      `0056_signin_invitations.sql`.
-6. **Deploy.** If you have several campuses and use Registration, first ask staff not to edit event forms until step 7 is done. Then run `npm run deploy`.
+6. **Deploy.** If you have or had several campuses and use Registration, first ask staff not to edit event forms until step 7 is done. Then run `npm run deploy`.
    After that, run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are
    left. The update is fine if it lists no errors and no warnings.
-7. **Only with several campuses and Registration:** correct the [event forms](#event-forms-stored-under-another-campus) **before anybody edits an event
+7. **Only if you have or had several campuses and use Registration:** correct the [event forms](#event-forms-stored-under-another-campus) **before anybody edits an event
    form**. Then correct the [registrations](#registrations-stored-under-another-campus). Look through the forms only when both are corrected. After that, staff can
    edit forms again. Make one file for the event forms and one for the registrations, and write the name of this file instead of `serving.sql` in the commands under "How to run
    the statements" in [Serving teams](#serving-teams). On D1, queries and corrections need different commands. Do not write
@@ -2181,8 +2181,8 @@ commands of 1.9.4 refuse a database with the new migration, so keep a checkout o
 added with **All campuses** selected under the main campus, and does not record a payment that arrives after a cancellation on the registration. It does not show the list
 **Paid, but no place**, so write that list down first. After you return to 1.9.5, run the queries of the sections below again.
 
-The sections about payments, registrations and event forms concern churches that use Registration or Giving. Without payments on the site and with one
-campus there is nothing to do for them.
+The sections about payments, registrations and event forms concern churches that use Registration or Giving. Without payments on the site, and if you never
+had more than one campus, there is nothing to do for them.
 
 ### Invitations to sign in
 
@@ -2207,8 +2207,8 @@ This concerns Supabase only.
 **What changes.** The [release notes of 1.9.4](releases/v1.9.4.md#known-limits) say how to work with paid registrations until this version.
 As before, payments were tested only with a local stand-in for Stripe: try a payment and a refund in the test mode of your Stripe account first. From now on:
 
-- **Cancelling:** you no longer have to wait until Stripe shows the final result. The site closes the payment page first, and does not cancel when the payment was
-  made or is on its way. A payment that still arrives is always recorded. See
+- **Cancelling:** you no longer have to wait until Stripe shows the final result. The site closes the payment page first, and does not cancel when Stripe says that the
+  payment was made or that a bank payment was sent. A payment that still arrives is always recorded. See
   [Cancelling while somebody pays](features/registration.md#cancelling-while-somebody-pays).
 - **Paid, but no place:** look at this list on the registration pages regularly. The site does not refund anything by itself.
 - **Bank payments:** when one fails, the registration is cancelled and the person gets an email. You no longer have to tell them yourself, unless the
@@ -2218,7 +2218,8 @@ As before, payments were tested only with a local stand-in for Stripe: try a pay
 - **Confirmations:** the site sends a confirmation later when it could not be sent. This does not include registrations that were confirmed before the
   upgrade: for them, use **Resend confirmation** as before.
 - **Collected and Net collected** count a cancelled registration only when money came in for it, and a lost dispute counts as returned. Disputes
-  that were lost before the upgrade are not added. Keep using the amounts from Stripe for your accounts.
+  that were lost before the upgrade are not added, and a dispute that Stripe reports before the payment is recorded has to be replayed (see the known limits in the
+  [registration guide](features/registration.md#cancelling-while-somebody-pays)). Keep using the amounts from Stripe for your accounts.
 - **Guests whose address the church already has** can pay for an event and give once. Staff do not have to add them by hand any more. Such a gift
   belongs to no person and is on no annual statement: before you send the statements, open **Giving**, choose **Donor → Without a person**, and check these gifts.
 - **A restricted Stripe key** needs the permission to read **PaymentIntents**, as listed in
@@ -2254,8 +2255,9 @@ ORDER BY event_id, id;
 
 For each payment that you find, look in Stripe first:
 
-- **It was refunded already:** there is nothing to do. Do not press **Replay** for its message.
-- **It was not refunded:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open **Stripe operations**
+- **All of it was refunded, or the bank took it back after a dispute:** there is nothing to do. Do not press **Replay** for its message.
+- **Only a part was refunded, or a dispute is still open:** ask your finance staff to settle this first. Do not press **Replay** before that.
+- **Nothing was refunded, and there is no dispute or your church won it:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open **Stripe operations**
   (`/admin/stripe-events`; with several campuses, select **All campuses** first). Choose the status **Ignored** and press **Filter**, look for the number from the
   column `stripe_event` (the page calls it **Event ID** and shows 25 messages at a time, with a link to the next page), and press the button that ends with **Replay**.
   The site then records the payment: the person gets the place back, with a confirmation by email, if it is still free and the event is not
@@ -2293,7 +2295,7 @@ the real number can be higher. `title` is the English title. It is empty for an 
 
 ### Registrations stored under another campus
 
-**Who should check.** Churches with several campuses. Up to 1.9.3, registrations of guests who confirmed their address with a code were stored under the main campus,
+**Who should check.** Churches that have or had several campuses. Up to 1.9.3, registrations of guests who confirmed their address with a code were stored under the main campus,
 also for an event of another campus. Up to 1.9.4, this also happened to registrations, people and answers that were added or changed with **All campuses** selected.
 Everything new is stored in the campus of the event. This query only reads, and lists earlier registrations (D1 and PostgreSQL):
 
@@ -2391,7 +2393,7 @@ Private links and the images of QR codes in emails from before the upgrade name 
 
 ### Event forms stored under another campus
 
-**Who should check.** Churches with several campuses. Up to 1.9.4, texts, questions and ticket types that staff added to an event of another
+**Who should check.** Churches that have or had several campuses. Up to 1.9.4, texts, questions and ticket types that staff added to an event of another
 campus with **All campuses** selected were stored under the main campus. Visitors and staff of the campus of the event did not see
 them. They are now stored in the campus of the event. Correct the earlier ones **right after the upgrade, before anybody edits an
 event form** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and

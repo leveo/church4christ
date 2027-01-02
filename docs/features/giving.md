@@ -170,7 +170,8 @@ How events change the ledger:
 
 Refunds and disputes are matched to **your** gifts by the database (PaymentIntent, charge,
 then invoice, then a Stripe invoice lookup), not by metadata, so a refund on a subscription
-payment is found. Refunds and lost disputes of a registration payment are recorded on the registration. A charge that
+payment is found. Refunds and lost disputes of a registration payment are recorded on the registration; a lost dispute that arrives before the
+payment has to be [replayed](registration.md#cancelling-while-somebody-pays). A charge that
 matches neither (another app on the same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
 before its gift waits until the gift is stored, and a dispute that is known to be closed is not opened again by a late message
 (the site keeps the messages for 90 days to compare). Every row records whether it is live or test, and an event

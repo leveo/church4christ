@@ -12,7 +12,7 @@ than published to npm.
 
 ## [1.9.5] - 2027-01-02
 
-Operator impact: one migration, D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`. Apply it before you deploy. Churches with
+Operator impact: one migration, D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`. Apply it before you deploy. Churches that have or had
 several campuses correct earlier event forms before anybody edits them, and churches that take payments for events look once through registrations that were cancelled
 while somebody paid. Every step is in [Upgrading 1.9.4 to 1.9.5](docs/upgrade.md#upgrading-194-to-195). In plain English:
 [release notes](docs/releases/v1.9.5.md).
@@ -51,7 +51,7 @@ while somebody paid. Every step is in [Upgrading 1.9.4 to 1.9.5](docs/upgrade.md
   filter the ledger for gifts **Without a person** before they send the statements; see the [giving guide](docs/features/giving.md).
 - **Registrations that are stored under another campus than their event count for it.** Up to 1.9.3, registrations of guests who confirmed their
   address with a code were stored under the main campus, and up to 1.9.4 also those added with **All campuses** selected. They now count for the limits of their event for everybody who registers, move up
-  from the waitlist in their order, and their private links open. Operator impact: no database migration. Churches with several campuses can correct
+  from the waitlist in their order, and their private links open. Operator impact: no database migration. Churches that have or had several campuses can correct
   them; see the [upgrade notes](docs/upgrade.md#registrations-stored-under-another-campus).
 - **Cancelling a registration while somebody pays.** The site now closes the payment page at Stripe first. If the payment was already
   made, or Stripe does not answer, the registration is not cancelled and the page says so. A payment that still arrives afterwards is always recorded: the
@@ -62,16 +62,17 @@ while somebody paid. Every step is in [Upgrading 1.9.4 to 1.9.5](docs/upgrade.md
 - **People hear when a payment and a place do not come together.** After paying, the page says that the confirmation comes by email as soon
   as the payment is confirmed. When a bank payment fails, or a payment arrives and there is no place any more, the person gets one email.
   A confirmation of a paid registration that could not be sent is sent later. Two days after a sign-up, staff can
-  cancel a pending registration also when Stripe does not answer, but not while a bank payment may be on its way. The new texts were translated with AI help in the languages other than English and Chinese.
+  cancel a pending registration also when Stripe does not answer, but not when Stripe has said that a bank payment was sent. The new texts were translated with AI help in the languages other than English and Chinese.
   Operator impact: no database migration; earlier registrations get no email.
 - **Free places go to the waitlist at once.** The place is given in the same step in which it becomes free, also when a payment page
   expires or is refused, but not when the event is over. When the email about the new place could not be sent, the site sends it later. Operator impact: none.
 - **The price is checked again when the place is stored.** If it changed while a guest entered the code, the page asks the guest to fill in the
   form again. When the database does not answer, the page says to try the same code again. Operator impact: none.
-- **Payments, refunds and disputes are recorded in any order.** Payments, refunds and disputes of gifts are recorded also while the module is switched off, and a
+- **Payments, refunds and disputes of gifts are recorded in any order.** They are recorded also while the module is switched off, and a
   refund or dispute that Stripe reports before its gift is kept until the gift is there. If the name of a fund changes after an answer from Stripe was lost,
   the page asks the donor to contact the church office before trying again. A dispute that is closed stays closed when the message that
-  opened it comes later. A lost dispute of a registration payment counts as returned money. Operator impact: none.
+  opened it comes later. A lost dispute of a registration payment counts as returned money. It is missing if Stripe reports it before
+  the payment is recorded; then finance staff replay its message, see the [known limits](docs/features/registration.md#cancelling-while-somebody-pays). Operator impact: none.
 - **The event overview counts only money that came in.** Cancelled registrations that were never paid no longer count as collected.
   Operator impact: none.
 - **Registrations and event forms stay in the campus of their event under All campuses.** What staff add or change there is stored in the
