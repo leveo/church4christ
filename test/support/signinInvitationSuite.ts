@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getPerson, savePerson, setPersonFlags, softDeletePerson } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { loadSessionUser } from '../../src/lib/currentUser';
 import { createHousehold, linkPersonToHousehold } from '../../src/lib/householdDb';
 import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
@@ -13,6 +14,7 @@ import {
   type InvitationDelivery,
 } from '../../src/lib/signinInvitation';
 import { decideSignupReview, getSignupReview, putBackSignupAddress } from '../../src/lib/signupReview';
+import { listWorkflowTemplates } from '../../src/lib/workflowDb';
 
 const vars = {
   IDENTITY_VERIFICATION_SECRET: 'invitation-suite-verification-secret-at-least-thirty-two-characters',
@@ -358,12 +360,13 @@ export function signinInvitationSuite(openDb: () => AppDb, more?: (tools: Invita
   };
   const template = async (id: number, enabled = 1) => { const number = next();
     await run("INSERT INTO workflow_templates(id,campus_id,name,steps_json,trigger_type,enabled,default_assignee_id) VALUES(?1,1,'Suite Template','[]','member_added',?2,?3)", number, enabled, id); return number; };
-  const task = async (assignee: number, status: string) => {
+  const task = async (assignee: number, status: string, gone = false) => {
     const number = next(); const workflow = crypto.randomUUID(); const about = await person(address('about'));
     await run("INSERT INTO workflow_templates(id,campus_id,name,steps_json,trigger_type) VALUES(?1,1,'Suite Workflow','[]','manual')", number);
     await run("INSERT INTO workflow_runs(id,campus_id,template_id,person_id,name,request_key,status) VALUES(?1,1,?2,?3,'Suite Run',?1,'active')", workflow, number, about.id);
     await run(`INSERT INTO workflow_tasks(id,campus_id,run_id,step_index,title,assignee_id,due_at,next_reminder_at,status,notes)
       VALUES(?1,1,?2,0,'Call',?3,'2036-01-01 00:00:00','2036-01-01 00:00:00',?4,'made up')`, crypto.randomUUID(), workflow, assignee, status);
+    if (gone) await softDeletePerson(db, about.id);
   };
   const states: Record<string, [string, (who: { id: number; email: string }) => Promise<unknown>]> = {
     'a role': ['rights', ({ id }) => run("UPDATE people SET role='editor' WHERE id=?1", id)],
@@ -443,6 +446,16 @@ export function signinInvitationSuite(openDb: () => AppDb, more?: (tools: Invita
       await task(who.id, status); expect(await view(who.id)).toMatchObject({ blocks: [], earlierTasks: true });
       expect((await send(who)).result).toEqual({ status: 'sent' });
     }
+    // "My follow-up tasks" does not show a task about somebody who was deleted.
+    const other = await person(); await task(other.id, 'completed', true); expect((await view(other.id)).earlierTasks).toBe(false);
+  });
+
+  it('the list of templates names the person also after the membership in that campus has ended', async () => {
+    const who = await person(); const workflow = await template(who.id);
+    await run('UPDATE campus_memberships SET active=0 WHERE person_id=?1 AND campus_id=1', who.id);
+    expect((await getSigninInvitation(db, { personId: who.id, campusId: null }))!.blocks).toContain('leadership');
+    const name = (await getPerson(db, who.id))!.display_name;
+    expect((await listWorkflowTemplates(scopeDatabase(db, 1))).find((row) => row.id === workflow)).toMatchObject({ default_assignee_name: name });
   });
 
   describe('a closed invitation', () => {

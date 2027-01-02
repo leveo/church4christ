@@ -68,7 +68,8 @@ async function load(db: AppDb, personId: number, campusId: number | null): Promi
   const values: Values = { person: personId, contact: contactPointId ?? 0, address: address ?? '', adultborn: adultBirthday() };
   const [flags, campus, households] = await Promise.all([
     named(db, `SELECT ${SQL_BLOCKS.map((block) => `CASE WHEN ${WHEN[block]} THEN 1 ELSE 0 END ${block}`).join(',')},
-      CASE WHEN EXISTS (SELECT 1 FROM workflow_tasks x WHERE x.assignee_id=p.id) THEN 1 ELSE 0 END earlier_tasks FROM people p WHERE p.id=$person`, values)
+      CASE WHEN EXISTS (SELECT 1 FROM workflow_tasks x JOIN workflow_runs w ON w.id=x.run_id
+        JOIN people s ON s.id=w.person_id AND s.deleted_at IS NULL WHERE x.assignee_id=p.id) THEN 1 ELSE 0 END earlier_tasks FROM people p WHERE p.id=$person`, values)
       .first<Record<SqlBlock | 'earlier_tasks', number>>(),
     // The selected campus if the person belongs to it, else another open one of theirs, the main campus first.
     db.prepare(`SELECT c.id,c.slug FROM campuses c JOIN campus_memberships m ON m.campus_id=c.id AND m.person_id=?1 AND m.active=1 WHERE c.active=1

@@ -212,9 +212,11 @@ about twelve from one browser in 15 minutes. To invite more people, wait and go 
 
 - a profile with an application role above member, with admin areas or finance access, in any campus, also in a membership that has ended,
 - somebody who leads a team, group, ministry, fellowship, course or event, or has open follow-up tasks; a role that has ended does
-  not count,
+  not count, but the coordinator of an archived community does,
 - the default assignee of a workflow template, because it gives them new tasks. **Workflows** shows the assignee of each
-  template, for the campus and for each community: choose **Pause** there, and **Enable** after the person has confirmed,
+  template, for the campus and for each community: choose **Pause** there, and **Enable** after the person has confirmed. A
+  template in a closed campus, in an archived community, or in a campus without Groups counts as well, because it can be used
+  again later: open the campus or the community, or switch Groups on, and pause it,
 - a child or a person under 18,
 - a profile that is not active, has no usable address, or is in no open campus,
 - an address that several profiles use, that another account has confirmed, or that was used for an account recovery,
