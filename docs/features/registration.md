@@ -735,7 +735,8 @@ five minutes the site recovers lost notices. Admins and finance users can review
 
 When your team cancels a **pending** registration, the site first closes its payment page at Stripe, so that nobody pays for a place
 that is gone. If Stripe says that the payment was made, or does not answer, the registration is not cancelled, and the page says so. When
-Stripe still does not answer two days after the sign-up, you can cancel: the payment page has long expired by then. A
+Stripe still does not answer two days after the sign-up, you can cancel: the payment page has long expired by then. If Stripe
+has said that a bank payment was sent, the site waits for its result. A
 single person cannot be removed from a group while its payment is open.
 
 A payment can still arrive after the cancellation. It is always recorded:
@@ -760,6 +761,8 @@ registration only when money came in for it.
 
 **Known limits.**
 
+- The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the email log
+  shows it, and the site does not try again. Payments without a place stay in the list for your team.
 - If a bank payment fails and the message of Stripe about it never arrives, the registration stays **pending** and keeps its place until
   your team cancels it.
 - Two groups can join the waitlist in the same moment in which places become free. Then only the first of them is looked at. The other one

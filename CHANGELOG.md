@@ -65,8 +65,8 @@ than published to npm.
   languages other than English and Chinese. Operator impact: no database migration.
 - **People hear when a payment and a place do not come together.** After paying, the page says that the confirmation comes by email as soon
   as the payment is confirmed. When a bank payment fails, or a payment arrives and there is no place any more, the person gets one email.
-  A confirmation of a paid registration that could not be sent is sent later. When Stripe does not answer for two days, staff can
-  cancel a pending registration. The new texts were translated with AI help in the languages other than English and Chinese.
+  A confirmation of a paid registration that could not be sent is sent later. Two days after a sign-up, staff can
+  cancel a pending registration also when Stripe does not answer. The new texts were translated with AI help in the languages other than English and Chinese.
   Operator impact: no database migration; earlier registrations get no email.
 - **Free places go to the waitlist at once.** The place is given in the same step in which it becomes free, also when a payment page
   expires or is refused, but not when the event is over. When the email about the new place could not be sent, the site sends it later. Operator impact: none.

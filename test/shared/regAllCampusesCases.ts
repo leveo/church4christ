@@ -77,6 +77,18 @@ export function defineRegAllCampusesCases(label: string, getDb: () => AppDb): vo
       });
     }
 
+    it('keeps a ticket type and the kind of a question that guests stored under the main campus use', async () => {
+      const db = getDb(); const eventId = await westForm(); expect(await saveEventForm(scopeDatabase(db, CAMPUS), eventId, FORM)).toEqual({ ok: true });
+      const ticket = (await db.prepare('SELECT id FROM reg_ticket_types WHERE event_id = ?1').bind(eventId).first<number>('id'))!; const question = (await db.prepare("SELECT id FROM reg_questions WHERE event_id = ?1 AND type = 'text'").bind(eventId).first<number>('id'))!;
+      const { id } = await createRegistration(db, { eventId, personId: null, name: 'Ona', email: 'ona@example.com', status: 'confirmed', amountCents: 0, currency: 'usd', answers: [[question, 'Yes']], attendees: [{ name: 'Ona', ticketTypeId: ticket }], submissionKey: crypto.randomUUID() });
+      for (const table of ['reg_answers', 'reg_attendees']) await db.prepare(`UPDATE ${table} SET campus_id = 1 WHERE registration_id = ?1`).bind(id).run();
+      await db.prepare('UPDATE registrations SET campus_id = 1 WHERE id = ?1').bind(id).run();
+      for (const handle of [db, scopeDatabase(db, CAMPUS)]) {
+        expect(await saveEventForm(handle, eventId, { tickets: [{ labels: { en: 'New' } }] })).toEqual({ ok: false, errors: [{ path: 'tickets', code: 'delete_in_use' }] });
+        expect(await saveEventForm(handle, eventId, { questions: [{ id: question, type: 'text', scope: 'attendee', labels: { en: 'Why' } }] })).toMatchObject({ ok: false, errors: [{ code: 'scope_in_use' }] });
+      }
+    });
+
     it('corrects earlier event forms with the statements of the upgrade notes, and a second run changes nothing', async () => {
       const db = getDb(); const eventId = await westForm(); const other = await westForm();
       for (const id of [eventId, other]) expect(await saveEventForm(scopeDatabase(db, CAMPUS), id, FORM)).toEqual({ ok: true });

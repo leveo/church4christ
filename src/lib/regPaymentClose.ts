@@ -34,7 +34,9 @@ async function stateOf(env: StripeEnv, session: StripeCheckoutSession, fetcher?:
   if (session.status !== 'complete') return 'payment_unreachable';
   if (session.payment_intent === null) return 'payment_made';
   // Sent, but not paid: a bank payment that is on its way, or one that failed. Only the payment itself says which.
-  const payment = await retrievePaymentIntent(env, session.payment_intent, { fetcher });
+  // Without that answer it may be on its way, however old it is.
+  let payment: Awaited<ReturnType<typeof retrievePaymentIntent>>;
+  try { payment = await retrievePaymentIntent(env, session.payment_intent, { fetcher }); } catch { return 'payment_unreachable'; }
   return payment.status === 'requires_payment_method' || payment.status === 'canceled' ? 'closed' : 'payment_made';
 }
 

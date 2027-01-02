@@ -2546,12 +2546,13 @@ export async function saveEventForm(
       drafts!.push(draft);
     });
 
-    // A question that already has answers keeps its scope (its answers live in a different table per scope).
+    // A question that already has answers keeps its scope (its answers live in a different table per scope). Answers and holders (below)
+    // count in every campus, because up to 1.9.3 guests of another campus were stored under the main one.
     const changed = drafts.map((d, i) => ({ d, i })).filter(({ d }) => d.id !== null && ownedScopes.get(d.id) !== d.scope);
     if (changed.length > 0) {
       const ids = integerList(changed.map(({ d }) => d.id as number));
       const { results: used } = await db
-        .prepare(`SELECT question_id AS id FROM reg_answers WHERE question_id IN (${ids}) UNION SELECT question_id AS id FROM reg_attendee_answers WHERE question_id IN (${ids})`)
+        .prepare(`SELECT question_id AS id FROM ${EVERY_CAMPUS.regAnswers} WHERE question_id IN (${ids}) UNION SELECT question_id AS id FROM ${EVERY_CAMPUS.regAttendeeAnswers} WHERE question_id IN (${ids})`)
         .all<{ id: number }>();
       const inUse = new Set(used.map((r) => Number(r.id)));
       for (const { d, i } of changed) if (inUse.has(d.id as number)) errors.push({ path: `questions.${i}.scope`, code: 'scope_in_use' });
@@ -2638,7 +2639,7 @@ export async function saveEventForm(
     const dropped = [...owned].filter((id) => !seen.has(id));
     if (dropped.length > 0) {
       const holders = await db
-        .prepare(`SELECT DISTINCT ticket_type_id AS id FROM reg_attendees WHERE ticket_type_id IN (${dropped.map((_, k) => `?${k + 1}`).join(', ')})`)
+        .prepare(`SELECT DISTINCT ticket_type_id AS id FROM ${ALL_ATTENDEES} WHERE ticket_type_id IN (${dropped.map((_, k) => `?${k + 1}`).join(', ')})`)
         .bind(...dropped)
         .all<{ id: number }>();
       if (holders.results.length > 0) errors.push({ path: 'tickets', code: 'delete_in_use' });
@@ -2740,7 +2741,7 @@ export async function saveEventForm(
 
   if (tickets) {
     const surviving = tickets.filter((t) => t.id !== null).map((t) => t.id as number);
-    const inUse = `AND NOT EXISTS (SELECT 1 FROM reg_attendees a WHERE a.ticket_type_id = reg_ticket_types.id)`;
+    const inUse = `AND NOT EXISTS (SELECT 1 FROM ${ALL_ATTENDEES} a WHERE a.ticket_type_id = reg_ticket_types.id)`;
     if (surviving.length > 0) {
       stmts.push(db.prepare(`DELETE FROM reg_ticket_types WHERE event_id = ?1 AND id NOT IN (${surviving.map((_, k) => `?${k + 2}`).join(', ')}) ${inUse}`).bind(eventId, ...surviving));
     } else {

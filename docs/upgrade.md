@@ -1812,8 +1812,11 @@ WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_
 ```
 
 Run the check again: every number must be 0. Then **look through the form of each event in the list**. Questions and ticket types that were
-hidden until now appear on it. If staff of the campus added a question again because they did not see it, it is there twice: delete the one
-that you do not need. A question that appears for the first time and is required has to be answered from now on.
+hidden until now appear on it. If staff of the campus added a question or a ticket type again because they did not see it, or if the form was
+saved with All campuses selected before the correction, it is there twice: delete the question that you do not need, and delete or deactivate the
+ticket type. A question that appears for the first time and is required has to be answered from now on.
+
+A new event that is made with **All campuses** selected belongs to the main campus, as before. Select the campus first when the event is for another one.
 
 ### Newcomer cards
 

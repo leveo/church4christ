@@ -60,13 +60,14 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
     });
     if (resolved.kind !== 'create') throw new Error('expected create');
     const id = resolved.registrationId; const sessionId = `cs_test_${key.replaceAll('-', '')}`; const pi = `pi_${key.replaceAll('-', '')}`;
-    const page = { state: 'open' as Page, paid: false, debit: null as string | null, before: null as (() => Promise<unknown>) | null, answers: true, calls: [] as string[] };
+    const page = { state: 'open' as Page, paid: false, debit: null as string | null, before: null as (() => Promise<unknown>) | null, answers: true, stateAnswers: true, calls: [] as string[] };
     const session = () => ({ id: sessionId, object: 'checkout.session', mode: 'payment', livemode: false, status: page.state, url: page.state === 'open' ? `https://checkout.stripe.com/c/pay/${sessionId}` : null,
       payment_status: page.paid ? 'paid' : 'unpaid', payment_intent: page.paid || page.debit ? pi : null, amount_total: 2500 * people, currency: 'usd',
       metadata: { kind: 'registration', registration_id: String(id), request_id: requestId } });
     const fetcher = (async (url: string, init?: RequestInit) => {
       const call = `${init?.method ?? 'GET'} ${url.replace('https://api.stripe.com/v1/checkout/sessions', '').replace(sessionId, ':id')}`; page.calls.push(call);
       if (!page.answers) throw new TypeError('network');
+      if (url.endsWith(`/payment_intents/${pi}`) && !page.stateAnswers) throw new TypeError('network');
       if (url.endsWith(`/payment_intents/${pi}`)) return Response.json({ id: pi, status: page.debit });
       if (call.endsWith('/expire')) {
         if (page.state !== 'open') return Response.json({ error: { type: 'invalid_request_error', message: 'not open' } }, { status: 400 });
@@ -136,6 +137,9 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
       // When Stripe answers, its answer counts, however old the registration is.
       const paid = await pending(); paid.pays(); await sql.unsafe("UPDATE church_private.stripe_checkout_requests SET created_at = datetime('now','-9 days') WHERE registration_id = $1", [paid.id]);
       expect(await paid.act({ action: 'cancel' })).toMatchObject({ kind: 'failed', code: 'payment_made' });
+      // A bank payment was sent, and only its state cannot be read.
+      const sent = await pending(); sent.page.state = 'complete'; sent.page.debit = 'processing'; sent.page.stateAnswers = false; await sql.unsafe("UPDATE church_private.stripe_checkout_requests SET created_at = datetime('now','-3 days') WHERE registration_id = $1", [sent.id]);
+      expect(await sent.act({ action: 'cancel' })).toMatchObject({ kind: 'failed', code: 'payment_unreachable' });
     });
 
     it.each(['cancel', 'remove_person'])('cancels also when a colleague changes the registration while the page is being closed (%s)', async (action) => {
@@ -293,10 +297,20 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
       expect(await sql.unsafe('SELECT campus_id FROM email_log WHERE to_email = $1', [reg.email])).toEqual([{ campus_id: 7 }]);
       expect((await actions(reg.id)).filter((action) => action === 'cancelled')).toHaveLength(1);
     });
-    it('tells the person once also when staff cancel in the same moment', async () => {
-      const reg = await pending(); reg.page.before = () => reg.event('checkout.session.async_payment_failed');
-      expect(await reg.act({ action: 'cancel' })).toMatchObject({ kind: 'ok', notice: 'cancelled' });
+    it.each(['cancel', 'remove_person'])('tells the person once also when staff cancel in the same moment (%s)', async (action) => {
+      const reg = await pending(); reg.page.before = () => reg.event('checkout.session.async_payment_failed'); const [{ id: person, version }] = await sql.unsafe('SELECT a.id, r.version FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.id = $1', [reg.id]);
+      expect(await reg.act({ action, version: String(version), attendee_id: String(person) })).toMatchObject({ kind: 'ok' });
       expect(mail.sent.filter((message) => message.to === reg.email)).toHaveLength(1);
+      // Staff first, then the message.
+      const other = await pending(); const [row] = await sql.unsafe('SELECT a.id, r.version FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.id = $1', [other.id]);
+      await other.act({ action, version: String(row.version), attendee_id: String(row.id) }); await other.event('checkout.session.async_payment_failed');
+      expect(mail.sent.filter((message) => message.to === other.email)).toHaveLength(1);
+    });
+    it('tells the person when the message of Stripe comes again because the first try stopped', async () => {
+      const reg = await pending(); reg.page.state = 'complete';
+      await sql.unsafe("UPDATE registrations SET status = 'cancelled' WHERE id = $1", [reg.id]); // stopped after this
+      await reg.event('checkout.session.async_payment_failed'); await reg.event('checkout.session.async_payment_failed');
+      expect(mail.sent.map((message) => message.subject)).toEqual(['Your payment didn’t go through: Gala']);
     });
   });
 
@@ -322,6 +336,12 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
       await reg.dispute('closed', 'lost', 2000); await reg.refunded(1000); expect(await money(reg.id)).toMatchObject({ refunded_cents: 3000 });
       await reg.dispute('closed', 'lost', 4000, 'dp_second'); expect(await money(reg.id)).toMatchObject({ refunded_cents: 5000 });
       const late = await paid(); await late.dispute('closed', 'lost', 1500); await late.refunded(1000); expect(await money(late.id)).toMatchObject({ refunded_cents: 2500 });
+      // The dispute is stored between the two steps of the refund.
+      const both = await paid(2); const during = Object.create(db) as AppDb; let once = false;
+      during.prepare = (text: string) => { const made = db.prepare(text); if (once || !text.includes("action = 'refund'")) return made; once = true;
+        return { bind: (...values: unknown[]) => ({ all: async () => { const before = await made.bind(...values).all(); await both.dispute('closed', 'lost', 2000); return before; } }) } as never; };
+      await handleStripeEvent({ db: during, env: ENV }, stripeEvent('charge.refunded', { id: 'ch_both', payment_intent: both.pi, amount: 5000, amount_refunded: 1000, metadata: {} }));
+      expect(once).toBe(true); expect(await money(both.id)).toMatchObject({ refunded_cents: 3000 });
       const twice = await paid(2); await Promise.all([twice.dispute('closed', 'lost', 2000), twice.dispute('closed', 'lost', 2000)]); expect(await money(twice.id)).toMatchObject({ refunded_cents: 2000 });
     });
   });

@@ -298,7 +298,10 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
       if (closed?.stop) return closed.stop;
       const remove = (at: number) => adminRemovePerson(db, rid!, { version: at, attendeeId }, { actor, paymentClosed: closed !== null });
       let result = await remove(version!);
-      if (closed && !result.ok && result.code === 'version_conflict') result = await remove((await closed.changedMeanwhile()) ?? version!);
+      if (closed && !result.ok && result.code === 'version_conflict') {
+        const at = await closed.changedMeanwhile();
+        if (at !== null) result = await remove(at);
+      }
       if (!result.ok && closed && await closed.cancelledMeanwhile()) return done('person_removed');
       if (!result.ok) return refusal(fd, result, rid);
       await closed?.tidy();
@@ -313,7 +316,10 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
       if (closed.stop) return closed.stop;
       const cancel = (at: number | null) => adminCancelRegistration(db, rid!, at !== null ? { version: at } : {}, { actor, paymentClosed: true });
       let result = await cancel(version);
-      if (!result.ok && result.code === 'version_conflict') result = await cancel((await closed.changedMeanwhile()) ?? version);
+      if (!result.ok && result.code === 'version_conflict') {
+        const at = await closed.changedMeanwhile();
+        if (at !== null) result = await cancel(at);
+      }
       if (!result.ok && await closed.cancelledMeanwhile()) return done('cancelled');
       if (!result.ok) return refusal(fd, result, rid);
       await closed.tidy();

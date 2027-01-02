@@ -346,8 +346,9 @@ async function applyRegistrationSession(
       /* swallowed on purpose */
     }
   }
-  // The person had sent a bank payment and believes to be registered. A page that only expired needs no mail.
-  if (transition === 'applied' && failed && await noteCancelled(deps.db, registrationId, null)) await tellWithoutPlace(deps, registrationId, 'payment_failed');
+  // The person had sent a bank payment and believes to be registered. A page that only expired needs no mail. `converged`: the message
+  // comes again because the first try stopped; the history row says whether the person was told.
+  if ((transition === 'applied' || transition === 'converged') && failed && await noteCancelled(deps.db, registrationId, null)) await tellWithoutPlace(deps, registrationId, 'payment_failed');
   // Paid, but the registration was cancelled meanwhile (or the event comes again).
   if (transition === 'mismatch' && action === 'confirm') {
     await deps.checkpoint?.();
@@ -694,7 +695,10 @@ async function onRegistrationChargeRefunded(deps: WebhookDeps, charge: Record<st
   if (registrationId === null) return kind === 'registration' ? deferred('registration_not_visible') : null;
   if (typeof amountRefunded !== 'number' || !Number.isInteger(amountRefunded) || amountRefunded < 0) return ignored();
   await checked(deps);
-  const synced = await syncRefundedTotal(deps.db, registrationId, amountRefunded + await lostDisputeCents(deps.db, registrationId));
+  // Once more when a dispute was lost in the same moment.
+  let disputed = await lostDisputeCents(deps.db, registrationId);
+  const synced = await syncRefundedTotal(deps.db, registrationId, amountRefunded + disputed);
+  while (synced.ok && disputed !== (disputed = await lostDisputeCents(deps.db, registrationId))) await syncRefundedTotal(deps.db, registrationId, amountRefunded + disputed);
   return synced.ok ? processed(synced.added > 0 ? 'registration_refund_synced' : 'registration_refund_repeat') : ignored('registration_refund_invalid');
 }
 
