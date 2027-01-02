@@ -2,7 +2,8 @@
 import { env } from 'cloudflare:workers';
 import Member from '../../../layouts/Member.astro';
 import MemberPageHeader from '../../../components/ui/MemberPageHeader.astro';
-import { beginContactChange, completeContactChange, recentStepUpContext } from '../../../lib/identityAccount';
+import { scopeDatabase } from '../../../lib/campusScope';
+import { beginContactChange, completeContactChange, confirmationCampus, recentStepUpContext } from '../../../lib/identityAccount';
 import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../../lib/identityAuth';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../../lib/identityDeviceCookie';
 import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice } from '../../../lib/identityNotify';
@@ -18,10 +19,8 @@ const parsedLocale = parseLocale(Astro.params.locale ?? '');
 if (!parsedLocale) { Astro.response.status = 404; return Astro.rewrite('/404'); }
 const locale = parsedLocale;
 const user = Astro.locals.user!;
-const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
 type SecurityEnv = EmailEnv & IdentityAuthEnv;
 const vars = env as unknown as SecurityEnv;
-const db = Astro.locals.db;
 
 async function identityDeviceId(): Promise<string> {
   const resolved = await resolveIdentityDeviceCookie(vars, Astro.cookies.get(IDENTITY_DEVICE_COOKIE)?.value);
@@ -38,7 +37,10 @@ if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = String(fd.get('_action') ?? '');
+  // A super administrator may have selected All campuses, or one without being a member there.
+  const campus = await confirmationCampus(Astro.locals.rawDb, user.id, Astro.locals.campus?.id ?? null);
   if (!campus) return Astro.redirect(localePath(locale, '/signin'), 303);
+  const db = scopeDatabase(Astro.locals.rawDb, campus.id);
   if (action === 'beginChange' || action === 'signoutAll') {
     let proof;
     try { proof = recentStepUpContext(user.id, Astro.locals.assurance!); }
@@ -75,7 +77,7 @@ if (Astro.request.method === 'POST') {
 // shared / reachability is a label for this member's own linked contact only.
 // This query never returns contact values that belong solely to another person.
 type ContactRow = { value: string; kind: 'email' | 'phone'; notificationEnabled: number; isOwner: number; shared: number };
-const { results: contacts } = await db.prepare(`SELECT cp.display_value value,cp.kind,l.notification_enabled AS "notificationEnabled",
+const { results: contacts } = await Astro.locals.db.prepare(`SELECT cp.display_value value,cp.kind,l.notification_enabled AS "notificationEnabled",
   CASE WHEN o.person_id=?1 THEN 1 ELSE 0 END AS "isOwner",
   CASE WHEN EXISTS(SELECT 1 FROM person_contact_links other WHERE other.contact_point_id=l.contact_point_id AND other.person_id<>?1 AND other.ended_at IS NULL)
     OR EXISTS(SELECT 1 FROM household_contact_links h WHERE h.contact_point_id=l.contact_point_id) THEN 1 ELSE 0 END shared

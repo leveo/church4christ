@@ -242,7 +242,8 @@ describe('identity account gateway', () => {
     await env.DB.prepare('INSERT INTO campuses(id,slug,name) VALUES(?1,?2,?3)').bind(otherCampus, `signin-${otherCampus}`, 'Signin Other Campus').run();
     const crossCampus = await beginSignin(env.DB, authEnv, { campusId: otherCampus, email: owner.email, requestContext: requestContext(), now });
     expect(crossCampus.public).toEqual(unknown.public);
-    expect(crossCampus.delivery).toBeNull();
+    // The address now belongs to the replacement, whose own campus takes the place of the one of the request.
+    expect(crossCampus.delivery?.campus).toEqual({ id: 1, slug: 'main' });
   });
 
   it('step-up is bound to the current verified owner and is single-use', async () => {
@@ -533,7 +534,7 @@ describe('identity account gateway', () => {
       .bind(begun.public.operationId).first<number>('n')).toBe(0);
   });
 
-  it('does not attach a recovery case to an owner outside the selected campus', async () => {
+  it('attaches a recovery case to the owner, also from another campus, and keeps it where it was asked for', async () => {
     const owner = await verifiedOwner('Other Campus Recovery Owner'); const campusId = ++sequence;
     await env.DB.prepare('INSERT INTO campuses(id,slug,name) VALUES(?1,?2,?3)').bind(campusId, `recovery-${campusId}`, 'Recovery Campus').run();
     const begun = await beginRecovery(env.DB, authEnv, { campusId, accountEmail: owner.email,
@@ -542,6 +543,6 @@ describe('identity account gateway', () => {
       publicId: begun.delivery.publicId, code: begun.delivery.code, now: later });
     expect(completed.status).toBe('review');
     const caseId = completed.status === 'review' ? completed.recoveryCaseId : 0;
-    expect(await env.DB.prepare('SELECT person_id FROM identity_recovery_cases WHERE id=?1').bind(caseId).first<number>('person_id')).toBeNull();
+    expect(await env.DB.prepare('SELECT campus_id,person_id FROM identity_recovery_cases WHERE id=?1').bind(caseId).first()).toEqual({ campus_id: campusId, person_id: owner.id });
   });
 });

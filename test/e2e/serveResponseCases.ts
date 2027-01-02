@@ -451,11 +451,11 @@ export function serveResponseCases() {
           // A campus that was refused gives way to the person's own, a selected one stays.
           if (campus === 'main') keepsCampus(left);
           else expect(left.headers.get('set-cookie')).toContain(`${CAMPUS_COOKIE}=main;`);
-          // The old session has ended everywhere, and then the link opens.
-          expect(await rows(`SELECT session_epoch FROM people WHERE id = ${NOAH}`)).toEqual([[1]]);
-          expect((await get(own('/en/signin'), { ...headers, ...HTML })).status).toBe(200);
-          await run(`UPDATE people SET session_epoch = 0 WHERE id = ${NOAH}`);
         }
+        // The old session has ended everywhere, and then the link opens.
+        expect(await rows(`SELECT session_epoch FROM people WHERE id = ${person}`)).toEqual([[1]]);
+        expect((await get(own('/en/signin'), { ...headers, ...HTML })).status).toBe(200);
+        await run(`UPDATE people SET session_epoch = 0 WHERE id = ${person}`);
       }
     });
 

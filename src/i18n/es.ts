@@ -3609,6 +3609,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.error.notEnough": "No quedan plazas para tantas personas. Inscribe a menos personas.",
   "register.error.changed": "Este evento o su formulario ha cambiado mientras tanto. Vuelve a rellenar el formulario.",
   "identity.continue.office": "Tu código es correcto, pero esto no se puede completar en línea. Comunícate con la oficina de la iglesia antes de volver a intentarlo.",
+  "identity.codesPaused": "En este momento no se pueden usar códigos. Inicia sesión con un enlace de acceso, que puedes pedir en la página para iniciar sesión, o inténtalo de nuevo en 24 horas.",
   "admin.reg.known.title": "Puede ser alguien que ya conocen",
   "admin.reg.known.household": "Familia: {name}",
   "admin.reg.known.deactivated": "Perfil desactivado",

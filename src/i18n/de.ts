@@ -3609,6 +3609,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.error.notEnough': 'Für so viele Personen sind nicht mehr genug Plätze frei. Bitte melde weniger Personen an.',
   'register.error.changed': 'Diese Veranstaltung oder ihr Formular wurde inzwischen geändert. Bitte fülle das Formular noch einmal aus.',
   'identity.continue.office': 'Dein Code war richtig, aber das lässt sich online nicht abschließen. Bitte wende dich an das Gemeindebüro, bevor du es noch einmal versuchst.',
+  'identity.codesPaused': 'Codes können im Moment nicht verwendet werden. Bitte fordere unter „Anmelden“ einen Anmelde-Link an oder versuche es in 24 Stunden erneut.',
   'admin.reg.known.title': 'Vielleicht kennt ihr diese Person',
   'admin.reg.known.household': 'Haushalt: {name}',
   'admin.reg.known.deactivated': 'Deaktiviertes Profil',

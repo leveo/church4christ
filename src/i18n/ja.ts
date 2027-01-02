@@ -3609,6 +3609,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.error.notEnough": "この人数分の空きがありません。人数を減らしてお申込みください。",
   "register.error.changed": "その間にイベントまたは申込フォームが変更されました。もう一度フォームにご記入ください。",
   "identity.continue.office": "コードは正しく確認されましたが、オンラインでは手続きを完了できません。もう一度お試しになる前に、教会事務所にお問い合わせください。",
+  "identity.codesPaused": "現在、コードをご利用いただけません。ログインページからログインリンクを受け取ってログインするか、24時間後にもう一度お試しください。",
   "admin.reg.known.title": "ご存じの方かもしれません",
   "admin.reg.known.household": "世帯：{name}",
   "admin.reg.known.deactivated": "無効にされたプロフィール",

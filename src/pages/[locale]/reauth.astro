@@ -2,7 +2,8 @@
 import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
-import { beginStepUp, completeStepUp } from '../../lib/identityAccount';
+import { scopeDatabase } from '../../lib/campusScope';
+import { beginStepUp, completeStepUp, confirmationCampus } from '../../lib/identityAccount';
 import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentityStepUpOtp } from '../../lib/identityNotify';
@@ -16,7 +17,6 @@ const parsedLocale = parseLocale(Astro.params.locale ?? '');
 if (!parsedLocale) { Astro.response.status = 404; return Astro.rewrite('/404'); }
 const locale = parsedLocale;
 const user = Astro.locals.user!;
-const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
 type ReauthEnv = EmailEnv & IdentityAuthEnv & { SESSION_SECRET?: string };
 const vars = env as unknown as ReauthEnv;
 
@@ -44,17 +44,20 @@ if (Astro.request.method === 'POST') {
   const fd = await readFormData(Astro.request);
   if (!fd) return badForm();
   const action = String(fd.get('_action') ?? '');
+  // A super administrator may have selected All campuses, or one without being a member there.
+  const campus = await confirmationCampus(Astro.locals.rawDb, user.id, Astro.locals.campus?.id ?? null);
   if (!campus) return Astro.redirect(localePath(locale, '/signin'), 303);
+  const db = scopeDatabase(Astro.locals.rawDb, campus.id);
   if (action === 'begin') {
     try {
-      const begun = await beginStepUp(Astro.locals.db, vars, { campusId: campus.id, personId: user.id,
+      const begun = await beginStepUp(db, vars, { campusId: campus.id, personId: user.id,
         requestContext: identityTrustedRequestContext(Astro.request.headers, await deviceId()), source: 'web' });
-      await sendIdentityStepUpOtp(vars, Astro.locals.db, begun.delivery, locale);
+      await sendIdentityStepUpOtp(vars, db, begun.delivery, locale);
       publicId = begun.delivery.publicId; state = 'sent';
     } catch { state = 'sent'; }
   } else if (action === 'complete') {
     publicId = String(fd.get('public_id') ?? '');
-    const completed = await completeStepUp(Astro.locals.db, vars, { campusId: campus.id, personId: user.id, publicId,
+    const completed = await completeStepUp(db, vars, { campusId: campus.id, personId: user.id, publicId,
       code: String(fd.get('code') ?? ''), source: 'web' });
     if (completed.status === 'verified' && vars.SESSION_SECRET) {
       const assurance = Astro.locals.assurance;

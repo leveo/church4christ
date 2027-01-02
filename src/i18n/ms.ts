@@ -3609,6 +3609,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.error.notEnough': 'Tempat tidak mencukupi untuk bilangan orang ini. Sila daftarkan lebih sedikit orang.',
   'register.error.changed': 'Acara ini atau borangnya telah berubah. Sila isi borang itu semula.',
   'identity.continue.office': 'Kod anda betul, tetapi perkara ini tidak dapat diselesaikan dalam talian. Sila hubungi pejabat gereja sebelum mencuba lagi.',
+  'identity.codesPaused': 'Kod tidak boleh digunakan buat masa ini. Sila log masuk dengan pautan daripada halaman log masuk, atau cuba lagi selepas 24 jam.',
   'admin.reg.known.title': 'Mungkin seseorang yang anda kenali',
   'admin.reg.known.household': 'Isi rumah: {name}',
   'admin.reg.known.deactivated': 'Profil dinyahaktifkan',

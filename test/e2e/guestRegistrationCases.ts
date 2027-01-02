@@ -81,6 +81,7 @@ class Visitor {
 
   /** The form, the review page and the page that asks for the code. Returns the internal number of this try. */
   async begin(eventId: number, guest: { name?: string; email: string; family?: string[]; ticket?: number; campus?: string; fields?: Array<[string, string]>; locale?: string }): Promise<string> {
+    await run('DELETE FROM identity_rate_limits'); // as if the last request for a code was a while ago
     const path = `/en/register/${eventId}`;
     if (guest.campus) this.select(guest.campus);
     const review = await (await this.submit(path, form([
@@ -516,6 +517,18 @@ export function guestRegistrationCases(postgres: boolean) {
         expect(sent.headers.getSetCookie().some((line) => line.startsWith('c4_identity_continuation='))).toBe(campus === 1);
         expect(await begun(eventId)).toBe(campus === 1 ? 1 : 0);
       }
+    });
+
+    it.each(['a known', 'an unknown'])('says that codes are paused when the daily limit is reached, and stores nothing (%s guest)', async (who) => {
+      const email = address('paused'); if (who === 'a known') await staffAdds(email);
+      const eventId = await newEvent(); const visitor = new Visitor(); const code = await codeOf(await visitor.begin(eventId, { email }));
+      expect(await visitor.enter(code === '000000' ? '111111' : '000000')).toBe('/en/identity/continue?error=invalid');
+      await run("UPDATE identity_rate_limits SET count = 20 WHERE scope = 'otp_failure_day_address'");
+      expect(await visitor.enter(code)).toBe('/en/identity/continue?error=paused');
+      expect(await visitor.page('/en/identity/continue?error=paused')).toContain('Codes can’t be used at the moment');
+      expect(await registrations(eventId)).toEqual([]);
+      await run("DELETE FROM identity_rate_limits WHERE scope = 'otp_failure_day_address'");
+      expect(await visitor.enter(code)).toMatch(MANAGE);
     });
 
     it('keeps people of another campus apart', async () => {

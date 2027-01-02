@@ -3761,6 +3761,7 @@ export default {
   'register.error.notEnough': 'There aren’t enough places left for this many people. Please register fewer people.',
   'register.error.changed': 'This event or its form has changed in the meantime. Please fill in the form again.',
   'identity.continue.office': 'Your code was right, but this can’t be finished online. Please contact the church office before you try again.',
+  'identity.codesPaused': 'Codes can’t be used at the moment. Please sign in with a link from the sign-in page, or try again in 24 hours.',
   'admin.reg.known.title': 'May be somebody you know',
   'admin.reg.known.household': 'Household: {name}',
   'admin.reg.known.deactivated': 'Deactivated profile',

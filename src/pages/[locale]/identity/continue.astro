@@ -14,6 +14,7 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
 const secret = String((env as unknown as { IDENTITY_VERIFICATION_SECRET?: string }).IDENTITY_VERIFICATION_SECRET ?? '');
 const pending = await openIdentityContinuationCookie(secret, Astro.cookies.get(IDENTITY_CONTINUATION_COOKIE)?.value);
 const error = Astro.url.searchParams.get('error') === 'invalid';
+const paused = Astro.url.searchParams.get('error') === 'paused';
 const office = Astro.url.searchParams.get('error') === 'office';
 const waiting = Astro.url.searchParams.get('error') === 'waiting';
 const title = isChinese(locale) ? '继续操作' : 'Continue securely';
@@ -27,6 +28,7 @@ const waitingText = isChinese(locale) ? '操作仍在安全处理中。请稍后
     <div>
       <h1 class="font-display text-heading-sm font-semibold">{title}</h1>
       {error && <p class={`${noticeErr} mt-3`} role="alert">{invalid}</p>}
+      {paused && <p class={`${noticeErr} mt-3`} role="alert">{t(locale, 'identity.codesPaused')}</p>}
       {waiting && <p class={`${noticeErr} mt-3`} role="status">{waitingText}</p>}
       {office ? <p class={`${noticeErr} mt-3`} role="alert">{t(locale, 'identity.continue.office')}</p> : pending ? (
         <>

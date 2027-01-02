@@ -3610,6 +3610,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   "register.error.notEnough": "Tempat tidak cukup untuk sebanyak ini. Daftarkan lebih sedikit orang.",
   "register.error.changed": "Acara ini atau formulirnya telah berubah. Silakan isi formulir lagi.",
   "identity.continue.office": "Kode Anda benar, tetapi ini tidak dapat diselesaikan secara online. Silakan hubungi kantor gereja sebelum mencoba lagi.",
+  "identity.codesPaused": "Kode tidak dapat digunakan saat ini. Silakan masuk dengan tautan dari halaman masuk, atau coba lagi dalam 24 jam.",
   "admin.reg.known.title": "Mungkin seseorang yang Anda kenal",
   "admin.reg.known.household": "Keluarga: {name}",
   "admin.reg.known.deactivated": "Profil dinonaktifkan",

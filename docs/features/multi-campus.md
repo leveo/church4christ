@@ -98,9 +98,34 @@ links that find their campus through a code always open. The choice applies to t
 
 The same page, with its own words, answers a signed-in person whose browser remembers a campus that the person may not
 open, on every address that names no campus. A form sent in this state is refused too, and nothing is saved. Signing out and
-choosing another campus work in this state. Signing out keeps the selected campus, because a sign-in email is sent only to
-members of the campus in which it is asked for; a campus that was refused is replaced by the person's own, and All campuses
-is forgotten.
+choosing another campus work in this state. Signing out keeps the selected campus; a campus that was refused is replaced by the
+person's own, and All campuses is forgotten.
+
+### Signing in
+
+A sign-in email is sent whenever the address belongs to an active account with a membership in an open campus, whichever
+campus is selected in the browser. Its link opens the selected campus if the person may open it, and otherwise one of their own, the default
+campus first. Super administrators may open every open campus, but also need a membership in one to sign in. If the browser
+remembers no campus, or one that the person may not open, signing in remembers the campus of the link. A super administrator without
+a remembered campus continues under All campuses.
+
+- The page gives the same answer for every address: unknown, switched off, without an open campus, or of another campus. Only the email names a
+  campus, and it goes to the owner of the address. It is listed under the emails of a campus where that person is a member, which for a
+  super administrator can be another one than the campus of the link.
+- The limits on these emails and on emailed codes count for the whole church: within 15 minutes 3 requests for an address, of which at most
+  2 for codes that need no sign-in, 20 for a network address and 12 for a browser. Campuses that share one internet connection
+  share its 20 requests.
+- Wrong codes have a daily limit for the whole church, see [Fraud safeguards](member-identity.md#fraud-safeguards). Sign-in links keep
+  working when it is reached.
+- Only the newest sign-in link works, also when an earlier one was for another campus.
+- An account recovery that is asked for in another campus is linked to the account too. The request stays in the campus where it was
+  made, and only super administrators see it. The notices to the owner of the account are listed under the emails of a campus of that person.
+- While All campuses is selected, a sign-up or an account recovery counts as one of the default campus.
+- Signing out ends the sessions on every device, also for a person without an open campus.
+- A super administrator who confirms the own address, or changes it, does so through a campus of their own, also while All campuses or a
+  campus without a membership is selected.
+- A sign-up with the address of an account of another campus still waits under **People → Sign-ups to check**, where a super
+  administrator can add the campus.
 
 Master admins default to all-campus mode. They can deliberately switch into one campus to
 preview exactly what that campus sees. This is the only unscoped application context.
