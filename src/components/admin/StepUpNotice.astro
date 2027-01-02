@@ -1,0 +1,16 @@
+---
+// Shown instead of a form that needs a recent confirmation of the administrator's own email address.
+import { btn, card } from '../../lib/adminUi';
+import { confirmationCampus } from '../../lib/identityAccount';
+import { t } from '../../lib/i18n';
+import { localePath, type Locale } from '../../lib/locales';
+
+interface Props { lang: Locale; text: string; class?: string }
+const { lang, text, class: extra = 'mt-6' } = Astro.props;
+// The code goes through a campus that the administrator belongs to, also when All campuses is selected.
+const own = await confirmationCampus(Astro.locals.rawDb, Astro.locals.user!.id, Astro.locals.campusMode === 'campus' ? Astro.locals.campus!.id : null);
+---
+<div class={`${extra} ${card}`} role="note">
+  <p>{text}</p>
+  {own && <p class="mt-4"><a class={btn} href={`${localePath(lang, '/reauth')}?campus=${encodeURIComponent(own.slug)}`} target="_blank" rel="noopener">{t(lang, 'admin.signupReview.stepUpLink')}</a></p>}
+</div>

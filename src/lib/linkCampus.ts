@@ -21,7 +21,7 @@ export function withCampus(address: string, campus: string | null): string {
 /** The code in the address decides everything, also the campus (paths without the language). */
 const CODE_LINK = /^\/(?:respond|recovery-veto)\/[^/]+\/?$/;
 /** Open to everybody, and the address names the campus. */
-const NAMED_LINK = /^\/(?:auth\/[^/]+|cal\/[^/]+|register\/qr\/[^/]+\/[^/]+|(?:api\/)?register\/manage|signin|signup|recover|serve\/apply|pledge\/[^/]+)\/?$/;
+const NAMED_LINK = /^\/(?:auth\/(?:invite\/)?[^/]+|cal\/[^/]+|register\/qr\/[^/]+\/[^/]+|(?:api\/)?register\/manage|signin|signup|recover|serve\/apply|pledge\/[^/]+)\/?$/;
 
 /** Signing out and choosing another campus: the way out when the remembered campus is refused. */
 export const isCampusExit = (pathname: string, method: string): boolean =>

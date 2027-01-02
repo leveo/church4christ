@@ -4,7 +4,7 @@ import managePage from '../src/pages/[locale]/manage/index.astro?raw';
 import ministryManagePage from '../src/pages/[locale]/manage/ministries/[id].astro?raw';
 import { memberNavigation } from '../src/lib/memberNavigation';
 import portalDashboard from '../src/pages/[locale]/my/index.astro?raw';
-import authTokenPage from '../src/pages/auth/[token].astro?raw';
+import linkSignin from '../src/lib/linkSignin.ts?raw';
 import deployGuide from '../docs/deploy.md?raw';
 import portalGuide from '../docs/features/member-portal.md?raw';
 
@@ -27,7 +27,7 @@ describe('member opportunity landing page', () => {
   });
 
   it('is the default post-sign-in landing page when the portal is enabled', () => {
-    expect(authTokenPage).toContain("modules.has('portal') ? 'my/opportunities'");
+    expect(linkSignin).toContain("modules.has('portal') ? 'my/opportunities'");
   });
 
   it('documents opportunity aggregation and the application-authenticated leader panel', () => {

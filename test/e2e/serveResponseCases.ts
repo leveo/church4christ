@@ -342,7 +342,7 @@ export function serveResponseCases() {
         await res.text();
         return [path, res.status];
       }));
-      const named = [`/auth/${code}`, '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/recover', '/en/pledge/hill-roof'].map(own);
+      const named = [`/auth/${code}`, `/auth/invite/${code}`, '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/recover', '/en/pledge/hill-roof'].map(own);
       const coded = ['/attendance/unknown', '/en/recovery-veto/unknown', '/respond/unknown'];
       const signedOut = await statuses(null, null, [...named, ...coded]);
       for (const [, status] of signedOut) expect([200, 404]).toContain(status);
@@ -360,7 +360,7 @@ export function serveResponseCases() {
     const KEY = 'campus.email_links';
     const HTML = { accept: 'text/html,application/xhtml+xml' };
     const own = (path: string) => `${path}?campus=response-hill`;
-    const NAMED = ['/auth/0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a.aaaaaaaaaaaaaaaaaaaaaaaa', '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/recover', '/en/pledge/hill-roof'];
+    const NAMED = ['/auth/0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a.aaaaaaaaaaaaaaaaaaaaaaaa', '/auth/invite/0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a.aaaaaaaaaaaaaaaaaaaaaaaa', '/cal/unknown.ics', '/en/register/manage', '/api/register/manage', '/register/qr/1/X.png', '/en/serve/apply', '/en/signin', '/en/signup', '/en/recover', '/en/pledge/hill-roof'];
     const CODED = ['/attendance/unknown', '/en/recovery-veto/unknown', '/respond/unknown'];
     const choose = (value: string | null) => run(`DELETE FROM settings WHERE key = '${KEY}'`, ...(value === null ? [] : [`INSERT INTO settings (key, value) VALUES ('${KEY}', '${value}')`]));
     const stored = async () => (await rows(`SELECT value FROM settings WHERE key = '${KEY}'`)).flat();

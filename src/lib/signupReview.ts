@@ -379,7 +379,7 @@ async function readProfiles(db: AppDb, values: Values, campusIds: number[]): Pro
 export type SignupReviewResult =
   | Readonly<{ status: 'step_up_required' }>
   | Readonly<{ status: 'refused'; reason: SignupReviewRefusal }>
-  | Readonly<{ status: 'done'; personId: number | null; notice: 'ready' | 'declined' | 'again' | null; to: string; lang: string | null; campusSlug: string }>;
+  | Readonly<{ status: 'done'; personId: number | null; notice: 'ready' | 'declined' | 'again' | null; to: string; lang: string | null; campusId: number; campusSlug: string }>;
 type Actor = { caseId: number; campusId: number | null; actorPersonId: number; assurance: SessionAssurance | null; nowEpochSeconds?: number };
 
 /**
@@ -596,7 +596,7 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
   } catch (error) {
     return refusalAfter(db, input, decision, error);
   }
-  return { status: 'done', personId, to: primary.address, campusSlug: primary.campus_slug,
+  return { status: 'done', personId, to: primary.address, campusId: primary.campus_id, campusSlug: primary.campus_slug,
     notice: decision === 'same_person' || decision === 'new_account' || decision === 'add_campus' ? 'ready' : CLOSED[decision][2],
     lang: decision === 'same_person' ? view.profiles[0].lang : decision === 'add_campus' ? view.account!.lang : null };
 }
@@ -716,5 +716,5 @@ export async function putBackSignupAddress(db: AppDb, input: Actor & { actorEmai
     if (!block) console.error('address was not put back', error instanceof Error ? error.message : 'unknown');
     return { status: 'refused', reason: block ?? 'changed' };
   }
-  return { status: 'done', personId: releases[0].personId!, notice: 'declined', to: primary.address, lang: null, campusSlug: primary.campus_slug };
+  return { status: 'done', personId: releases[0].personId!, notice: 'declined', to: primary.address, lang: null, campusId: primary.campus_id, campusSlug: primary.campus_slug };
 }

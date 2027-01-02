@@ -7,6 +7,8 @@ export type IdentityChallengePurpose = 'login' | 'signup' | 'claim' | 'contact_c
 export type IdentityChallengeSource = 'web' | 'mobile_web' | 'kiosk' | 'admin' | 'provider';
 /** How long an emailed sign-in link or code can be used. The texts take the number from here. */
 export const IDENTITY_CHALLENGE_MINUTES = 10;
+/** How long the link of an invitation to sign in can be used. The texts take the number from here. */
+export const INVITATION_DAYS = 7;
 const trustedRequestContextBrand: unique symbol = Symbol('identity_trusted_request_context');
 export type IdentityTrustedRequestContext = Readonly<{ cfConnectingIp: string | null; deviceId: string | null; [trustedRequestContextBrand]: true }>;
 type ChallengeKind = 'otp' | 'link';

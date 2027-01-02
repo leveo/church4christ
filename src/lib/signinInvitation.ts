@@ -9,7 +9,7 @@ import { canPerformSensitivePersonAction } from './adminDb';
 import { adultBirthday } from './adultRule';
 import type { AppDb, AppStatement } from './appDb';
 import { databaseErrorMentions, isUniqueViolation } from './dbErrors';
-import { consumeIdentityInvitationLimit, constantTimeIdentityHashEqual, identityLinkHash, newIdentityLink,
+import { consumeIdentityInvitationLimit, constantTimeIdentityHashEqual, identityLinkHash, INVITATION_DAYS, newIdentityLink,
   type IdentityAuthEnv, type IdentityTrustedRequestContext } from './identityAuth';
 import { exactIdentityPersonCanonicalKeyStatement, reindexIdentityPersonCanonicalKeysWithin } from './identityCanonical';
 import { ADDRESS_RESERVED, hasEmailIdentityCollision, staffContactPointStatement, staffContactRecheckStatements } from './identityCollision';
@@ -19,14 +19,15 @@ import type { SessionAssurance } from './sessionAssurance';
 import { ACTOR, ADDRESS_RECOVERED, ADDRESS_RECOVERY, generationOf, guardedAudit, isPlaceholder, locks, moveEmail, named, NO_ACCOUNT, RULES,
   SIGNUP_WAITING, uses, type Values } from './signupReview';
 
-/** How long the link can be used. The texts take the number from here. */
-export const INVITATION_DAYS = 7;
 const SCOPE = 'signin-invitation';
 
 /** Why a profile cannot be invited now, in the order in which the page says it. */
 const BLOCKS = ['deleted', 'merged', 'has_account', 'inactive', 'no_address', 'child', 'rights', 'leadership', 'several_profiles',
   'address_has_account', 'recovery', 'address_recovered', 'address_recovery', 'signup_waiting', 'no_campus'] as const;
 export type InvitationBlock = typeof BLOCKS[number];
+/** The text for a reason: the same one where the administrator can do the same about it. */
+export const invitationBlockText = <B extends string>(block: B) =>
+  block === 'deleted' || block === 'merged' ? 'gone' : block === 'address_recovery' ? 'recovery' : block;
 type SqlBlock = Exclude<InvitationBlock, 'no_address' | 'no_campus'>;
 
 const MEMBER_OF = (campus: string) => `EXISTS (SELECT 1 FROM campuses z JOIN campus_memberships m ON m.campus_id=z.id AND m.active=1
@@ -101,7 +102,7 @@ type Actor = { personId: number; campusId: number | null; actorPersonId: number;
 export type InvitationRefusal = InvitationBlock | 'changed' | 'confirm' | 'confirm_household' | 'too_many';
 type Refused = Readonly<{ status: 'step_up_required' }> | Readonly<{ status: 'refused'; reason: InvitationRefusal }>;
 export type SendInvitationResult = Refused | Readonly<{ status: 'sent' | 'not_sent' }>;
-export type InvitationDelivery = Readonly<{ to: string; lang: string | null; publicId: string; token: string; campusSlug: string }>;
+export type InvitationDelivery = Readonly<{ to: string; lang: string | null; publicId: string; token: string; campusId: number; campusSlug: string }>;
 
 const refused = (reason: InvitationRefusal) => ({ status: 'refused' as const, reason });
 /** For PostgreSQL, in the order in which the other writers of an address take them. D1 runs one batch after the other. */
@@ -165,7 +166,7 @@ export async function sendSigninInvitation(db: AppDb, env: IdentityAuthEnv, inpu
     if (!reason) console.error('invitation was not stored', error instanceof Error ? error.message : 'unknown');
     return refused(reason ?? 'changed');
   }
-  const sent = await deliver({ to: address, lang: person.lang, publicId: link.publicId, token: link.token, campusSlug: campus.slug });
+  const sent = await deliver({ to: address, lang: person.lang, publicId: link.publicId, token: link.token, campusId: campus.id, campusSlug: campus.slug });
   await (sent ? db.prepare("UPDATE identity_invitations SET sent_at=datetime('now') WHERE public_id=?1").bind(link.publicId)
     : db.prepare("UPDATE identity_invitations SET state='closed',close_reason='not_sent',closed_at=datetime('now') WHERE public_id=?1 AND state='open'").bind(link.publicId)).run();
   return { status: sent ? 'sent' : 'not_sent' };

@@ -37,6 +37,7 @@ describe('classifyRoute', () => {
     ['/signin', 'public'],
     ['/recover', 'public'],
     ['/auth/abc123', 'public'],
+    ['/auth/invite/abc123', 'public'],
     ['/respond/tok', 'public'],
     ['/recovery-veto/tok', 'public'],
     ['/cal/feed.ics', 'public'],

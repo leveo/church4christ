@@ -606,7 +606,7 @@ const handleRequest = (async (context, next) => {
       // Bearer-token URLs and the Team OTP continuation must never be cached or
       // sent in a referrer. This runs after the baseline helper because its
       // general policy is intentionally less strict for ordinary public pages.
-      if (/^\/auth\/[^/]+\/?$/u.test(pathname) || /^\/recovery-veto\/[^/]+\/?$/u.test(rest) || rest === '/serve/apply') {
+      if (/^\/auth\/(?:invite\/)?[^/]+\/?$/u.test(pathname) || /^\/recovery-veto\/[^/]+\/?$/u.test(rest) || rest === '/serve/apply') {
         res.headers.set('cache-control', 'no-store');
         // Only the site's own address is sent, never the token in the path. Not
         // no-referrer: browsers then post the page's own form with `Origin: null`,

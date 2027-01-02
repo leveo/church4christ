@@ -134,6 +134,15 @@ function escapeHtml(value: string): string {
 }
 
 export function t(locale: SupportedLocale, key: string, vars?: Record<string, string | number>): string {
+  return fill(locale, key, vars, escapeHtml);
+}
+
+/** `t` with the values as they are: for text that an Astro template escapes itself, a subject, or a text email. */
+export function plainText(locale: SupportedLocale, key: string, vars: Record<string, string | number>): string {
+  return fill(locale, key, vars, (value) => value);
+}
+
+function fill(locale: SupportedLocale, key: string, vars: Record<string, string | number> | undefined, as: (value: string) => string): string {
   let template: string | undefined;
   for (const code of fallbackChain(locale)) {
     template = loaded[code]?.[key];
@@ -142,6 +151,6 @@ export function t(locale: SupportedLocale, key: string, vars?: Record<string, st
   template ??= key;
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (match, name) =>
-    name in vars ? escapeHtml(String(vars[name])) : match,
+    name in vars ? as(String(vars[name])) : match,
   );
 }

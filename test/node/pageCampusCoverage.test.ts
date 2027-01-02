@@ -27,7 +27,7 @@ const PERSONAL = [
 const PUBLIC = [
   '/api/giving/checkout', '/api/giving/portal', '/api/identity/continuation/complete', '/api/identity/continuation/start',
   '/api/learning/canvas/live-events', '/api/learning/google/pubsub', '/api/planning-center/webhook/7', '/api/prayer-request',
-  '/api/register/manage', '/api/register/submit', '/api/stripe/webhook', '/app/groups/7', '/attendance/7', '/auth/7', '/campus/switch',
+  '/api/register/manage', '/api/register/submit', '/api/stripe/webhook', '/app/groups/7', '/attendance/7', '/auth/7', '/auth/invite/7', '/campus/switch',
   '/give', '/groups/7', '/identity/continue', '/kiosk/7/household/7', '/new-here', '/pledge/7', '/recover', '/recovery-veto/7',
   '/register/7', '/respond/7', '/serve/apply', '/serve/gifts', '/serve/testimonies', '/signin', '/signout', '/signup',
 ];
@@ -132,7 +132,8 @@ describe('campus of staff pages', () => {
       if (!staff) continue;
       for (const [form] of text.matchAll(/<form\b[^>]*>/g)) {
         const action = /method="post"/i.test(form) && /action="([^"]*)"/.exec(form)?.[1];
-        if (action && !isStaffRoute(pathWithoutLocale(action).rest)) targets.add(action);
+        // A mark alone stays on the same page and gets its campus.
+        if (action && !action.startsWith('#') && !isStaffRoute(pathWithoutLocale(action).rest)) targets.add(action);
       }
     }
     expect([...targets].sort()).toEqual(['/api/prayer-request', '/campus/switch', '/signout']);
