@@ -47,7 +47,7 @@ import {
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
 import { getCampusLinkRule, refusedCampus } from './lib/campusLinkRule';
-import { isCampusExit, signedOutCampus, withCampus } from './lib/linkCampus';
+import { isCampusExit, isInvitationLink, signedOutCampus, withCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
   carryPageCampus,
@@ -414,6 +414,11 @@ const handleRequest = (async (context, next) => {
         person = null;
         context.locals.assurance = null;
       }
+    }
+    if (!campusContext && isInvitationLink(rest)) {
+      campusContext = await resolveCampusContext(db, null, null);
+      person = null;
+      context.locals.assurance = null;
     }
     // Nobody may be held by a remembered campus that is refused: signing out and choosing another
     // campus work without it, and signing out also for a person who belongs to no open campus.

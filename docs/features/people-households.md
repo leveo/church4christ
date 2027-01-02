@@ -205,7 +205,8 @@ A super administrator can let somebody from **People** sign in, whichever featur
 5. Now give the role or the rights, in the profile or under **Campuses**.
 
 The link works once, for seven days. **Send again** makes the earlier link invalid, and **Withdraw invitation** ends it. The
-site allows as many invitations in a short time as sign-in emails, see [Fraud safeguards](member-identity.md#fraud-safeguards).
+site allows as many invitations in a short time as sign-in emails, see [Fraud safeguards](member-identity.md#fraud-safeguards):
+about twelve from one browser in 15 minutes. To invite more people, wait and go on later.
 
 **Who cannot be invited.** The page gives the reason and says what to do first:
 
@@ -217,21 +218,29 @@ site allows as many invitations in a short time as sign-in emails, see [Fraud sa
 - a profile or an address with an open account recovery, or with a sign-up that waits under [Sign-ups to check](#sign-ups-to-check).
 
 Rights come after the confirmation because a mistyped address would otherwise give them to a stranger. All of this is
-checked again when the person presses the button: somebody who got a role in between cannot use the link. Remove the role
-and send the invitation again.
+checked again when the person presses the button: somebody who got a role in between cannot use the link until the
+role is removed.
 
-**Shared family addresses.** If a household uses the same address, the page names it, and you confirm that the person may sign in
-with this shared mailbox. Everybody who reads it can then sign in as this person. An own address is better.
+**Shared family addresses.** If the person is in a household with others, or a household uses the same address, the page names
+it. Ask the person, then confirm that they read this mailbox and may sign in with it. Everybody who reads it can then sign in as this
+person. An own address is better.
 
 **What ends an invitation.** Changing the address, switching the profile off, deleting or merging it, an account recovery, and a
-sign-up with the same address. A link that does not work always shows the same page and never says why.
+sign-up with the same address. After that only a new invitation helps. Correcting the name does not end it.
+
+**What stops the link for a while.** A role, a right or something to lead, a birthday under 18, somebody new in the household, a
+campus that was closed or that the person left, and a sender who is no super administrator any more. The profile then says that
+the link does not work at the moment. If you undo the change within the seven days, the same link works again; to be sure that it
+does not, withdraw the invitation.
+
+A link that does not work always shows the same page and never says why.
 
 **A mistyped address.** As long as nobody has confirmed the address, **Correct the email address** replaces it. The new address must be
 free: no profile may have it or have had it. The old address stays known as one that this profile used earlier, so a sign-up with it
 still waits for a decision.
 
-**Without an email provider** the page says that no invitation can be sent. If the provider refuses the email, the page
-says so, and the link is not valid. On your own computer, `npm run dev` prints the email with its link in the terminal.
+**Without an email provider**, or a setting that it needs, the page says that the site cannot send invitations. If the
+provider refuses the email, the page says so, and the link is not valid. On your own computer, `npm run dev` prints the email with its link in the terminal.
 
 #### Sign-ups to check
 

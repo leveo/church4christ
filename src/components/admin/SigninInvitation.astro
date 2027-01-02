@@ -34,6 +34,7 @@ const again = open !== null;
   {!mail && <p class={`mt-3 ${noticeErr}`} role="note">{say('noEmail')}</p>}
 
   {open && <p class="mt-3 text-sm font-semibold">{open.expired ? say('expired', { date: day(open.createdAt) })
+    : !open.works ? say('notWorking', { date: day(open.createdAt) })
     : open.sent ? say('open', { date: day(open.createdAt), admin: open.invitedBy, until: day(open.expiresAt) }) : say('unsure')}</p>}
 
   {view.blocks.length > 0 && <div class="mt-3 rounded-md border border-border bg-surface-sunken p-4 text-sm">
@@ -46,7 +47,7 @@ const again = open !== null;
   {confirmed && mail && view.blocks.length === 0 && <form method="post" action="#signin-invitation" class="mt-4 space-y-3">
     <input type="hidden" name="action" value="signin_invite" />
     <input type="hidden" name="address" value={address} />
-    {again && !open.expired && <p class="text-sm text-ink-muted">{say('againHint')}</p>}
+    {again && !open.expired && open.works && <p class="text-sm text-ink-muted">{say('againHint')}</p>}
     <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required class="mt-1 shrink-0" /><span class="min-w-0 break-words">{say('confirm')}</span></label>
     {view.households.length > 0 && <>
       <p class="text-sm">{say('household', { household: households })}</p>

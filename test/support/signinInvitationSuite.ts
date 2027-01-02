@@ -1,9 +1,10 @@
 // Invitations to sign in from a profile (src/lib/signinInvitation.ts).
 // Runs unchanged on D1 (test/signinInvitation.test.ts) and PostgreSQL (test/pg/signinInvitation.test.ts). All people are made up.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getPerson, savePerson, setPersonFlags, softDeletePerson } from '../../src/lib/adminDb';
 import type { AppDb } from '../../src/lib/appDb';
 import { loadSessionUser } from '../../src/lib/currentUser';
+import { createHousehold, linkPersonToHousehold } from '../../src/lib/householdDb';
 import { beginRecovery, beginSignin, beginSignup, completeRecoveryRequest, completeSigninLink, completeVerifiedSignup } from '../../src/lib/identityAccount';
 import { beginRegistrationContinuation, completeRegistrationContinuation } from '../../src/lib/identityBusinessContinuation';
 import { identityTrustedRequestContext } from '../../src/lib/identityAuth';
@@ -54,13 +55,13 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
   const joins = (campusId: number, personId: number) => run('INSERT INTO campus_memberships(campus_id,person_id,active) VALUES(?1,?2,1)', campusId, personId);
   const contactOf = async (email: string) => (await value("SELECT id n FROM contact_points WHERE kind='email' AND normalized_value=?1", email))!;
 
-  type Options = { actor?: number; campusId?: number | null; households?: number[]; through?: AppDb; address?: string; confirmed?: boolean; fails?: boolean; stepUp?: boolean; limited?: boolean };
+  type Options = { actor?: number; campusId?: number | null; households?: number[]; through?: AppDb; address?: string; confirmed?: boolean; fails?: boolean; stepUp?: boolean; limited?: boolean; throws?: boolean };
   async function send(who: { id: number; email: string }, options: Options = {}) {
     if (!options.limited) await laterOn();
     let delivery: InvitationDelivery | null = null;
     const result = await sendSigninInvitation(options.through ?? db, vars, { personId: who.id, campusId: options.campusId ?? null, actorPersonId: options.actor ?? await administrator(),
       assurance: options.stepUp === false ? { ...recent, stepUpTime: NOW - 700 } : recent, nowEpochSeconds: NOW, address: options.address ?? who.email, confirmed: options.confirmed ?? true,
-      householdIds: options.households ?? [], requestContext: context() }, async (mail) => { delivery = mail; return !options.fails; });
+      householdIds: options.households ?? [], requestContext: context() }, async (mail) => { delivery = mail; if (options.throws) throw new Error('suite'); return !options.fails; });
     return { result, delivery: delivery as InvitationDelivery | null };
   }
   type Link = { publicId: string; token: string; campusId: number };
@@ -211,6 +212,53 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
       const works = await Promise.all(both.map((item) => item.delivery ? peek({ publicId: item.delivery.publicId, token: item.delivery.token, campusId: 1 }) : false));
       expect(works.filter(Boolean)).toHaveLength(1);
       expect(await value("SELECT count(*) n FROM identity_invitations WHERE person_id=?1 AND state='open'", who.id)).toBe(1);
+    });
+  });
+
+  it('ends the invitation when the email fails with an error', async () => {
+    const who = await person(); const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try { expect((await send(who, { throws: true })).result).toEqual({ status: 'not_sent' }); } finally { error.mockRestore(); }
+    expect((await getSigninInvitation(db, { personId: who.id, campusId: null }))?.open).toBeNull();
+  });
+
+  it('lets somebody confirm whose address is stored with capitals and spaces', async () => {
+    const who = await person(); await run('UPDATE people SET email=?1 WHERE id=?2', ` ${who.email.toUpperCase()} `, who.id);
+    expect(await confirm((await invited({ who })).link)).toMatchObject({ personId: who.id }); expect(await signsIn(who.email)).toBe(who.id);
+  });
+
+  describe('the page says whether the link still works', () => {
+    const works = async (id: number) => (await getSigninInvitation(db, { personId: id, campusId: null }))?.open?.works;
+    it.each<[string, (sent: { id: number; actor: number; campusId: number }) => Promise<unknown>, (sent: { id: number; actor: number; campusId: number }) => Promise<unknown>]>([
+      ['a role', ({ id }) => run("UPDATE people SET role='editor' WHERE id=?1", id), ({ id }) => run("UPDATE people SET role='member' WHERE id=?1", id)],
+      ['a sender who is no super administrator any more', ({ actor }) => run('UPDATE people SET super_admin=0 WHERE id=?1', actor), ({ actor }) => run('UPDATE people SET super_admin=1 WHERE id=?1', actor)],
+      ['a closed campus', ({ campusId }) => run('UPDATE campuses SET active=0 WHERE id=?1', campusId), ({ campusId }) => run('UPDATE campuses SET active=1 WHERE id=?1', campusId)],
+    ])('%s', async (_name, change, undo) => {
+      const who = await person(); const campusId = await campus(); await joins(campusId, who.id);
+      const { id, actor, link } = await invited({ who, campusId }); expect(link.campusId).toBe(campusId); expect(await works(id)).toBe(true);
+      const sent = { id, actor, campusId }; await change(sent); expect(await works(id)).toBe(false); await isNeutral(id, link);
+      await undo(sent); expect(await works(id)).toBe(true); expect(await confirm(link)).toMatchObject({ personId: id });
+      await run('UPDATE campuses SET active=0 WHERE id=?1', campusId);
+    });
+  });
+
+  describe('the household of the person', () => {
+    const household = (id: number) => createHousehold(db, { name: 'Own Family', address: null, phone: null }, id);
+    it('is shown when somebody else belongs to it, and has to be confirmed', async () => {
+      const who = await person(); const own = await household(who.id);
+      expect((await getSigninInvitation(db, { personId: who.id, campusId: null }))?.households).toEqual([]);
+      const other = await person(); await linkPersonToHousehold(db, own, other.id);
+      for (const id of [who.id, other.id]) expect((await getSigninInvitation(db, { personId: id, campusId: null }))?.households).toEqual([{ id: own, name: 'Own Family' }]);
+      expect((await send(who)).result).toEqual({ status: 'refused', reason: 'confirm_household' });
+      expect(await confirm((await invited({ who, households: [own] })).link)).toMatchObject({ personId: who.id });
+    });
+    it('stops the link when somebody joined it after the administrator looked', async () => {
+      const { id, link } = await invited(); const own = await household(id); expect(await peek(link)).toBe(true);
+      await linkPersonToHousehold(db, own, (await person()).id); await isNeutral(id, link);
+    });
+    it('is not asked about when it was deleted', async () => {
+      const who = await person(); const own = await household(who.id); await linkPersonToHousehold(db, own, (await person()).id);
+      await run("UPDATE households SET deleted_at='2026-01-01 00:00:00' WHERE id=?1", own);
+      expect((await send(who)).result).toEqual({ status: 'sent' });
     });
   });
 

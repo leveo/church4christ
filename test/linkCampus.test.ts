@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signedOutCampus, withCampus } from '../src/lib/linkCampus';
+import { isInvitationLink, signedOutCampus, withCampus } from '../src/lib/linkCampus';
 
 describe('links in emails and their campus', () => {
   it('adds the campus to an address', () => {
@@ -7,6 +7,11 @@ describe('links in emails and their campus', () => {
     expect(withCampus('/en/a', 'north')).toBe('/en/a?campus=north');
     expect(withCampus('/en/a?team=1', 'north')).toBe('/en/a?team=1&campus=north');
     expect(withCampus('/en/a?b=1#c', 'a&b')).toBe('/en/a?b=1&campus=a%26b#c');
+  });
+
+  it('knows the link of an invitation', () => {
+    for (const path of ['/auth/invite/abc', '/auth/invite/abc/']) expect(isInvitationLink(path)).toBe(true);
+    for (const path of ['/auth/abc', '/auth/invite', '/auth/invite/', '/auth/invite/a/b', '/x/auth/invite/abc', '/admin']) expect(isInvitationLink(path)).toBe(false);
   });
 
   it('opens only links that need no session as for somebody signed out', () => {

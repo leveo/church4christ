@@ -99,8 +99,8 @@ export function signinInvitationCases() {
     const who = await person();
     await run('UPDATE people SET finance=1 WHERE id=?1', who.id);
     const html = await profile(who.id);
-    expect(html).toContain('has admin or finance rights'); expect(html).toContain('under “Campus management”'); expect(html).not.toContain('value="signin_invite"');
-    expect(await (await invite(who)).text()).toContain('has admin or finance rights'); expect(await openOnes(who.id)).toBe(0);
+    expect(html).toContain('or admin or finance rights'); expect(html).toContain('under “Campus management”'); expect(html).not.toContain('value="signin_invite"');
+    expect(await (await invite(who)).text()).toContain('or admin or finance rights'); expect(await openOnes(who.id)).toBe(0);
     // Somebody who can sign in already has nothing of this on the page, and a form from an older page is answered.
     const ready = await person(); await post(await link(ready), ''); expect(await profile(ready.id)).not.toContain('id="signin-invitation"');
     expect(await (await invite(ready)).text()).toContain('has a confirmed address');
@@ -112,7 +112,7 @@ export function signinInvitationCases() {
     await withDb((db) => upsertContactPoint(db, { kind: 'email', value: who.email }));
     await run(`INSERT INTO household_contact_links(household_id,contact_point_id,source) SELECT ?1,id,'staff' FROM contact_points WHERE normalized_value=?2`, household, who.email);
     const html = await profile(who.id);
-    expect(html).toContain('This household uses the same address: Muster &lt;b&gt;Family.'); expect(html).toContain(`name="household_shown" value="${household}"`);
+    expect(html).toContain('uses the same address: Muster &lt;b&gt;Family.'); expect(html).toContain(`name="household_shown" value="${household}"`);
     expect(await (await invite(who)).text()).toContain('Please tick every box'); expect(await openOnes(who.id)).toBe(0);
     expect((await invite(who, { confirm: 'yes', household: 'yes', household_shown: String(household) })).status).toBe(303);
   });
@@ -133,9 +133,9 @@ export function signinInvitationCases() {
     vars.EMAIL_E2E_SINK = '';
     try {
       const html = await profile(who.id);
-      expect(html).toContain('This site cannot send emails yet'); expect(html).not.toContain('value="signin_invite"');
+      expect(html).toContain('This site cannot send invitations yet'); expect(html).not.toContain('value="signin_invite"');
       const refused = await invite(who); const answer = await refused.text();
-      expect(refused.status).toBe(200); expect(answer).toContain('This site cannot send emails yet'); expect(answer).not.toContain('The invitation was sent.');
+      expect(refused.status).toBe(200); expect(answer).toContain('This site cannot send invitations yet'); expect(answer).not.toContain('The invitation was sent.');
       expect(await openOnes(who.id)).toBe(0); expect(await mails('identityInvitation', who.email)).toBe(0);
     } finally { vars.EMAIL_E2E_SINK = sink; }
   });
@@ -164,15 +164,24 @@ export function signinInvitationCases() {
     const earlier = await person(); const replaced = await link(earlier); await run('DELETE FROM identity_rate_limits'); const newest = await link(earlier);
     const expired = await person(); const late = await link(expired); await run("UPDATE identity_invitations SET expires_at='2020-01-01 00:00:00' WHERE person_id=?1", expired.id);
     const rights = await person(); const promoted = await link(rights); await run("UPDATE people SET role='admin' WHERE id=?1", rights.id);
-    const links = [replaced, late, promoted, newest.replace(/\?.*/, ''), newest.replace('campus=main', 'campus=gone'), newest.replace(/\.[\w-]+/, '.aaaaaaaaaaaaaaaaaaaaaaaa'), '/auth/invite/unknown?campus=main'];
+    const moved = await person(); const closed = 97_969; await run("INSERT INTO campuses(id,slug,name) VALUES(?1,'invite-closed','Invite Closed')", closed);
+    await run('INSERT INTO campus_memberships(campus_id,person_id) VALUES(?1,?2)', closed, moved.id);
+    const shut = await link(moved, closed); expect(shut).toContain('campus=invite-closed'); expect(await text(shut)).toContain(ASK);
+    await run('UPDATE campuses SET active=0 WHERE id=?1', closed);
+    const page = await profile(moved.id); expect(page).toContain('does not work at the moment'); expect(page).not.toContain('the earlier link stops working');
+    const links = [replaced, late, promoted, newest.replace(/\?.*/, ''), newest.replace('campus=main', 'campus=gone'), newest.replace(/\.[\w-]+/, '.aaaaaaaaaaaaaaaaaaaaaaaa'), '/auth/invite/unknown?campus=main', shut];
     const answers = new Set<string>();
     for (const path of links) for (const response of [await get(path), await post(path, '')]) {
       expect(response.headers.get('set-cookie'), path).toBeNull();
       const html = await response.text();
-      if (!path.includes('campus=gone')) { expect(html, path).toContain(ERROR); answers.add(/<main[\s\S]*<\/main>/.exec(html)![0]); }
+      expect(response.status, path).toBe(200); expect(html, path).toContain(ERROR); answers.add(/<main[\s\S]*<\/main>/.exec(html)![0]);
       expect(html).not.toContain(ASK);
     }
     expect(answers.size).toBe(1);
+    // Also for somebody who is signed in, or whose browser remembers a campus.
+    for (const path of [replaced, shut, newest.replace('campus=main', 'campus=gone')]) for (const headers of [await session(3), { cookie: `${CAMPUS_COOKIE}=gone` }]) {
+      const response = await get(path, headers); expect(response.status, path).toBe(200); expect(await response.text(), path).toContain(ERROR);
+    }
     expect(await text(newest)).toContain(ASK);
   });
 

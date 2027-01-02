@@ -676,7 +676,12 @@ and for a deployed site. What happens depends on the new address:
 - **Nobody has it under People:** setup creates another super administrator with this address as confirmed. The earlier
   administrator stays one.
 - **It is already under People:** setup never confirms the address of an existing profile. It stops if that profile is not an
-  administrator who can sign in; `--promote-existing-admin` only adds privileges to an account that can sign in already.
+  administrator who can sign in.
+
+Use `--promote-existing-admin` only for somebody who can sign in already. Setup gives the rights first and checks afterwards
+whether the person can sign in. If not, it stops, but the profile keeps the rights, and a profile with rights cannot be
+[invited](features/people-households.md#invite-somebody-to-sign-in). So send the invitation first and use the flag after the
+person has confirmed, or remove the role in the profile again.
 
 Setup does not ask the person for a confirmation, so check the address twice. Whoever runs it has full access to the
 database anyway. To let somebody else sign in, use the normal way: add the person under **People** and

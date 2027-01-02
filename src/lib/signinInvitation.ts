@@ -53,6 +53,11 @@ type Loaded = {
 const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 const csv = (ids: readonly number[]) => ids.length ? `,${[...ids].sort((a, b) => a - b).join(',')},` : '';
 
+/** SQL: the households to ask about: the person's own one if it has other members, and every one that uses the address. */
+const HOUSEHOLDS = `(SELECT l.household_id FROM household_contact_links l WHERE l.contact_point_id=$contact AND l.ended_at IS NULL
+  UNION SELECT me.household_id FROM household_members me JOIN households own ON own.id=me.household_id AND own.deleted_at IS NULL
+    JOIN household_members x ON x.household_id=me.household_id AND x.id<>me.id WHERE me.person_id=$person)`;
+
 async function load(db: AppDb, personId: number, campusId: number | null): Promise<Loaded | null> {
   const person = await db.prepare('SELECT id,email,display_name,lang FROM people WHERE id=?1').bind(personId).first<Person>();
   if (!person) return null;
@@ -67,8 +72,7 @@ async function load(db: AppDb, personId: number, campusId: number | null): Promi
     // The selected campus if the person belongs to it, else another open one of theirs, the main campus first.
     db.prepare(`SELECT c.id,c.slug FROM campuses c JOIN campus_memberships m ON m.campus_id=c.id AND m.person_id=?1 AND m.active=1 WHERE c.active=1
       ORDER BY CASE WHEN c.id=CAST(?2 AS INTEGER) THEN 0 ELSE 1 END,c.is_default DESC,c.id LIMIT 1`).bind(personId, campusId).first<{ id: number; slug: string }>(),
-    db.prepare(`SELECT DISTINCT h.id,h.name FROM household_contact_links l JOIN households h ON h.id=l.household_id
-      WHERE l.contact_point_id=?1 AND l.ended_at IS NULL ORDER BY h.id`).bind(contactPointId ?? 0).all<{ id: number; name: string }>(),
+    named(db, `SELECT h.id,h.name FROM households h WHERE h.id IN ${HOUSEHOLDS} ORDER BY h.id`, values).all<{ id: number; name: string }>(),
   ]);
   const holds = (block: InvitationBlock) => block === 'no_address' ? address === null : block === 'no_campus' ? campus === null
     // The same address can be both; the page says it once.
@@ -78,10 +82,10 @@ async function load(db: AppDb, personId: number, campusId: number | null): Promi
 
 export type SigninInvitationView = Readonly<{
   address: string | null; blocks: InvitationBlock[];
-  /** Households that use the same address. The administrator confirms that it is the person's own mailbox as well. */
+  /** The person's household, and others that use the address. The administrator confirms that the person may sign in with this mailbox. */
   households: ReadonlyArray<Readonly<{ id: number; name: string }>>;
-  /** The newest invitation that still waits. `sent` is false when it is not known that the email went out. */
-  open: Readonly<{ id: number; sent: boolean; createdAt: string; expiresAt: string; expired: boolean; invitedBy: string }> | null;
+  /** The newest invitation that still waits. `sent` is false when it is not known that the email went out, `works` when the link would be refused now. */
+  open: Readonly<{ id: number; sent: boolean; works: boolean; createdAt: string; expiresAt: string; expired: boolean; invitedBy: string }> | null;
   /** The address can be corrected: nobody has confirmed it. */
   correctable: boolean;
 }>;
@@ -90,12 +94,11 @@ export type SigninInvitationView = Readonly<{
 export async function getSigninInvitation(db: AppDb, input: { personId: number; campusId: number | null }): Promise<SigninInvitationView | null> {
   const loaded = await load(db, input.personId, input.campusId);
   if (!loaded) return null;
-  const open = await db.prepare(`SELECT i.id,i.sent_at,i.created_at,i.expires_at,p.display_name FROM identity_invitations i JOIN people p ON p.id=i.invited_by_person_id
-    WHERE i.person_id=?1 AND i.state='open'`).bind(input.personId)
-    .first<{ id: number; sent_at: string | null; created_at: string; expires_at: string; display_name: string }>();
+  const open = await db.prepare(`${INVITATION} WHERE i.person_id=?1 AND i.state='open'`).bind(input.personId)
+    .first<Invitation>();
   return { address: loaded.address, blocks: loaded.blocks, households: loaded.households, correctable: correctable(loaded),
-    open: open && { id: open.id, sent: open.sent_at !== null, createdAt: open.created_at, expiresAt: open.expires_at, expired: open.expires_at <= now(),
-      invitedBy: open.display_name } };
+    open: open && { id: open.id, sent: open.sent_at !== null, works: await mayConfirm(db, open), createdAt: open.created_at, expiresAt: open.expires_at, expired: open.expires_at <= now(),
+      invitedBy: open.inviter } };
 }
 
 type Actor = { personId: number; campusId: number | null; actorPersonId: number; assurance: SessionAssurance | null; nowEpochSeconds?: number };
@@ -136,7 +139,7 @@ export async function sendSigninInvitation(db: AppDb, env: IdentityAuthEnv, inpu
 }, deliver: (delivery: InvitationDelivery) => Promise<boolean>): Promise<SendInvitationResult> {
   if (!await canPerformSensitivePersonAction(db, input.actorPersonId, input.assurance, input.nowEpochSeconds)) return { status: 'step_up_required' };
   // Finishes the index of addresses, which finds another profile with the same one.
-  await reindexIdentityPersonCanonicalKeysWithin(db);
+  if (!(await reindexIdentityPersonCanonicalKeysWithin(db)).complete) return refused('changed');
   const loaded = await load(db, input.personId, input.campusId);
   if (!loaded) return refused('changed');
   if (loaded.blocks.length) return refused(loaded.blocks[0]);
@@ -166,16 +169,16 @@ export async function sendSigninInvitation(db: AppDb, env: IdentityAuthEnv, inpu
     if (!reason) console.error('invitation was not stored', error instanceof Error ? error.message : 'unknown');
     return refused(reason ?? 'changed');
   }
-  const sent = await deliver({ to: address, lang: person.lang, publicId: link.publicId, token: link.token, campusId: campus.id, campusSlug: campus.slug });
+  const sent = await deliver({ to: address, lang: person.lang, publicId: link.publicId, token: link.token, campusId: campus.id, campusSlug: campus.slug })
+    .catch((error: unknown) => { console.error('invitation was not sent', error instanceof Error ? error.message : 'unknown'); return false; });
   await (sent ? db.prepare("UPDATE identity_invitations SET sent_at=datetime('now') WHERE public_id=?1").bind(link.publicId)
     : db.prepare("UPDATE identity_invitations SET state='closed',close_reason='not_sent',closed_at=datetime('now') WHERE public_id=?1 AND state='open'").bind(link.publicId)).run();
   return { status: sent ? 'sent' : 'not_sent' };
 }
 
-/** SQL: every household that uses the address now is in the list that the administrator confirmed. */
+/** SQL: every household to ask about now is in the list that the administrator confirmed. */
 function HOUSEHOLDS_CONFIRMED(list: string): string {
-  return `NOT EXISTS (SELECT 1 FROM household_contact_links l WHERE l.contact_point_id=$contact AND l.ended_at IS NULL
-    AND CAST(${list} AS TEXT) NOT LIKE '%,'||CAST(l.household_id AS TEXT)||',%')`;
+  return `NOT EXISTS (SELECT 1 FROM households h WHERE h.id IN ${HOUSEHOLDS} AND CAST(${list} AS TEXT) NOT LIKE '%,'||CAST(h.id AS TEXT)||',%')`;
 }
 
 export type WithdrawInvitationResult = Readonly<{ status: 'step_up_required' | 'withdrawn' | 'changed' }>;
@@ -209,7 +212,14 @@ export async function withdrawSigninInvitation(db: AppDb, input: Actor & { invit
 
 type LinkInput = { publicId: string; token: string; campusId: number };
 type Invitation = { id: number; campus_id: number; person_id: number; contact_point_id: number; invited_by_person_id: number; token_hash: string;
-  address: string; email: string; display_name: string };
+  address: string; email: string; display_name: string; sent_at: string | null; created_at: string; expires_at: string; inviter: string };
+const INVITATION = `SELECT i.id,i.campus_id,i.person_id,i.contact_point_id,i.invited_by_person_id,i.token_hash,i.sent_at,i.created_at,i.expires_at,
+  c.normalized_value address,p.email,p.display_name,a.display_name inviter
+  FROM identity_invitations i JOIN contact_points c ON c.id=i.contact_point_id JOIN people p ON p.id=i.person_id JOIN people a ON a.id=i.invited_by_person_id`;
+const invitationValues = (row: Invitation): Values => ({ invitation: row.id, now: now(), inviter: row.invited_by_person_id, person: row.person_id, email: row.email,
+  contact: row.contact_point_id, address: row.address, campus: row.campus_id, adultborn: adultBirthday() });
+const mayConfirm = async (db: AppDb, row: Invitation) => normalizeEmail(row.email) === row.address
+  && await named(db, `SELECT CASE WHEN ${MAY_CONFIRM} THEN 1 ELSE 0 END ok`, invitationValues(row)).first<number>('ok') === 1;
 
 /** All rules again, and that the administrator who sent it still is one. */
 const MAY_CONFIRM = `EXISTS (SELECT 1 FROM identity_invitations i WHERE i.id=$invitation AND i.state='open' AND i.expires_at>$now
@@ -219,18 +229,15 @@ const MAY_CONFIRM = `EXISTS (SELECT 1 FROM identity_invitations i WHERE i.id=$in
 /** The invitation of a link, or null for a link that is unknown, or not for this campus, or of an address that the profile does not have. */
 async function invitationOf(db: AppDb, env: IdentityAuthEnv, input: LinkInput): Promise<{ row: Invitation; values: Values } | null> {
   const hash = await identityLinkHash(env, SCOPE, input.publicId, input.token);
-  const row = await db.prepare(`SELECT i.id,i.campus_id,i.person_id,i.contact_point_id,i.invited_by_person_id,i.token_hash,c.normalized_value address,p.email,p.display_name
-    FROM identity_invitations i JOIN contact_points c ON c.id=i.contact_point_id JOIN people p ON p.id=i.person_id WHERE i.public_id=?1`)
-    .bind(input.publicId).first<Invitation>();
+  const row = await db.prepare(`${INVITATION} WHERE i.public_id=?1`).bind(input.publicId).first<Invitation>();
   if (!constantTimeIdentityHashEqual(row?.token_hash, hash) || !row || row.campus_id !== input.campusId || normalizeEmail(row.email) !== row.address) return null;
-  return { row, values: { invitation: row.id, now: now(), inviter: row.invited_by_person_id, person: row.person_id, email: row.email, contact: row.contact_point_id,
-    address: row.address, campus: row.campus_id, adultborn: adultBirthday() } };
+  return { row, values: invitationValues(row) };
 }
 
 /** For the page behind the link. It only reads. */
 export async function peekSigninInvitation(db: AppDb, env: IdentityAuthEnv, input: LinkInput): Promise<boolean> {
   const found = await invitationOf(db, env, input);
-  return found !== null && await named(db, `SELECT CASE WHEN ${MAY_CONFIRM} THEN 1 ELSE 0 END ok`, found.values).first<number>('ok') === 1;
+  return found !== null && mayConfirm(db, found.row);
 }
 
 /** The button behind the link. Null for every link that does not work, whatever the reason. */
@@ -247,7 +254,7 @@ export async function confirmSigninInvitation(db: AppDb, env: IdentityAuthEnv, i
       db.prepare("UPDATE identity_invitations SET state='confirmed',closed_at=datetime('now') WHERE id=?1 AND state='open'").bind(row.id),
       db.prepare(`UPDATE people SET identity_state='active',auth_disabled_at=NULL,provisional_source=NULL,
         identity_version=identity_version+1,session_epoch=session_epoch+1,updated_at=datetime('now') WHERE id=?1`).bind(person),
-      exactIdentityPersonCanonicalKeyStatement(db, { personId: person, email: row.address, displayName: row.display_name }),
+      exactIdentityPersonCanonicalKeyStatement(db, { personId: person, email: row.email, displayName: row.display_name }),
       db.prepare("UPDATE person_contact_links SET is_primary=0 WHERE person_id=?1 AND kind='email' AND ended_at IS NULL AND is_primary=1").bind(person),
       linkStatement(db, person, contact, 'signin_invitation'),
       db.prepare('UPDATE person_contact_links SET is_primary=1 WHERE person_id=?1 AND contact_point_id=?2 AND ended_at IS NULL').bind(person, contact),

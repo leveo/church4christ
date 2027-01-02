@@ -23,6 +23,9 @@ const CODE_LINK = /^\/(?:respond|recovery-veto)\/[^/]+\/?$/;
 /** Open to everybody, and the address names the campus. */
 const NAMED_LINK = /^\/(?:auth\/(?:invite\/)?[^/]+|cal\/[^/]+|register\/qr\/[^/]+\/[^/]+|(?:api\/)?register\/manage|signin|signup|recover|serve\/apply|pledge\/[^/]+)\/?$/;
 
+/** An invitation whose campus is closed or unknown gets the same page as every other one that does not work. */
+export const isInvitationLink = (rest: string): boolean => /^\/auth\/invite\/[^/]+\/?$/.test(rest);
+
 /** Signing out and choosing another campus: the way out when the remembered campus is refused. */
 export const isCampusExit = (pathname: string, method: string): boolean =>
   method === 'POST' && /^\/(?:signout|campus\/switch)\/?$/.test(pathname);
