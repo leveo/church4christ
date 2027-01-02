@@ -18,6 +18,7 @@ import {
 import {
   drainStripeWebhookInbox,
   processStripeWebhookEvent,
+  replayStripeWebhookEvent,
   type ProcessAttemptResult,
   type StripeWebhookProcessorDeps,
 } from '../../src/lib/stripeWebhookProcessor';
@@ -642,6 +643,116 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
         const id = `evt_foreign_${name.replace(' ', '_')}`; await dispute(id);
         expect(await process(id, NOW, metadata), name).toEqual({ state: 'ignored', outcome: 'not_our_charge' });
       }
+    });
+
+    describe('a dispute that comes before the payment of a registration is recorded', () => {
+      const DAY = 24 * 60;
+      let seq = 0;
+      /** One registration that waits for its payment, with what Stripe knows about the payment. */
+      async function waiting(status = 'pending') {
+        const n = ++seq; const pi = `pi_early_reg_${n}`; const request = crypto.randomUUID();
+        const [event] = await sql.unsafe(`INSERT INTO reg_events (starts_at, price_cents, currency, capacity) VALUES ('2099-01-01 10:00:00', 2500, 'usd', 1) RETURNING id`);
+        const [reg] = await sql.unsafe(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, stripe_checkout_session_id, payment_method, submission_key, cancelled_at)
+          VALUES ($1, 'Ada', 'ada@example.test', $2, 2500, 'usd', $3, 'stripe', $4, $5) RETURNING id`, [event.id, status, `cs_early_reg_${n}`, `early-reg-${n}`, status === 'cancelled' ? '2026-01-01 00:00:00' : null]);
+        await sql.unsafe(`INSERT INTO church_private.stripe_checkout_requests (request_id, registration_id, request_sha256, state) VALUES ($1, $2, $3, 'resolved')`, [request, reg.id, 'a'.repeat(64)]);
+        const metadata: Record<string, string> = { kind: 'registration', registration_id: String(reg.id), request_id: request };
+        const fetcher = (async (url: string | URL | Request) => Response.json(String(url).endsWith(`/payment_intents/${pi}`) ? { id: pi, metadata } : { object: 'list', data: [] })) as unknown as typeof fetch;
+        const options = (minutes: number) => ({ env: ENV, openDb: () => opened(), now: () => later(minutes), fetcher });
+        const message = async (type: string, object: Record<string, unknown>, minutes = 0) => {
+          const id = `evt_early_reg_${n}_${type}_${String(object.status ?? '')}`;
+          await receipt(id, { id, type, created: 1_700_000_000, livemode: false, data: { object } });
+          return processStripeWebhookEvent(id, options(minutes));
+        };
+        return {
+          id: reg.id as number, eventId: event.id as number, metadata, message,
+          dispute: (status: string, minutes = 0) => message(status === 'needs_response' ? 'charge.dispute.created' : 'charge.dispute.closed', { id: `dp_${n}`, charge: `ch_${n}`, payment_intent: pi, status, amount: 2500 }, minutes),
+          refund: (minutes = 0, tagged = {}) => message('charge.refunded', { id: `ch_${n}`, payment_intent: pi, amount: 2500, amount_refunded: 500, metadata: tagged }, minutes),
+          pays: (minutes = 0) => message('checkout.session.completed', { id: `cs_early_reg_${n}`, mode: 'payment', payment_status: 'paid', payment_intent: pi, amount_total: 2500, currency: 'usd', metadata }, minutes),
+          due: (minutes: number) => drainStripeWebhookInbox({ ...options(minutes), limit: 10 }),
+          money: async () => (await sql.unsafe('SELECT status, refunded_cents FROM registrations WHERE id = $1', [reg.id]))[0],
+          stored: () => sql.unsafe(`SELECT status, outcome, retry_cycle_attempts AS tries, next_attempt_at FROM church_private.stripe_webhook_events WHERE event_id LIKE 'evt_early_reg_${n}_charge%' ORDER BY event_id`),
+        };
+      }
+      const WAITS = { state: 'deferred', outcome: 'registration_not_visible' };
+
+      it('waits, and a lost dispute then counts as returned, once, whatever comes first', async () => {
+        for (const order of [['needs_response', 'lost'], ['lost', 'needs_response'], ['lost', 'lost']]) {
+          const reg = await waiting();
+          expect(await reg.dispute(order[0])).toEqual(WAITS);
+          if (order[1] !== order[0]) expect(await reg.dispute(order[1])).toEqual(WAITS);
+          expect(await reg.pays()).toEqual({ state: 'processed', outcome: 'registration_confirmed' });
+          expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 0 });
+          await reg.due(60);
+          expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2500 });
+          expect(await reg.due(2 * DAY)).toEqual([]);
+          await reg.dispute('lost', 3 * DAY);
+          expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2500 });
+          expect((await sql.unsafe("SELECT id FROM reg_activity WHERE registration_id = $1 AND action = 'refund'", [reg.id])).length).toBe(1);
+        }
+      });
+
+      it('changes nothing when the dispute is open, or ends without a loss', async () => {
+        const reg = await waiting();
+        for (const status of ['needs_response', 'won']) expect(await reg.dispute(status)).toEqual(WAITS);
+        await reg.pays();
+        expect(await reg.due(60)).toEqual(Array(2).fill({ state: 'ignored', outcome: 'registration_dispute' }));
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 0 });
+      });
+
+      it('counts a payment that has no place any more', async () => {
+        const reg = await waiting('cancelled');
+        await sql.unsafe(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, submission_key) VALUES ($1, 'Ben', 'ben@example.test', 'confirmed', 0, 'usd', $2)`, [reg.eventId, `early-full-${reg.id}`]);
+        expect(await reg.dispute('lost')).toEqual(WAITS);
+        expect(await reg.pays()).toEqual({ state: 'processed', outcome: 'registration_paid_no_place' });
+        expect(await reg.due(60)).toEqual([{ state: 'processed', outcome: 'registration_dispute_lost' }]);
+        expect(await reg.money()).toEqual({ status: 'cancelled', refunded_cents: 2500 });
+      });
+
+      it('ends as failed when the payment is never recorded, and is not tried any more', async () => {
+        const reg = await waiting();
+        await reg.dispute('lost');
+        for (let day = 1; day <= 5; day += 1) await reg.due(day * 2 * DAY);
+        expect(await reg.stored()).toEqual([{ status: 'failed', outcome: 'registration_not_visible', tries: 6, next_attempt_at: null }]);
+        expect(await reg.due(60 * DAY)).toEqual([]);
+        expect(await reg.money()).toEqual({ status: 'pending', refunded_cents: 0 });
+      });
+
+      it('waits with a refund too, also when only the payment says what it is for', async () => {
+        const reg = await waiting();
+        expect(await reg.refund()).toEqual(WAITS);
+        await reg.pays();
+        expect(await reg.due(60)).toEqual([{ state: 'processed', outcome: 'registration_refund_synced' }]);
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 500 });
+      });
+
+      it('works while both modules are off', async () => {
+        await sql.unsafe(`INSERT INTO settings (key, value) VALUES ('module.giving', '0'), ('module.registration', '0') ON CONFLICT (key) DO UPDATE SET value='0'`);
+        clearModuleCache();
+        try {
+          const reg = await waiting();
+          expect(await reg.dispute('lost')).toEqual(WAITS);
+          await reg.pays(); await reg.due(60);
+          expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2500 });
+        } finally {
+          await sql.unsafe(`UPDATE settings SET value='1' WHERE key IN ('module.giving', 'module.registration')`);
+          clearModuleCache();
+        }
+      });
+
+      it('does not wait for a registration of another site on the same Stripe account', async () => {
+        const unknown = await waiting(); unknown.metadata.registration_id = '999999999';
+        const other = await waiting(); other.metadata.request_id = crypto.randomUUID();
+        for (const reg of [unknown, other]) expect(await reg.dispute('lost')).toEqual({ state: 'ignored', outcome: 'not_our_charge' });
+      });
+
+      it('is recorded by a replay when an earlier version has ignored it', async () => {
+        const reg = await waiting(); await reg.pays();
+        const id = `evt_early_reg_ignored_${reg.id}`;
+        await receipt(id, { id, type: 'charge.dispute.closed', created: 1_700_000_000, livemode: false, data: { object: { id: 'dp_ignored', charge: 'ch_ignored', payment_intent: `pi_early_reg_${seq}`, status: 'lost', amount: 2500 } } });
+        await sql.unsafe(`UPDATE church_private.stripe_webhook_events SET status = 'ignored', outcome = 'not_our_charge', completed_at = '2026-01-01 00:00:00' WHERE event_id = $1`, [id]);
+        expect(await replayStripeWebhookEvent(id, 1, { env: ENV, openDb: () => opened(), now: () => NOW })).toEqual({ state: 'processed', outcome: 'registration_dispute_lost' });
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2500 });
+      });
     });
 
     it('recognizes a recurring gift by the subscription behind the payment', async () => {
