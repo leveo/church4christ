@@ -25,10 +25,14 @@ import { StripeError } from '../../src/lib/stripe';
 import { attachRegistrationCheckoutRequest, cancelRegistrationCheckoutRequest, resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckoutRequests';
 import { mail } from '../shared/regMail';
 import { stripeEvent } from '../stripeFixtures';
+import { receiveStripeEvent, sha256Utf8 } from '../../src/lib/stripeWebhookInbox';
+import { processStripeWebhookEvent } from '../../src/lib/stripeWebhookProcessor';
 
 const DAY = 24 * 3600_000;
 const ts = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
 const ENV = { DB_BACKEND: 'supabase', STRIPE_MODE: 'test', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', APP_ORIGIN: 'https://church.example' } as RegActionContext['env'];
+/** A test that asks Stripe something it did not prepare fails instead of reaching it. */
+const OFFLINE = (async () => { throw new TypeError('no network in tests'); }) as unknown as typeof fetch;
 
 describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgres)', () => {
   const sql = hasPg ? pgClient() : (null as never);
@@ -78,7 +82,7 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
     if (options.attached !== false) expect(await attachRegistrationCheckoutRequest(db, { requestId, registrationId: id, sessionId, sessionUrl: `https://checkout.stripe.com/c/pay/${sessionId}`, amountCents: 2500 * people, currency: 'usd' })).toBe(true);
     const pays = () => { page.state = 'complete'; page.paid = true; };
     const told: number[] = [];
-    const event = (type: string) => handleStripeEvent({ db, env: ENV, onRegistrationConfirmed: async (who) => { told.push(who); await sendConfirmation(ENV, db, who); }, onWaitlistPromoted: (ids) => mailPromoted(ENV, db, ids),
+    const event = (type: string) => handleStripeEvent({ db, env: ENV, fetcher: OFFLINE, onRegistrationConfirmed: async (who) => { told.push(who); await sendConfirmation(ENV, db, who); }, onWaitlistPromoted: (ids) => mailPromoted(ENV, db, ids),
       onRegistrationWithoutPlace: async (who, reason) => { await sendCancellation(ENV, db, who, { reason }); } }, stripeEvent(type, session()));
     const act = (fields: Record<string, string>, env = ENV) => { const form = new FormData(); for (const [name, value] of Object.entries({ registration_id: String(id), ...fields })) form.set(name, value);
       return runRegAdminAction({ db, env, user: staff, eventId, portal: false, defaultLocale: 'en', fetcher }, form); };
@@ -86,9 +90,13 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
     const other = async (waits = false) => (await createRegistration(db, { eventId, personId: null, name: waits ? 'Wanda' : 'Otto', email: `${waits ? 'wanda' : 'otto'}${++seq}@example.com`, status: 'confirmed', amountCents: 0, currency: 'usd',
       answers: [], attendees: [{ name: 'Other', ticketTypeId: free.id }], submissionKey: `${key}-${seq}`, allowWaitlist: waits })).id;
     /** A dispute of this payment, as Stripe reports it. */
-    const dispute = (type: 'created' | 'closed', status: string, amount = 2500 * people, disputeId = `dp_${key}`) => handleStripeEvent({ db, env: ENV }, stripeEvent(`charge.dispute.${type}`, { id: disputeId, object: 'dispute', charge: `ch_${key}`, payment_intent: pi, status, amount, currency: 'usd' }, { id: `evt_${++seq}` }));
-    const refunded = (amount: number) => handleStripeEvent({ db, env: ENV }, stripeEvent('charge.refunded', { id: `ch_${key}`, payment_intent: pi, amount: 2500 * people, amount_refunded: amount, metadata: {} }));
-    return { dispute, refunded, id, eventId, requestId, sessionId, pi, page, fetcher, resolved, pays, event, act, other, told, email: `${key}@example.com` };
+    const dispute = (type: 'created' | 'closed', status: string, amount = 2500 * people, disputeId = `dp_${key}`) => handleStripeEvent({ db, env: ENV, fetcher: OFFLINE }, stripeEvent(`charge.dispute.${type}`, { id: disputeId, object: 'dispute', charge: `ch_${key}`, payment_intent: pi, status, amount, currency: 'usd' }, { id: `evt_${++seq}` }));
+    const refunded = (amount: number) => handleStripeEvent({ db, env: ENV, fetcher: OFFLINE }, stripeEvent('charge.refunded', { id: `ch_${key}`, payment_intent: pi, amount: 2500 * people, amount_refunded: amount, metadata: {} }));
+    /** As the site itself does it: the message is stored first and then worked on, with the mails that the site sends. */
+    const delivered = async (type: string) => { const message = stripeEvent(type, session(), { id: `evt_${key}_${++seq}` }); const payloadJson = JSON.stringify(message);
+      await receiveStripeEvent(db, { eventId: message.id, payloadJson, payloadSha256: await sha256Utf8(payloadJson), eventType: type, apiVersion: null, eventCreated: message.created, livemode: false }, new Date());
+      return processStripeWebhookEvent(message.id, { env: ENV as never, fetcher: OFFLINE, openDb: (() => ({ db, backend: 'supabase', end: async () => {} })) as never }); };
+    return { delivered, dispute, refunded, id, eventId, requestId, sessionId, pi, page, fetcher, resolved, pays, event, act, other, told, email: `${key}@example.com` };
   }
   const row = async (id: number) => (await sql.unsafe('SELECT status, stripe_payment_intent_id AS pi, cancelled_at, party_size, campus_id FROM registrations WHERE id = $1', [id]))[0];
   const people = async (id: number) => (await sql.unsafe('SELECT status FROM reg_attendees WHERE registration_id = $1 ORDER BY sort', [id])).map((person) => person.status);
@@ -258,7 +266,7 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
     it('takes only the payment of this registration, and has nothing to refund in the panel before one is recorded', async () => {
       const reg = await cancelled();
       expect(await getRegistrationAdmin(db, reg.id, 'en')).toMatchObject({ paymentMethod: 'stripe', hasStripePayment: false });
-      const strange = (change: Record<string, unknown>) => handleStripeEvent({ db, env: ENV }, stripeEvent('checkout.session.completed', { id: reg.sessionId, mode: 'payment', payment_status: 'paid', payment_intent: reg.pi, amount_total: 2500, currency: 'usd',
+      const strange = (change: Record<string, unknown>) => handleStripeEvent({ db, env: ENV, fetcher: OFFLINE }, stripeEvent('checkout.session.completed', { id: reg.sessionId, mode: 'payment', payment_status: 'paid', payment_intent: reg.pi, amount_total: 2500, currency: 'usd',
         metadata: { kind: 'registration', registration_id: String(reg.id), request_id: reg.requestId }, ...change }));
       for (const change of [{ amount_total: 1 }, { currency: 'cad' }, { id: 'cs_test_other' }, { payment_intent: null }]) await strange(change);
       expect(await row(reg.id)).toMatchObject({ status: 'cancelled', pi: null }); expect(await open(reg.eventId)).toEqual([]);
@@ -296,6 +304,13 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
       expect(message).toMatchObject({ kind: 'regCancelled', subject: 'Your payment didn’t go through: Gala' }); expect(message.text).toContain('register again'); expect(message.text).not.toContain('/register/manage');
       expect(await sql.unsafe('SELECT campus_id FROM email_log WHERE to_email = $1', [reg.email])).toEqual([{ campus_id: 7 }]);
       expect((await actions(reg.id)).filter((action) => action === 'cancelled')).toHaveLength(1);
+    });
+    it('sends both emails once when the site works on the stored messages, in the campus of the event', async () => {
+      const failed = await pending({ campus: 7 }); failed.page.state = 'complete'; const late = await pending({ capacity: 1, campus: 7 }); await late.act({ action: 'cancel' }); await late.other(); late.pays(); mail.sent.length = 0; await sql.unsafe('DELETE FROM email_log');
+      for (const reg of [failed, late]) await sql.unsafe('UPDATE registrations SET campus_id = 1 WHERE id = $1', [reg.id]);
+      for (let time = 0; time < 2; time++) { expect(await failed.delivered('checkout.session.async_payment_failed')).toMatchObject({ outcome: 'registration_cancelled' }); await late.delivered('checkout.session.completed'); }
+      expect(mail.sent.map((message) => [message.to, message.subject])).toEqual([[failed.email, 'Your payment didn’t go through: Gala'], [late.email, 'We received your payment: Gala']]);
+      expect(await sql.unsafe('SELECT to_email, kind, campus_id FROM email_log ORDER BY id')).toEqual([failed, late].map((reg) => ({ to_email: reg.email, kind: 'regCancelled', campus_id: 7 })));
     });
     it.each(['cancel', 'remove_person'])('tells the person once also when staff cancel in the same moment (%s)', async (action) => {
       const reg = await pending(); reg.page.before = () => reg.event('checkout.session.async_payment_failed'); const [{ id: person, version }] = await sql.unsafe('SELECT a.id, r.version FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id WHERE r.id = $1', [reg.id]);
@@ -340,7 +355,7 @@ describe.skipIf(!hasPg)('a payment and a registration that is cancelled (Postgre
       const both = await paid(2); const during = Object.create(db) as AppDb; let once = false;
       during.prepare = (text: string) => { const made = db.prepare(text); if (once || !text.includes("action = 'refund'")) return made; once = true;
         return { bind: (...values: unknown[]) => ({ all: async () => { const before = await made.bind(...values).all(); await both.dispute('closed', 'lost', 2000); return before; } }) } as never; };
-      await handleStripeEvent({ db: during, env: ENV }, stripeEvent('charge.refunded', { id: 'ch_both', payment_intent: both.pi, amount: 5000, amount_refunded: 1000, metadata: {} }));
+      await handleStripeEvent({ db: during, env: ENV, fetcher: OFFLINE }, stripeEvent('charge.refunded', { id: 'ch_both', payment_intent: both.pi, amount: 5000, amount_refunded: 1000, metadata: {} }));
       expect(once).toBe(true); expect(await money(both.id)).toMatchObject({ refunded_cents: 3000 });
       const twice = await paid(2); await Promise.all([twice.dispute('closed', 'lost', 2000), twice.dispute('closed', 'lost', 2000)]); expect(await money(twice.id)).toMatchObject({ refunded_cents: 2000 });
     });
