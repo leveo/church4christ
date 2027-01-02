@@ -1012,6 +1012,7 @@ export interface FundGiverRow {
  * rules as every other giving total: succeeded gifts only, net of refunds,
  * the church-time-zone effective date, one currency, and test-mode Stripe gifts
  * only when `includeTest`. Postgres only — callers check that Giving is on.
+ * The email of the giver is read in every campus. It is for matching only, and no page shows it.
  */
 export async function fundGiftsByGiver(
   db: AppDb,
@@ -1021,7 +1022,7 @@ export async function fundGiftsByGiver(
     .prepare(
       `SELECT lower(trim(p.email)) AS person_email, lower(trim(g.donor_email)) AS donor_email,
               SUM(${NET}) AS received_cents, COUNT(g.id) AS gift_count, MAX(${EFFECTIVE_DATE}) AS last_gift_date
-       FROM gifts g LEFT JOIN people p ON p.id = g.person_id
+       FROM gifts g LEFT JOIN ${EVERY_CAMPUS.people} p ON p.id = g.person_id
        WHERE g.fund_id = ?1 AND g.status = 'succeeded' AND g.currency = ?2
          AND ${EFFECTIVE_DATE} >= ?3 AND ${EFFECTIVE_DATE} <= ?4${filter.includeTest ? '' : ` AND ${LIVE_ONLY}`}
        GROUP BY lower(trim(p.email)), lower(trim(g.donor_email))`,

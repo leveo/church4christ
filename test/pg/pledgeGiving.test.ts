@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { saveFund } from '../../src/lib/fundDb';
 import { insertCardGift, recordManualGift, applyGiftRefund, findGiftByPaymentIntent } from '../../src/lib/givingDb';
 import { getCampaign } from '../../src/lib/pledgeDb';
@@ -71,6 +72,17 @@ describe.skipIf(!hasPg)('pledge giving progress (Postgres)', () => {
     const s = (await loadPledgeGiving(db, campaign, { givingOn: true, includeTest: false, today: todayInTz() }))!;
     expect(s.byPledge.get(1)?.receivedCents).toBe(0);
     expect(s.fundReceived).toBe(7000);
+  });
+
+  it('matches a check also when the profile of the giver is not in the campus', async () => {
+    const own = scopeDatabase(db, 1);
+    const campaign = (await getCampaign(own, 1, 'en'))!;
+    const received = async () => (await loadPledgeGiving(own, campaign, { givingOn: true, includeTest: false, today: todayInTz() }))!.byPledge.get(1)!.receivedCents;
+    const before = await received();
+    const person = (await db.prepare(`INSERT INTO people (display_name, email) VALUES ('Grace Elsewhere', 'grace.chen@example.com') RETURNING id`).first<number>('id'))!;
+    await recordManualGift(db, { personId: person, fundId: fund, amountCents: 4000, method: 'check', receivedOn: todayInTz(), recordedBy: 1, currency: 'usd' });
+    await db.prepare('UPDATE campus_memberships SET active = 0 WHERE person_id = ?1').bind(person).run();
+    expect(await received()).toBe(before + 4000);
   });
 
   it('stores a mission trip fund link on Postgres', async () => {
