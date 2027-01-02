@@ -505,6 +505,18 @@ export function defineRegOfficeCases(label: string, getDb: () => AppDb, backend:
         expect(await getRegistrationAdmin(getDb(), 999_999_999, 'en')).toBeNull();
       });
 
+      it('names the staff in the history also when their profile is removed or not in this campus', async () => {
+        const id = await newEvent({ requires_approval: 1 });
+        for (const [name, change] of [['Gone', `UPDATE people SET deleted_at = datetime('now') WHERE id = ?1`], ['Elsewhere', 'UPDATE campus_memberships SET active = 0 WHERE person_id = ?1']]) {
+          const staff = await person(name);
+          const reg = await register(id, [{ name: 'Ann' }]);
+          expect(await decideRegistration(getDb(), reg.id, 'accept', staff)).toMatchObject({ ok: true });
+          await getDb().prepare(change).bind(staff).run();
+          const detail = (await getRegistrationAdmin(getDb(), reg.id, 'en'))!;
+          expect([detail.decidedBy, detail.activity.map((entry) => entry.actor_name)]).toEqual([{ personId: staff, name }, [name]]);
+        }
+      });
+
       it('the note: set, clear, trim, limits, history, and the optimistic version check', async () => {
         const id = await newEvent();
         const reg = await register(id);

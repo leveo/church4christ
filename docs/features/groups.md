@@ -20,7 +20,10 @@ over.
   recognized and can create a second profile for the same person. Somebody who should sign in
   creates an account first, or a super administrator
   [invites them from their profile](people-households.md#invite-somebody-to-sign-in): signing up later
-  with an email that was already entered here does not give an account at once.
+  with an email that was already entered here does not give an account at once. Somebody who is in the
+  group by name only has no profile yet: once they can sign in, add them through the search and remove the
+  entry with only the name. If their email or phone was entered in a group, an inactive profile may be
+  there already: do not add a second one, see **What the office can do** below.
 - **Routine events, on a schedule.** Weekly meeting? Every-other-week dinner? Monthly hike?
   Group admins create **routine events** with a recurrence, and the site materializes the
   calendar of upcoming occurrences automatically.

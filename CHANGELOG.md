@@ -10,6 +10,29 @@ than published to npm.
 
 ## [Unreleased]
 
+Upgrading from 1.9.5: see [Unreleased changes after 1.9.5](docs/upgrade.md#unreleased-changes-after-195).
+
+### Fixed
+
+- **A dispute of an event payment is recorded also when Stripe reports it first.** The message now waits until the payment is recorded on
+  the registration, as for gifts. If that does not happen within about a day and a half, it is listed as failed and can be replayed. Operator impact: no database
+  migration. Messages that 1.9.5 or an earlier version ignored still need a replay; see the [upgrade notes](docs/upgrade.md#disputes-of-event-payments).
+- **The giving ledger names the donor of every gift.** It showed a dash, or only the name typed for an online gift, when the profile was removed or is not in the selected campus. The
+  export, the failed statements and the gifts of a household had no name when the profile is not in the selected campus, and the history of a registration
+  did not name such staff. Only the name is shown. Operator impact: none.
+- **Gifts count for a pledge also when the donor is not in the selected campus.** They are matched by the email address of the donor's profile, or else by
+  the address on the gift. Operator impact: a pledge can show more received than before, and in rare cases an online gift moves from one pledge to another.
+- **Refunds and disputes of another site on the same Stripe account are ignored.** Before, a refund for a registration of the other site
+  ended as failed. Operator impact: none.
+
+### Documentation
+
+- The READMEs of the focused editions say who can invite staff, how to reach **People** when its menu entry is missing, what an administrator can open, and how to avoid a second
+  profile for a group member. The setup guide and the guide to the public website name all 13 languages, and the latter says which text a page of the page builder shows.
+  Operator impact: none.
+- The [giving guide](docs/features/giving.md) says which donors get no annual statement by email. Operator impact: compare the ledger with the members of the campus before you queue
+  statements.
+
 ## [1.9.5] - 2027-01-02
 
 Operator impact: one migration, D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`. Apply it before you deploy. Churches that have or had

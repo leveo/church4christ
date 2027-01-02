@@ -6,10 +6,14 @@ This is the part of the site everyone can see without signing in: your home page
 service times, news, sermons, the weekly bulletin, events, ministries, staff bios,
 articles, and a prayer request form. It is your church's front door on the web.
 
-Every public page comes in two languages, English and Chinese, and a visitor's
-browser decides which one to show first. Someone can switch languages at any time
-with the toggle in the header, and the page they were reading stays the same page,
-just in the other language.
+Every public page comes in each language that your church turns on, out of 13 with
+English and Chinese among them, and a visitor's browser decides which one to show first.
+Someone can switch languages at any time in the header, and the page they were reading
+stays the same page, just in the other language. Where your team has not written a text in
+a language, the page shows it in the default language of your site, or else in English.
+The blocks of pages made with the [page builder](page-builder.md) have English and Chinese text only: every other
+language shows the English text, and a heading, text or button without English text is left out there. So fill in the
+English text of these pages too.
 
 The whole site's look — colors, fonts, light or dark — comes from a single choice
 called a **theme**. Three themes ship ready to use, and an admin can switch between

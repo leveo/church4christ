@@ -767,11 +767,15 @@ registration only when money came in for it.
 - The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the
   list **Recent emails** under **Volunteer Console → Email** shows it, and the site does not try again. An administrator with the permission **Volunteer ministry** can open this
   list; with several campuses, select the campus of the event first. It shows the last 50 emails. Without the feature **Volunteer Scheduling**, no page shows this. Payments without a place stay in the list for your team.
-- A lost dispute is missing if Stripe reports it before the payment is recorded on the registration. The payment then counts as collected. So when you lose a
-  dispute about an event payment, check that the registration shows the amount as **Refunded**. If it does not, finance staff open **Stripe operations**
-  (with several campuses, select **All campuses** first), choose the status **Ignored** and press **Filter**. They look for the message `charge.dispute.closed` with
-  the **Event ID** that Stripe shows for this dispute, and press the button that ends with **Replay**. If the message is not there, look under **Failed**. Do this after the payment is recorded. Messages are kept for
-  about 90 days.
+- If Stripe reports a dispute before the payment is recorded on the registration, the message waits under **Pending** in **Stripe operations** and is tried again by itself for about a day and a half. If
+  the payment is not recorded by then, the message ends under **Failed**, with the outcome `registration_not_visible`. So when you lose a
+  dispute about an event payment, check that the registration shows the amount as **Refunded**. If it does not, make sure that the payment is recorded on the registration. Then finance staff open
+  **Stripe operations** (with several campuses, select **All campuses** first), choose the status **Failed** and press **Filter**. They look for the message `charge.dispute.closed` with
+  the **Event ID** that Stripe shows for this dispute, and press the button that ends with **Replay**. Failed messages are kept for about 180 days.
+  If the outcome is `attempt_failed`, the site could not finish the message, usually because it could not ask Stripe: check the permissions of a restricted key, then press **Replay**.
+  If somebody paid twice for the same registration, the second payment is not recorded here, and a replay does not help: settle it at Stripe.
+- Version 1.9.5 and earlier versions did not wait. Such a message is under the status **Ignored** with the outcome `not_our_charge`, and the payment counts as collected. The upgrade does
+  not change this: the message still needs the **Replay**, as described above, but with the status **Ignored**. These messages are kept for about 90 days.
 - If a bank payment fails and the message of Stripe about it never arrives, the registration stays **pending** and keeps its place until
   your team cancels it.
 - Two groups can join the waitlist in the same moment in which places become free. Then only the first of them is looked at. The other one

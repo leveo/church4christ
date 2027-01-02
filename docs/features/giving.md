@@ -84,7 +84,8 @@ cash, add the check number and the date received, and save. Below it, a filterab
 lists every gift with its status (pending, failed, refunded, partly refunded, disputed) and
 labels **Test** rows from Stripe test mode. **Totals by fund** are net of refunds and shown
 per currency. **Export CSV** downloads the (filtered) ledger for admins and finance users,
-within the current campus.
+within the current campus. A gift keeps the name of its donor also when the profile was removed or belongs to another
+campus; the ledger shows only the name, with no link to the profile.
 
 ![The giving admin: record a check or cash gift, with the filterable ledger and per-fund totals below](../images/admin/giving.png)
 
@@ -109,7 +110,10 @@ under another campus than they belong to; see
    and the "no goods or services were provided" wording (a default is used when blank).
    The address comes from your site settings.
 2. Choose a year and **Queue statements**. Every donor with an email and tax-deductible gifts
-   that year gets one queued email. The existing five-minute job sends about ten per run,
+   that year gets one queued email, if their profile is active and belongs to this campus. Others get none, and
+   the page does not say so: compare the ledger with the members of the campus, and give them a written
+   confirmation yourself. Do this before you queue: queueing the same year again sends the email to everybody again.
+   The existing five-minute job sends about ten per run,
    retries failures with a growing delay, and shows progress and failures on the page.
 3. Each email links to the donor's **printable statement** at
    `/my/giving/statement/<year>`: legal name, address, tax ID, the donor, a per-fund and
@@ -170,10 +174,10 @@ How events change the ledger:
 
 Refunds and disputes are matched to **your** gifts by the database (PaymentIntent, charge,
 then invoice, then a Stripe invoice lookup), not by metadata, so a refund on a subscription
-payment is found. Refunds and lost disputes of a registration payment are recorded on the registration; a lost dispute that arrives before the
-payment has to be [replayed](registration.md#cancelling-while-somebody-pays). A charge that
+payment is found. Refunds and lost disputes of a registration payment are recorded on the registration. A charge that
 matches neither (another app on the same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
-before its gift waits until the gift is stored, and a dispute that is known to be closed is not opened again by a late message
+before its gift, or before the payment of its registration, waits until the payment is recorded. After about a day and a half the message ends as **Failed** and
+can be [replayed](registration.md#cancelling-while-somebody-pays); so can a dispute of a registration payment that version 1.9.5 or an earlier one ignored. A dispute of a gift that is known to be closed is not opened again by a late message
 (the site keeps the messages for 90 days to compare). Every row records whether it is live or test, and an event
 whose mode differs from the configured mode is rejected.
 

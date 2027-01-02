@@ -131,13 +131,6 @@ const stats = [
 ];
 const formFunds = entryFunds ?? activeFunds;
 const activePeople = (entryPeople ?? people).filter((p) => p.active === 1);
-// Resolve a member gift's donor from the people we already loaded (listGifts only
-// carries the free-text donor_name, not the linked member's name).
-const personById = new Map(people.map((p) => [p.id, p.display_name]));
-const donorOf = (gift: { person_id: number | null; donor_name: string | null }) => {
-  const member = gift.person_id !== null ? personById.get(gift.person_id) : undefined;
-  return member ?? (gift.donor_name || '—');
-};
 const fundLabel = (f: { name_en: string; name_zh: string }) => pickPair(lang, f.name_en, f.name_zh);
 
 const exportParams = new URLSearchParams();
@@ -244,7 +237,7 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
             gifts.map((gift) => (
               <tr class:list={["border-t border-border align-top", { "finance-refunded": gift.status === 'refunded' }]}>
                 <td class={`${td} tabular-nums`}>{gift.gift_date}</td>
-                <td class={td}>{donorOf(gift)}{known.has(gift.id) && <KnownAddress known={known.get(gift.id)!} lang={lang} />}</td>
+                <td class={td}>{gift.giver_name || '—'}{known.has(gift.id) && <KnownAddress known={known.get(gift.id)!} lang={lang} />}</td>
                 <td class={td}>{gift.fund_name}</td>
                 <td class={td}>
                   <span class={`${badge} ${gift.status === 'refunded' ? badgeInactive : badgeActive}`}>{methodLabel(gift.method)}</span>

@@ -6,7 +6,7 @@
 // statement page; no PDF/attachment is generated and no card or bank data is
 // involved. Supabase-only (the giving tables do not exist on D1).
 import type { AppDb } from './appDb';
-import { scopeDatabase } from './campusScope';
+import { EVERY_CAMPUS, scopeDatabase } from './campusScope';
 import { linkCampus, withCampus } from './linkCampus';
 import { recordGivingAudit } from './givingAudit';
 import { listStatementRecipients, statementTotals } from './givingDb';
@@ -99,9 +99,9 @@ export async function listStatementFailures(
 ): Promise<Array<{ id: number; person_id: number; display_name: string; year: number; attempts: number; last_error: string | null }>> {
   const { results } = await db
     .prepare(
-      `SELECT o.id AS id, o.person_id AS person_id, COALESCE(p.display_name, '') AS display_name, o.year AS year,
+      `SELECT o.id AS id, o.person_id AS person_id, COALESCE((SELECT p.display_name FROM ${EVERY_CAMPUS.people} p WHERE p.id = o.person_id), '') AS display_name, o.year AS year,
               o.attempts AS attempts, o.last_error AS last_error
-       FROM giving_statement_outbox o LEFT JOIN people p ON p.id = o.person_id
+       FROM giving_statement_outbox o
        WHERE o.status = 'failed'
        ORDER BY o.updated_at DESC, o.id DESC LIMIT ?1`,
     )

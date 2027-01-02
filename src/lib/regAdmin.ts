@@ -13,6 +13,7 @@
 //   * Every write adds a reg_activity row (action + small JSON detail, never a token or link).
 //   * Writers return what the messaging layer needs (promoted ids, the decision); they send nothing.
 import type { AppDb, AppStatement } from './appDb';
+import { EVERY_CAMPUS } from './campusScope';
 import { type Locale } from './db';
 import { getRuntimeDefaultLocale } from './locales';
 import {
@@ -103,8 +104,8 @@ export async function listActivity(db: AppDb, registrationId: number, limit = 10
   const { results } = await db
     .prepare(
       `SELECT a.id AS id, a.action AS action, a.detail_json AS detail_json, a.actor_person_id AS actor_person_id,
-              p.display_name AS actor_name, a.created_at AS created_at
-       FROM reg_activity a LEFT JOIN people p ON p.id = a.actor_person_id
+              (SELECT p.display_name FROM ${EVERY_CAMPUS.people} p WHERE p.id = a.actor_person_id) AS actor_name, a.created_at AS created_at
+       FROM reg_activity a
        WHERE a.registration_id = ?1
        ORDER BY a.id DESC
        LIMIT ${intLit(Math.min(Math.max(1, Math.trunc(limit)), 500))}`,
@@ -151,9 +152,9 @@ export async function getRegistrationAdmin(db: AppDb, id: number, locale: Locale
   const row = await db
     .prepare(
       `SELECT r.version AS version, r.admin_note AS admin_note, r.payment_method AS payment_method, r.refunded_cents AS refunded_cents,
-              CASE WHEN r.stripe_payment_intent_id IS NULL THEN 0 ELSE 1 END AS has_payment, r.decided_at AS decided_at, r.decided_by AS decided_by, d.display_name AS decided_name,
+              CASE WHEN r.stripe_payment_intent_id IS NULL THEN 0 ELSE 1 END AS has_payment, r.decided_at AS decided_at, r.decided_by AS decided_by, (SELECT d.display_name FROM ${EVERY_CAMPUS.people} d WHERE d.id = r.decided_by) AS decided_name,
               r.confirmation_sent_at AS confirmation_sent_at, r.reminder_sent_at AS reminder_sent_at
-       FROM registrations r LEFT JOIN people d ON d.id = r.decided_by WHERE r.id = ?1`,
+       FROM registrations r WHERE r.id = ?1`,
     )
     .bind(id)
     .first<{

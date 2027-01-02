@@ -617,13 +617,26 @@ async function attributeGift(deps: WebhookDeps, ref: ChargeRef): Promise<GiftIde
   return gift;
 }
 
+/** Did this site ask for this payment of a registration? Every payment page carries the number of its request. Another site can use the same Stripe account. */
+async function isOurRegistration(deps: WebhookDeps, payment: Record<string, unknown>): Promise<boolean> {
+  const { registration_id, request_id } = getMeta(payment);
+  const registrationId = intOrNull(registration_id);
+  const requestId = strOrNull(request_id);
+  // BIGINT, because another program may use larger numbers than ours.
+  return Number.isSafeInteger(registrationId) && requestId !== null && await deps.db
+    .prepare('SELECT 1 AS found FROM church_private.stripe_checkout_requests q WHERE q.request_id = ?1 AND q.registration_id = CAST(?2 AS BIGINT)')
+    .bind(requestId, registrationId)
+    .first() !== null;
+}
+
 /**
- * Did a gift page of this site start the payment, although no gift with it is stored yet? Stripe does not keep the order of
- * its events, so a refund or a dispute can come first. A one-time gift carries our metadata on the payment; a recurring one
- * carries it on the subscription behind the payment's invoice.
+ * Did this site start the payment, although no gift or registration with it is stored yet? Stripe does not keep the order of
+ * its events, so a refund or a dispute can come first; the outcome says what it waits for. Null when the payment is not ours.
+ * A registration and a one-time gift carry our metadata on the payment; a recurring gift carries it on the subscription behind
+ * the payment's invoice.
  */
-async function startedByGiving(deps: WebhookDeps, paymentIntentId: string | null): Promise<boolean> {
-  if (!paymentIntentId) return false;
+async function notVisibleYet(deps: WebhookDeps, paymentIntentId: string | null): Promise<'gift_not_visible' | 'registration_not_visible' | null> {
+  if (!paymentIntentId) return null;
   const ours = async (object: Record<string, unknown>): Promise<boolean> => {
     const meta = getMeta(object);
     const fundId = intOrNull(meta.fund_id);
@@ -634,16 +647,17 @@ async function startedByGiving(deps: WebhookDeps, paymentIntentId: string | null
   try {
     payment = await retrievePaymentIntent(deps.env, paymentIntentId, { fetcher: deps.fetcher });
   } catch (error) {
-    if (error instanceof StripeError && error.status === 404) return false;
+    if (error instanceof StripeError && error.status === 404) return null;
     throw error;
   }
-  if (metaKind(payment) !== undefined) return ours(payment);
+  if (metaKind(payment) === 'registration') return await isOurRegistration(deps, payment) ? 'registration_not_visible' : null;
+  if (metaKind(payment) !== undefined) return await ours(payment) ? 'gift_not_visible' : null;
   for (const invoiceId of await findInvoiceIdsByPaymentIntent(deps.env, paymentIntentId, { fetcher: deps.fetcher })) {
     await checked(deps);
     const subscriptionId = invoiceSubscriptionId(await retrieveInvoiceWithPayments(deps.env, invoiceId, { fetcher: deps.fetcher }));
-    if (subscriptionId && await ours(await retrieveSubscription(deps.env, subscriptionId, { fetcher: deps.fetcher }))) return true;
+    if (subscriptionId && await ours(await retrieveSubscription(deps.env, subscriptionId, { fetcher: deps.fetcher }))) return 'gift_not_visible';
   }
-  return false;
+  return null;
 }
 
 function chargeRef(charge: Record<string, unknown>, lookup: boolean): ChargeRef {
@@ -673,8 +687,8 @@ async function onChargeRefunded(deps: WebhookDeps, charge: Record<string, unknow
   if (!gift) {
     // A charge we tagged as a gift whose row is not visible yet: replay later.
     // Anything else is foreign traffic and is ignored, never retried.
-    return metaKind(charge) === 'gift' || await startedByGiving(deps, paymentIntentIdOrNull(expandableId(charge.payment_intent)))
-      ? deferred('gift_not_visible') : ignored('not_our_charge');
+    const waiting = metaKind(charge) === 'gift' ? 'gift_not_visible' : await notVisibleYet(deps, paymentIntentIdOrNull(expandableId(charge.payment_intent)));
+    return waiting ? deferred(waiting) : ignored('not_our_charge');
   }
   const full = isFullRefund(charge);
   await checked(deps);
@@ -692,7 +706,11 @@ async function onRegistrationChargeRefunded(deps: WebhookDeps, charge: Record<st
   const amountRefunded = charge.amount_refunded;
   const pi = paymentIntentIdOrNull(expandableId(charge.payment_intent));
   const registrationId = pi ? await registrationIdByPaymentIntent(deps.db, pi) : null;
-  if (registrationId === null) return kind === 'registration' ? deferred('registration_not_visible') : null;
+  if (registrationId === null) {
+    if (kind !== 'registration') return null;
+    await checked(deps);
+    return await isOurRegistration(deps, charge) ? deferred('registration_not_visible') : ignored('not_our_charge');
+  }
   if (typeof amountRefunded !== 'number' || !Number.isInteger(amountRefunded) || amountRefunded < 0) return ignored();
   await checked(deps);
   // Once more when a dispute was lost in the same moment.
@@ -704,7 +722,7 @@ async function onRegistrationChargeRefunded(deps: WebhookDeps, charge: Record<st
 
 /**
  * A dispute about the payment of a registration (found by the stored PaymentIntent). Lost means that the money went back.
- * Anything else changes nothing. Null when the payment is not a registration's.
+ * Anything else changes nothing. Null when no registration has the payment (yet; see notVisibleYet).
  */
 async function onRegistrationDispute(deps: WebhookDeps, dispute: Record<string, unknown>, closed: boolean): Promise<StripeDispatchResult | null> {
   const pi = paymentIntentIdOrNull(expandableId(dispute.payment_intent));
@@ -729,8 +747,11 @@ async function onDispute(
     invoiceId: null,
     lookup: true,
   });
-  // Replayed later when the gift is only not stored yet; otherwise it would stay in the totals.
-  if (!gift) return await startedByGiving(deps, paymentIntentId) ? deferred('gift_not_visible') : ignored('not_our_charge');
+  // Tried again later when the payment is only not recorded yet; otherwise the money would stay in the totals.
+  if (!gift) {
+    const waiting = await notVisibleYet(deps, paymentIntentId);
+    return waiting ? deferred(waiting) : ignored('not_our_charge');
+  }
   await checked(deps);
   if (!closed) {
     // Not when the closing message of this dispute is known already: that one decides, whichever comes first.

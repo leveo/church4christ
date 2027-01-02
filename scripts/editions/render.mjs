@@ -120,8 +120,8 @@ ${list(edition.limits)}
 ## Grow into the full system
 
 This is the complete Church4Christ codebase with a focused starting point. When you are
-ready, an administrator can turn on more features (sermons, events, volunteers, groups,
-check-in, and more) in **Settings → Modules**, without reinstalling. Upgrades follow the
+ready, a super administrator, such as the first administrator, can turn on more features
+(sermons, events, volunteers, groups, check-in, and more) in **Settings → Modules**, without reinstalling. Upgrades follow the
 main repository's [upgrade guide](${blob('docs/upgrade.md')}).
 
 ## Learn more
@@ -142,7 +142,7 @@ ${list(edition.zh.features)}
 ${list(edition.zh.limits)}
 
 本仓库是 [Church4Christ](${main}) 的单一功能版本，不包含另外的代码。按上面的快速开始安装后，
-得到的是完整的 Church4Christ ${version}，只预先开启了这一组功能；以后可以在「设置 → 功能模块」里开启更多功能。
+得到的是完整的 Church4Christ ${version}，只预先开启了这一组功能；以后超级管理员（例如首位管理员）可以在「设置 → 功能模块」里开启更多功能。
 
 在自己的电脑上运行 \`npm run dev\` 时，网站会自动以首位管理员的身份登录，因为安装程序已把该邮箱写入 \`.dev.vars\` 的 \`AUTH_DEV_BYPASS_EMAIL\`。
 要测试真正的登录，请删除这一行、重新启动并申请登录链接；链接会显示在终端里，不会寄出邮件。

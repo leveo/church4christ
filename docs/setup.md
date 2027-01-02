@@ -55,8 +55,8 @@ terminal running while completing the form. Enter:
   do not need; dependencies are included when required. To start from a narrower set,
   open the form with a preset: `npm run onboard -- --preset checkin` (also
   `volunteer-scheduling`, `small-groups`, `event-registration`, or any other preset listed below).
-- **Local preview:** English or Chinese, first-admin name and email, and whether to
-  include fictional demo content.
+- **Site languages:** any of the 13 supported languages, and which one is the default.
+- **Local preview:** first-admin name and email, and whether to include fictional demo content.
 
 D1 is the recommended starting database; the application also uses Cloudflare Workers
 and R2 for hosting and media. **Giving** appears as an advanced option because it requires
@@ -68,7 +68,7 @@ previously installed site.
 
 The form's **Site languages** step is a multi-select: tick every language the site should
 offer and choose the default (it must be one of the ticked languages). Only supported
-languages (`en`, `zh` today, listed from `config/locales.json`) are offered. Preferences are
+languages (13 today, listed from `config/locales.json`) are offered. Preferences are
 stored as `schemaVersion: 2` with `setup.locales[]` and `setup.defaultLocale`; an older
 version 1 file (one `setup.locale`) is still read, treated as English and Chinese enabled with
 that default, and upgraded the next time you save.
@@ -178,7 +178,7 @@ The example values are for a disposable local evaluation, not a production organ
 | --- | --- |
 | Mode and features | `local`, `website-community` |
 | Site identity | `demo-church`, `Demo Church` |
-| Languages | `--locales en,zh` enables languages (first listed is the default unless `--default-locale` is given); `--locale x` alone keeps the earlier meaning: English and Chinese enabled with `x` as the default. `--locales` is the explicit way to narrow or widen the set; when both are given `--locales` wins and `--locale` is the default. Supported: `en`, `zh` |
+| Languages | `--locales en,zh` enables languages (first listed is the default unless `--default-locale` is given); `--locale x` alone keeps the earlier meaning: English and Chinese enabled with `x` as the default. `--locales` is the explicit way to narrow or widen the set; when both are given `--locales` wins and `--locale` is the default. Supported: `en`, `zh`, `es`, `pt`, `pt-BR`, `fr`, `de`, `ja`, `ko`, `ms`, `id`, `vi`, `hi` |
 | First administrator | `First Admin`, `admin@example.com` |
 | Local origin and sender | `http://localhost:4321`, `admin@example.com` |
 | Initial content | Explicitly choose `--demo-data` or `--no-demo-data` |
