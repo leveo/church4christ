@@ -747,7 +747,7 @@ A payment can still arrive after the cancellation. It is always recorded:
 - **The place is still free and the event is not over:** the registration is confirmed again with its people, and the person gets the confirmation.
 - **The place is taken, or the event is over or no longer active:** the registration stays cancelled and is listed under **Paid, but no place**. The person gets
   one email: the payment arrived, there is no place any more, and the church office will be in touch. Nothing is refunded
-  automatically. The list is on the registration pages for your team, and in the giving ledger and the payment operations for finance staff. People who manage
+  automatically. The list is on the registration pages for your team, and in the giving ledger and under **Stripe operations** for finance staff. People who manage
   registrations for the event and also have the **payment operations** permission open the registration and refund it, or agree on something else with the person and press
   **Mark as settled without a refund**.
 
