@@ -84,7 +84,7 @@ code in the address. Sign-in, sign-up and account recovery links, calendar addre
 serve and pledge campaigns name it with `campus=`; `src/lib/linkCampus.ts` has the list. Most links to
 pages behind a sign-in name their campus too; the weekly digest does not, because it can list dates of several.
 
-Under **Campus management → Links in emails**, a super administrator of a church with several campuses chooses what
+Under **Campuses → Links in emails**, a super administrator of a church with several campuses chooses what
 happens when the person who is signed in has no access to the campus that such a link names:
 
 - **Open it as for somebody who is signed out.** This is the default, and applies when nothing was chosen.

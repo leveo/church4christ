@@ -150,8 +150,7 @@ for a recovery sees the same page in every case.
   in the three.
 - Wrong codes also have a daily limit for the whole church: 20 for an address and 100 for the network address that asked for the codes. When one
   is reached, codes work again the next day (UTC). Until then the page says to sign in with a link from the sign-in page or to
-  try again in 24 hours, the same for every address and every code. Sign-in links keep working, and codes of signed-in people neither count
-  nor stop. Without a trusted network address only the limit for the address applies.
+  try again in 24 hours, the same for every address and every code. Sign-in links keep working.
 - The steps of a recovery request and their answers are the same for every address.
 - A new code supersedes unconsumed challenges for the same purpose. Consumption checks purpose,
   source, Person, contact, session epoch, expiry, and HMAC binding to prevent cross-flow or
