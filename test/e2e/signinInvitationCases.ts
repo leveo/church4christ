@@ -119,6 +119,30 @@ export function signinInvitationCases() {
     expect((await invite(who, { confirm: 'yes', household: 'yes', household_shown: String(household) })).status).toBe(303);
   });
 
+  it('names a workflow template that gives new tasks, whose page shows the person, and mentions tasks from before', async () => {
+    const who = await person('Tessa Template'); const template = 97_962;
+    const headers = await session(); headers.cookie += `; ${CAMPUS_COOKIE}=main`;
+    expect(await profile(who.id)).not.toContain('had follow-up tasks before');
+    await run("INSERT INTO workflow_templates(id,campus_id,name,steps_json,trigger_type,enabled,default_assignee_id) VALUES(?1,1,'Welcome Suite','[]','member_added',1,?2)", template, who.id);
+    const html = await profile(who.id); expect(html).toContain('pause the template under “Workflows”'); expect(html).not.toContain('value="signin_invite"');
+    expect(await text('/admin/workflows', headers)).toMatch(/Welcome Suite<\/p>[^]{0,200}Enabled[^]{0,60}Default assignee: Tessa Template/);
+    expect((await post('/admin/workflows', `action=toggle&template_id=${template}&enabled=0`, headers)).status).toBe(303);
+    expect(await profile(who.id)).toContain('value="signin_invite"');
+    await run("INSERT INTO workflow_runs(id,campus_id,template_id,person_id,name,request_key,status) VALUES('suite-run',1,?1,1,'Suite Run','suite-run','completed')", template);
+    await run(`INSERT INTO workflow_tasks(id,campus_id,run_id,step_index,title,assignee_id,due_at,next_reminder_at,status,notes)
+      VALUES('suite-task',1,'suite-run',0,'Call',?1,'2036-01-01 00:00:00','2036-01-01 00:00:00','completed','made up')`, who.id);
+    expect(await profile(who.id)).toMatch(/Tessa Template had follow-up tasks before\.[^<]*“My follow-up tasks”[^<]*notes\.<\/p>[^]{0,120}name="confirm"/);
+    expect((await invite(who)).status).toBe(303);
+  });
+
+  it('opens the correction for an address that cannot get any email', async () => {
+    const who = await person(); await run("UPDATE people SET email='not an address' WHERE id=?1", who.id); const email = `usable-${++sequence}@example.test`;
+    const html = await profile(who.id); expect(html).toContain('no email address that could get the invitation'); expect(html).toMatch(/<details class="mt-5" open/);
+    expect(/name="action" value="address_correct">\s*<input type="hidden" name="address" value(="")?>/.test(html)).toBe(true);
+    expect((await change({ ...who, email: '' }, 'address_correct', { new_address: email })).headers.get('location')).toContain('invitation=corrected');
+    expect(await profile(who.id)).toContain(`I am sure that ${email} belongs to`);
+  });
+
   it('corrects a mistyped address, which ends the open invitation', async () => {
     const who = await person(); const old = await link(who); const taken = await person(); const next = `corrected-${++sequence}@example.test`;
     expect(await (await change(who, 'address_correct', { new_address: 'not an address' })).text()).toContain('Please enter a valid email address');
@@ -227,16 +251,17 @@ export function signinInvitationCases() {
       const everything = new Set<string>(Object.values(catalog.presets).flatMap((preset) => preset.modules));
       const vars = env as unknown as Record<string, unknown>; const before = { sink: vars.EMAIL_E2E_SINK, email: vars.EMAIL, from: vars.EMAIL_FROM };
       try {
-        for (const [off, kept] of [[[], '/signup?campus=invite-decision'], [['groups'], '/serve/apply?campus=invite-decision']] as const) {
+        for (const [off, kept, closed] of [[[], '/signup?campus=invite-decision'], [['groups'], '/serve/apply?campus=invite-decision'], [[], 'contact the church office', true]] as const) {
           await withDb((db) => setCampusModules(db, campusId, new Set([...everything].filter((key) => !(off as readonly string[]).includes(key)))));
           const { id, email, caseId } = await waiting({ profile: '', campusId });
           await run('UPDATE people SET email=?1 WHERE id=?2', `other-${email}`, id);
+          if (closed) await run('UPDATE campuses SET active=0 WHERE id=?1', campusId);
           const sent: string[] = []; Object.assign(vars, { EMAIL_E2E_SINK: '', EMAIL_FROM: 'church@example.test',
             EMAIL: { send: async (mail: { raw: ReadableStream }) => { sent.push(await new Response(mail.raw).text()); } } });
           const done = await decide(caseId, 'sign_up_again'); Object.assign(vars, { EMAIL_E2E_SINK: before.sink, EMAIL: before.email, EMAIL_FROM: before.from });
           expect(done.headers.get('location')).toContain('result=sent'); expect(sent).toHaveLength(1);
           const mail = [...sent[0].matchAll(/base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/g)].map((part) => atob(part[1].replace(/\s/g, ''))).join('\n');
-          expect(mail).toContain(kept);
+          expect(mail).toContain(kept); if (closed) expect(mail).not.toContain('invite-decision');
         }
       } finally { Object.assign(vars, { EMAIL_E2E_SINK: before.sink, EMAIL: before.email, EMAIL_FROM: before.from }); }
     });

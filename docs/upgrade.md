@@ -2158,10 +2158,14 @@ campus there is nothing to do for them.
 4. **Try it:** open the profile of somebody under **People** who cannot sign in yet, and send an
    [invitation](features/people-households.md#invite-somebody-to-sign-in). This sends a real email.
 
-Without the migration, the profile of somebody who cannot sign in does not open for super administrators, and no invitation can be sent.
+Without the migration, two pages do not open for super administrators: the profile of somebody who cannot sign in, and a decided request
+under **Sign-ups to check** whose address was released. No invitation can be sent.
 
 **What is different for super administrators.** Saving **Campus roles** under **Campuses** now needs a confirmation of your own email
 address in the last ten minutes, as changing a role in a profile does. The page has the button for it.
+
+**What is different for setup.** `--promote-existing-admin` now gives rights only to somebody who can sign in. Nothing is taken away from
+profiles that an earlier setup run promoted. If such a person cannot sign in, remove the role in the profile, invite them, and give the role again.
 
 **Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
 work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore

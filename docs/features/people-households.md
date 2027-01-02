@@ -211,11 +211,17 @@ about twelve from one browser in 15 minutes. To invite more people, wait and go 
 **Who cannot be invited.** The page gives the reason and says what to do first:
 
 - a profile with an application role above member, with admin areas or finance access, in any campus, also in a membership that has ended,
-- somebody who leads a team, group, ministry, fellowship, course or event, or has open follow-up tasks,
+- somebody who leads a team, group, ministry, fellowship, course or event, or has open follow-up tasks; a role that has ended does
+  not count,
+- the default assignee of a workflow template, because it gives them new tasks. **Workflows** shows the assignee of each
+  template, for the campus and for each community: choose **Pause** there, and **Enable** after the person has confirmed,
 - a child or a person under 18,
 - a profile that is not active, has no usable address, or is in no open campus,
 - an address that several profiles use, that another account has confirmed, or that was used for an account recovery,
 - a profile or an address with an open account recovery, or with a sign-up that waits under [Sign-ups to check](#sign-ups-to-check).
+
+If the person had follow-up tasks before, the page says so. After the confirmation they see them under **My follow-up tasks**,
+with the names of the people they are about and the notes.
 
 Rights come after the confirmation because a mistyped address would otherwise give them to a stranger. All of this is
 checked again when the person presses the button: somebody who got a role in between cannot use the link until the
@@ -228,15 +234,16 @@ person. An own address is better.
 **What ends an invitation.** Changing the address, switching the profile off, deleting or merging it, an account recovery, and a
 sign-up with the same address. After that only a new invitation helps. Correcting the name does not end it.
 
-**What stops the link for a while.** A role, a right or something to lead, a birthday under 18, somebody new in the household, a
-campus that was closed or that the person left, and a sender who is no super administrator any more. The profile then says that
+**What stops the link for a while.** A role, a right or something to lead, a workflow template with this person as the default
+assignee, a birthday under 18, a household that was not confirmed when the invitation was sent, a campus that was closed or that the person left, and a sender who is no super administrator any more. The profile then says that
 the link does not work at the moment. If you undo the change within the seven days, the same link works again; to be sure that it
 does not, withdraw the invitation.
 
 A link that does not work always shows the same page and never says why.
 
 **A mistyped address.** As long as nobody has confirmed the address, **Correct the email address** replaces it. The new address must be
-free: no profile may have it or have had it. The old address stays known as one that this profile used earlier, so a sign-up with it
+free: no profile may have it or have had it. This also works for a profile without a usable address, for example with the
+placeholder after **Different person**; then the earlier address can no longer be put back. The old address stays known as one that this profile used earlier, so a sign-up with it
 still waits for a decision.
 
 **Without an email provider**, or a setting that it needs, the page says that the site cannot send invitations. If the
@@ -269,7 +276,7 @@ If the profile is switched off, or its membership ends, while the page is open, 
 | **Same person** | The person can sign in and sees everything in the profile: household, children, gifts and registrations. The confirmed address becomes the address of the profile; another address stays on it as a contact. An ended membership in the campus of the request becomes active again. This decision cannot be taken back. |
 | **Different person: new account** | The person gets a new, empty account. The profile keeps everything else but loses the address, and shows a placeholder address that no email reaches. |
 | **Decline** | No account is made. The email asks the person to use their own address or to contact the church office. |
-| **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has the link to sign up. |
+| **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has a link to start again. Without Groups and Serving, or when the campus is closed, it asks the person to contact the church office. |
 | **Add the campus to the account** | Offered when the address has an account, but not in the campus where the person signed up. The account becomes an ordinary member there, without any rights, also when an earlier membership there was made inactive. Not possible while the person still leads something or has an open follow-up task there, or while the profile has rights and the campus is the main campus: remove them first. Without this decision only **Decline** is left. |
 | **Close** | Offered when the address has an account by now that works in this campus. No email is sent. |
 

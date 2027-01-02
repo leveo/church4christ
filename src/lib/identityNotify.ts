@@ -81,7 +81,7 @@ export async function sendIdentitySignupDecision(
   env: EmailEnv,
   db: AppDb,
   input: Readonly<{ to: string; locale: Locale; notice: 'ready' | 'declined' | 'again'; campusSlug: string;
-    /** The modules of that campus, for `again`. */
+    /** The modules of that campus, for `again`. None for a closed campus: no link opens there. */
     modules: ReadonlySet<string> }>,
 ): Promise<boolean> {
   const { locale, notice } = input;

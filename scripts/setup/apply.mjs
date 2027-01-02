@@ -93,6 +93,9 @@ function commonDatabaseSteps(options) {
         Object.defineProperty(error, 'setupRecoveryFlag', { value: '--promote-existing-admin' });
         throw error;
       }
+      if (outcome.status === 'sign-in-required') {
+        throw new Error(`${outcome.email} belongs to somebody under People who cannot sign in with this address in their home campus yet, so nothing was changed for this person. Send an invitation from the profile under People, check that the person is an active member of their home campus and that the campus is open, and rerun setup after the person has confirmed; or use an address that nobody has yet`);
+      }
       if (outcome.status === 'inactive') {
         throw new Error(`Reactivate ${outcome.email}, then rerun setup; setup will not reactivate an inactive person automatically`);
       }

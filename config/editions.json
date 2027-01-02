@@ -18,7 +18,7 @@
         "**Real numbers.** The dashboard shows this week's count, a 4-week average, distinct children this month, and a 12-week attendance chart.",
         "**Your classes, your schedule.** Add a class or service, optionally tied to a weekday; retiring one removes it from the kiosk and keeps its history.",
         "**Lost tablet? Regenerate the link.** The kiosk runs from a private URL; regenerating it shuts the old device out immediately.",
-        "**Invite your staff.** Add a person under People and send an invitation. They confirm their address with the link in the email and sign in without a password. Then you choose what they may do. Invite the children's ministry team so that they can see today's check-ins.",
+        "**Invite your staff.** Add a person under People and send an invitation. They confirm their address with the link in the email and sign in without a password. Then you choose what they may do. For the children's ministry team, give the right for check-in after they have confirmed, so that they can see today's check-ins.",
         "**Families come from People & Households.** Every child recorded under a household can check in; CSV import brings your existing family list in.",
         "**13 interface languages**, including English and Chinese; each church picks the ones it offers."
       ],

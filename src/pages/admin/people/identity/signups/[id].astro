@@ -48,7 +48,7 @@ if (Astro.request.method === 'POST') {
         await loadDict(locale);
         outcome = await sendIdentitySignupDecision(env as unknown as EmailEnv, db, {
           to: result.to, locale, notice: result.notice, campusSlug: result.campusSlug,
-          modules: await getEffectiveCampusModules(db, result.campusId, await getEnabledModules(db, Astro.locals.dbBackend)),
+          modules: result.campusOpen ? await getEffectiveCampusModules(db, result.campusId, await getEnabledModules(db, Astro.locals.dbBackend)) : new Set<string>(),
         }) ? 'sent' : 'unsent';
       }
       return Astro.redirect(`${path(caseId)}?result=${outcome}`, 303);

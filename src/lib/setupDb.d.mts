@@ -19,6 +19,7 @@ export type BootstrapStatus =
   | 'created'
   | 'already-admin'
   | 'promotion-required'
+  | 'sign-in-required'
   | 'promoted'
   | 'inactive'
   | 'reactivation-required';

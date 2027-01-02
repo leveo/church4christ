@@ -78,19 +78,23 @@ export async function initializeModuleSettings(db, moduleKeys, selectedModules) 
   await moduleSettingsStatement(db, moduleKeys, selectedModules).run();
 }
 
+/**
+ * SQL for a row of `people`: this person can sign in with this address in their home campus. Setup checks it before it
+ * gives rights and again in the statement that gives them.
+ */
+const CAN_SIGN_IN = `people.active=1 AND people.deleted_at IS NULL AND people.identity_state='active' AND people.auth_disabled_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM person_merge_redirects r WHERE r.loser_person_id=people.id)
+  AND EXISTS (SELECT 1 FROM contact_points c JOIN verified_contact_owners o ON o.contact_point_id=c.id AND o.person_id=people.id
+    JOIN person_contact_links l ON l.person_id=people.id AND l.contact_point_id=c.id AND l.kind='email' AND l.ended_at IS NULL
+    WHERE c.kind='email' AND c.normalized_value=lower(people.email))
+  AND EXISTS (SELECT 1 FROM campus_memberships cm JOIN campuses campus ON campus.id=cm.campus_id AND campus.active=1
+    WHERE cm.person_id=people.id AND cm.campus_id=people.home_campus_id AND cm.active=1)`;
+
 /** The setup checkpoint proves progress, never current identity ownership. */
 export async function isBootstrapAdminReady(db, value) {
   const email = normalizedEmail(value);
-  const row = await db.prepare(`SELECT p.id FROM people p
-    JOIN contact_points c ON c.kind='email' AND c.normalized_value=?1
-    JOIN verified_contact_owners o ON o.contact_point_id=c.id AND o.person_id=p.id
-    JOIN person_contact_links l ON l.person_id=p.id AND l.contact_point_id=c.id AND l.kind='email' AND l.ended_at IS NULL
-    JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=p.home_campus_id AND cm.active=1
-    JOIN campuses campus ON campus.id=cm.campus_id AND campus.active=1
-    LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
-    WHERE lower(p.email)=?1 AND p.role='admin' AND p.super_admin=1 AND p.active=1
-      AND p.deleted_at IS NULL AND p.identity_state='active' AND p.auth_disabled_at IS NULL
-      AND r.loser_person_id IS NULL`).bind(email).first();
+  const row = await db.prepare(`SELECT id FROM people WHERE lower(email)=?1 AND role='admin' AND super_admin=1 AND ${CAN_SIGN_IN}`)
+    .bind(email).first();
   return Number.isSafeInteger(row?.id) && row.id > 0;
 }
 
@@ -135,18 +139,26 @@ export async function bootstrapFirstAdmin(db, input) {
     'SELECT id, role, active, deleted_at, super_admin FROM people WHERE lower(email)=?',
   ).bind(email).first();
 
+  const canSignIn = async (id) => await db.prepare(`SELECT id FROM people WHERE id=? AND ${CAN_SIGN_IN}`).bind(id).first() !== null;
+
   const handleExisting = async (existing) => {
     if (existing.deleted_at) return { status: 'reactivation-required', email };
     if (!existing.active) return { status: 'inactive', email };
     if (existing.role === 'admin' && Number(existing.super_admin) === 1) {
       return { status: 'already-admin', email };
     }
+    // Before the option is recommended. The update checks it again.
+    if (!await canSignIn(existing.id)) return { status: 'sign-in-required', email };
     if (!input.promoteExisting) return { status: 'promotion-required', email };
 
     const result = await db.prepare(
-      "UPDATE people SET role='admin', super_admin=1, updated_at=datetime('now') WHERE id=? AND lower(email)=? AND active=1 AND deleted_at IS NULL AND (role<>'admin' OR super_admin<>1)",
+      `UPDATE people SET role='admin', super_admin=1, updated_at=datetime('now') WHERE id=? AND lower(email)=? AND (role<>'admin' OR super_admin<>1) AND ${CAN_SIGN_IN}`,
     ).bind(existing.id, email).run();
     const current = await find();
+    if (current?.id === existing.id && result.meta.changes === 0 && current.active && !current.deleted_at
+      && !(current.role === 'admin' && Number(current.super_admin) === 1) && !await canSignIn(current.id)) {
+      return { status: 'sign-in-required', email };
+    }
     if (!current || current.deleted_at || !current.active || current.role !== 'admin' || Number(current.super_admin) !== 1) {
       throw new Error('administrator promotion lost a concurrent update');
     }
@@ -166,7 +178,7 @@ export async function bootstrapFirstAdmin(db, input) {
     if (raced?.active && raced.role === 'admin' && Number(raced.super_admin) === 1) {
       return { status: 'already-admin', email };
     }
-    if (raced?.active) return { status: 'promotion-required', email };
+    if (raced?.active) return { status: await canSignIn(raced.id) ? 'promotion-required' : 'sign-in-required', email };
     return { status: 'inactive', email };
   }
 }

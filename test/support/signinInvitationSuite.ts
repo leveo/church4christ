@@ -23,7 +23,19 @@ const NOW = 2_000_000_000;
 const recent = { schemaVersion: 2 as const, sessionId: crypto.randomUUID(), authMethod: 'email_otp' as const, authTime: NOW - 5, stepUpTime: NOW - 5 };
 const CHILD = `${new Date().getFullYear() - 10}-01-01`;
 
-export function signinInvitationSuite(openDb: () => AppDb): void {
+type Who = { id: number; email: string };
+/** What the PostgreSQL file uses for its tests with two connections. */
+export type InvitationTools = Readonly<{
+  person: () => Promise<Who>; contactOf: (email: string) => Promise<number>; next: () => number; peek: (link: InvitationLink) => Promise<boolean>;
+  send: (who: Who, through?: AppDb) => Promise<{ status: string; reason?: string }>;
+  invited: () => Promise<Who & { link: InvitationLink }>;
+  confirm: (link: InvitationLink) => Promise<{ personId: number } | null>;
+  stateOf: (publicId: string) => Promise<{ state: string; reason: string | null } | null>;
+  owners: (personId: number) => Promise<number | null>;
+}>;
+export type InvitationLink = { publicId: string; token: string; campusId: number };
+
+export function signinInvitationSuite(openDb: () => AppDb, more?: (tools: InvitationTools) => void): void {
   const db: AppDb = {
     get supportsRowLocks() { return openDb().supportsRowLocks; },
     prepare: (sql) => openDb().prepare(sql), batch: (statements) => openDb().batch(statements),
@@ -103,7 +115,34 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
     expect(await owners(personId)).toBe(0);
   }
 
+  more?.({ person, contactOf, next, peek, send: async (who, through) => (await send(who, through ? { through } : {})).result, invited, confirm, stateOf, owners });
+
   describe('the way from the profile to the first sign-in', () => {
+    it('leaves the same account as a sign-up does', async () => {
+      const before = await invited();
+      await run("UPDATE identity_person_canonical_keys SET is_current=0 WHERE person_id=?1", before.id);
+      const epoch = (await value('SELECT session_epoch n FROM people WHERE id=?1', before.id))!;
+      // A session from before the confirmation ends with it.
+      expect(await confirm(before.link)).toEqual({ personId: before.id, sessionEpoch: epoch + 1 });
+      expect(await value('SELECT session_epoch n FROM people WHERE id=?1', before.id)).toBe(epoch + 1);
+      const email = address('signed-up'); const account = await signUp(email); if (account.status !== 'authenticated') throw new Error(account.status);
+      const rows = async (who: { id: number; email: string }) => {
+        const contact = await contactOf(who.email);
+        const all = async (sql: string, ...values: unknown[]) => JSON.parse(JSON.stringify((await db.prepare(sql).bind(...values).all()).results)) as unknown[];
+        return {
+          person: await all('SELECT role,finance,super_admin,admin_areas,active,identity_state,auth_disabled_at,provisional_source,deleted_at FROM people WHERE id=?1', who.id),
+          owner: await all("SELECT CASE WHEN person_id=?1 THEN 'self' END person,verification_method FROM verified_contact_owners WHERE contact_point_id=?2", who.id, contact),
+          claims: await all("SELECT generation,expected_person_id,CASE WHEN resulting_person_id=?1 THEN 'self' END result,operation FROM contact_owner_mutation_claims WHERE contact_point_id=?2", who.id, contact),
+          events: await all("SELECT CASE WHEN person_id=?1 THEN 'self' END person,previous_person_id,event_type,actor_person_id FROM contact_ownership_events WHERE contact_point_id=?2", who.id, contact),
+          links: await all("SELECT CASE WHEN contact_point_id=?2 THEN 'own' END contact,kind,is_primary,notification_enabled,ended_at FROM person_contact_links WHERE person_id=?1 AND ended_at IS NULL", who.id, contact),
+          index: await all("SELECT is_current,CASE WHEN legacy_email_key=?2 THEN 'own' END address FROM identity_person_canonical_keys WHERE person_id=?1", who.id, who.email),
+          memberships: await all('SELECT campus_id,role,finance,admin_areas,active FROM campus_memberships WHERE person_id=?1', who.id),
+        };
+      };
+      const own = await rows(before); expect(own).toEqual(await rows({ id: account.personId, email }));
+      for (const [name, list] of Object.entries(own)) expect(list, name).toHaveLength(1);
+    });
+
     it('lets a person whom staff added sign in, as an ordinary member', async () => {
       const who = await person(); expect(await signsIn(who.email)).toBeNull();
       const { link, delivery } = await invited({ who });
@@ -236,6 +275,14 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
     expect(await confirm((await invited({ who })).link)).toMatchObject({ personId: who.id }); expect(await signsIn(who.email)).toBe(who.id);
   });
 
+  it('does not confirm when the seven days end while the write waits', async () => {
+    const { id, link } = await invited();
+    await run('UPDATE identity_invitations SET expires_at=?1 WHERE public_id=?2', new Date(Date.now() + 2_000).toISOString().slice(0, 19).replace('T', ' '), link.publicId);
+    expect(await confirm(link, between(() => new Promise((resolve) => setTimeout(resolve, 2_500))))).toBeNull();
+    expect(await owners(id)).toBe(0); expect(await stateOf(link.publicId)).toMatchObject({ state: 'open' });
+    expect(await value("SELECT count(*) n FROM identity_audit_events WHERE subject_person_id=?1 AND event_type='signin_invitation_confirmed'", id)).toBe(0);
+  });
+
   describe('the page says whether the link still works', () => {
     const works = async (id: number) => (await getSigninInvitation(db, { personId: id, campusId: null }))?.open?.works;
     it.each<[string, (sent: { id: number; actor: number; campusId: number }) => Promise<unknown>, (sent: { id: number; actor: number; campusId: number }) => Promise<unknown>]>([
@@ -294,6 +341,28 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
   // Each state that refuses an invitation: before it is sent, while it is sent, after it was sent, and while it is confirmed.
   const team = async (id: number) => { const number = next(); await run('INSERT INTO teams(id,sort) VALUES(?1,0)', number);
     await run('INSERT INTO team_members(team_id,person_id,is_leader) VALUES(?1,?2,1)', number, id); };
+  const event = async () => { const id = next(); await run("INSERT INTO reg_events(id,campus_id,starts_at,price_cents,currency,active) VALUES(?1,1,'2036-01-01 00:00:00',0,'usd',1)", id); return id; };
+  const coordinates = async (id: number, active = 1) => { const number = next(); await run("INSERT INTO fellowships(id,campus_id,slug,name) VALUES(?1,1,?2,'Suite')", number, `invite-${number}`);
+    await run("INSERT INTO fellowship_members(fellowship_id,person_id,role,active) VALUES(?1,?2,'coordinator',?3)", number, id, active); return number; };
+  const teaches = async (id: number, state = 'active') => {
+    const number = next();
+    await run("INSERT INTO learning_provider_connections(id,provider,display_name,status) VALUES(?1,'google_classroom','Suite','active')", number);
+    await run("INSERT INTO learning_programs(id,slug,display_name,status) VALUES(?1,?2,'Suite','active')", number, `suite-${number}`);
+    await run(`INSERT INTO learning_courses(id,program_id,connection_id,provider,external_course_id,display_name,launch_url,lifecycle_state)
+      VALUES(?1,?1,?1,'google_classroom','suite','Suite','https://classroom.google.com/c/suite','active')`, number);
+    await run("INSERT INTO learning_identity_links(id,connection_id,person_id,external_user_id) VALUES(?1,?1,?2,'suite')", number, id);
+    await run(`INSERT INTO learning_enrollments(id,connection_id,course_id,identity_link_id,external_enrollment_id,role,state) VALUES(?1,?1,?1,?1,'suite','teacher',?2)`, number, state);
+    return number;
+  };
+  const template = async (id: number, enabled = 1) => { const number = next();
+    await run("INSERT INTO workflow_templates(id,campus_id,name,steps_json,trigger_type,enabled,default_assignee_id) VALUES(?1,1,'Suite Template','[]','member_added',?2,?3)", number, enabled, id); return number; };
+  const task = async (assignee: number, status: string) => {
+    const number = next(); const workflow = crypto.randomUUID(); const about = await person(address('about'));
+    await run("INSERT INTO workflow_templates(id,campus_id,name,steps_json,trigger_type) VALUES(?1,1,'Suite Workflow','[]','manual')", number);
+    await run("INSERT INTO workflow_runs(id,campus_id,template_id,person_id,name,request_key,status) VALUES(?1,1,?2,?3,'Suite Run',?1,'active')", workflow, number, about.id);
+    await run(`INSERT INTO workflow_tasks(id,campus_id,run_id,step_index,title,assignee_id,due_at,next_reminder_at,status,notes)
+      VALUES(?1,1,?2,0,'Call',?3,'2036-01-01 00:00:00','2036-01-01 00:00:00',?4,'made up')`, crypto.randomUUID(), workflow, assignee, status);
+  };
   const states: Record<string, [string, (who: { id: number; email: string }) => Promise<unknown>]> = {
     'a role': ['rights', ({ id }) => run("UPDATE people SET role='editor' WHERE id=?1", id)],
     'the finance right': ['rights', ({ id }) => run('UPDATE people SET finance=1 WHERE id=?1', id)],
@@ -305,6 +374,14 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
       await run("INSERT INTO group_members(group_id,person_id,display_name,is_admin) VALUES(?1,?2,'Known',1)", group, id); }],
     'a ministry to lead': ['leadership', ({ id }) => run("INSERT INTO ministries(id,slug,category,leader_person_id) VALUES(?1,?2,'test',?3)", next(), `invite-${sequence}`, id)],
     'a community to coordinate': ['leadership', ({ id }) => run("INSERT INTO fellowships(id,campus_id,slug,name,coordinator_id) VALUES(?1,1,?2,'Suite',?3)", next(), `invite-${sequence}`, id)],
+    'a community to coordinate as a member': ['leadership', ({ id }) => coordinates(id)],
+    'a planning event to coordinate': ['leadership', async ({ id }) => { const number = next(); await run("INSERT INTO planning_events(id,title_en,event_date,start_time) VALUES(?1,'Suite','2036-01-01','09:00')", number);
+      await run('INSERT INTO planning_event_coordinators(event_id,person_id) VALUES(?1,?2)', number, id); }],
+    'an event to administer': ['leadership', async ({ id }) => run('INSERT INTO event_admins(reg_event_id,person_id) VALUES(?1,?2)', await event(), id)],
+    'access to an event': ['leadership', async ({ id }) => run("INSERT INTO reg_event_access(event_id,person_id,role) VALUES(?1,?2,'viewer')", await event(), id)],
+    'a course to teach': ['leadership', ({ id }) => teaches(id)],
+    'an open follow-up task': ['leadership', ({ id }) => task(id, 'pending')],
+    'a workflow template that gives new tasks': ['leadership', ({ id }) => template(id)],
     'the birthday of a child': ['child', ({ id }) => run('UPDATE people SET birthday=?1 WHERE id=?2', CHILD, id)],
     'the household role of a child': ['child', async ({ id }) => { const number = next(); await run("INSERT INTO households(id,name) VALUES(?1,'Child Family')", number);
       await run("INSERT INTO household_members(household_id,person_id,display_name,role,is_primary) VALUES(?1,?2,'Known','child',0)", number, id); }],
@@ -341,8 +418,29 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
       expect(await stateOf(link.publicId)).toEqual(closes[name] ? { state: 'closed', reason: closes[name] } : { state: 'open', reason: null });
     });
     it('the confirmation is refused when that happens in the last moment', async () => {
-      const { link, ...who } = await invited(); expect(await confirm(link, between(() => change(who)))).toBeNull(); expect(await owners(who.id)).toBe(0);
+      const { link, ...who } = await invited(); let changed = false;
+      expect(await confirm(link, between(async () => { await change(who); changed = true; }))).toBeNull(); expect(changed).toBe(true); expect(await owners(who.id)).toBe(0);
     });
+  });
+
+  it('a role that has ended is no reason to refuse, nor a workflow template that is paused', async () => {
+    const who = await person(); const view = async () => (await getSigninInvitation(db, { personId: who.id, campusId: null }))!;
+    const community = await coordinates(who.id); const course = await teaches(who.id); const workflow = await template(who.id);
+    for (const end of [
+      () => run('UPDATE fellowship_members SET active=0 WHERE fellowship_id=?1', community),
+      () => run("UPDATE learning_enrollments SET state='inactive' WHERE id=?1", course),
+      () => run('UPDATE workflow_templates SET enabled=0 WHERE id=?1', workflow),
+    ]) { expect((await view()).blocks).toEqual(['leadership']); await end(); }
+    expect((await view()).blocks).toEqual([]); expect(await confirm((await invited({ who })).link)).toMatchObject({ personId: who.id });
+  });
+
+  it('says that the person will see follow-up tasks from before', async () => {
+    const view = async (id: number) => (await getSigninInvitation(db, { personId: id, campusId: null }))!;
+    for (const status of ['completed', 'cancelled']) {
+      const who = await person(); expect((await view(who.id)).earlierTasks).toBe(false);
+      await task(who.id, status); expect(await view(who.id)).toMatchObject({ blocks: [], earlierTasks: true });
+      expect((await send(who)).result).toEqual({ status: 'sent' });
+    }
   });
 
   describe('a closed invitation', () => {
@@ -392,6 +490,12 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
       const { id, actor, link } = await invited(); expect(await withdraw(id, actor)).toEqual({ status: 'withdrawn' });
       expect(await stateOf(link.publicId)).toEqual({ state: 'closed', reason: 'withdrawn' }); await isNeutral(id, link);
       expect(await withdraw(id, actor)).toEqual({ status: 'changed' });
+    });
+    it('does not stop the invitation of somebody else', async () => {
+      const mine = await invited(); const other = await invited();
+      const invitationId = (await getSigninInvitation(db, { personId: other.id, campusId: null }))!.open!.id;
+      expect(await withdrawSigninInvitation(db, { personId: mine.id, campusId: null, actorPersonId: mine.actor, assurance: recent, nowEpochSeconds: NOW, invitationId })).toEqual({ status: 'changed' });
+      for (const { link } of [mine, other]) expect(await peek(link)).toBe(true);
     });
     it('and confirming at the same moment: one of the two happens', async () => {
       for (let round = 0; round < 6; round++) {
@@ -455,6 +559,40 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
       expect(await correct(who, email, between(() => person(email)))).toEqual({ status: 'in_use' });
       const confirmed = await invited(); expect(await correct(confirmed, address('late'), between(() => confirm(confirmed.link)))).toEqual({ status: 'changed' });
       expect(await getPerson(db, confirmed.id)).toMatchObject({ email: confirmed.email }); expect(await signsIn(confirmed.email)).toBe(confirmed.id);
+    });
+    describe.each(['an address that is not valid', 'the placeholder after "Different person"'])('from %s', (kind) => {
+      async function unusable() {
+        const who = await person(); const actorPersonId = await administrator(); let putBack = async (): Promise<unknown> => null;
+        if (kind === 'an address that is not valid') await run("UPDATE people SET email='maria at example' || CAST(?1 AS TEXT) WHERE id=?2", String(who.id), who.id);
+        else {
+          const signup = await signUp(who.email); const actor = { caseId: signup.status === 'review' ? signup.reviewCaseId : 0, campusId: null, actorPersonId, assurance: recent, nowEpochSeconds: NOW };
+          expect(await decideSignupReview(db, { ...actor, decision: 'new_account', profileIds: [who.id] })).toMatchObject({ status: 'done' });
+          putBack = () => putBackSignupAddress(db, { ...actor, actorEmail: 'admin@example.test' });
+        }
+        return { id: who.id, email: '', putBack };
+      }
+      const points = () => value("SELECT count(*) n FROM contact_points WHERE kind='email'");
+      it('leads to an invitation, and the old value becomes no contact', async () => {
+        const who = await unusable(); expect(await getSigninInvitation(db, { personId: who.id, campusId: null })).toMatchObject({ address: null, blocks: ['no_address'], correctable: true });
+        const before = (await points())!; const email = address('usable');
+        expect(await correct(who, email)).toEqual({ status: 'corrected' }); expect(await points()).toBe(before + 1);
+        expect(await getPerson(db, who.id)).toMatchObject({ email }); expect(await confirm((await invited({ who: { id: who.id, email } })).link)).toMatchObject({ personId: who.id });
+        // The profile has another address now, so the earlier one cannot be put back.
+        if (kind !== 'an address that is not valid') expect(await who.putBack()).toEqual({ status: 'refused', reason: 'profile_changed' });
+      });
+      it('keeps every other check', async () => {
+        const who = await unusable(); const stored = (await getPerson(db, who.id))!.email;
+        expect(await correct({ ...who, email: 'old@example.test' }, address('new'))).toEqual({ status: 'changed' });
+        expect(await correct(who, (await person()).email)).toEqual({ status: 'in_use' }); expect(await correct(who, 'no address')).toEqual({ status: 'invalid' });
+        expect(await getPerson(db, who.id)).toMatchObject({ email: stored });
+        expect(await correct(who, address('late'), between(() => run("UPDATE people SET email='other at example' || CAST(?1 AS TEXT) WHERE id=?2", String(who.id), who.id)))).toEqual({ status: 'changed' });
+        await states['an account recovery for the profile'][1](who); expect(await correct(who, address('new'))).toEqual({ status: 'changed' });
+        const gone = await unusable(); await softDeletePerson(db, gone.id); expect(await correct(gone, address('new'))).toEqual({ status: 'changed' });
+        const owner = await unusable(); const contact = await contactOf((await person()).email);
+        await run("INSERT INTO person_contact_links(person_id,contact_point_id,kind,source) VALUES(?1,?2,'email','suite')", owner.id, contact);
+        await run("INSERT INTO verified_contact_owners(contact_point_id,person_id,verification_method) VALUES(?1,?2,'email_link')", contact, owner.id);
+        expect(await correct(owner, address('new'))).toEqual({ status: 'changed' });
+      });
     });
     it('is not possible for a deleted profile or one in a recovery', async () => {
       for (const name of ['a deleted profile', 'an account recovery for the profile', 'an account recovery that wants the address']) {

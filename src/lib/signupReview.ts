@@ -51,22 +51,24 @@ export const uses = (p: string) => `(EXISTS (SELECT 1 FROM person_contact_links 
 
 /**
  * Leads something or has an open follow-up task, in any campus or only in these. A deleted team, group or ministry does
- * not count, nor a task about a deleted person: staff could not take it away there.
+ * not count, nor a task about a deleted person: staff could not take it away there. For an `invitation`, a role that
+ * has ended does not count, and a workflow template that gives new tasks to the person does: its page shows neither.
  */
-function leads(campusIds?: readonly number[]): string {
+function leads(campusIds?: readonly number[], invitation = false): string {
   const here = (column: string) => campusIds ? ` AND ${column} IN (${campusIds.map(intLit).join(',')})` : '';
   return `(EXISTS (SELECT 1 FROM team_members x JOIN teams t ON t.id=x.team_id AND t.deleted_at IS NULL${here('t.campus_id')} WHERE x.person_id=p.id AND x.is_leader=1)
     OR EXISTS (SELECT 1 FROM group_members x JOIN groups g ON g.id=x.group_id AND g.deleted_at IS NULL${here('g.campus_id')} WHERE x.person_id=p.id AND x.is_admin=1 AND x.removed_at IS NULL)
     OR EXISTS (SELECT 1 FROM ministries x WHERE x.leader_person_id=p.id AND x.deleted_at IS NULL${here('x.campus_id')})
     OR EXISTS (SELECT 1 FROM fellowships x WHERE x.coordinator_id=p.id${here('x.campus_id')})
-    OR EXISTS (SELECT 1 FROM fellowship_members x WHERE x.person_id=p.id AND x.role='coordinator'${here('x.campus_id')})
+    OR EXISTS (SELECT 1 FROM fellowship_members x WHERE x.person_id=p.id AND x.role='coordinator'${invitation ? ' AND x.active=1' : ''}${here('x.campus_id')})
     OR EXISTS (SELECT 1 FROM planning_event_coordinators x JOIN planning_events e ON e.id=x.event_id WHERE x.person_id=p.id${here('e.campus_id')})
     OR EXISTS (SELECT 1 FROM event_admins x JOIN reg_events e ON e.id=x.reg_event_id WHERE x.person_id=p.id${here('e.campus_id')})
     OR EXISTS (SELECT 1 FROM reg_event_access x JOIN reg_events e ON e.id=x.event_id WHERE x.person_id=p.id${here('e.campus_id')})
     OR EXISTS (SELECT 1 FROM workflow_tasks x JOIN workflow_runs w ON w.id=x.run_id AND w.status='active' JOIN people s ON s.id=w.person_id AND s.deleted_at IS NULL
       WHERE x.assignee_id=p.id AND x.status IN ('pending','in_progress')${here('x.campus_id')})
     OR EXISTS (SELECT 1 FROM learning_identity_links x JOIN learning_enrollments e ON e.identity_link_id=x.id
-      WHERE x.person_id=p.id AND e.role='teacher'${here('e.campus_id')}))`;
+      WHERE x.person_id=p.id AND e.role='teacher'${invitation ? " AND e.state<>'inactive'" : ''}${here('e.campus_id')})${invitation ? `
+    OR EXISTS (SELECT 1 FROM workflow_templates x WHERE x.default_assignee_id=p.id AND x.enabled=1)` : ''})`;
 }
 
 /**
@@ -100,6 +102,8 @@ export const RULES = {
     SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND (m.role<>'member' OR m.finance=1 OR m.admin_areas<>'')))`,
   leadership: leads(),
 } as const;
+/** The leadership that an invitation to sign in refuses. */
+export const INVITATION_LEADERSHIP = leads(undefined, true);
 type ProfileRule = keyof typeof RULES;
 const SAME_PERSON_RULES: ProfileRule[] = ['deleted', 'merged', 'child', 'verified_address', 'recovery', 'rights', 'leadership'];
 const NEW_ACCOUNT_RULES: ProfileRule[] = ['merged', 'verified_address', 'recovery'];
@@ -131,7 +135,7 @@ export const NO_ACCOUNT = 'NOT EXISTS (SELECT 1 FROM verified_contact_owners v W
 // ---------------------------------------------------------------------------
 
 type CaseRow = {
-  id: number; campus_id: number; campus_name: string; campus_slug: string; state: 'open' | 'approved' | 'rejected' | 'dismissed'; resolution: string | null;
+  id: number; campus_id: number; campus_name: string; campus_slug: string; campus_active: number; state: 'open' | 'approved' | 'rejected' | 'dismissed'; resolution: string | null;
   created_at: string; resolved_at: string | null; reviewer_name: string | null; operation_id: string; observation_id: number;
   reserved_person_id: number; requested_display_name: string; requested_normalized_name: string; challenge_id: number;
   contact_point_id: number; address: string; team_id: number | null; position_id: number | null; message: string | null;
@@ -143,7 +147,7 @@ const ASKS_FOR_ACCOUNT = `op.operation_id=c.operation_id AND op.kind='signup' AN
 /** A sign-up with the address is in the list. */
 export const SIGNUP_WAITING = `EXISTS (SELECT 1 FROM identity_account_review_cases c JOIN identity_account_operations op ON ${ASKS_FOR_ACCOUNT}
   JOIN identity_challenges h ON h.id=op.challenge_id WHERE c.state='open' AND h.contact_point_id=$contact)`;
-const CASES = `SELECT c.id,c.campus_id,cs.name campus_name,cs.slug campus_slug,c.state,c.resolution,c.created_at,c.resolved_at,
+const CASES = `SELECT c.id,c.campus_id,cs.name campus_name,cs.slug campus_slug,cs.active campus_active,c.state,c.resolution,c.created_at,c.resolved_at,
     reviewer.display_name reviewer_name,op.operation_id,op.observation_id,op.reserved_person_id,op.requested_display_name,
     op.requested_normalized_name,op.challenge_id,ch.contact_point_id,cp.normalized_value address,ti.team_id,ti.position_id,ti.message,
     (SELECT n.name FROM team_i18n n WHERE n.team_id=ti.team_id ORDER BY CASE n.locale WHEN $lang THEN 0 WHEN 'en' THEN 1 ELSE 2 END,n.locale LIMIT 1) team_name,
@@ -379,7 +383,9 @@ async function readProfiles(db: AppDb, values: Values, campusIds: number[]): Pro
 export type SignupReviewResult =
   | Readonly<{ status: 'step_up_required' }>
   | Readonly<{ status: 'refused'; reason: SignupReviewRefusal }>
-  | Readonly<{ status: 'done'; personId: number | null; notice: 'ready' | 'declined' | 'again' | null; to: string; lang: string | null; campusId: number; campusSlug: string }>;
+  | Readonly<{ status: 'done'; personId: number | null; notice: 'ready' | 'declined' | 'again' | null; to: string; lang: string | null; campusId: number; campusSlug: string;
+    /** False for a closed campus: no link of the site opens there. */
+    campusOpen: boolean }>;
 type Actor = { caseId: number; campusId: number | null; actorPersonId: number; assurance: SessionAssurance | null; nowEpochSeconds?: number };
 
 /**
@@ -596,7 +602,7 @@ export async function decideSignupReview(db: AppDb, input: Actor & {
   } catch (error) {
     return refusalAfter(db, input, decision, error);
   }
-  return { status: 'done', personId, to: primary.address, campusId: primary.campus_id, campusSlug: primary.campus_slug,
+  return { status: 'done', personId, to: primary.address, campusId: primary.campus_id, campusSlug: primary.campus_slug, campusOpen: primary.campus_active === 1,
     notice: decision === 'same_person' || decision === 'new_account' || decision === 'add_campus' ? 'ready' : CLOSED[decision][2],
     lang: decision === 'same_person' ? view.profiles[0].lang : decision === 'add_campus' ? view.account!.lang : null };
 }
@@ -716,5 +722,5 @@ export async function putBackSignupAddress(db: AppDb, input: Actor & { actorEmai
     if (!block) console.error('address was not put back', error instanceof Error ? error.message : 'unknown');
     return { status: 'refused', reason: block ?? 'changed' };
   }
-  return { status: 'done', personId: releases[0].personId!, notice: 'declined', to: primary.address, lang: null, campusId: primary.campus_id, campusSlug: primary.campus_slug };
+  return { status: 'done', personId: releases[0].personId!, notice: 'declined', to: primary.address, lang: null, campusId: primary.campus_id, campusSlug: primary.campus_slug, campusOpen: primary.campus_active === 1 };
 }
