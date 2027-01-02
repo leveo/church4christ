@@ -162,6 +162,7 @@ it('does not trust a load that ends without the final receipt', () => {
 it('expects the rules of a later migration only from a backup that has it', () => {
   const all = readdirSync('migrations-supabase').filter(file => file.endsWith('.sql')).sort();
   expect(leastRules(all.filter(file => file < '0052'))).toEqual(minimumRules);
-  expect(leastRules(all)).toEqual({ ...minimumRules, constraints: minimumRules.constraints + 5 });
+  expect(leastRules(all)).toEqual({ ...minimumRules, constraints: minimumRules.constraints + 18, triggers: minimumRules.triggers + 6, row_security: minimumRules.row_security + 1 });
+  expect(leastRules(all.filter(file => file < '0056'))).toEqual({ ...minimumRules, constraints: minimumRules.constraints + 5 });
   expect(leastRules(all.filter(file => file < '0053'))).toEqual({ ...minimumRules, constraints: minimumRules.constraints + 2 });
 });

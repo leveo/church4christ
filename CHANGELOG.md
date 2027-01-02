@@ -10,6 +10,29 @@ than published to npm.
 
 ## [Unreleased]
 
+### Added
+
+- **Invite somebody to sign in from their profile.** A super administrator adds a person under **People** and sends an invitation. The
+  person opens the link, presses the button, and can sign in as an ordinary member; roles and rights come after that. It works
+  with every set of features, also without Groups. The link works once, for seven days, and can be sent again or withdrawn. A profile that
+  already has rights or leads something is refused, with the reason and what to do. An address that nobody has confirmed can be corrected on the
+  same page. The texts were translated with AI help in the languages other than English and Chinese. Operator impact: one migration,
+  D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`; apply it before you deploy. See the
+  [upgrade notes](docs/upgrade.md#upgrading-from-194-not-released-yet) and the
+  [guide](docs/features/people-households.md#invite-somebody-to-sign-in).
+
+### Changed
+
+- **Campus roles ask for a recent confirmation.** Saving a membership under **Campuses** now needs a confirmation of the super
+  administrator's own email address in the last ten minutes, as changing a role in a profile already does. Operator impact: no setting.
+
+### Fixed
+
+- **The email after "Close and ask to sign up again" leads to a page that exists.** Without Groups, a campus has no sign-up page. The
+  email then links to the application to serve, or asks the person to contact the church office if Serving is off as well.
+- **The deployment guide describes a second setup run correctly.** Running setup again with another administrator address creates a further
+  super administrator if nobody has that address yet; it never confirms the address of an existing profile.
+
 ## [1.9.4] - 2027-01-01
 
 Upgrading from 1.9.3: see [Upgrading 1.9.3 to 1.9.4](docs/upgrade.md#upgrading-193-to-194).

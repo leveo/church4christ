@@ -190,6 +190,49 @@ add under **People**. The profile holds an email address that nobody has confirm
 
 Do not delete the imported profile to free its address: a deleted profile keeps it.
 
+- **The church can invite the person** from the profile, see [below](#invite-somebody-to-sign-in). That is the shortest way for
+  staff and helpers.
+
+#### Invite somebody to sign in
+
+A super administrator can let somebody from **People** sign in, whichever features are on. Nobody needs the sign-up page for it.
+
+1. Add the person under **People** with their own email address and save. Give no role yet.
+2. Open the profile. Under **Security** is **Invitation to sign in**. Like changing a role, this needs a confirmation of
+   your own email address in the last ten minutes; the page has the button for it.
+3. Read the address, tick that it belongs to this person, and choose **Send invitation to sign in**.
+4. The person opens the link in the email and presses **Confirm and sign in**. Opening the link alone changes nothing.
+5. Now give the role or the rights, in the profile or under **Campuses**.
+
+The link works once, for seven days. **Send again** makes the earlier link invalid, and **Withdraw invitation** ends it. The
+site allows as many invitations in a short time as sign-in emails, see [Fraud safeguards](member-identity.md#fraud-safeguards).
+
+**Who cannot be invited.** The page gives the reason and says what to do first:
+
+- a profile with an application role above member, with admin areas or finance access, in any campus, also in a membership that has ended,
+- somebody who leads a team, group, ministry, fellowship, course or event, or has open follow-up tasks,
+- a child or a person under 18,
+- a profile that is not active, has no usable address, or is in no open campus,
+- an address that several profiles use, that another account has confirmed, or that was used for an account recovery,
+- a profile or an address with an open account recovery, or with a sign-up that waits under [Sign-ups to check](#sign-ups-to-check).
+
+Rights come after the confirmation because a mistyped address would otherwise give them to a stranger. All of this is
+checked again when the person presses the button: somebody who got a role in between cannot use the link. Remove the role
+and send the invitation again.
+
+**Shared family addresses.** If a household uses the same address, the page names it, and you confirm that the person may sign in
+with this shared mailbox. Everybody who reads it can then sign in as this person. An own address is better.
+
+**What ends an invitation.** Changing the address, switching the profile off, deleting or merging it, an account recovery, and a
+sign-up with the same address. A link that does not work always shows the same page and never says why.
+
+**A mistyped address.** As long as nobody has confirmed the address, **Correct the email address** replaces it. The new address must be
+free: no profile may have it or have had it. The old address stays known as one that this profile used earlier, so a sign-up with it
+still waits for a decision.
+
+**Without an email provider** the page says that no invitation can be sent. If the provider refuses the email, the page
+says so, and the link is not valid. On your own computer, `npm run dev` prints the email with its link in the terminal.
+
 #### Sign-ups to check
 
 **People → Sign-ups to check** lists people who confirmed an email address that the church already knows: a profile uses it or

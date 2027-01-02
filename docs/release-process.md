@@ -59,6 +59,7 @@ forward files `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql`. 
 see below.
 Version 1.9.3 adds D1 forward file `0060_signup_email_guard.sql` and Supabase forward file `0054_signup_email_guard.sql`.
 Version 1.9.4 adds D1 forward file `0061_pt_br_locale.sql` and Supabase forward file `0055_pt_br_locale.sql`.
+The next version adds D1 forward file `0062_signin_invitations.sql` and Supabase forward file `0056_signin_invitations.sql`.
 
 ### The one exception: Supabase 0051
 
@@ -67,7 +68,7 @@ Version 1.9.4 adds D1 forward file `0061_pt_br_locale.sql` and Supabase forward 
 a tagged release, and it is safe because the file returns unchanged, under the same name and number, with
 the finance update. Databases that already ran it then skip it. It is not a precedent.
 
-- `0051` stays reserved. `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql` follow it, as do `0054_signup_email_guard.sql` and `0055_pt_br_locale.sql`, so the next new Supabase migration is `0056`. `test/node/heldMigration.test.ts` fails if another
+- `0051` stays reserved. `0052_learning_unlink.sql` and `0053_learning_sync_continue.sql` follow it, as do `0054_signup_email_guard.sql`, `0055_pt_br_locale.sql` and `0056_signin_invitations.sql`, so the next new Supabase migration is `0057`. `test/node/heldMigration.test.ts` fails if another
   file takes the number or if this one returns with different content.
 - Until 0051 returns, other migrations run before it on existing databases and after it on new ones. They must not
   depend on it, touch its tables, or change what it relies on: the constraint `giving_audit_events_action_check`, and

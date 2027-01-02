@@ -2141,3 +2141,24 @@ ORDER BY r.created_at, r.id;
 ```
 
 It also finds profiles that cannot sign in, such as imported people. For them nothing changes.
+
+## Upgrading from 1.9.4 (not released yet)
+
+These notes are for the version after 1.9.4. It adds one migration on each backend and no binding, secret, or cron trigger.
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+2. **Apply the migration before you deploy:** D1 `migrations/0062_signin_invitations.sql` (`npm run db:migrate:remote`), or Supabase
+   `migrations-supabase/0056_signin_invitations.sql` (`npm run db:migrate:supabase`). It adds the table `identity_invitations` and the
+   rules that end an open invitation. It changes no existing data, and the site of 1.9.4 keeps working with it.
+3. **Deploy** with `npm run deploy`.
+4. **Try it:** open the profile of somebody under **People** who cannot sign in yet, and send an
+   [invitation](features/people-households.md#invite-somebody-to-sign-in). This sends a real email.
+
+Without the migration, the profile of somebody who cannot sign in does not open for super administrators, and no invitation can be sent.
+
+**What is different for super administrators.** Saving **Campus roles** under **Campuses** now needs a confirmation of your own email
+address in the last ten minutes, as changing a role in a profile does. The page has the button for it.
+
+**Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
+work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore
+commands of 1.9.4 refuse a database with the new migration, so keep a checkout of the newer version for them.
