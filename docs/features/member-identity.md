@@ -203,15 +203,24 @@ nothing is merged automatically.
 yet that two profiles belong to the same person. Even for a confirmed pair, the merge would be refused, or its last step would stop when the profile that is merged
 away has an email address or another contact. Nothing would change then: both profiles stay as they are. This concerns D1 and Supabase.
 
+**First make sure that both profiles belong to the same person.** Ask them, for example by phone. The same name or address proves nothing: families share addresses,
+and two people can have the same name.
+
 What to do when somebody has two profiles:
 
 - **Only one of them can sign in:** use that one from now on. Add there what is missing, such as the household, groups and teams. Gifts, registrations and
-  history stay with the other profile, and staff can still see them there.
-- **Nobody can sign in with either:** choose the profile that holds more, and
-  [send an invitation](people-households.md#invite-somebody-to-sign-in) from it. If both use the same address, correct it on the other profile first.
+  history stay with the other profile, and staff can still see them there as long as it is not switched off.
+- **Nobody can sign in with either:** choose the profile with the email address that the person reads today, and
+  [send an invitation](people-households.md#invite-somebody-to-sign-in) from it. If the page says that several profiles use this
+  address, correct it on the other profile first: enter another address of this person that no profile uses. If it still says so, ask the person for another address
+  to sign in with. Then add what is missing.
 - **Both can sign in:** ask the person to use only one address from now on.
+- **If the other profile has gifts:** they are not on the person's own annual statement. Only the statement of somebody who manages a household also covers the
+  gifts of everybody in it. When the other profile is switched off, it gets no email about a statement either. Before that, ask your finance staff to look which
+  statement these gifts are on, and to confirm them separately in writing if they are on none. Do not enter the gifts again.
 - **Do not delete the other profile.** Its address would stay taken, and its history belongs to it. When nothing is open for it any more, for example a
-  task, a serving date or a recurring gift, you can switch it off.
+  task, a serving date or a recurring gift, a super administrator can switch it off. After that, other staff may no longer see it. A
+  super administrator still does, with **All campuses** selected if you have several campuses.
 
 The sections below describe how the merge is built. They hold once this is repaired.
 

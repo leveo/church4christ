@@ -764,8 +764,9 @@ registration only when money came in for it.
 
 **Known limits.**
 
-- The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the email log
-  shows it, and the site does not try again. Payments without a place stay in the list for your team.
+- The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the
+  list **Recent emails** under **Volunteer Console → Email** shows it, and the site does not try again. An administrator with the permission **Volunteer ministry** can open this
+  list; with several campuses, select the campus of the event first. It shows the last 50 emails. Without the feature **Volunteer Scheduling**, no page shows this. Payments without a place stay in the list for your team.
 - If a bank payment fails and the message of Stripe about it never arrives, the registration stays **pending** and keeps its place until
   your team cancels it.
 - Two groups can join the waitlist in the same moment in which places become free. Then only the first of them is looked at. The other one

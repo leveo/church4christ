@@ -13,7 +13,7 @@ than published to npm.
 ## [1.9.5] - 2027-01-02
 
 Operator impact: one migration, D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`. Apply it before you deploy. Churches with
-several campuses correct earlier event forms before they edit them, and churches that take payments for events look once through registrations that were cancelled
+several campuses correct earlier event forms before anybody edits them, and churches that take payments for events look once through registrations that were cancelled
 while somebody paid. Every step is in [Upgrading 1.9.4 to 1.9.5](docs/upgrade.md#upgrading-194-to-195). In plain English:
 [release notes](docs/releases/v1.9.5.md).
 

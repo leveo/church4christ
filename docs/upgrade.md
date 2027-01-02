@@ -2011,9 +2011,15 @@ link. Keep the list, and plan the event again in the campus of the date if you n
 while nobody edits schedules. Put the statements of steps 3 and 4 into one file, in this order, so that either all of them are saved or none:
 
 - **Cloudflare D1:** `npm exec -- wrangler d1 execute DB --remote --file serving.sql`. Do not write `BEGIN` or `COMMIT` into the file:
-  Wrangler returns the database to its earlier state if a statement fails.
-- **PostgreSQL:** `psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f serving.sql`. In the SQL editor of Supabase, write
-  `BEGIN;` before the statements and `COMMIT;` after them.
+  Wrangler returns the database to its earlier state if a statement fails. It may ask before it starts, because the site can stop answering for a short time.
+  **This command does not show what a query finds.** It prints only totals, such as "Rows written", and these say nothing about the result. To read the
+  result of a query, put only this one query into `query.sql`, with its name in the first line as it is here, and run one of these commands. Both leave out
+  the line that begins with `--`. They print one table, or no table if the query finds nothing (JSON if you send the output to a file):
+  - macOS, Linux and Git Bash: `npm exec -- wrangler d1 execute DB --remote --command "$(grep -v '^--' query.sql | tr '\n' ' ')"`
+  - Windows PowerShell: `npm exec -- wrangler d1 execute DB --remote --command ((Get-Content query.sql | Where-Object { $_ -notmatch '^--' }) -join ' ')`
+- **PostgreSQL:** set `SUPABASE_DB_URL` as in [section 4](#4-apply-the-reviewed-production-upgrade), then run
+  `psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f serving.sql`. In Windows PowerShell, write `"$env:SUPABASE_DB_URL"` there. This command
+  also shows the result of a query. In the SQL editor of Supabase, write `BEGIN;` before the statements and `COMMIT;` after them.
 
 Try it on a copy of your data first if you can.
 
@@ -2157,12 +2163,14 @@ version, read the section of each version after yours first; its rules still hol
      the setup doctor does not notice a missing migration on D1.
    - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
      `0056_signin_invitations.sql`.
-6. **Deploy** with `npm run deploy`. Run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are
+6. **Deploy.** If you have several campuses and use Registration, first ask staff not to edit event forms until step 7 is done. Then run `npm run deploy`.
+   After that, run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are
    left. The update is fine if it lists no errors and no warnings.
 7. **Only with several campuses and Registration:** correct the [event forms](#event-forms-stored-under-another-campus) **before anybody edits an event
-   form with All campuses selected**. Then correct the [registrations](#registrations-stored-under-another-campus).
-   Put the statements in a file and run it with the commands under "How to run the statements" in [Serving teams](#serving-teams). On D1, do not write
-   `BEGIN` or `COMMIT`. On PostgreSQL, write them as these sections say, and leave out `--single-transaction`.
+   form**. Then correct the [registrations](#registrations-stored-under-another-campus). Look through the forms only when both are corrected. After that, staff can
+   edit forms again. Make one file for the event forms and one for the registrations, and write the name of this file instead of `serving.sql` in the commands under "How to run
+   the statements" in [Serving teams](#serving-teams). On D1, queries and corrections need different commands. Do not write
+   `BEGIN` or `COMMIT` there. On PostgreSQL, write them as these sections say, and leave out `--single-transaction`.
 8. **Try it:** open a private window, ask for a sign-in link and use it. Then send an [invitation](#invitations-to-sign-in) to somebody who cannot sign in yet.
 9. **Only if you take payments for events:** look once through [registrations that were cancelled while somebody
    paid](#payments-for-events-and-gifts).
@@ -2204,7 +2212,9 @@ As before, payments were tested only with a local stand-in for Stripe: try a pay
   [Cancelling while somebody pays](features/registration.md#cancelling-while-somebody-pays).
 - **Paid, but no place:** look at this list on the registration pages regularly. The site does not refund anything by itself.
 - **Bank payments:** when one fails, the registration is cancelled and the person gets an email. You no longer have to tell them yourself, unless the
-  email log shows that it could not be sent. The page after paying no longer says that the payment was received.
+  email could not be sent. An administrator with the permission **Volunteer ministry** sees this under **Volunteer Console → Email**, in the list **Recent emails**. With several
+  campuses, select the campus of the event first. The list shows the last 50 emails, so look soon. Without the feature
+  **Volunteer Scheduling**, no page shows it. The page after paying no longer says that the payment was received.
 - **Confirmations:** the site sends a confirmation later when it could not be sent. This does not include registrations that were confirmed before the
   upgrade: for them, use **Resend confirmation** as before.
 - **Collected and Net collected** count a cancelled registration only when money came in for it, and a lost dispute counts as returned. Disputes
@@ -2244,9 +2254,10 @@ ORDER BY event_id, id;
 
 For each payment that you find, look in Stripe first:
 
-- **It was refunded already:** there is nothing to do. Do not replay its message.
-- **It was not refunded:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open `/admin/stripe-events`
-  (with several campuses, select **All campuses**) and **replay** it.
+- **It was refunded already:** there is nothing to do. Do not press **Replay** for its message.
+- **It was not refunded:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open **Stripe operations**
+  (`/admin/stripe-events`; with several campuses, select **All campuses** first). Choose the status **Ignored** and press **Filter**, look for the number from the
+  column `stripe_event` (the page calls it **Event ID** and shows 25 messages at a time, with a link to the next page), and press the button that ends with **Replay**.
   The site then records the payment: the person gets the place back, with a confirmation by email, if it is still free and the event is not
   over. Otherwise the registration is listed under **Paid, but no place**, and the person gets an email about it.
 
@@ -2298,7 +2309,7 @@ If it returns nothing, run the check at the end of this section all the same: si
 administrator sees these people with **All campuses** selected. The upgrade does
 not change them, but it treats them as part of their event: they count for the limits of the event and its ticket types, they move up from the waitlist in
 their order, and their private links open again. Until they are corrected, the staff of the campus of the event do not see them, so there **Seats taken** can be
-higher than the number of people in the list, and a guest who got an account does not see the registration under **My events**.
+higher than the number of people in the list, and a guest who got an account does not see the registration under **My Portal → Events**.
 
 **Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
 registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
@@ -2383,7 +2394,7 @@ Private links and the images of QR codes in emails from before the upgrade name 
 **Who should check.** Churches with several campuses. Up to 1.9.4, texts, questions and ticket types that staff added to an event of another
 campus with **All campuses** selected were stored under the main campus. Visitors and staff of the campus of the event did not see
 them. They are now stored in the campus of the event. Correct the earlier ones **right after the upgrade, before anybody edits an
-event form with All campuses selected** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and
+event form** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and
 [make a backup](#2-back-up-before-staging-and-production). This query only reads, and counts what is in another campus than its event:
 
 ```sql
@@ -2426,9 +2437,17 @@ UPDATE reg_event_i18n SET campus_id = (SELECT e.campus_id FROM reg_events e WHER
 WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_i18n.event_id);
 ```
 
-Run the check again: every number must be 0. Then **look through the form of each event in the list**. Questions and ticket types that were
+Run the check again: every number must be 0. Then correct the [registrations](#registrations-stored-under-another-campus) too: until then, the exported file below can
+lack answers. Only after that, **look through the form of each event in the list**. Questions and ticket types that were
 hidden until now appear on it. If staff of the campus added a question or a ticket type again because they did not see it, or if the form was
-saved with All campuses selected before the correction, it is there twice: delete the question that you do not need, and delete or deactivate the
-ticket type. A question that appears for the first time and is required has to be answered from now on.
+saved with All campuses selected before the correction, it is there twice. What to do then:
+
+- **Deleting a question also deletes its answers.** First open the registrations of the event, choose **Export CSV**, and keep the file. It has one column for each
+  question; questions that each person answers are further to the right. Two equal questions of the same kind are there in the same order as on the form.
+  Answers that belong to a cancelled person are not in the file, but they are deleted too.
+- Then delete only a question that has no answers: its column is empty in the whole file. If both have answers, keep both, and make one of them optional: switch off **Required** and save the form.
+- Switch off **Active** for the ticket type that you do not need.
+
+A question that appears for the first time and is required has to be answered from now on.
 
 A new event that is made with **All campuses** selected belongs to the main campus, as before. Select the campus first when the event is for another one.
