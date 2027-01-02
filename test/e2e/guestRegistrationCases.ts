@@ -569,7 +569,7 @@ export function guestRegistrationCases(postgres: boolean) {
         await run('UPDATE registrations SET campus_id = 1 WHERE event_id = ?1', eventId);
       };
       await asBefore();
-      // Its private link opens in the campus of the event, and in the one where it is stored, as in the emails up to 1.9.3.
+      // Its private link opens in the campus of the event, and in the one where it is stored, as in the emails up to 1.9.4.
       expect([await opens('north'), await opens('main')]).toEqual([200, 200]);
       expect((await all<{ event_id: number; stored_campus: number; event_campus: number }>(elsewhere)).map((row) => [row.event_id, row.stored_campus, row.event_campus].map(Number)))
         .toEqual([[eventId, 1, 7]]);

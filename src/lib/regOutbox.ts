@@ -325,7 +325,8 @@ async function lostDisputes(db: AppDb, registrationId: number): Promise<Map<stri
   return found;
 }
 
-/** The money of lost disputes. Stripe does not count it in the refunded total of the charge. */
+/** The money of lost disputes. That Stripe does not count it in the refunded total of the charge (amount_refunded) is an
+ *  assumption: it was not checked with a real Stripe account. If it is wrong, a lost dispute counts twice as returned. */
 export const lostDisputeCents = async (db: AppDb, registrationId: number): Promise<number> =>
   [...(await lostDisputes(db, registrationId)).values()].reduce((sum, cents) => sum + cents, 0);
 

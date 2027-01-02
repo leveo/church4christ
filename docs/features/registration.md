@@ -738,6 +738,8 @@ that is gone. If Stripe says that the payment was made, or does not answer, the 
 Stripe still does not answer two days after the sign-up, you can cancel: the payment page has long expired by then. If Stripe
 has said that a bank payment was sent, the site waits for its result. A
 single person cannot be removed from a group while its payment is open.
+A restricted Stripe key needs the permission to read PaymentIntents (see
+[Supabase setup](../supabase-setup.md#7d-restricted-key-permissions-rk_live_)); without it, a registration that waits for its payment cannot be cancelled.
 
 A payment can still arrive after the cancellation. It is always recorded:
 

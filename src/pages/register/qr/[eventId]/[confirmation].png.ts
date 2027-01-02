@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
   if (!/^\d{1,9}$/.test(rawEvent) || !CONFIRMATION_NO_RE.test(confirmation)) return notFound();
   if (!locals.modules.has('registration')) return notFound();
   // The request's own campus-scoped database: the link carries ?campus=<slug> of the event's campus,
-  // in emails up to 1.9.3 the campus the registration is stored under.
+  // in emails up to 1.9.4 the campus the registration is stored under.
   const found = await locals.db
     .prepare(
       `SELECT 1 AS found FROM ${EVERY_CAMPUS.registrations} r WHERE r.event_id = ?1 AND r.confirmation_no = ?2

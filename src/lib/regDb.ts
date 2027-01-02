@@ -129,8 +129,8 @@ const SEAT_STATUS_LIST = SEAT_STATUSES.map((s) => `'${s}'`).join(',');
 // Assumes the registrations row is aliased `r`.
 const HOLDS_SEAT = `r.status IN (${SEAT_STATUS_LIST})`;
 
-// The limits hold for the event as a whole. Up to 1.9.3 guests of an event of another campus were stored under the main
-// one, so the seats are counted whatever campus is stored with them. Only numbers leave these statements, and the event or
+// The limits hold for the event as a whole. Up to 1.9.4 a registration for an event of another campus could be stored under the
+// main one, so the seats are counted whatever campus is stored with them. Only numbers leave these statements, and the event or
 // ticket type they belong to is read in the selected campus.
 const { registrations: ALL_REGISTRATIONS, regAttendees: ALL_ATTENDEES } = EVERY_CAMPUS;
 
@@ -1561,8 +1561,8 @@ export interface WaitlistPromotion {
  * seats left. Later statements see earlier promotions, so a party
  * that does not fit is skipped and a smaller later one may take the seats; a
  * skipped party stays first in line for the next release.
- * It counts the seats and takes the waiting people of the event in every campus, because up to 1.9.3 guests of another
- * campus were stored under the main one. The ids are for the emails only, not for a page.
+ * It counts the seats and takes the waiting people of the event in every campus, because up to 1.9.4 a registration for an
+ * event of another campus could be stored under the main one. The ids are for the emails only, not for a page.
  * A promotion clears confirmation_sent_at: the waitlist mail is not the news that there is a place. So when the immediate
  * mail (sendPromoted) is not sent, the daily sweep (sweepUnsentConfirmations) sends it.
  * Nobody moves up when the event is over.
@@ -2547,7 +2547,7 @@ export async function saveEventForm(
     });
 
     // A question that already has answers keeps its scope (its answers live in a different table per scope). Answers and holders (below)
-    // count in every campus, because up to 1.9.3 guests of another campus were stored under the main one.
+    // count in every campus, because up to 1.9.4 those of an event of another campus could be stored under the main one.
     const changed = drafts.map((d, i) => ({ d, i })).filter(({ d }) => d.id !== null && ownedScopes.get(d.id) !== d.scope);
     if (changed.length > 0) {
       const ids = integerList(changed.map(({ d }) => d.id as number));

@@ -272,8 +272,8 @@ export async function findRegistrationByToken(db: AppDb, token: unknown): Promis
 }
 
 /**
- * The database to read and change registration `id` with: almost always the given one. Up to 1.9.3 a guest of an event of
- * another campus was stored under the main campus. Neither campus sees such a registration together with its event, so
+ * The database to read and change registration `id` with: almost always the given one. Up to 1.9.4 a registration for an
+ * event of another campus could be stored under the main campus. Neither campus sees such a registration together with its event, so
  * it gets the database without a campus, if the given one is of one of the two. Only for one registration, for its own
  * people and the emails to them.
  */
