@@ -55,7 +55,7 @@ name are the same person.
    campus membership, external accounts, recurring payments, calendar, and learning state.
    Changes to content or generation invalidate the preview. This migration supplies the
    preview and approval foundation; execution is added by 0036.
-8. **Execute with a recovery boundary.** Super administrators use
+8. **Execute with a recovery boundary.** This step [does not complete yet](#merging-two-profiles-does-not-work-yet) for most profiles. Super administrators use
    `/admin/people/identity/merge`. High-risk actions require two distinct, currently authorized
    super administrators with recent email step-up. Only the canonical Person's existing
    privileges survive. Each allowed local reference is recorded in a sealed journal, and its
@@ -196,6 +196,25 @@ nothing is merged automatically.
 | 0037 | Optional read-only Planning Center connections, sync jobs, webhook receipts, mappings, and merger evidence |
 | 0060 (D1), 0054 (Supabase) | New accounts compared by the confirmed email address |
 | 0062 (D1), 0056 (Supabase) | Invitations to sign in, and the rules that end an open one |
+
+### Merging two profiles does not work yet
+
+**Do not use the merge pages to solve a problem with two profiles.** A super administrator opens them under **People → Merge review queue**. For
+most profiles the page refuses at the start. For others it can be previewed and approved, but the last step stops when the
+profile that would be merged away has an email address or another contact. The page says only that the operation was not created or that nothing changed, and
+that is so: both profiles stay as they are. This concerns D1 and Supabase.
+
+What to do when somebody has two profiles:
+
+- **Only one of them can sign in:** use that one from now on. Add there what is missing, such as the household, groups and teams. Gifts, registrations and
+  history stay with the other profile, and staff can still see them there.
+- **Nobody can sign in with either:** choose the profile that holds more, and
+  [send an invitation](people-households.md#invite-somebody-to-sign-in) from it.
+- **Both can sign in:** ask the person to use only one address from now on.
+- **Do not delete the other profile.** Its address would stay taken, and its history belongs to it. When nothing is open for it any more, for example a
+  task, a serving date or a recurring gift, you can switch it off.
+
+The sections below describe how the merge is built. They hold once this is repaired.
 
 ### Merge execution and 24-hour rollback
 

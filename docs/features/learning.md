@@ -129,7 +129,8 @@ A link decides who can read a person's course work, so the rules are strict:
   each link and unlink.
 - **People who are deleted, merged, deactivated, or no longer in the campus** lose access without
   any action. The page marks their link so that staff can unlink it and choose the right person.
-  Records never move to another person. Unlink a duplicate person before merging the two records.
+  Records never move to another person. Two profiles of one
+  person [cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet): link the account to the profile that the person uses.
 - **Another campus** cannot see these courses, participants, or links.
 
 ### With several campuses

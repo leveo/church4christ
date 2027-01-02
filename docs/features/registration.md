@@ -633,7 +633,8 @@ the page opens and again for every button they press. Without the right role, th
 turned away.
 
 A person who has a role on an event cannot be merged into another person in the identity
-merge tool until the role is removed. The tool reports it as a conflict.
+merge tool. The tool reports it as a conflict. Removing the role is not enough: two profiles
+[cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet).
 
 ### Show registration on a page
 

@@ -10,7 +10,12 @@ than published to npm.
 
 ## [Unreleased]
 
-Upgrading from 1.9.4: see [Unreleased changes after 1.9.4](docs/upgrade.md#unreleased-changes-after-194).
+## [1.9.5] - 2027-01-02
+
+Operator impact: one migration, D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`. Apply it before you deploy. Churches with
+several campuses correct earlier event forms before they edit them, and churches that take payments for events look once through registrations that were cancelled
+while somebody paid. Every step is in [Upgrading 1.9.4 to 1.9.5](docs/upgrade.md#upgrading-194-to-195). In plain English:
+[release notes](docs/releases/v1.9.5.md).
 
 ### Added
 
@@ -27,8 +32,8 @@ Upgrading from 1.9.4: see [Unreleased changes after 1.9.4](docs/upgrade.md#unrel
 
 - **Campus roles ask for a recent confirmation.** Saving a membership under **Campuses** now needs a confirmation of the super
   administrator's own email address in the last ten minutes, as changing a role in a profile already does. Operator impact: no setting.
-- **Setup gives rights only to somebody who can sign in.** `--promote-existing-admin` checks this first and otherwise changes nothing for the
-  person; the message names the next step. Operator impact: no migration. Rights from earlier runs stay, see the
+- **Setup gives rights only to somebody who can sign in.** `--promote-existing-admin` checks this first and gives no rights if the
+  person cannot sign in; the message names the next step. Operator impact: no migration. Rights from earlier runs stay, see the
   [deployment guide](docs/deploy.md) and the [upgrade notes](docs/upgrade.md#invitations-to-sign-in).
 
 ### Fixed

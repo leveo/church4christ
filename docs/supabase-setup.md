@@ -397,7 +397,8 @@ mode and are labeled with it.
 
 If you use a restricted key, grant only: **Checkout Sessions: Write**, **Customer portal
 sessions (Billing portal): Write**, **Customers: Read**, **Subscriptions: Read**, **Invoices:
-Read** (includes invoice payments), and **Charges and PaymentIntents: Read**. A missing
+Read** (includes invoice payments), and **Charges and PaymentIntents: Read**. Refunding a registration from its
+detail panel also needs permission to write refunds; without it, refund in the Stripe dashboard. A missing
 permission appears as a 403 in the Stripe request log; add it and retry.
 
 ### 7e. Switching modes, key rotation, and runbooks

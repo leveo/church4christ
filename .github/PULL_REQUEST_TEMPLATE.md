@@ -31,7 +31,7 @@ Please confirm before requesting review (these mirror the five project rules):
       applied to a persistent, shared, or deployed installation was edited, renamed, deleted,
       or reordered. A disposable local/CI database may be rebuilt while a migration is under
       review before merge; merge to `main` freezes it. The current `main` baseline stays
-      frozen: D1 `0001`–`0057` in `migrations/` and Supabase `0001`–`0050` in
+      frozen: D1 `0001`–`0062` in `migrations/` and Supabase `0001`–`0050` and `0052`–`0056` in
       `migrations-supabase/` (Supabase `0051` is reserved); corrections use a new numbered forward migration, and
       `d1_migrations` / `_migrations` history was not rewritten.
 
