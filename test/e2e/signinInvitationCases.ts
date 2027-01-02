@@ -12,7 +12,7 @@ import { sendIdentityInvitation, sendIdentitySignupDecision } from '../../src/li
 import { SESSION_COOKIE } from '../../src/lib/session';
 import { sendSigninInvitation } from '../../src/lib/signinInvitation';
 import { get, post } from './helpers';
-import { session, withDb } from './signupReviewCases';
+import { decide, session, waiting, withDb } from './signupReviewCases';
 
 const MAIL = { EMAIL_DEV_LOG: '1', APP_ORIGIN: 'https://church.example' };
 const ERROR = t('en', 'auth.invite.error.title');
@@ -218,6 +218,25 @@ export function signinInvitationCases() {
       if (modules.has('serve')) { expect(again).toBe(`/en/serve/apply?campus=${slug}`); expect((await get(again!)).status).toBe(200); }
       else { expect(again).toBeUndefined(); expect(mail).toContain('contact the church office'); }
       expect((await get(`/en/signup?campus=${slug}`)).status).toBe(404); // why the email does not name it
+    });
+
+    it('the page "Sign-ups to check" passes the features of the campus to this email', async () => {
+      const campusId = 97_990; ids.push(campusId); await run("INSERT INTO campuses(id,slug,name) VALUES(?1,'invite-decision','Invite Decision')", campusId);
+      const everything = new Set<string>(Object.values(catalog.presets).flatMap((preset) => preset.modules));
+      const vars = env as unknown as Record<string, unknown>; const before = { sink: vars.EMAIL_E2E_SINK, email: vars.EMAIL, from: vars.EMAIL_FROM };
+      try {
+        for (const [off, kept] of [[[], '/signup?campus=invite-decision'], [['groups'], '/serve/apply?campus=invite-decision']] as const) {
+          await withDb((db) => setCampusModules(db, campusId, new Set([...everything].filter((key) => !(off as readonly string[]).includes(key)))));
+          const { id, email, caseId } = await waiting({ profile: '', campusId });
+          await run('UPDATE people SET email=?1 WHERE id=?2', `other-${email}`, id);
+          const sent: string[] = []; Object.assign(vars, { EMAIL_E2E_SINK: '', EMAIL_FROM: 'church@example.test',
+            EMAIL: { send: async (mail: { raw: ReadableStream }) => { sent.push(await new Response(mail.raw).text()); } } });
+          const done = await decide(caseId, 'sign_up_again'); Object.assign(vars, { EMAIL_E2E_SINK: before.sink, EMAIL: before.email, EMAIL_FROM: before.from });
+          expect(done.headers.get('location')).toContain('result=sent'); expect(sent).toHaveLength(1);
+          const mail = [...sent[0].matchAll(/base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/g)].map((part) => atob(part[1].replace(/\s/g, ''))).join('\n');
+          expect(mail).toContain(kept);
+        }
+      } finally { Object.assign(vars, { EMAIL_E2E_SINK: before.sink, EMAIL: before.email, EMAIL_FROM: before.from }); }
     });
   });
 }
