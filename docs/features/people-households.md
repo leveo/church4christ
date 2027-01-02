@@ -197,6 +197,9 @@ Do not delete the imported profile to free its address: a deleted profile keeps 
 
 A super administrator can let somebody from **People** sign in, whichever features are on. Nobody needs the sign-up page for it.
 
+**When the feature People & Households is off,** the admin menu has no entry **People**. The page is still there: open `/admin/people`
+on your site. Or turn the feature on in **Settings → Modules**; then the entry is in the menu.
+
 1. Add the person under **People** with their own email address and save. Give no role yet.
 2. Open the profile. Under **Security** is **Invitation to sign in**. Like changing a role, this needs a confirmation of
    your own email address in the last ten minutes; the page has the button for it.

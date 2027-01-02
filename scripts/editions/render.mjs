@@ -120,8 +120,8 @@ ${list(edition.limits)}
 ## Grow into the full system
 
 This is the complete Church4Christ codebase with a focused starting point. When you are
-ready, an administrator can turn on more features (sermons, events, volunteers, groups,
-check-in, and more) in **Settings → Modules**, without reinstalling. Upgrades follow the
+ready, a super administrator, such as the first administrator, can turn on more features
+(sermons, events, volunteers, groups, check-in, and more) in **Settings → Modules**, without reinstalling. Upgrades follow the
 main repository's [upgrade guide](${blob('docs/upgrade.md')}).
 
 ## Learn more

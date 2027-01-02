@@ -10,6 +10,22 @@ than published to npm.
 
 ## [Unreleased]
 
+Upgrading from 1.9.5: see [Unreleased changes after 1.9.5](docs/upgrade.md#unreleased-changes-after-195).
+
+### Fixed
+
+- **A dispute of an event payment is recorded also when Stripe reports it first.** The message now waits until the payment is recorded on
+  the registration, as for gifts. If that does not happen within about a day and a half, it is listed as failed and can be replayed. Operator impact: no database
+  migration. Messages that 1.9.5 ignored still need a replay; see the [upgrade notes](docs/upgrade.md#disputes-of-event-payments).
+- **The giving ledger names the donor of every gift.** It showed a dash when the profile was removed or is not in the selected campus. The
+  export, the failed statements and the gifts of a household had no name in such cases, and the history of a registration
+  did not name the staff. Only the name is shown. Operator impact: none.
+
+### Documentation
+
+- The READMEs of the focused editions say who can invite staff and how to reach **People** when its menu entry is missing. The setup guide and the guide to the
+  public website name all 13 languages. Operator impact: none.
+
 ## [1.9.5] - 2027-01-02
 
 Operator impact: one migration, D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`. Apply it before you deploy. Churches that have or had

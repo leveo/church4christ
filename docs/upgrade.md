@@ -2218,7 +2218,7 @@ As before, payments were tested only with a local stand-in for Stripe: try a pay
 - **Confirmations:** the site sends a confirmation later when it could not be sent. This does not include registrations that were confirmed before the
   upgrade: for them, use **Resend confirmation** as before.
 - **Collected and Net collected** count a cancelled registration only when money came in for it, and a lost dispute counts as returned. Disputes
-  that were lost before the upgrade are not added, and a dispute that Stripe reports before the payment is recorded has to be replayed (see the known limits in the
+  that were lost before the upgrade are not added, and a dispute that Stripe reports before the payment is recorded has to be replayed in 1.9.5 (see the known limits in the
   [registration guide](features/registration.md#cancelling-while-somebody-pays)). Keep using the amounts from Stripe for your accounts.
 - **Guests whose address the church already has** can pay for an event and give once. Staff do not have to add them by hand any more. Such a gift
   belongs to no person and is on no annual statement: before you send the statements, open **Giving**, choose **Donor → Without a person**, and check these gifts.
@@ -2453,3 +2453,21 @@ saved with All campuses selected before the correction, it is there twice. What 
 A question that appears for the first time and is required has to be answered from now on.
 
 A new event that is made with **All campuses** selected belongs to the main campus, as before. Select the campus first when the event is for another one.
+
+## Unreleased changes after 1.9.5
+
+There is no database migration, no new setting, binding, secret, or cron trigger.
+
+### Disputes of event payments
+
+**Who should check.** Churches that take payments for events (Supabase only) and had a dispute with 1.9.5. If Stripe reported the dispute before the
+payment was recorded on the registration, 1.9.5 ignored the message, and a lost dispute is missing. From now on such a message waits
+for the payment. The upgrade does not change earlier messages: **they still need a replay.** For each dispute that you lost, check that the registration shows
+the amount as **Refunded**. If it does not, follow the known limits in the
+[registration guide](features/registration.md#cancelling-while-somebody-pays), with the status **Ignored**. These messages are kept for about 90 days.
+
+### Names in the giving ledger
+
+There is nothing to do. The ledger, the export, the failed statements and the gifts of a household now show the name of the donor also when the profile was removed or
+is not in the campus of the gift. The export still has the email address of the profile only for people of the selected campus.
+The history of a registration names the staff in the same way.
