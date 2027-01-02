@@ -102,6 +102,12 @@ describe.skipIf(!hasPg || !hasTools)('PostgreSQL backup and restore with the rea
         VALUES (9802,9803,'2030-01-06',9801);
       INSERT INTO newcomer_submissions (id,name,locale,visit_date,source) VALUES
         ('${submissionId}','林 Zoé','zh','2030-01-01','staff');
+      -- Stored in this order, both stay: a restore must not close the open invitation when it brings back the owner of the address.
+      INSERT INTO contact_points (id,kind,normalized_value,display_value) VALUES (9804,'email','worker@example.test','worker@example.test');
+      INSERT INTO person_contact_links (person_id,contact_point_id,kind,source) VALUES (9801,9804,'email','sample');
+      INSERT INTO verified_contact_owners (contact_point_id,person_id,verification_method) VALUES (9804,9801,'email_link');
+      INSERT INTO identity_invitations (public_id,person_id,contact_point_id,invited_by_person_id,token_hash,household_ids,sent_at,expires_at)
+        VALUES ('${submissionId}',9801,9804,9801,'${'a'.repeat(64)}',',72,','2030-01-01 10:00:00','2030-01-08 10:00:00');
     `);
     const db = new PgAdapter(sql);
     await scheduleNewcomerFollowUp(db, worker, {
@@ -165,9 +171,10 @@ describe.skipIf(!hasPg || !hasTools)('PostgreSQL backup and restore with the rea
     expect(output).toContain('all table counts match the backup manifest');
     expect(output).not.toContain('WARNING');
     await inDatabase(target, async (db) => {
-      for (const name of [...AFFECTED, 'newcomer_submissions', 'newcomer_notes']) {
+      for (const name of [...AFFECTED, 'newcomer_submissions', 'newcomer_notes', 'verified_contact_owners', 'identity_invitations']) {
         expect(await rows(db, name), name).toEqual(await rows(sql, name));
       }
+      expect((await rows(db, 'identity_invitations')).map((row) => row.state)).toEqual(['open']);
       expect((await rows(db, 'newcomer_activity')).map((row) => JSON.parse(row.metadata_json))).toEqual(expect.arrayContaining([
         { follow_up_date: '2030-01-09' }, { note_id: '72000000-0000-4000-8000-000000000004' },
       ]));

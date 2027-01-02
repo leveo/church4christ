@@ -81,6 +81,14 @@ describe.skipIf(!hasPg)('identity merge execution and rollback (PostgreSQL)', ()
     [resolutionCaseId, loserPersonId, canonicalPersonId]);
     await sql.unsafe(`INSERT INTO gift_results(id,person_id,top_gifts_json,recommended_json)
       VALUES($1,$2,'[]','[]')`, [giftResultId, loserPersonId]);
+    // Open invitations of both profiles are neither counted nor moved, and end with the merge.
+    await sql.unsafe(`INSERT INTO contact_points(id,kind,normalized_value,display_value) VALUES
+      ($1,'email','merge-pg-loser@example.test','merge-pg-loser@example.test'),
+      ($2,'email','merge-pg-canonical@example.test','merge-pg-canonical@example.test')`, [loserPersonId, canonicalPersonId]);
+    await sql.unsafe(`INSERT INTO identity_invitations(public_id,person_id,contact_point_id,invited_by_person_id,token_hash,expires_at) VALUES
+      ('19600100-0000-4000-8000-000000000001',$1,$1,$3,$4,'2035-01-01 00:00:00'),
+      ('19600100-0000-4000-8000-000000000002',$2,$2,$3,$4,'2035-01-01 00:00:00')`,
+    [loserPersonId, canonicalPersonId, approverPersonId, 'a'.repeat(64)]);
 
     const created = await createIdentityMergeOperation(db, {
       backend: 'supabase', caseId: resolutionCaseId, loserPersonId, canonicalPersonId,
@@ -114,6 +122,9 @@ describe.skipIf(!hasPg)('identity merge execution and rollback (PostgreSQL)', ()
     await expect(executeIdentityMerge(db, {
       backend: 'supabase', operationId: created.operationId, expectedVersion: 3, actorPersonId: approverPersonId,
     })).resolves.toEqual({ status: 'completed', operationId: created.operationId, version: 5, mutationCount: 1 });
+    expect((await sql.unsafe('SELECT person_id,state,close_reason FROM identity_invitations WHERE person_id IN ($1,$2) ORDER BY person_id',
+      [loserPersonId, canonicalPersonId])).map((row) => ({ ...row })))
+      .toEqual([loserPersonId, canonicalPersonId].map((id) => ({ person_id: id, state: 'closed', close_reason: 'profile_changed' })));
     expect(await db.prepare('SELECT person_id FROM gift_results WHERE id=?1')
       .bind(giftResultId).first<number>('person_id')).toBe(canonicalPersonId);
 

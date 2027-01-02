@@ -67,6 +67,12 @@ beforeAll(async () => {
     "INSERT INTO service_attendance(service_type_id,attendance_date,adult_count,recorded_by_person_id,updated_by_person_id) VALUES(80,'2030-01-06',120,71,71)",
     "INSERT INTO service_type_checkin_events(service_type_id,checkin_event_id,starts_on,created_by_person_id) VALUES(80,76,'2030-01-06',71)",
     `INSERT INTO newcomer_submissions(id,name,locale,visit_date,source) VALUES('${newcomer}','林','zh','2030-01-01','staff')`,
+    // Stored in this order, both stay: a restore must not close the open invitation when it brings back the owner of the address.
+    "INSERT INTO contact_points(id,kind,normalized_value,display_value) VALUES(81,'email','zoe@example.test','zoe@example.test')",
+    "INSERT INTO person_contact_links(person_id,contact_point_id,kind,source) VALUES(71,81,'email','sample')",
+    "INSERT INTO verified_contact_owners(contact_point_id,person_id,verification_method) VALUES(81,71,'email_link')",
+    `INSERT INTO identity_invitations(public_id,person_id,contact_point_id,invited_by_person_id,token_hash,household_ids,sent_at,expires_at)
+      VALUES('${newcomer}',71,81,71,'${'a'.repeat(64)}',',72,','2030-01-01 10:00:00','2030-01-08 10:00:00')`,
   ];
   await source.batch(records.map(sql => source.prepare(sql)));
   const staff = { id: 71, email: 'zoe@example.test', displayName: 'Zoé 林', role: 'editor', isAdmin: false, isEditor: true, finance: 0,
@@ -120,11 +126,12 @@ it('recovers linked multilingual records from the scheduled D1 object and refuse
     for (let i = 2; i < probes.length; i += 4) expect(probes[i].results).toHaveLength(1);
     for (const table of ['people','campus_memberships','households','household_members','groups','group_members',
       'checkin_events','checkins','reg_events','registrations','newcomer_submissions','newcomer_notes','newcomer_activity',
-      'service_attendance','service_type_checkin_events']) {
+      'service_attendance','service_type_checkin_events','verified_contact_owners','identity_invitations']) {
       const query = 'SELECT * FROM ' + table + ' ORDER BY 1,2';
       expect((await source.prepare(query).raw()).length, table).toBeGreaterThan(0);
       expect(await target.prepare(query).raw(), table).toEqual(await source.prepare(query).raw());
     }
+    expect(await target.prepare('SELECT state FROM identity_invitations').first('state')).toBe('open');
     const added = await target.prepare(`INSERT INTO people(first_name,last_name,display_name,email)
       VALUES('After','Restore','After Restore','after@example.test') RETURNING id`).first<number>('id');
     expect(added).toBeGreaterThan(71);

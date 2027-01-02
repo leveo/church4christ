@@ -72,7 +72,7 @@ describe('limited admin route matrix', () => {
 
 describe('/admin/campuses grant labels', () => {
   it('names every grantable area instead of printing its key', async () => {
-    const cookie = await sessionCookie(1, 'admin@example.com');
+    const cookie = await sessionCookie(1, 'admin@example.com', true);
     const page = await (await get('/admin/campuses', { cookie })).text();
     const labels = new Map([...page.matchAll(/<input type="checkbox" name="area" value="([^"]+)"[^>]*>\s*([^<]*)/g)]
       .map(([, area, label]) => [area, label.trim()]));
