@@ -24,6 +24,7 @@
 // when they belong to none — a giver never sees an outsider's gifts. Every admin
 // function assumes the calling page has gated the request to finance/admin.
 import type { AppDb } from './appDb';
+import { EVERY_CAMPUS } from './campusScope';
 import type { Locale } from './db';
 import { CHURCH_TZ } from './dates';
 import { CHURCH_CURRENCY } from './money';
@@ -74,6 +75,10 @@ const GIFT_COLS = `g.id AS id, g.person_id AS person_id, g.donor_name AS donor_n
   g.status AS status, g.received_on AS received_on, g.check_number AS check_number, g.note AS note,
   g.created_at AS created_at, g.livemode AS livemode, g.paid_at AS paid_at, g.refunded_cents AS refunded_cents,
   ${EFFECTIVE_DATE} AS gift_date`;
+
+// The name of the donor, for everybody who may read the gift `g` itself. Read in every campus, because the gift stays when the
+// profile is removed or belongs to another campus. Only the name: nothing else of the profile.
+const DONOR_NAME = `COALESCE((SELECT donor.display_name FROM ${EVERY_CAMPUS.people} donor WHERE donor.id = g.person_id), g.donor_name, '')`;
 
 // Net money a gift contributes: what was paid minus what Stripe has refunded.
 const NET = `(g.amount_cents - g.refunded_cents)`;
@@ -227,7 +232,7 @@ export async function listGifts(
   db: AppDb,
   locale: Locale,
   filter: { fundId?: number; from?: string; to?: string; method?: string; status?: string; withoutPerson?: boolean; limit?: number; offset?: number },
-): Promise<GiftRow[]> {
+): Promise<Array<GiftRow & { giver_name: string }>> {
   const binds: (string | number)[] = [locale];
   const conditions: string[] = [];
   if (filter.fundId !== undefined) {
@@ -263,7 +268,7 @@ export async function listGifts(
   }
   const { results } = await db
     .prepare(
-      `SELECT ${GIFT_COLS}, COALESCE(fl.name, fd.name, '') AS fund_name
+      `SELECT ${GIFT_COLS}, COALESCE(fl.name, fd.name, '') AS fund_name, ${DONOR_NAME} AS giver_name
        FROM gifts g
        LEFT JOIN fund_i18n fl ON fl.fund_id = g.fund_id AND fl.locale = ?1
        LEFT JOIN fund_i18n fd ON fd.fund_id = g.fund_id AND fd.locale = 'en'
@@ -272,7 +277,7 @@ export async function listGifts(
        ${tail}`,
     )
     .bind(...binds)
-    .all<GiftRow>();
+    .all<GiftRow & { giver_name: string }>();
   return results;
 }
 
@@ -331,7 +336,7 @@ export async function listGiftsForExport(
   const { results } = await db
     .prepare(
       `SELECT g.id AS id, ${EFFECTIVE_DATE} AS gift_date,
-              COALESCE(p.display_name, g.donor_name, '') AS donor_name,
+              ${DONOR_NAME} AS donor_name,
               COALESCE(p.email, g.donor_email, '') AS donor_email,
               f.fund_number AS fund_number, COALESCE(fd.name, '') AS fund_name,
               g.amount_cents AS amount_cents, g.refunded_cents AS refunded_cents, g.currency AS currency,
@@ -421,11 +426,10 @@ export async function listHouseholdGifts(
   const { results } = await db
     .prepare(
       `SELECT ${GIFT_COLS}, COALESCE(fl.name, fd.name, '') AS fund_name,
-              COALESCE(p.display_name, g.donor_name, '') AS giver_name
+              ${DONOR_NAME} AS giver_name
        FROM gifts g
        LEFT JOIN fund_i18n fl ON fl.fund_id = g.fund_id AND fl.locale = ?2
        LEFT JOIN fund_i18n fd ON fd.fund_id = g.fund_id AND fd.locale = 'en'
-       LEFT JOIN people p ON p.id = g.person_id
        WHERE g.person_id IN (${HOUSEHOLD_PERSON_IDS})
          AND g.status IN ${DONOR_VISIBLE_STATUSES}
        ORDER BY COALESCE(g.received_on, g.paid_at, g.created_at) DESC, g.id DESC`,
@@ -481,11 +485,10 @@ export async function listPersonGifts(
   const { results } = await db
     .prepare(
       `SELECT ${GIFT_COLS}, COALESCE(fl.name, fd.name, '') AS fund_name,
-              COALESCE(p.display_name, g.donor_name, '') AS giver_name
+              ${DONOR_NAME} AS giver_name
        FROM gifts g
        LEFT JOIN fund_i18n fl ON fl.fund_id = g.fund_id AND fl.locale = ?2
        LEFT JOIN fund_i18n fd ON fd.fund_id = g.fund_id AND fd.locale = 'en'
-       LEFT JOIN people p ON p.id = g.person_id
        WHERE g.person_id = ?1
          AND g.status IN ${DONOR_VISIBLE_STATUSES}
        ORDER BY COALESCE(g.received_on, g.paid_at, g.created_at) DESC, g.id DESC`,

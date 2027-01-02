@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { hasPg, pgClient, DATABASE_URL } from './helpers';
 import { PgAdapter } from '../../src/lib/pgAdapter';
 import type { AppDb } from '../../src/lib/appDb';
+import { scopeDatabase } from '../../src/lib/campusScope';
 import { saveFund } from '../../src/lib/fundDb';
 import {
   recordManualGift,
@@ -143,6 +144,17 @@ describe.skipIf(!hasPg)('givingDb (Postgres)', () => {
     expect(view.find((g) => g.id === amyGift)!.giver_name).toBe('Amy Chen');
     // Amy (7) is the same household → sees David's gift too (symmetric).
     expect((await listHouseholdGifts(db, 'en', 7)).map((g) => g.id)).toContain(davidGift);
+  });
+
+  it('listHouseholdGifts and listPersonGifts name the giver also when the profile is not in the campus', async () => {
+    const own = scopeDatabase(db, 1);
+    const [gift] = await sql.unsafe("SELECT g.id, p.id AS person_id, p.display_name FROM gifts g JOIN people p ON p.id = g.person_id WHERE g.person_id = 2 AND g.status = 'succeeded' LIMIT 1");
+    await sql.unsafe('UPDATE campus_memberships SET active = 0 WHERE person_id = 2');
+    try {
+      for (const list of [listHouseholdGifts, listPersonGifts]) expect((await list(own, 'en', 2)).find((row) => row.id === gift.id)?.giver_name).toBe(gift.display_name);
+    } finally {
+      await sql.unsafe('UPDATE campus_memberships SET active = 1 WHERE person_id = 2');
+    }
   });
 
   it('listHouseholdGifts includes refunded gifts and orders newest first', async () => {

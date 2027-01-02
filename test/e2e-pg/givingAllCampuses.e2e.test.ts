@@ -189,6 +189,46 @@ describe('Giving pages with several campuses', () => {
     }
   });
 
+  it('names the donor of every gift of the campus, and nothing else of a profile that is not there', async () => {
+    const names = ['Switched Off', 'Removed Donor', 'Ended Member', 'Main Donor', 'Foreign Donor'];
+    const mail = (name: string) => `${name.toLowerCase().replace(' ', '.')}@donor.example.com`;
+    await withDb(async (db) => {
+      for (const name of names) {
+        const id = await db.prepare('INSERT INTO people (display_name, email) VALUES (?1, ?2) RETURNING id').bind(name, mail(name)).first<number>('id');
+        const campus = name === 'Main Donor' || name === 'Foreign Donor' ? 1 : HILL;
+        await db.prepare(`INSERT INTO campus_memberships (campus_id, person_id) VALUES (?1, ?2) ON CONFLICT DO NOTHING`).bind(campus, id).run();
+        if (campus === HILL) await db.prepare('DELETE FROM campus_memberships WHERE campus_id = 1 AND person_id = ?1').bind(id).run();
+        await insertCardGift(db, { personId: id, donorName: null, donorEmail: null, fundId: name === 'Foreign Donor' ? mainFund : hillFund, amountCents: 900, currency: 'usd', sessionId: null, paymentIntentId: `pi_names_${id}` });
+        await db.prepare("INSERT INTO giving_statement_outbox (campus_id, person_id, year, batch_id, status) VALUES (?1, ?2, 2020, 'names', 'failed')").bind(name === 'Foreign Donor' ? 1 : HILL, id).run();
+      }
+      await db.prepare(`UPDATE people SET active = 0 WHERE display_name = 'Switched Off'`).run();
+      await db.prepare(`UPDATE people SET deleted_at = datetime('now') WHERE display_name = 'Removed Donor'`).run();
+      await db.prepare(`UPDATE campus_memberships SET active = 0 WHERE person_id = (SELECT id FROM people WHERE display_name = 'Ended Member')`).run();
+    });
+    try {
+      for (const [campus, seen] of [['hill', names.slice(0, 4)], ['all', names], ['main', ['Foreign Donor']]] as const) {
+        const headers = await as(campus);
+        const html = await (await get('/admin/giving', headers)).text();
+        const ledger = html.slice(html.indexOf('<tbody'), html.indexOf('</tbody>'));
+        expect([campus, names.filter((name) => ledger.includes(name))]).toEqual([campus, seen]);
+        expect(ledger).not.toMatch(/@donor\.example\.com|\/admin\/people/);
+        const csv = await (await get('/admin/giving/export.csv', headers)).text();
+        expect([campus, names.filter((name) => csv.includes(name))]).toEqual([campus, seen]);
+        const failures = await (await get('/admin/giving/statements', headers)).text();
+        expect([campus, names.filter((name) => failures.includes(`>${name}<`))]).toEqual([campus, seen]);
+        // The file also has the address, as before only of people of the campus.
+        expect([campus, csv.includes(mail('Main Donor')), csv.includes(mail('Ended Member'))]).toEqual([campus, campus === 'all', campus === 'all']);
+      }
+    } finally {
+      await withDb(async (db) => {
+        await db.prepare(`DELETE FROM giving_statement_outbox WHERE batch_id = 'names'`).run();
+        await db.prepare(`DELETE FROM gifts WHERE person_id IN (SELECT id FROM people WHERE email LIKE '%@donor.example.com')`).run();
+        await db.prepare(`DELETE FROM campus_memberships WHERE person_id IN (SELECT id FROM people WHERE email LIKE '%@donor.example.com')`).run();
+        await db.prepare(`DELETE FROM people WHERE email LIKE '%@donor.example.com'`).run();
+      });
+    }
+  });
+
   it('a church with one campus sees no question, no extra section, and records as before', async () => {
     await withDb(async (db) => {
       await db.prepare('DELETE FROM gifts').run();
