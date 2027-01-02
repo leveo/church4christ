@@ -1489,9 +1489,8 @@ same campus, the code signs the person in. A deactivated account, or one that be
 
 **People who got the review message before.** Tell them to sign up again with the same address. They are let in if no profile,
 household or Planning Center record has the address. Their old request stays in the database and needs no action.
-People whom staff added or imported still cannot sign in with that address; see
-[Imported people and sign-in](features/people-households.md#imported-people-and-sign-in).
-An address from a visitor card cannot be used for a sign-up yet, and staff cannot change that today.
+People whom staff added or imported, and people with a visitor card, cannot sign up with that address in 1.9.3. From 1.9.4 on, a super administrator
+decides about them under [Sign-ups to check](#sign-ups-to-check).
 
 **The name and email index.** This release improves index maintenance. Nothing has to be done: the next sign-up brings the
 index up to date. If more than about 1,000 people are waiting, some
@@ -1549,7 +1548,59 @@ This part needs no database migration and no new setting.
   installed again; a request ends after seven days. 1.9.2 applies other rules to the waiting period and its notices,
   so give no approval there. Requests that 1.9.3 marked as expired stay expired.
 
-## Unreleased changes after 1.9.3
+## Upgrading 1.9.3 to 1.9.4
+
+**Every church should update soon.** Sign-in, sign-up and registration for free events work for more people, and this version has
+stronger safeguards for emailed codes, sign-in, account recovery and permissions.
+
+Version 1.9.4 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
+the minimum. **The migration and the deployment belong together:** plan a quiet time without a children's program in which nobody edits
+the site, and do steps 4 to 6 without a break.
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+2. **Get the 1.9.4 source** and run `npm ci`, then `npm run build`. If the build fails, solve that first: the live site has not changed yet.
+3. **Check the target.** Make sure that the commands will reach the right database, as in
+   [section 4](#4-apply-the-reviewed-production-upgrade).
+4. **Ask everybody to save their work and to stop editing** content, settings and the menu until you say that the upgrade is done. See
+   [why](#portuguese-becomes-two-languages).
+5. **Apply the migration.** It applies every file your database does not have yet, in the right order:
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0061_pt_br_locale.sql`. Check that the command lists it:
+     the setup doctor does not notice a missing migration on D1.
+   - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
+     `0055_pt_br_locale.sql`.
+6. **Deploy right after it** with `npm run deploy`.
+7. **Reload** every open admin page, and only then edit again. Run `npm run doctor -- --strict`. The strict check also ends with
+   an error code when only manual checks are left. The update is fine if it lists no errors and no warnings.
+8. **Try it:** sign out, ask for a sign-in link and use it.
+9. **Only if you use Portuguese:** check the [language settings, menu and pages](#portuguese-becomes-two-languages).
+10. **Decide about waiting sign-ups** under [**People → Sign-ups to check**](#sign-ups-to-check), as a super administrator. To decide, you
+    confirm your own email address with a code, so check first that the site can send email. Look there regularly
+    from now on: the site does not tell staff about a new one.
+11. **Look at what your church uses:** [Registration](#guest-registrations-with-a-known-address) with
+    [My events](#registrations-under-my-events), [Newcomers](#newcomer-cards), [serving teams](#serving-teams), and the
+    [prayers of the member portal](#new-groups-and-prayers).
+12. **Only with several campuses:** run the queries for earlier records. They only read, and the notes beside them say what to do with a result:
+    - [registrations of guests](#guest-registrations-with-a-known-address),
+    - [statuses and fields of newcomer cards](#newcomer-cards),
+    - [serving teams and dates](#serving-teams), which has several steps,
+    - [prayers and event admins](#new-groups-and-prayers). No query can find a group that was meant for another campus; look through the list.
+
+    Then read [Links in emails](features/multi-campus.md#request-resolution) and decide whether to keep the default.
+
+**Going back to 1.9.3.** Deploy the 1.9.3 code and leave the migration in place. Before you do:
+
+- **Portuguese:** the older code runs without it, and **pages made with the page builder that have a Portuguese text are empty in every
+  language**. Read [Going back](#portuguese-becomes-two-languages) at the end of that section first. Churches that never offered
+  Portuguese, and have no Portuguese texts, people or newcomer cards, are not affected.
+- **Sign-ups to check:** put addresses back first if you want to undo such a decision, see [that section](#sign-ups-to-check).
+- **Backups:** the backup and restore commands of 1.9.3 refuse a database with the new migration. Keep a 1.9.4 checkout, and use it for
+  manual backups and for restores.
+- **Several campuses:** the older code again stores new groups and prayers made under **All campuses**, and registrations of guests who confirm
+  a code, in the main campus. Run the queries again after you return to 1.9.4.
+
+Records that you corrected stay corrected.
+
+From a version older than 1.9.3, also read the section for each version after yours.
 
 ### Portuguese becomes two languages
 
@@ -1718,7 +1769,7 @@ Cards that already use it keep it. The campus number itself no longer has any ef
 **Who should check.** Churches that use the volunteer module. There is no database migration and no new setting.
 
 **What changes.** Team leaders add, invite and approve active adults of the team's campus. Young helpers under 18 are added, invited
-and approved by staff with the Serve grant or a super administrator, after a confirmation. People who are already in a team stay in it.
+and approved by staff with the **Volunteer ministry** permission (the Serve grant) or a super administrator, after a confirmation. People who are already in a team stay in it.
 See [who can be added](features/volunteer-serve.md#how-your-team-uses-it).
 
 Only active members of the team who belong to its campus can be assigned to a date, whoever assigns them. Dates that people already

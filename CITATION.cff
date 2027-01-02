@@ -4,7 +4,7 @@ type: software
 title: "Church4Christ: open-source church management software and church website"
 abstract: >-
   Open-source church management software (ChMS) and church CMS with a multilingual
-  church website in 12 interface languages. A self-hosted, modular Planning Center alternative
+  church website in 13 interface languages. A self-hosted, modular Planning Center alternative
   built on Astro and Cloudflare Workers.
 authors:
   - name: "Church4Christ contributors"
@@ -12,7 +12,7 @@ authors:
 repository-code: "https://github.com/EquipWorks/church4christ"
 url: "https://church4christ.org"
 license: GPL-3.0-only
-version: 1.9.3
+version: 1.9.4
 date-released: "2027-01-01"
 keywords:
   - church management software
