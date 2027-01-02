@@ -46,10 +46,9 @@ in the upgrade notes. Read [the upgrade notes](docs/upgrade.md#upgrading-193-to-
   profile, now show each language's own name. A native speaker reviewed the Brazilian glossary and parts of the interface (#146). Operator impact: apply D1 migration `0061_pt_br_locale.sql` or Supabase migration
   `0055_pt_br_locale.sql`, **deploy right after it**, and do not edit content in between. In import files `pt` now means European
   Portuguese. See the [upgrade notes](docs/upgrade.md#portuguese-becomes-two-languages).
-- **Limits on sign-in emails and codes count for the whole church.** An address gets up to three of these emails within 15 minutes, and up to two
-  of them can be codes for a sign-up, a recovery or a guest. Wrong codes have a daily limit of 20 for an address and 100 for a
-  network address. When it is reached, codes work again the next day (UTC), and the page says to use a sign-in link or to try again in 24 hours; sign-in links keep
-  working. Only the newest sign-in link works. The new text was translated with AI help in the languages other than English and Chinese. Operator impact: no database migration and no setting.
+- **Limits for sign-in emails and codes.** An address gets up to three of these emails within 15 minutes, and up to two
+  of them can be codes for a sign-up, a recovery or a guest. After too many wrong codes, codes
+  stop working until the next day (UTC); the page says so, and sign-in links keep working. Only the newest sign-in link works. The new text was translated with AI help in the languages other than English and Chinese. Operator impact: no database migration and no setting.
   Campuses that share one internet connection share its 20 requests within 15 minutes. See
   [fraud safeguards](docs/features/member-identity.md#fraud-safeguards).
 - **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
@@ -67,8 +66,7 @@ in the upgrade notes. Read [the upgrade notes](docs/upgrade.md#upgrading-193-to-
   way, but none was sent when the browser had no campus of the person selected. This happened on a first visit to members of
   another campus than the default one, and to super administrators who had selected a campus without being a member there. The email is now sent, and its link opens the selected
   campus if the person has access, and otherwise one of their own. The next pages stay in the campus of the link when the browser remembers
-  none. Sign-in, sign-up and account recovery work in the same way for every address and give the same answers. An account recovery asked for in
-  another campus is linked to the account, sign-up and recovery also work while All campuses is selected, and super administrators can confirm or
+  none. Sign-up and account recovery work in every campus, also while All campuses is selected, and super administrators can confirm or
   change their own address there or in a campus without a membership. Signing out ends the sessions on every device.
   Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
 - **Guests can register for a free event with an address that the church already has.** When staff had added or imported the

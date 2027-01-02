@@ -1555,14 +1555,14 @@ stronger safeguards for emailed codes, sign-in, account recovery and permissions
 
 Version 1.9.4 adds one migration on each backend and no binding, secret, or cron trigger. Node.js 26.14.0 remains
 the minimum. **The migration and the deployment belong together:** plan a quiet time without a children's program in which nobody edits
-the site, and do steps 4 to 6 without a break.
+the site, and do steps 3 to 6 without a break.
 
-1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
-2. **Get the 1.9.4 source** and run `npm ci`, then `npm run build`. If the build fails, solve that first: the live site has not changed yet.
-3. **Check the target.** Make sure that the commands will reach the right database, as in
+1. **Get the 1.9.4 source** and run `npm ci`, then `npm run build`. If the build fails, solve that first: the live site has not changed yet.
+2. **Check the target.** Make sure that the commands will reach the right database, as in
    [section 4](#4-apply-the-reviewed-production-upgrade).
-4. **Ask everybody to save their work and to stop editing** content, settings and the menu until you say that the upgrade is done. See
+3. **Ask everybody to save their work and to stop editing** content, settings and the menu until you say that the upgrade is done. See
    [why](#portuguese-becomes-two-languages).
+4. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
 5. **Apply the migration.** It applies every file your database does not have yet, in the right order:
    - Cloudflare D1: `npm run db:migrate:remote` applies `0061_pt_br_locale.sql`. Check that the command lists it:
      the setup doctor does not notice a missing migration on D1.
@@ -1571,7 +1571,7 @@ the site, and do steps 4 to 6 without a break.
 6. **Deploy right after it** with `npm run deploy`.
 7. **Reload** every open admin page, and only then edit again. Run `npm run doctor -- --strict`. The strict check also ends with
    an error code when only manual checks are left. The update is fine if it lists no errors and no warnings.
-8. **Try it:** sign out, ask for a sign-in link and use it.
+8. **Try it:** open a private window, ask for a sign-in link and use it. Stay signed in in your usual window until this works.
 9. **Only if you use Portuguese:** check the [language settings, menu and pages](#portuguese-becomes-two-languages).
 10. **Decide about waiting sign-ups** under [**People → Sign-ups to check**](#sign-ups-to-check), as a super administrator. To decide, you
     confirm your own email address with a code, so check first that the site can send email. Look there regularly
@@ -1614,7 +1614,7 @@ AI-assisted first version that no native speaker has checked yet.
 
 **What to do.**
 
-1. Back up. Apply the migration with the normal step: D1 `migrations/0061_pt_br_locale.sql`
+1. Ask everybody to stop editing, then back up. Apply the migration with the normal step: D1 `migrations/0061_pt_br_locale.sql`
    (`npm run db:migrate:remote`), or Supabase `migrations-supabase/0055_pt_br_locale.sql`
    (`npm run db:migrate:supabase`). There is no new setting, binding, secret, or cron trigger.
 2. **Deploy right after the migration.** Until then the older code does not know `pt-BR`: it hides Portuguese, sends `/pt/`
@@ -1662,11 +1662,12 @@ already runs: they only record the first setup. If you saved onboarding answers 
 `npm run onboard` again and choose the Portuguese you want.
 
 **Going back.** The older code does not know `pt-BR`. It runs on the migrated database without Portuguese, and **shows page-builder
-pages with a Portuguese text empty, in every language**; a menu with Portuguese labels is replaced by the standard one. The list of
-newcomers and the people export do not open while they hold a Portuguese record. **Do not edit announcements, events, pages, the menu or
+pages with a Portuguese text empty, in every language**; menu links with a Portuguese label disappear in every
+language. Do not save the menu there, or these links are lost for good. The list of newcomers and the people export do not open while they hold a Portuguese record. **Do not edit announcements, events, pages, the menu or
 settings there: saving one deletes its Portuguese text, or turns Portuguese off.** A person whose profile is saved there loses a Portuguese
 language choice. Everything that nobody saved comes back when you deploy the new version again. To run the older version with
-Portuguese, or for more than a short time, restore the backup from before the migration.
+Portuguese, or for more than a short time, restore the backup from before the migration. Links with `/pt-BR/` in emails that 1.9.4 sent
+do not open in 1.9.3. A restored backup does not have anything that was saved after it, see [section 5](#5-recovery-boundaries).
 
 ### Sign-ups to check
 
@@ -1730,12 +1731,12 @@ ORDER BY r.event_id, r.id;
 ```
 
 If it returns nothing, you are done. Otherwise a super administrator sees these people with **All campuses** selected and can tell
-the staff of that campus. The upgrade does not change them. They still count for the limits of the event and its ticket types when a guest
-registers. The staff of that campus do not see them until they are corrected, so its list can show free places although the event is full.
+the staff of that campus. The upgrade does not change them, and this version has no statement that moves them. They still count for the limits of the event and its ticket types when a guest
+registers. The staff of that campus do not see them, so its list can show free places although the event is full.
 
 As long as an event has such earlier registrations and a waitlist, a cancellation can move up the next person of one campus only,
-and may go over the limit of the event or of a ticket type. This was so before. Until the registrations are corrected, a super
-administrator should check the waitlist of such an event with **All campuses** selected.
+and may go over the limit of the event or of a ticket type. This was so before. Until the event is over, a super
+administrator checks its waitlist with **All campuses** selected.
 
 ### Newcomer cards
 
@@ -1857,7 +1858,7 @@ WHERE tm.campus_id <> st.campus_id
 ORDER BY 1, 2, 3, 4, 5;
 ```
 
-**There is nothing to do only if both queries return no rows.** A single member outside the campus can also be somebody who moved
+**If both queries return no rows, skip the corrections and run only the two queries at the end of this section.** A single member outside the campus can also be somebody who moved
 away: remove them on the page of the team, or add them to the campus. But if most members of a team are listed, or the team itself is,
 then the ministry or the team was stored in the wrong campus. And if the second query lists `team of another campus`, compare the team
 and the service type: either of them can be the wrong one. Whenever a ministry, a team or a service type was stored in the wrong
