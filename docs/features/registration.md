@@ -657,7 +657,7 @@ event's seats.
 Registration also stores which people are **event admins**, and which groups are linked to an
 event. The Member Portal uses these for event prayers and "My events". These tables are
 available on D1 too, once Registration is enabled. A person who is an event admin cannot be
-merged away into another person in the identity merge tool. The tool reports it as a conflict.
+merged away into another person in the identity merge tool. Two profiles [cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet) in any case.
 
 Event admins are separate from the roles in **Access to this event**. An event admin approves
 prayer requests for the event. It does not open the event's roster or check-in desk. With several campuses, an event
@@ -740,7 +740,7 @@ Stripe still does not answer two days after the sign-up, you can cancel: the pay
 has said that a bank payment was sent, the site waits for its result. A
 single person cannot be removed from a group while its payment is open.
 A restricted Stripe key needs the permission to read PaymentIntents (see
-[Supabase setup](../supabase-setup.md#7d-restricted-key-permissions-rk_live_)); without it, a registration that waits for its payment cannot be cancelled.
+[Supabase setup](../supabase-setup.md#7d-restricted-key-permissions-rk_live_)); without it, a registration with a bank payment that is on its way or has failed cannot be cancelled.
 
 A payment can still arrive after the cancellation. It is always recorded:
 

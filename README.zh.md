@@ -187,7 +187,7 @@ Planning Center 及上文提到的其他产品名称均为其各自所有者的�
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[祷告墙](docs/features/prayer-wall.md)** | 接收祷告事项，并在简单的看板上私下跟进处理。 |
 | [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[服事排班](docs/features/volunteer-serve.md)** | 一眼看完整个月的服事安排；义工通过邮件确认，无需登录。 |
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[会友与家庭](docs/features/people-households.md)** | 个人档案和家庭，加上规范的仅创建式 CSV 导出，以及可重复使用的来源栏位映射，方便迁移。 |
-| [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[会友身份安全](docs/features/member-identity.md)** | 在奉献、活动报名、小组、团队、新朋友和导入之间进行有凭证绑定的身份识别；不确定的重复记录会交由审核，而不是仅凭姓名合并，并配有一次性验证码（OTP）绑定的批准流程和受保护的 24 小时回滚。 |
+| [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[会友身份安全](docs/features/member-identity.md)** | 在奉献、活动报名、小组、团队、新朋友和导入之间进行有凭证绑定的身份识别；不确定的重复记录会交由审核，而不是仅凭姓名合并，并配有一次性验证码（OTP）绑定的批准流程和受保护的 24 小时回滚。目前还不能合并两份个人档案。 |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[小组](docs/features/groups.md)** | 小组含公开名录、成员清单、加入申请、活动，以及每人通过邮件链接记录的出席。 |
 | [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[儿童报到](docs/features/children-checkin.md)** | 适合触控的签到台，家长在这里为孩子报到，并附有每周出席图表。教会可以选择用接送码登记接送，或**仅登记签到**。 |
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[崇拜出席](docs/features/service-attendance.md)** | 记录成人汇总人数，由报到记录推算可选的儿童人数，更正历史记录，并下载不含身份信息的 CSV 报表。 |

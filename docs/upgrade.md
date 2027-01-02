@@ -1027,8 +1027,8 @@ If it returns a row, you installed or updated from `main` in those days:
     you choose the accounts again, and that list also includes the payments you entered by hand; do not send those.
   - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
   - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
-- **Two people records [cannot be merged](features/member-identity.md#merging-two-profiles-does-not-work-yet).** For records with
-  expenses there is a check of its own. It happens when the record to be merged away has expense
+- **Two people records [cannot be merged](features/member-identity.md#merging-two-profiles-does-not-work-yet).** A merge
+  is also refused when the record to be merged away has expense
   requests, is an approver, or has approvals waiting, because its expenses would stay behind. The page shows only a
   general message: that the operation was not created or, for a merge that was started or approved before the update,
   that nothing changed. To see whether expenses are the reason, run this query, which
@@ -2149,7 +2149,8 @@ version, read the section of each version after yours first; its rules still hol
 2. **Check the target.** Make sure that the commands will reach the right database, as in
    [section 4](#4-apply-the-reviewed-production-upgrade).
 3. **Only if you take payments with a restricted Stripe key:** check that it may read **PaymentIntents**, as listed in
-   [Supabase setup](supabase-setup.md#7d-restricted-key-permissions-rk_live_). Otherwise a registration that waits for its payment cannot be cancelled.
+   [Supabase setup](supabase-setup.md#7d-restricted-key-permissions-rk_live_). Otherwise a registration with a bank
+   payment that is on its way or has failed cannot be cancelled, and some messages from Stripe about refunds and disputes cannot be processed.
 4. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
 5. **Apply the migration.** It applies every file your database does not have yet, in the right order:
    - Cloudflare D1: `npm run db:migrate:remote` applies `0062_signin_invitations.sql`. Check that the command lists it:
@@ -2160,13 +2161,17 @@ version, read the section of each version after yours first; its rules still hol
    left. The update is fine if it lists no errors and no warnings.
 7. **Only with several campuses and Registration:** correct the [event forms](#event-forms-stored-under-another-campus) **before anybody edits an event
    form with All campuses selected**. Then correct the [registrations](#registrations-stored-under-another-campus).
+   Put the statements in a file and run it with the commands under "How to run the statements" in [Serving teams](#serving-teams). On D1, do not write
+   `BEGIN` or `COMMIT`. On PostgreSQL, write them as these sections say, and leave out `--single-transaction`.
 8. **Try it:** open a private window, ask for a sign-in link and use it. Then send an [invitation](#invitations-to-sign-in) to somebody who cannot sign in yet.
 9. **Only if you take payments for events:** look once through [registrations that were cancelled while somebody
    paid](#payments-for-events-and-gifts).
 
 **Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
 work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore
-commands of 1.9.4 refuse a database with the new migration, so keep a checkout of 1.9.5 for them.
+commands of 1.9.4 refuse a database with the new migration, so keep a checkout of 1.9.5 for them. The older code again stores registrations and event forms that are
+added with **All campuses** selected under the main campus, and does not record a payment that arrives after a cancellation on the registration. It does not show the list
+**Paid, but no place**, so write that list down first. After you return to 1.9.5, run the queries of the sections below again.
 
 The sections about payments, registrations and event forms concern churches that use Registration or Giving. Without payments on the site and with one
 campus there is nothing to do for them.
@@ -2297,9 +2302,12 @@ higher than the number of people in the list, and a guest who got an account doe
 
 **Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
 registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
-of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place, payment or link. It sends no email,
+of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place or payment. It sends no email,
 and running it again changes nothing. The registrations themselves come last, so the list stays as it is until everything that belongs to them is corrected.
 **If the correction stops before its end, run all of it again.**
+
+**Private links and QR codes in earlier emails of these registrations stop working.** Plan to use **Resend confirmation** for them afterwards, above all before an event
+that is close.
 
 On PostgreSQL, start with these lines. They open a transaction, so that either everything is corrected or nothing, and correct what belongs to paid registrations:
 
