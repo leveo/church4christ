@@ -2,14 +2,17 @@
 import { env } from 'cloudflare:workers';
 import Admin from '../../../../../layouts/Admin.astro';
 import IdentityWorkspace from '../../../../../components/admin/care/IdentityWorkspace.astro';
+import StepUpNotice from '../../../../../components/admin/StepUpNotice.astro';
 import { badge, badgeInactive, btn, btnDanger, btnSecondary, card, noticeErr, noticeOk } from '../../../../../lib/adminUi';
 import { formatDate, utcToDatetimeLocal } from '../../../../../lib/dates';
+import { getEffectiveCampusModules } from '../../../../../lib/campusDb';
+import { getEnabledModules } from '../../../../../lib/modules';
 import type { EmailEnv } from '../../../../../lib/email';
 import { badForm, readFormData } from '../../../../../lib/http';
 import { loadDict, t } from '../../../../../lib/i18n';
 import { sendIdentitySignupDecision } from '../../../../../lib/identityNotify';
 import { userLocale } from '../../../../../lib/localeSettings';
-import { localePath, type Locale } from '../../../../../lib/locales';
+import { type Locale } from '../../../../../lib/locales';
 import { hasRecentStepUp } from '../../../../../lib/sessionAssurance';
 import {
   decideSignupReview, getSignupReview, putBackSignupAddress, SIGNUP_REVIEW_DECISIONS,
@@ -45,6 +48,7 @@ if (Astro.request.method === 'POST') {
         await loadDict(locale);
         outcome = await sendIdentitySignupDecision(env as unknown as EmailEnv, db, {
           to: result.to, locale, notice: result.notice, campusSlug: result.campusSlug,
+          modules: result.campusOpen ? await getEffectiveCampusModules(db, result.campusId, await getEnabledModules(db, Astro.locals.dbBackend)) : new Set<string>(),
         }) ? 'sent' : 'unsent';
       }
       return Astro.redirect(`${path(caseId)}?result=${outcome}`, 303);
@@ -61,11 +65,6 @@ if (review.caseId !== caseId && Astro.request.method === 'GET') return Astro.red
 const outcome = review.state === 'open' ? null : Astro.url.searchParams.get('result');
 const confirmed = hasRecentStepUp(Astro.locals.assurance);
 const decides = review.state === 'open' || review.putBack?.blocks.length === 0;
-// The code goes through a campus that the administrator belongs to, also when All campuses is selected.
-const own = decides && !confirmed ? await db.prepare(`SELECT c.slug FROM campus_memberships m JOIN campuses c ON c.id=m.campus_id
-  WHERE m.person_id=?1 AND m.active=1 AND c.active=1 ORDER BY CASE WHEN c.id=CAST(?2 AS INTEGER) THEN 0 ELSE 1 END,c.is_default DESC,c.id LIMIT 1`)
-  .bind(user.id, campusId).first<string>('slug') : null;
-const reauth = own ? `${localePath(lang, '/reauth')}?campus=${encodeURIComponent(own)}` : null;
 
 const say = (key: string, values?: Record<string, string | number>) => t(lang, `admin.signupReview.${key}`, values);
 /** Reasons name the menu entries that staff look for. */
@@ -156,10 +155,7 @@ const link = 'font-semibold text-primary hover:underline';
   )}
 
   {decides && !confirmed && (
-    <div class={`mt-6 ${card}`} role="note">
-      <p>{say('stepUp')}</p>
-      {reauth && <p class="mt-4"><a class={btn} href={reauth} target="_blank" rel="noopener">{say('stepUpLink')}</a></p>}
-    </div>
+    <StepUpNotice lang={lang} text={say('stepUp')} />
   )}
 
   {review.state === 'open' && (

@@ -668,8 +668,25 @@ audit. Existing accounts retain their contact ownership: `--promote-existing-adm
 changes privileges, but does not verify an email, transfer ownership, or restore revoked
 ownership. An existing administrator without an eligible identity must complete the
 [trusted identity review or recovery workflow](features/member-identity.md) before setup
-can finish. A changed setup plan or deleted checkpoint does not authorize a new identity
-grant. Do not insert an admin or verified owner with ad-hoc SQL.
+can finish. Do not insert an admin or verified owner with ad-hoc SQL.
+
+**Running setup again with another administrator address.** The plan then shows the old and the new address, for a local
+and for a deployed site. What happens depends on the new address:
+
+- **Nobody has it under People:** setup creates another super administrator with this address as confirmed. The earlier
+  administrator stays one.
+- **It is already under People:** setup never confirms the address of an existing profile. It stops if that profile is not an
+  administrator who can sign in.
+
+`--promote-existing-admin` makes somebody who can sign in already a super administrator. Setup checks first whether the person can
+sign in with this address in their home campus. If not, it stops and changes nothing for this person:
+[send an invitation](features/people-households.md#invite-somebody-to-sign-in) first, and run setup again after the person has
+confirmed. Up to 1.9.4, setup gave the rights before this check. A profile that got them that way keeps them: remove the role
+before you send the invitation.
+
+Setup does not ask the person for a confirmation, so check the address twice. Whoever runs it has full access to the
+database anyway. To let somebody else sign in, use the normal way: add the person under **People** and
+[send an invitation](features/people-households.md#invite-somebody-to-sign-in).
 
 Use the email you supplied to setup. Open `https://church.yunfei-song.com/en/signin`, enter
 that email, and request a link.

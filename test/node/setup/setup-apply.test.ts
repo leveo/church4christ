@@ -158,8 +158,8 @@ describe('setup apply coordinator', () => {
 
   it('turns administrator bootstrap classifications into explicit recovery actions', async () => {
     const outcome = (status: string) => ({
-      prepare() {
-        return { bind() { return this; }, async first() { return { id: 1, role: status === 'already-admin' ? 'admin' : 'member', active: status === 'inactive' ? 0 : 1, deleted_at: status === 'reactivation-required' ? '2026-01-01' : null }; }, async run() { return { meta: { changes: 1 } }; } };
+      prepare(sql: string) {
+        return { bind() { return this; }, async first() { return status === 'sign-in-required' && sql.startsWith('SELECT id FROM') ? null : { id: 1, role: status === 'already-admin' ? 'admin' : 'member', active: status === 'inactive' ? 0 : 1, deleted_at: status === 'reactivation-required' ? '2026-01-01' : null }; }, async run() { return { meta: { changes: 1 } }; } };
       },
     });
     const verify = { migrate: async () => true, seed: async () => true, 'initialize-modules': async () => true, 'bootstrap-admin': async () => true };
@@ -182,6 +182,9 @@ describe('setup apply coordinator', () => {
     })).rejects.toMatchObject({
       rerunCommand: "npm run --silent setup -- --church-name '--promote-existing-admin' --promote-existing-admin --yes",
     });
+    const unconfirmed = createD1Steps({ runner: { run: vi.fn() }, wranglerBin: 'wrangler', configPath: 'wrangler.jsonc', mode: 'local', db: outcome('sign-in-required'), moduleKeys: [], promoteExistingAdmin: true, verify });
+    await expect(unconfirmed['bootstrap-admin'].apply({ plan })).rejects.toThrow(/member@example\.test.*nothing was changed.*invitation.*home campus/i);
+    await expect(unconfirmed['bootstrap-admin'].apply({ plan })).rejects.not.toHaveProperty('setupRecoveryFlag');
     const inactive = createD1Steps({ runner: { run: vi.fn() }, wranglerBin: 'wrangler', configPath: 'wrangler.jsonc', mode: 'local', db: outcome('inactive'), moduleKeys: [], verify });
     await expect(inactive['bootstrap-admin'].apply({ plan })).rejects.toThrow(/reactivate.*member@example\.test.*rerun/i);
     const deleted = createD1Steps({ runner: { run: vi.fn() }, wranglerBin: 'wrangler', configPath: 'wrangler.jsonc', mode: 'local', db: outcome('reactivation-required'), moduleKeys: [], verify });

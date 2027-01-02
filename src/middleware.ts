@@ -47,7 +47,7 @@ import {
 import { applyCampusContextToUser } from './lib/campusAuth';
 import { scopeDatabase } from './lib/campusScope';
 import { getCampusLinkRule, refusedCampus } from './lib/campusLinkRule';
-import { isCampusExit, signedOutCampus, withCampus } from './lib/linkCampus';
+import { isCampusExit, isInvitationLink, signedOutCampus, withCampus } from './lib/linkCampus';
 import { createSiteShellReader } from './lib/siteShell';
 import {
   carryPageCampus,
@@ -415,6 +415,11 @@ const handleRequest = (async (context, next) => {
         context.locals.assurance = null;
       }
     }
+    if (!campusContext && isInvitationLink(rest)) {
+      campusContext = await resolveCampusContext(db, null, null);
+      person = null;
+      context.locals.assurance = null;
+    }
     // Nobody may be held by a remembered campus that is refused: signing out and choosing another
     // campus work without it, and signing out also for a person who belongs to no open campus.
     if (!campusContext && isCampusExit(pathname, context.request.method)) {
@@ -606,7 +611,7 @@ const handleRequest = (async (context, next) => {
       // Bearer-token URLs and the Team OTP continuation must never be cached or
       // sent in a referrer. This runs after the baseline helper because its
       // general policy is intentionally less strict for ordinary public pages.
-      if (/^\/auth\/[^/]+\/?$/u.test(pathname) || /^\/recovery-veto\/[^/]+\/?$/u.test(rest) || rest === '/serve/apply') {
+      if (/^\/auth\/(?:invite\/)?[^/]+\/?$/u.test(pathname) || /^\/recovery-veto\/[^/]+\/?$/u.test(rest) || rest === '/serve/apply') {
         res.headers.set('cache-control', 'no-store');
         // Only the site's own address is sent, never the token in the path. Not
         // no-referrer: browsers then post the page's own form with `Origin: null`,

@@ -1,7 +1,9 @@
 import type { AppDb } from './appDb';
 import { escapeHtml, sendEmail, type EmailEnv } from './email';
-import { t } from './i18n';
+import { plainText, t } from './i18n';
 import type { Locale } from './locales';
+import { INVITATION_DAYS } from './identityAuth';
+import { getSiteIdentity } from './settings';
 
 type OtpDelivery = Readonly<{ to: string; publicId: string; code: string; expiresAt: string }>;
 type LinkDelivery = Readonly<{ to: string; publicId: string; token: string; expiresAt: string }>;
@@ -44,19 +46,53 @@ export async function sendIdentitySigninLink(
   });
 }
 
+/** An invitation to sign in, from the profile (lib/signinInvitation.ts). It does not say who sent it or what the profile holds. */
+export async function sendIdentityInvitation(
+  env: EmailEnv,
+  db: AppDb,
+  delivery: Readonly<{ to: string; publicId: string; token: string }>,
+  locale: Locale,
+  campusSlug: string,
+): Promise<boolean> {
+  const origin = env.APP_ORIGIN?.replace(/\/$/u, '') ?? '';
+  const link = `${origin}/auth/invite/${delivery.publicId}.${delivery.token}?campus=${encodeURIComponent(campusSlug)}`;
+  // Nobody asked for this email, so it names the church.
+  const site = (await getSiteIdentity(db, locale)).name || t(locale, 'site.name');
+  const subject = plainText(locale, 'identity.email.invitation.subject', { site });
+  const body = plainText(locale, 'identity.email.invitation.body', { site, days: INVITATION_DAYS });
+  return sendEmail(env, db, {
+    to: delivery.to,
+    kind: 'identityInvitation',
+    subject,
+    text: `${body}\n\n${link}\n`,
+    html: `<p>${escapeHtml(body)}</p><p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`,
+  });
+}
+
+/**
+ * Where somebody can start again after "Close and ask to sign up again": the sign-up page belongs to Groups, the
+ * application to serve to Serving. Without both the person has to ask the church.
+ */
+export const signupAgainWay = (modules: ReadonlySet<string>) =>
+  modules.has('groups') ? 'signup' as const : modules.has('serve') ? 'apply' as const : 'contact' as const;
+
 /** What staff decided about a sign-up that had to be checked (lib/signupReview.ts). It never says why or names a profile. */
 export async function sendIdentitySignupDecision(
   env: EmailEnv,
   db: AppDb,
-  input: Readonly<{ to: string; locale: Locale; notice: 'ready' | 'declined' | 'again'; campusSlug: string }>,
+  input: Readonly<{ to: string; locale: Locale; notice: 'ready' | 'declined' | 'again'; campusSlug: string;
+    /** The modules of that campus, for `again`. None for a closed campus: no link opens there. */
+    modules: ReadonlySet<string> }>,
 ): Promise<boolean> {
   const { locale, notice } = input;
-  const key = { ready: 'signupReady', declined: 'signupDeclined', again: 'signupAgain' }[notice];
+  const way = { ready: 'signin' as const, declined: null, again: signupAgainWay(input.modules) }[notice];
+  const key = notice === 'again' ? { signup: 'signupAgain', apply: 'applyAgain', contact: 'askAgain' }[signupAgainWay(input.modules)]
+    : { ready: 'signupReady', declined: 'signupDeclined' }[notice];
   const subject = t(locale, `identity.email.${key}.subject`, { site: t(locale, 'site.name') });
   const body = t(locale, `identity.email.${key}.body`);
   const origin = env.APP_ORIGIN?.replace(/\/$/u, '') ?? '';
-  const link = notice === 'declined' ? null
-    : `${origin}/${locale}/${notice === 'ready' ? 'signin' : 'signup'}?campus=${encodeURIComponent(input.campusSlug)}`;
+  const link = way === null || way === 'contact' ? null
+    : `${origin}/${locale}/${way === 'apply' ? 'serve/apply' : way}?campus=${encodeURIComponent(input.campusSlug)}`;
   return sendEmail(env, db, {
     to: input.to,
     kind: 'identitySignupDecision',

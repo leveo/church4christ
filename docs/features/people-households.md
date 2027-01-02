@@ -190,6 +190,67 @@ add under **People**. The profile holds an email address that nobody has confirm
 
 Do not delete the imported profile to free its address: a deleted profile keeps it.
 
+- **The church can invite the person** from the profile, see [below](#invite-somebody-to-sign-in). That is the shortest way for
+  staff and helpers.
+
+#### Invite somebody to sign in
+
+A super administrator can let somebody from **People** sign in, whichever features are on. Nobody needs the sign-up page for it.
+
+1. Add the person under **People** with their own email address and save. Give no role yet.
+2. Open the profile. Under **Security** is **Invitation to sign in**. Like changing a role, this needs a confirmation of
+   your own email address in the last ten minutes; the page has the button for it.
+3. Read the address, tick that it belongs to this person, and choose **Send invitation to sign in**.
+4. The person opens the link in the email and presses **Confirm and sign in**. Opening the link alone changes nothing.
+5. Now give the role or the rights, in the profile or under **Campuses**.
+
+The link works once, for seven days. **Send again** makes the earlier link invalid, and **Withdraw invitation** ends it. The
+site allows as many invitations in a short time as sign-in emails, see [Fraud safeguards](member-identity.md#fraud-safeguards):
+about twelve from one browser in 15 minutes. To invite more people, wait and go on later.
+
+**Who cannot be invited.** The page gives the reason and says what to do first:
+
+- a profile with an application role above member, with admin areas or finance access, in any campus, also in a membership that has ended,
+- somebody who leads a team, group, ministry, fellowship, course or event, or has open follow-up tasks; a role that has ended does
+  not count, but the coordinator of an archived community does,
+- the default assignee of a workflow template, because it gives them new tasks. **Workflows** shows the assignee of each
+  template, for the campus and for each community: choose **Pause** there, and **Enable** after the person has confirmed. A
+  template in a closed campus, in an archived community, or in a campus without Groups counts as well, because it can be used
+  again later: open the campus or the community, or switch Groups on, and pause it,
+- a child or a person under 18,
+- a profile that is not active, has no usable address, or is in no open campus,
+- an address that several profiles use, that another account has confirmed, or that was used for an account recovery,
+- a profile or an address with an open account recovery, or with a sign-up that waits under [Sign-ups to check](#sign-ups-to-check).
+
+If the person had follow-up tasks before, the page says so. After the confirmation they see them under **My follow-up tasks**,
+with the names of the people they are about and the notes.
+
+Rights come after the confirmation because a mistyped address would otherwise give them to a stranger. All of this is
+checked again when the person presses the button: somebody who got a role in between cannot use the link until the
+role is removed.
+
+**Shared family addresses.** If the person is in a household with others, or a household uses the same address, the page names
+it. Ask the person, then confirm that they read this mailbox and may sign in with it. Everybody who reads it can then sign in as this
+person. An own address is better.
+
+**What ends an invitation.** Changing the address, switching the profile off, deleting or merging it, an account recovery, and a
+sign-up with the same address. After that only a new invitation helps. Correcting the name does not end it.
+
+**What stops the link for a while.** A role, a right or something to lead, a workflow template with this person as the default
+assignee, a birthday under 18, a household that was not confirmed when the invitation was sent, a campus that was closed or that the person left, and a sender who is no super administrator any more. The profile then says that
+the link does not work at the moment. If you undo the change within the seven days, the same link works again; to be sure that it
+does not, withdraw the invitation.
+
+A link that does not work always shows the same page and never says why.
+
+**A mistyped address.** As long as nobody has confirmed the address, **Correct the email address** replaces it. The new address must be
+free: no profile may have it or have had it. This also works for a profile without a usable address, for example with the
+placeholder after **Different person**; then the earlier address can no longer be put back. The old address stays known as one that this profile used earlier, so a sign-up with it
+still waits for a decision.
+
+**Without an email provider**, or a setting that it needs, the page says that the site cannot send invitations. If the
+provider refuses the email, the page says so, and the link is not valid. On your own computer, `npm run dev` prints the email with its link in the terminal.
+
 #### Sign-ups to check
 
 **People → Sign-ups to check** lists people who confirmed an email address that the church already knows: a profile uses it or
@@ -217,7 +278,7 @@ If the profile is switched off, or its membership ends, while the page is open, 
 | **Same person** | The person can sign in and sees everything in the profile: household, children, gifts and registrations. The confirmed address becomes the address of the profile; another address stays on it as a contact. An ended membership in the campus of the request becomes active again. This decision cannot be taken back. |
 | **Different person: new account** | The person gets a new, empty account. The profile keeps everything else but loses the address, and shows a placeholder address that no email reaches. |
 | **Decline** | No account is made. The email asks the person to use their own address or to contact the church office. |
-| **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has the link to sign up. |
+| **Close and ask to sign up again** | Offered when nothing uses the address any more. The email has a link to start again. Without Groups and Serving, or when the campus is closed, it asks the person to contact the church office. |
 | **Add the campus to the account** | Offered when the address has an account, but not in the campus where the person signed up. The account becomes an ordinary member there, without any rights, also when an earlier membership there was made inactive. Not possible while the person still leads something or has an open follow-up task there, or while the profile has rights and the campus is the main campus: remove them first. Without this decision only **Decline** is left. |
 | **Close** | Offered when the address has an account by now that works in this campus. No email is sent. |
 

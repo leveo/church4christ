@@ -87,6 +87,7 @@ export const minimumRules = { constraints: 1562, triggers: 274, policies: 0, row
 const addedRules = {
   '0052_learning_unlink.sql': { constraints: 2 },
   '0053_learning_sync_continue.sql': { constraints: 3 },
+  '0056_signin_invitations.sql': { constraints: 13, triggers: 6, row_security: 1 },
 };
 export function leastRules(history) {
   const least = { ...minimumRules };

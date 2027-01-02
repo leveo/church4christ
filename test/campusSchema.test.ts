@@ -66,6 +66,7 @@ const ALL_SCOPED_TABLES = [
   'identity_account_operations',
   'identity_account_review_cases',
   'identity_claim_operations',
+  'identity_invitations',
   'learning_activities',
   'learning_activity_events',
   'learning_canvas_cleanup_tasks',

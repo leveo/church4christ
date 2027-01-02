@@ -12,8 +12,31 @@ than published to npm.
 
 Upgrading from 1.9.4: see [Unreleased changes after 1.9.4](docs/upgrade.md#unreleased-changes-after-194).
 
+### Added
+
+- **Invite somebody to sign in from their profile.** A super administrator adds a person under **People** and sends an invitation. The
+  person opens the link, presses the button, and can sign in as an ordinary member; roles and rights come after that. It works
+  with every set of features, also without Groups. The link works once, for seven days, and can be sent again or withdrawn. A profile that
+  already has rights or leads something is refused, with the reason and what to do. So is the default assignee of a workflow template;
+  **Workflows** now shows who that is. An address that nobody has confirmed, or that cannot get any email, can be corrected on the same page. The texts were translated with AI help in the languages other than English and Chinese. Operator impact: one migration,
+  D1 `0062_signin_invitations.sql` or Supabase `0056_signin_invitations.sql`; apply it before you deploy. See the
+  [upgrade notes](docs/upgrade.md#invitations-to-sign-in) and the
+  [guide](docs/features/people-households.md#invite-somebody-to-sign-in).
+
+### Changed
+
+- **Campus roles ask for a recent confirmation.** Saving a membership under **Campuses** now needs a confirmation of the super
+  administrator's own email address in the last ten minutes, as changing a role in a profile already does. Operator impact: no setting.
+- **Setup gives rights only to somebody who can sign in.** `--promote-existing-admin` checks this first and otherwise changes nothing for the
+  person; the message names the next step. Operator impact: no migration. Rights from earlier runs stay, see the
+  [deployment guide](docs/deploy.md) and the [upgrade notes](docs/upgrade.md#invitations-to-sign-in).
+
 ### Fixed
 
+- **The email after "Close and ask to sign up again" leads to a page that exists.** Without Groups, a campus has no sign-up page. The
+  email then links to the application to serve, or asks the person to contact the church office if Serving is off as well or the campus is closed.
+- **The deployment guide describes a second setup run correctly.** Running setup again with another administrator address creates a further
+  super administrator if nobody has that address yet; it never confirms the address of an existing profile.
 - **Guests can also finish paid events and one-time gifts with an address that the church already has.** Before, the page said that the code was right
   and asked the guest to contact the church office. For a paid event the guest now pays at Stripe as usual, and the registration is stored without an
   account or a link to the known person. Operator impact: no database migration. The

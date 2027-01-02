@@ -1,0 +1,77 @@
+---
+// The invitation to sign in, in a profile without a confirmed address (lib/signinInvitation.ts). Only for super administrators.
+import { formatDate, utcToDatetimeLocal } from '../../lib/dates';
+import { btn, btnDanger, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../lib/adminUi';
+import { plainText, t } from '../../lib/i18n';
+import type { Locale } from '../../lib/locales';
+import { invitationBlockText, type SigninInvitationView } from '../../lib/signinInvitation';
+import StepUpNotice from './StepUpNotice.astro';
+
+interface Props {
+  lang: Locale; name: string; view: SigninInvitationView;
+  /** The administrator has confirmed their own address in the last ten minutes. */
+  confirmed: boolean;
+  /** The site can send emails. */
+  mail: boolean;
+  /** What a form that was just sent could not do, and what the last one did. */
+  error: string | null; result: string | null;
+}
+const { lang, name, view, confirmed, mail, error, result } = Astro.props;
+const { address, open } = view;
+const say = (key: string, values: Record<string, string> = {}) => plainText(lang, `admin.signinInvite.${key}`, { name, address: address ?? '', campuses: t(lang, 'admin.campuses.title'),
+  signups: t(lang, 'admin.signupReview.title'), tasks: t(lang, 'portal.nav.followUps'), ...values });
+const day = (utc: string) => formatDate(utcToDatetimeLocal(utc).slice(0, 10), lang);
+const done = ['sent', 'withdrawn', 'corrected'].find((value) => value === result);
+const households = view.households.map((household) => household.name).join(', ');
+const again = open !== null;
+---
+<div id="signin-invitation" class="mt-5 border-t border-border pt-5">
+  <h3 class="font-semibold">{say('title')}</h3>
+  {error && <p class={`mt-3 ${noticeErr}`} role="alert">{say(error)}</p>}
+  {!error && done && <p class={`mt-3 ${noticeOk}`} role="status">{say(`result.${done}`)}</p>}
+  {!error && result === 'not_sent' && <p class={`mt-3 ${noticeErr}`} role="alert">{say('result.not_sent')}</p>}
+  <p class="mt-2 text-sm text-ink-muted">{say('intro')}</p>
+  {!mail && <p class={`mt-3 ${noticeErr}`} role="note">{say('noEmail')}</p>}
+
+  {open && <p class="mt-3 text-sm font-semibold">{open.expired ? say('expired', { date: day(open.createdAt) })
+    : !open.works ? say('notWorking', { date: day(open.createdAt) })
+    : open.sent ? say('open', { date: day(open.createdAt), admin: open.invitedBy, until: day(open.expiresAt) }) : say('unsure')}</p>}
+
+  {view.blocks.length > 0 && <div class="mt-3 rounded-md border border-border bg-surface-sunken p-4 text-sm">
+    <p class="font-semibold">{t(lang, 'admin.signupReview.refused')}</p>
+    <ul class="mt-2 list-disc space-y-1 pl-5">{[...new Set(view.blocks.map(invitationBlockText))].map((block) => <li>{say(`block.${block}`)}</li>)}</ul>
+  </div>}
+
+  {!confirmed && (mail || open || view.correctable) && <StepUpNotice lang={lang} text={say('stepUp')} class="mt-4" />}
+
+  {confirmed && mail && view.blocks.length === 0 && <form method="post" action="#signin-invitation" class="mt-4 space-y-3">
+    <input type="hidden" name="action" value="signin_invite" />
+    <input type="hidden" name="address" value={address ?? ''} />
+    {again && !open.expired && open.works && <p class="text-sm text-ink-muted">{say('againHint')}</p>}
+    {view.earlierTasks && <p class="text-sm">{say('earlierTasks')}</p>}
+    <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required class="mt-1 shrink-0" /><span class="min-w-0 break-words">{say('confirm')}</span></label>
+    {view.households.length > 0 && <>
+      <p class="text-sm">{say('household', { household: households })}</p>
+      {view.households.map((household) => <input type="hidden" name="household_shown" value={household.id} />)}
+      <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="household" value="yes" required class="mt-1 shrink-0" /><span>{say('confirmHousehold')}</span></label>
+    </>}
+    <button type="submit" class={btn}>{say(again ? 'sendAgain' : 'send')}</button>
+  </form>}
+
+  {confirmed && open && <form method="post" action="#signin-invitation" class="mt-4">
+    <input type="hidden" name="action" value="signin_withdraw" />
+    <input type="hidden" name="invitation" value={open.id} />
+    <button type="submit" class={btnDanger}>{say('withdraw')}</button>
+  </form>}
+
+  {confirmed && view.correctable && <details class="mt-5" open={address === null}>
+    <summary class="cursor-pointer text-sm font-semibold">{say('correct')}</summary>
+    <p class="mt-2 text-sm text-ink-muted">{say('correctHelp')}</p>
+    <form method="post" action="#signin-invitation" class="mt-3 space-y-3">
+      <input type="hidden" name="action" value="address_correct" />
+      <input type="hidden" name="address" value={address ?? ''} />
+      <label class="block"><span class={lab}>{say('correctNew')}</span><input type="email" name="new_address" required maxlength="254" autocomplete="off" class={tin} /></label>
+      <button type="submit" class={btnSecondary}>{say('correctSave')}</button>
+    </form>
+  </details>}
+</div>

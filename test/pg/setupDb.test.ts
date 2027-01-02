@@ -69,10 +69,9 @@ describe.skipIf(!hasPg)('setup database operations on Postgres', () => {
     );
     await sql.unsafe("UPDATE people SET deleted_at=datetime('now') WHERE email='deleted@setup.test'");
 
-    await expect(bootstrapFirstAdmin(db, { email: 'member@setup.test', displayName: 'Member', locale: 'en' }))
-      .resolves.toEqual({ status: 'promotion-required', email: 'member@setup.test' });
-    await expect(bootstrapFirstAdmin(db, { email: 'member@setup.test', displayName: 'Member', locale: 'en', promoteExisting: true }))
-      .resolves.toEqual({ status: 'promoted', email: 'member@setup.test' });
+    // Nobody has confirmed this address, so the person cannot sign in and gets no rights either.
+    for (const promoteExisting of [false, true]) await expect(bootstrapFirstAdmin(db, { email: 'member@setup.test', displayName: 'Member', locale: 'en', promoteExisting }))
+      .resolves.toEqual({ status: 'sign-in-required', email: 'member@setup.test' });
     await expect(bootstrapFirstAdmin(db, { email: 'inactive@setup.test', displayName: 'Inactive', locale: 'en' }))
       .resolves.toEqual({ status: 'inactive', email: 'inactive@setup.test' });
     await expect(bootstrapFirstAdmin(db, { email: 'deleted@setup.test', displayName: 'Deleted', locale: 'en' }))

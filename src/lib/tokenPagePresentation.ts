@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { plainText, t } from './i18n';
 import { IDENTITY_CHALLENGE_MINUTES } from './identityAuth';
 import { pickLocaleFromHeader, type SupportedLocale } from './locales';
 
@@ -8,17 +8,18 @@ import { pickLocaleFromHeader, type SupportedLocale } from './locales';
  * in each route. Valid attendance retains the verified owner's saved language. */
 export function tokenPagePresentation(
   request: Request,
-  kind: 'auth' | 'emailChange' | 'attendance',
+  kind: 'auth' | 'invite' | 'emailChange' | 'attendance',
   state: 'confirm' | 'error',
   email = '',
   locale: SupportedLocale = pickLocaleFromHeader(request.headers.get('accept-language')),
+  site: string = t(locale, 'site.name'),
 ) {
   const prefix = kind === 'attendance' ? 'attendance.invalid'
-    : `${kind === 'auth' ? 'auth' : 'portal.emailChange'}.${state}`;
+    : `${{ auth: 'auth', invite: 'auth.invite', emailChange: 'portal.emailChange' }[kind]}.${state}`;
   return {
     locale,
     title: t(locale, `${prefix}.title`),
-    body: t(locale, `${prefix}.body`, { site: t(locale, 'site.name'), email, minutes: IDENTITY_CHALLENGE_MINUTES }),
+    body: plainText(locale, `${prefix}.body`, { site, email, minutes: IDENTITY_CHALLENGE_MINUTES }),
     action: kind === 'attendance' ? '' : t(locale, `${prefix}.${state === 'confirm' ? 'button' : 'retry'}`),
     retryHref: `/${locale}/signin`,
   };

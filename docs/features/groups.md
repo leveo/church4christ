@@ -18,8 +18,9 @@ over.
   active profiles. If it finds nobody, add the person by name only. That always works, also for a
   second group. An email that already belongs to somebody adds no member. A phone number may not be
   recognized and can create a second profile for the same person. Somebody who should sign in
-  creates an account first: signing up later with an email that was already entered here does not
-  give an account at once.
+  creates an account first, or a super administrator
+  [invites them from their profile](people-households.md#invite-somebody-to-sign-in): signing up later
+  with an email that was already entered here does not give an account at once.
 - **Routine events, on a schedule.** Weekly meeting? Every-other-week dinner? Monthly hike?
   Group admins create **routine events** with a recurrence, and the site materializes the
   calendar of upcoming occurrences automatically.
@@ -90,7 +91,7 @@ ticked, but the person is missing in that campus, an earlier version activated t
 placeholder address does not let the person sign in.
 
 *The person belongs to another campus only.* A super administrator opens **Admin → Campuses**, chooses the campus of the
-group, and saves the person under **Campus roles** with the role **Member** and **Active membership** ticked. Do this only for
+group, confirms their own email address if the page asks for it, and saves the person under **Campus roles** with the role **Member** and **Active membership** ticked. Do this only for
 somebody who is not listed there yet, because saving replaces an existing role. The person then belongs to both campuses.
 An inactive profile of another campus needs both: activate it first, then add it to the campus of the group.
 

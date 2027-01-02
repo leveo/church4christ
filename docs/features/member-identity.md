@@ -151,6 +151,9 @@ for a recovery sees the same page in every case.
 - Wrong codes also have a daily limit for the whole church: 20 for an address and 100 for the network address that asked for the codes. When one
   is reached, codes work again the next day (UTC). Until then the page says to sign in with a link from the sign-in page or to
   try again in 24 hours, the same for every address and every code. Sign-in links keep working.
+- An [invitation to sign in](people-households.md#invite-somebody-to-sign-in) is the one email with a longer validity: seven days,
+  because nobody waits for it. It counts as one of the three emails of an address. Only a hash of
+  the link is stored. The link works for a profile without any rights, and every rule is checked in the transaction that confirms it.
 - The steps of a recovery request and their answers are the same for every address.
 - A new code supersedes unconsumed challenges for the same purpose. Consumption checks purpose,
   source, Person, contact, session epoch, expiry, and HMAC binding to prevent cross-flow or
@@ -192,6 +195,7 @@ nothing is merged automatically.
 | 0036 | Restricted merge handlers, per-row sealed journals, bound approvals, atomic execution, and drift-protected 24-hour rollback |
 | 0037 | Optional read-only Planning Center connections, sync jobs, webhook receipts, mappings, and merger evidence |
 | 0060 (D1), 0054 (Supabase) | New accounts compared by the confirmed email address |
+| 0062 (D1), 0056 (Supabase) | Invitations to sign in, and the rules that end an open one |
 
 ### Merge execution and 24-hour rollback
 

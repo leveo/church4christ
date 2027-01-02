@@ -1,4 +1,5 @@
 import type { AppDb, AppStatement } from './appDb';
+import { EVERY_CAMPUS } from './campusScope';
 import {
   CommunityInputError,
   cleanText,
@@ -28,6 +29,7 @@ export interface WorkflowTemplate {
   trigger_type: 'manual' | 'member_added';
   steps_json: string;
   default_assignee_id: number | null;
+  default_assignee_name?: string | null;
   enabled: number;
   created_at: string;
 }
@@ -105,12 +107,14 @@ export async function createWorkflowTemplate(
     .first<{ id: number }>();
   return row!.id;
 }
+/** With the assignee also after their membership in this campus has ended: the template still belongs to them. */
 export async function listWorkflowTemplates(
   db: AppDb,
 ): Promise<WorkflowTemplate[]> {
   return (
     await db
-      .prepare('SELECT * FROM workflow_templates ORDER BY name,id')
+      .prepare(`SELECT x.*,p.display_name AS default_assignee_name FROM workflow_templates x
+        LEFT JOIN ${EVERY_CAMPUS.people} p ON p.id=x.default_assignee_id ORDER BY x.name,x.id`)
       .all<WorkflowTemplate>()
   ).results;
 }

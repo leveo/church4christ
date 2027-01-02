@@ -7,6 +7,8 @@ export type IdentityChallengePurpose = 'login' | 'signup' | 'claim' | 'contact_c
 export type IdentityChallengeSource = 'web' | 'mobile_web' | 'kiosk' | 'admin' | 'provider';
 /** How long an emailed sign-in link or code can be used. The texts take the number from here. */
 export const IDENTITY_CHALLENGE_MINUTES = 10;
+/** How long the link of an invitation to sign in can be used. The texts take the number from here. */
+export const INVITATION_DAYS = 7;
 const trustedRequestContextBrand: unique symbol = Symbol('identity_trusted_request_context');
 export type IdentityTrustedRequestContext = Readonly<{ cfConnectingIp: string | null; deviceId: string | null; [trustedRequestContextBrand]: true }>;
 type ChallengeKind = 'otp' | 'link';
@@ -177,6 +179,22 @@ export async function consumeIdentityOtpDeliveryRetryLimit(db: AppDb, env: Ident
   const secret = assertSecret(env);
   const part = clock(input.now);
   return consumeRequestLimits(db, secret, { ...input, purpose: 'signup', source: 'web' }, part);
+}
+
+/** An invitation to sign in counts like a sign-in email for the address, and like a request of the administrator who sends it. */
+export async function consumeIdentityInvitationLimit(db: AppDb, env: IdentityAuthEnv, input: {
+  campusId: number; email: string; requestContext: IdentityTrustedRequestContext; now?: string;
+}): Promise<boolean> {
+  return consumeRequestLimits(db, assertSecret(env), { ...input, purpose: 'login', source: 'admin' }, clock(input.now));
+}
+
+/** The public number and the secret part of a link that is not a challenge. Only the hash is stored. */
+export async function newIdentityLink(env: IdentityAuthEnv, scope: string): Promise<{ publicId: string; token: string; hash: string }> {
+  const id = publicId(); const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  return { publicId: id, token, hash: await identityLinkHash(env, scope, id, token) };
+}
+export async function identityLinkHash(env: IdentityAuthEnv, scope: string, id: string, token: string): Promise<string> {
+  return hmacIdentityValue(assertSecret(env), scope, `${id}\0${token}`);
 }
 
 /**

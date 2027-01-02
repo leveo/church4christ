@@ -199,6 +199,12 @@ async function logEmail(db: AppDb, msg: SendEmailInput, status: EmailStatus, det
   }
 }
 
+/** Whether `sendEmail` has somewhere to send to. A page that promises an email asks this first. */
+export function canSendEmail(env: EmailEnv): boolean {
+  return (import.meta.env.DEV && env.EMAIL_DEV_LOG === '1') || (import.meta.env.MODE === 'e2e' && env.EMAIL_E2E_SINK === '1')
+    || Boolean(env.EMAIL && env.EMAIL_FROM);
+}
+
 /**
  * Send one email through the provider. Returns true when the mail was sent (or
  * dev-logged), false when it could not be sent. Never throws: any provider error

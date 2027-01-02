@@ -727,7 +727,7 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const email = address('free'); const id = await person(email); const caseId = await review(email);
       await run('UPDATE people SET email=?1 WHERE id=?2', address('corrected'), id);
       expect((await getSignupReview(db, { caseId, campusId: null }))!.decisions).toEqual({ sign_up_again: [] });
-      expect(await decide(caseId, 'sign_up_again')).toMatchObject({ status: 'done', notice: 'again', personId: null });
+      expect(await decide(caseId, 'sign_up_again')).toMatchObject({ status: 'done', notice: 'again', personId: null, campusOpen: true });
       expect(await signUp(email)).toMatchObject({ status: 'authenticated', created: true });
     });
 

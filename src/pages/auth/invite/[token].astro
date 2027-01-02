@@ -1,0 +1,52 @@
+---
+// The link of an invitation to sign in (lib/signinInvitation.ts). Opening it only asks; the button confirms the address
+// and signs the person in. Every link that does not work gets the same answer.
+import { env } from 'cloudflare:workers';
+import Base from '../../../layouts/Base.astro';
+import ConfirmationPanel from '../../../components/ui/ConfirmationPanel.astro';
+import type { IdentityAuthEnv } from '../../../lib/identityAuth';
+import { loadDict } from '../../../lib/i18n';
+import { linkSigninResponse } from '../../../lib/linkSignin';
+import { pickLocaleFromHeader } from '../../../lib/locales';
+import { getSiteIdentity } from '../../../lib/settings';
+import { confirmSigninInvitation, peekSigninInvitation } from '../../../lib/signinInvitation';
+import { tokenPagePresentation } from '../../../lib/tokenPagePresentation';
+
+Astro.response.headers.set('cache-control', 'no-store');
+Astro.response.headers.set('referrer-policy', 'strict-origin');
+Astro.response.headers.set('x-content-type-options', 'nosniff');
+const match = (Astro.params.token ?? '').match(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([A-Za-z0-9_-]{20,200})$/u);
+const requestedCampus = Astro.url.searchParams.get('campus');
+const campus = requestedCampus && Astro.locals.campusMode === 'campus' && Astro.locals.campus?.slug === requestedCampus ? Astro.locals.campus : null;
+const link = match && campus ? { publicId: match[1], token: match[2], campusId: campus.id } : null;
+const vars = env as unknown as IdentityAuthEnv & { SESSION_SECRET?: string };
+const db = Astro.locals.rawDb;
+let state: 'confirm' | 'error' = 'error';
+
+if (link && vars.SESSION_SECRET) {
+  try {
+    if (Astro.request.method === 'POST') {
+      const confirmed = await confirmSigninInvitation(db, vars, link);
+      const response = confirmed && await linkSigninResponse(Astro, vars.SESSION_SECRET, { ...confirmed, campus });
+      if (response) return response;
+    } else if (await peekSigninInvitation(db, vars, link)) state = 'confirm';
+  } catch (error) {
+    console.error('invitation link failed', error instanceof Error ? error.message : 'unknown');
+  }
+}
+
+// The link has no language in its URL: use the browser's if the site offers it, else the site default.
+const { enabled, default: siteDefault } = Astro.locals.locales;
+const pageLocale = pickLocaleFromHeader(Astro.request.headers.get('accept-language'), enabled, siteDefault);
+await loadDict(pageLocale);
+const presentation = tokenPagePresentation(Astro.request, 'invite', state, '', pageLocale, (await getSiteIdentity(Astro.locals.db, pageLocale)).name || undefined);
+---
+<Base title={presentation.title} locale={presentation.locale} noindex privateMetadata>
+  <ConfirmationPanel title={presentation.title} body={presentation.body}>
+    {state === 'confirm' ? (
+      <form method="post"><button type="submit">{presentation.action}</button></form>
+    ) : (
+      <a href={presentation.retryHref}>{presentation.action}</a>
+    )}
+  </ConfirmationPanel>
+</Base>

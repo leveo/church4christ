@@ -27,6 +27,34 @@ export function setupIdentityContracts(getDb: () => AppDb) {
     expect(await db.prepare("SELECT id FROM contact_points WHERE kind='email' AND normalized_value=?").bind(admin.email).first()).toBeNull();
   });
 
+  /** Somebody who can sign in, without any rights. */
+  async function member(label: string) {
+    const db = getDb(); const who = input(label); await bootstrapFirstAdmin(db, who);
+    await db.prepare("UPDATE people SET role='member',super_admin=0 WHERE email=?").bind(who.email).run(); return who;
+  }
+  const rights = (email: string) => getDb().prepare('SELECT role,super_admin FROM people WHERE email=?').bind(email).first();
+
+  it('gives rights only to somebody who can sign in, and says so before it recommends the option', async () => {
+    const db = getDb(); const ready = await member('ready');
+    expect(await bootstrapFirstAdmin(db, ready)).toMatchObject({ status: 'promotion-required' });
+    expect(await bootstrapFirstAdmin(db, { ...ready, promoteExisting: true })).toMatchObject({ status: 'promoted' });
+    expect(await isBootstrapAdminReady(db, ready.email)).toBe(true);
+    const added = input('added'); await db.prepare('INSERT INTO people(display_name,email) VALUES(?1,?2)').bind(added.displayName, added.email).run();
+    const away = await member('away'); await db.prepare('UPDATE campus_memberships SET active=0 WHERE person_id=(SELECT id FROM people WHERE email=?)').bind(away.email).run();
+    for (const who of [added, away]) for (const promoteExisting of [false, true]) {
+      expect(await bootstrapFirstAdmin(db, { ...who, promoteExisting })).toEqual({ status: 'sign-in-required', email: who.email });
+      expect(await rights(who.email)).toMatchObject({ role: 'member', super_admin: 0 });
+    }
+  });
+
+  it('gives no rights when the person can no longer sign in at the moment of the change', async () => {
+    const db = getDb(); const who = await member('late');
+    const through = { batch: db.batch.bind(db), prepare: (sql: string) => !sql.startsWith('UPDATE people SET role') ? db.prepare(sql) : { bind: (...values: unknown[]) => ({ run: async () => {
+      await db.prepare("UPDATE people SET auth_disabled_at=datetime('now') WHERE email=?").bind(who.email).run(); return db.prepare(sql).bind(...values).run(); } }) } } as unknown as AppDb;
+    expect(await bootstrapFirstAdmin(through, { ...who, promoteExisting: true })).toEqual({ status: 'sign-in-required', email: who.email });
+    expect(await rights(who.email)).toMatchObject({ role: 'member', super_admin: 0 });
+  });
+
   it('preserves a revoked bootstrap identity on rerun', async () => {
     const db = getDb(); const admin = input('revoked');
     await bootstrapFirstAdmin(db, admin);

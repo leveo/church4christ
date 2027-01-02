@@ -328,6 +328,15 @@ describe('identity merge execution foundation (D1)', () => {
       session: identityGatewaySessionContext({ personId: pair.loserPersonId, campusId: 1, sessionEpoch: 0 }),
     });
     await env.DB.prepare('DELETE FROM campus_memberships WHERE person_id=?1').bind(pair.loserPersonId).run();
+    // Open invitations of both profiles are neither counted nor moved, and end with the merge.
+    const invited = [pair.loserPersonId, pair.canonicalPersonId];
+    await env.DB.batch(invited.flatMap((personId) => [
+      env.DB.prepare("INSERT INTO contact_points(id,kind,normalized_value,display_value) VALUES(?1,'email',?2,?2)").bind(personId, `invited-${personId}@example.test`),
+      env.DB.prepare(`INSERT INTO identity_invitations(public_id,person_id,contact_point_id,invited_by_person_id,token_hash,expires_at)
+        VALUES(?1,?2,?2,?3,?4,'2035-01-01 00:00:00')`).bind(crypto.randomUUID(), personId, pair.requesterPersonId, 'a'.repeat(64)),
+    ]));
+    const invitations = async () => (await env.DB.prepare('SELECT person_id,state,close_reason FROM identity_invitations WHERE person_id IN (?1,?2) ORDER BY person_id')
+      .bind(...invited).all()).results;
     const created = await createIdentityMergeOperation(env.DB, {
       backend: 'd1', caseId: pair.caseId, loserPersonId: pair.loserPersonId,
       canonicalPersonId: pair.canonicalPersonId, requestedByPersonId: pair.requesterPersonId,
@@ -390,6 +399,7 @@ describe('identity merge execution foundation (D1)', () => {
       actorPersonId: pair.requesterPersonId,
     });
     expect(executionResult).toEqual({ status: 'completed', operationId: created.operationId, version: 5, mutationCount: 7 });
+    expect(await invitations()).toEqual(invited.sort().map((personId) => ({ person_id: personId, state: 'closed', close_reason: 'profile_changed' })));
     for (const [table, id] of [
       ['identity_observations', observationId], ['gift_results', giftId],
       ['person_notes', noteId], ['newcomer_submissions', submissionId],

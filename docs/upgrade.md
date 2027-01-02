@@ -2144,8 +2144,32 @@ It also finds profiles that cannot sign in, such as imported people. For them no
 
 ## Unreleased changes after 1.9.4
 
-**Who should read this.** Churches that use Registration or Giving. There is no database migration, no new setting, binding, secret, or cron
-trigger. Churches without payments on the site and with one campus have nothing to do.
+**Who should read this.** Every church applies [one migration](#invitations-to-sign-in) before it deploys. There is no new setting, binding,
+secret, or cron trigger. The other sections concern churches that use Registration or Giving; without payments on the site and with one
+campus there is nothing to do for them.
+
+### Invitations to sign in
+
+1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+2. **Apply the migration before you deploy:** D1 `migrations/0062_signin_invitations.sql` (`npm run db:migrate:remote`), or Supabase
+   `migrations-supabase/0056_signin_invitations.sql` (`npm run db:migrate:supabase`). It adds the table `identity_invitations` and the
+   rules that end an open invitation. It changes no existing data, and the site of 1.9.4 keeps working with it.
+3. **Deploy** with `npm run deploy`.
+4. **Try it:** open the profile of somebody under **People** who cannot sign in yet, and send an
+   [invitation](features/people-households.md#invite-somebody-to-sign-in). This sends a real email.
+
+Without the migration, two pages do not open for super administrators: the profile of somebody who cannot sign in, and a decided request
+under **Sign-ups to check** whose address was released. No invitation can be sent.
+
+**What is different for super administrators.** Saving **Campus roles** under **Campuses** now needs a confirmation of your own email
+address in the last ten minutes, as changing a role in a profile does. The page has the button for it.
+
+**What is different for setup.** `--promote-existing-admin` now gives rights only to somebody who can sign in. Nothing is taken away from
+profiles that an earlier setup run promoted. If such a person cannot sign in, remove the role in the profile, invite them, and give the role again.
+
+**Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
+work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore
+commands of 1.9.4 refuse a database with the new migration, so keep a checkout of the newer version for them.
 
 ### Payments for events and gifts
 

@@ -38,7 +38,8 @@ Master admins use **Admin → Campuses** to:
 
 A single person can therefore be an administrator at one campus, an editor at another, and
 an ordinary member at a third. Master-admin status is global and deliberately cannot be
-granted from this page.
+granted from this page. Saving a membership needs a confirmation of your own email address in the last ten minutes, as changing
+a role in a profile does. Without it the page shows a button to confirm instead of the form.
 
 Campus module controls can only narrow the backend-wide module set. They cannot enable a
 Supabase-only module on D1 or override a module disabled globally. The selector in the admin

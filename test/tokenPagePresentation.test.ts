@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tokenPagePresentation } from '../src/lib/tokenPagePresentation';
 import authSource from '../src/pages/auth/[token].astro?raw';
+import inviteSource from '../src/pages/auth/invite/[token].astro?raw';
 import emailSource from '../src/pages/email-change/[token].astro?raw';
 import attendanceSource from '../src/pages/attendance/[token].astro?raw';
 
@@ -9,7 +10,7 @@ const request = (language?: string) => new Request('https://church.example/auth/
 });
 
 describe('locale-free token page presentation', () => {
-  it.each(['auth', 'emailChange', 'attendance'] as const)('keeps English %s copy and retry links in English', (kind) => {
+  it.each(['auth', 'invite', 'emailChange', 'attendance'] as const)('keeps English %s copy and retry links in English', (kind) => {
     for (const state of ['confirm', 'error'] as const) {
       const page = tokenPagePresentation(request('en-US,en;q=0.9,zh;q=0.2'), kind, state, 'member@example.com');
       expect(page.locale).toBe('en');
@@ -20,7 +21,7 @@ describe('locale-free token page presentation', () => {
     }
   });
 
-  it.each(['auth', 'emailChange', 'attendance'] as const)('uses the existing Chinese header negotiation for %s', (kind) => {
+  it.each(['auth', 'invite', 'emailChange', 'attendance'] as const)('uses the existing Chinese header negotiation for %s', (kind) => {
     for (const state of ['confirm', 'error'] as const) {
       const page = tokenPagePresentation(request('en;q=0.4,zh-Hant;q=0.9'), kind, state, 'member@example.com');
       expect(page.locale).toBe('zh');
@@ -43,7 +44,7 @@ describe('locale-free token page presentation', () => {
   });
 
   it('wires each token surface to one presentation locale without stacking languages', () => {
-    for (const source of [authSource, emailSource, attendanceSource]) {
+    for (const source of [authSource, inviteSource, emailSource, attendanceSource]) {
       expect(source).toContain('tokenPagePresentation(Astro.request');
       expect(source).not.toContain('LOCALES.map');
       expect(source).toContain('locale={presentation.locale}');

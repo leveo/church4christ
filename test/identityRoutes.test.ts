@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import signupPage from '../src/pages/[locale]/signup.astro?raw';
 import signinPage from '../src/pages/[locale]/signin.astro?raw';
 import authPage from '../src/pages/auth/[token].astro?raw';
+import linkSignin from '../src/lib/linkSignin.ts?raw';
 import baseLayout from '../src/layouts/Base.astro?raw';
 import securityPage from '../src/pages/[locale]/settings/security.astro?raw';
 import reauthPage from '../src/pages/[locale]/reauth.astro?raw';
@@ -11,7 +12,7 @@ import recoveryAdminPage from '../src/pages/admin/people/identity/recovery/[id].
 import teamApplyPage from '../src/pages/[locale]/serve/apply.astro?raw';
 import continuationStartRoute from '../src/pages/api/identity/continuation/start.ts?raw';
 import continuationPage from '../src/pages/[locale]/identity/continue.astro?raw';
-import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice, sendIdentityRecoveryCompletedNotice, sendIdentitySigninLink, sendIdentitySignupDecision, sendIdentitySignupOtp, sendIdentityStepUpOtp } from '../src/lib/identityNotify';
+import { sendIdentityContactChangeOtp, sendIdentityOldContactNotice, sendIdentityRecoveryCompletedNotice, sendIdentitySigninLink, sendIdentityInvitation, sendIdentitySignupDecision, sendIdentitySignupOtp, sendIdentityStepUpOtp } from '../src/lib/identityNotify';
 
 describe('identity route boundaries', () => {
   it('keeps signup profile creation behind verified OTP completion', () => {
@@ -84,8 +85,9 @@ describe('identity route boundaries', () => {
     expect(authPage).toContain("searchParams.get('campus')");
     expect(authPage).toContain('consumeToken');
     expect(authPage).toContain('modern && vars.SESSION_SECRET');
-    expect(authPage).toContain('loadSessionUser');
-    expect(authPage).toContain("authMethod: 'magic_link'");
+    expect(authPage).toContain('linkSigninResponse');
+    expect(linkSignin).toContain('loadSessionUser');
+    expect(linkSignin).toContain("authMethod: 'magic_link'");
     expect(authPage).toContain('privateMetadata');
     expect(baseLayout).toContain('privateMetadata?: boolean');
     expect(baseLayout).toContain('!privateMetadata');
@@ -153,18 +155,31 @@ describe('identity verification notifications', () => {
   });
 
   it.each([
-    ['ready', 'Your account for', 'Please sign in with this email address.', 'https://church.example/en/signin?campus=a%26b'],
-    ['again', 'Please sign up again for', 'Please sign up again.', 'https://church.example/en/signup?campus=a%26b'],
-    ['declined', 'Your sign-up for', 'Please use your own address or contact the church office.', null],
-  ] as const)('tells the person what staff decided about a sign-up: %s', async (notice, subject, body, link) => {
+    ['ready', [], 'Your account for', 'Please sign in with this email address.', 'https://church.example/en/signin?campus=a%26b'],
+    ['again', ['groups', 'serve'], 'Please sign up again for', 'Please sign up again.', 'https://church.example/en/signup?campus=a%26b'],
+    ['again', ['serve'], 'Please apply to serve again', 'Please send your application to serve again.', 'https://church.example/en/serve/apply?campus=a%26b'],
+    ['again', ['people'], 'Your email address at', 'please contact the church office', null],
+    ['declined', ['groups'], 'Your sign-up for', 'Please use your own address or contact the church office.', null],
+  ] as const)('tells the person what staff decided about a sign-up: %s with %j', async (notice, modules, subject, body, link) => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const sent = await sendIdentitySignupDecision({ ...env, APP_ORIGIN: 'https://church.example/' }, env.DB,
-      { to: 'decision-target@example.test', locale: 'en', notice, campusSlug: 'a&b' });
+      { to: 'decision-target@example.test', locale: 'en', notice, campusSlug: 'a&b', modules: new Set(modules) });
     const output = spy.mock.calls.flat().join('\n');
     spy.mockRestore();
     expect(sent).toBe(true);
     for (const text of ['to=decision-target@example.test', subject, body]) expect(output).toContain(text);
-    if (link) expect(output).toContain(link); else expect(output).not.toMatch(/sign(?:in|up)\?campus/);
+    if (link) expect(output).toContain(link); else expect(output).not.toContain('https://');
+  });
+
+  it('names the church in an invitation, as it is written', async () => {
+    await env.DB.prepare("INSERT INTO settings(key,value) VALUES('site.name.en','St. Mary''s & Friends') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await sendIdentityInvitation({ ...env, APP_ORIGIN: 'https://church.example/' }, env.DB,
+      { to: 'invited-target@example.test', publicId: '11111111-1111-4111-8111-111111111111', token: 'made-up-token-value-0001' }, 'en', 'a&b');
+    const output = spy.mock.calls.flat().join('\n');
+    spy.mockRestore();
+    await env.DB.prepare("DELETE FROM settings WHERE key='site.name.en'").run();
+    for (const text of ["Your invitation to sign in to St. Mary's & Friends", 'within 7 days', 'https://church.example/auth/invite/11111111-1111-4111-8111-111111111111.made-up-token-value-0001?campus=a%26b']) expect(output).toContain(text);
   });
 
   it('delivers signup OTP only to the gateway instruction and never logs the code', async () => {
