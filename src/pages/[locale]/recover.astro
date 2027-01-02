@@ -3,10 +3,11 @@ import { env } from 'cloudflare:workers';
 import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
 import { btn, lab, tin } from '../../lib/adminUi';
+import { resolveCampusContext } from '../../lib/campusDb';
 import type { DbEnv } from '../../lib/dbProvider';
 import type { EmailEnv } from '../../lib/email';
 import { beginRecovery, completeRecoveryRequest } from '../../lib/identityAccount';
-import { identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
+import { identityCodesPaused, identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
 import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identityDelivery';
 import { IDENTITY_DEVICE_COOKIE, resolveIdentityDeviceCookie } from '../../lib/identityDeviceCookie';
 import { sendIdentityRecoveryOtp } from '../../lib/identityNotify';
@@ -24,8 +25,10 @@ if (!locale) {
 type RecoveryEnv = DbEnv & EmailEnv & IdentityAuthEnv;
 const vars = env as unknown as RecoveryEnv;
 const db = Astro.locals.rawDb;
-const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
-let state: 'form' | 'code' | 'invalid' | 'received' = 'form';
+// Under All campuses a request counts as one of the default campus.
+const campus = Astro.locals.campus
+  ?? (Astro.request.method === 'POST' ? (await resolveCampusContext(db, null, null))?.campus ?? null : null);
+let state: 'form' | 'code' | 'invalid' | 'paused' | 'received' = 'form';
 let operationId = '';
 let publicId = '';
 
@@ -67,6 +70,7 @@ if (Astro.request.method === 'POST') {
       console.error('identity recovery completion failed', deliveryErrorLabel(error));
       state = 'invalid';
     }
+    if (state === 'invalid' && await identityCodesPaused(db, { campusId: campus.id, publicId })) state = 'paused';
   } else {
     const accountEmail = String(form.get('account_email') ?? '').trim();
     const reachableEmail = String(form.get('reachable_email') ?? '').trim();
@@ -97,11 +101,12 @@ if (Astro.request.method === 'POST') {
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'recovery.receivedTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'recovery.receivedBody')}</p>
       </div>
-    ) : state === 'code' || state === 'invalid' ? (
+    ) : state === 'code' || state === 'invalid' || state === 'paused' ? (
       <div class="rounded-lg border border-border bg-surface-raised p-6">
         <h1 class="font-display text-heading-sm font-semibold">{t(locale, 'recovery.codeTitle')}</h1>
         <p class="mt-3 text-ink-muted">{t(locale, 'recovery.codeBody')}</p>
         {state === 'invalid' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'recovery.invalid')}</p>}
+        {state === 'paused' && <p class="mt-3 text-sm text-danger" role="alert">{t(locale, 'identity.codesPaused')}</p>}
         <form method="post" class="mt-6 space-y-4">
           <input type="hidden" name="action" value="verify" />
           <input type="hidden" name="operation_id" value={operationId} />

@@ -4,6 +4,8 @@ import Base from '../../layouts/Base.astro';
 import WelcomeForm from '../../components/public/WelcomeForm.astro';
 import type { DbEnv } from '../../lib/dbProvider';
 import type { EmailEnv } from '../../lib/email';
+import { resolveCampusContext } from '../../lib/campusDb';
+import { scopeDatabase } from '../../lib/campusScope';
 import { beginSignin } from '../../lib/identityAccount';
 import { IDENTITY_CHALLENGE_MINUTES, identityTrustedRequestContext, type IdentityAuthEnv } from '../../lib/identityAuth';
 import { deliveryErrorLabel, scheduleIdentityDelivery } from '../../lib/identityDelivery';
@@ -23,7 +25,6 @@ if (!locale) {
 type SigninEnv = DbEnv & EmailEnv & IdentityAuthEnv;
 const vars = env as unknown as SigninEnv;
 const db = Astro.locals.rawDb;
-const campus = Astro.locals.campusMode === 'campus' ? Astro.locals.campus : null;
 const next = Astro.url.searchParams.get('next');
 // The links below stay in the campus that the address names.
 const named = Astro.url.searchParams.get('campus');
@@ -45,8 +46,11 @@ if (Astro.request.method === 'POST') {
   if (!form) return badForm();
   const honeypot = String(form.get('website') ?? '').trim();
   const email = String(form.get('email') ?? '').trim();
-  if (!honeypot && email && campus) {
+  if (!honeypot && email) {
     try {
+      // Under All campuses the request counts as one of the default campus.
+      const campus = Astro.locals.campus ?? (await resolveCampusContext(db, null, null))?.campus;
+      if (!campus) throw new Error('identity_signin_unavailable');
       const begun = await beginSignin(db, vars, {
         campusId: campus.id,
         email,
@@ -58,7 +62,7 @@ if (Astro.request.method === 'POST') {
         Astro.locals.cfContext,
         vars,
         delivery
-          ? (mailDb) => sendIdentitySigninLink(vars, mailDb, delivery, locale, campus.slug)
+          ? (mailDb) => sendIdentitySigninLink(vars, scopeDatabase(mailDb, delivery.listedIn), delivery, locale, delivery.campus.slug)
           : async () => false,
       );
     } catch (error) {

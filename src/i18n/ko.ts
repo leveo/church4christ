@@ -3599,6 +3599,7 @@ const dict: Partial<Record<keyof typeof en, string>> = {
   'register.review.total': '합계',
   'register.error.notEnough': '이 인원만큼 자리가 남아 있지 않습니다. 인원을 줄여서 등록해 주세요.',
   'identity.continue.office': '코드는 맞지만 온라인으로는 완료할 수 없습니다. 교회 사무실로 문의해 주세요.',
+  'identity.codesPaused': '지금은 코드를 사용할 수 없어요. 로그인 페이지에서 링크를 받아 로그인하거나 24시간 후에 다시 시도해 주세요.',
   'admin.reg.known.title': '이미 아는 분일 수 있습니다',
   'admin.reg.known.household': '가정: {name}',
   'admin.reg.known.deactivated': '비활성화된 프로필',

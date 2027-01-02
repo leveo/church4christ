@@ -1,4 +1,5 @@
 import type { AppDb, AppStatement } from './appDb';
+import { scopeDatabase } from './campusScope';
 import type { EmailEnv } from './email';
 import { deliveryErrorLabel } from './identityDelivery';
 import {
@@ -12,6 +13,7 @@ import {
   hmacIdentityRecoveryValue,
   identityRecoveryKeyMaterial,
   type IdentityRecoveryKeyEnv,
+  type IdentityRecoveryKeyMaterial,
 } from './identityRecoveryKey';
 import { MAX_NOTICE_ATTEMPTS } from './identityRecoveryWait';
 import { loadDict } from './i18n';
@@ -64,6 +66,20 @@ export async function prepareIdentityRecoveryNotification(db: AppDb, env: Identi
       input.category === 'hold_old_contact' ? material.keyId : null, payload);
 }
 
+/** The notices about a new request in one statement. Without recipients it reads instead, so the steps are the same for every address. */
+export async function prepareRecoveryRequestNotices(db: AppDb, material: IdentityRecoveryKeyMaterial, input: Readonly<{
+  caseId: number; locale: Locale; recipients: readonly Readonly<{ contact_point_id: number; normalized_value: string }>[];
+}>): Promise<AppStatement> {
+  if (!input.recipients.length) {
+    return db.prepare('SELECT id FROM identity_recovery_notification_outbox WHERE case_id=?1').bind(input.caseId);
+  }
+  const values = await Promise.all(input.recipients.map(async (recipient) => [recipient.contact_point_id,
+    await hmacIdentityRecoveryValue(material, 'notification-recipient', recipient.normalized_value.trim().toLowerCase())]));
+  return db.prepare(`INSERT INTO identity_recovery_notification_outbox(case_id,category,contact_point_id,recipient_hash,locale)
+    VALUES ${values.map((_, index) => `(?1,'request_old_contact',?${2 * index + 3},?${2 * index + 4},?2)`).join(',')}
+    ON CONFLICT(case_id,category,contact_point_id) DO NOTHING`).bind(input.caseId, input.locale, ...values.flat());
+}
+
 export async function enqueueIdentityRecoveryNotification(db: AppDb, env: IdentityRecoveryKeyEnv,
   input: NotificationInput): Promise<boolean> {
   const statement = await prepareIdentityRecoveryNotification(db, env, input);
@@ -80,6 +96,7 @@ type OutboxRow = {
   locale: Locale;
   payload_key_id: string | null;
   payload_ciphertext: string | null;
+  campus_id: number | null;
 };
 
 /**
@@ -99,7 +116,10 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
   const nowDate = parseInstant(now);
   const completedSince = format(new Date(nowDate.getTime() - COMPLETED_NOTICE_DAYS * 24 * 60 * 60_000));
   const limit = Number.isSafeInteger(input.limit) && (input.limit ?? 0) > 0 ? Math.min(input.limit!, 50) : 25;
-  const { results } = await db.prepare(`SELECT o.id,o.category,o.attempt_count,cp.normalized_value,o.locale,o.payload_key_id,o.payload_ciphertext
+  const { results } = await db.prepare(`SELECT o.id,o.category,o.attempt_count,cp.normalized_value,o.locale,o.payload_key_id,o.payload_ciphertext,
+      (SELECT m.campus_id FROM campus_memberships m JOIN campuses own ON own.id=m.campus_id AND own.active=1
+        WHERE m.person_id=c.person_id AND m.active=1
+        ORDER BY CASE WHEN m.campus_id=c.campus_id THEN 0 ELSE 1 END,own.is_default DESC,own.id LIMIT 1) campus_id
     FROM identity_recovery_notification_outbox o JOIN contact_points cp ON cp.id=o.contact_point_id AND cp.kind='email'
       JOIN identity_recovery_cases c ON c.id=o.case_id
     WHERE (CAST(?1 AS INTEGER) IS NULL OR o.case_id=?1) AND o.attempt_count<${input.firstAttempt ? 1 : MAX_NOTICE_ATTEMPTS} AND (
@@ -128,14 +148,16 @@ export async function deliverIdentityRecoveryNotifications(db: AppDb, env: Deliv
     try {
       const locale = await storedLocale(db, row.locale);
       await loadDict(locale);
+      // Staff read the email log of their campus, so the email belongs to one of the person, not of the request.
+      const mail = scopeDatabase(db, row.campus_id);
       if (row.category === 'request_old_contact') {
-        ok = await sendIdentityRecoveryNotice(env, db, { to: row.normalized_value, locale });
+        ok = await sendIdentityRecoveryNotice(env, mail, { to: row.normalized_value, locale });
       } else if (row.category === 'completed_old_contact') {
-        ok = await sendIdentityRecoveryCompletedNotice(env, db, { to: row.normalized_value, locale });
+        ok = await sendIdentityRecoveryCompletedNotice(env, mail, { to: row.normalized_value, locale });
       } else {
         const vetoToken = await decryptIdentityRecoveryPayload(material, row.payload_key_id ?? '', row.payload_ciphertext ?? '');
         if (!/^[A-Za-z0-9_-]{43}$/u.test(vetoToken)) throw new Error('identity_recovery_outbox_payload_invalid');
-        ok = await sendIdentityRecoveryHoldNotice(env, db, { to: row.normalized_value, locale, vetoToken });
+        ok = await sendIdentityRecoveryHoldNotice(env, mail, { to: row.normalized_value, locale, vetoToken });
       }
     } catch {
       errorCode = 'payload_invalid';

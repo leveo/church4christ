@@ -84,12 +84,28 @@ function count(result: AppDbResult<unknown> | undefined): number | null {
   const row = result?.results?.[0] as { count?: unknown } | undefined;
   return typeof row?.count === 'number' && Number.isSafeInteger(row.count) ? row.count : null;
 }
-function rateStatement(db: AppDb, campusId: number, scope: string, hash: string, part: { window: string; rateExpiry: string }) {
+/** Requests count for the whole church, in the row of its first campus, so that another campus gives no extra tries. */
+const WHOLE_CHURCH = '(SELECT MIN(id) FROM campuses)';
+function rateStatement(db: AppDb, campusId: number | null, scope: string, hash: string, part: { window: string; rateExpiry: string }) {
   return db.prepare(`INSERT INTO identity_rate_limits(campus_id,bucket_hash,scope,window_started_at,count,expires_at)
-    VALUES(?1,?2,?3,?4,1,?5)
+    VALUES(${campusId === null ? WHOLE_CHURCH : '?5'},?1,?2,?3,1,?4)
     ON CONFLICT(campus_id,bucket_hash,scope,window_started_at) DO UPDATE SET count=identity_rate_limits.count+1
-    RETURNING count`).bind(campusId, hash, scope, part.window, part.rateExpiry);
+    RETURNING count`).bind(hash, scope, part.window, part.rateExpiry, ...(campusId === null ? [] : [campusId]));
 }
+
+/** Codes of signed-in people stay outside the daily limits and count only in the total of emails for an address. */
+const needsNoSession = (purpose: IdentityChallengePurpose) => purpose !== 'step_up' && purpose !== 'contact_change';
+/** Wrong codes in one day (UTC) for the whole church: for an address, and for the network address that asked for the codes. */
+const DAY_LIMITS = { otp_failure_day_address: 20, otp_failure_day_network: 100 } as const;
+function dayOf(now: string): { window: string; rateExpiry: string } {
+  const start = new Date(`${now.slice(0, 10)}T00:00:00Z`); const window = format(start);
+  start.setUTCDate(start.getUTCDate() + 1);
+  return { window, rateExpiry: format(start) };
+}
+/** SQL: one of the daily limits is reached. The quotes keep a campus database from looking only at its own rows. */
+const dayLimitReached = (now: string, address: string, network: string) => `EXISTS (SELECT 1 FROM "identity_rate_limits" day
+  WHERE day.campus_id=${WHOLE_CHURCH} AND day.bucket_hash IN (${address},${network}) AND day.expires_at>${now}
+    AND day.count>=CASE day.scope ${Object.entries(DAY_LIMITS).map(([scope, limit]) => `WHEN '${scope}' THEN ${limit}`).join(' ')} END)`;
 
 type UntargetedPurpose = Exclude<IdentityChallengePurpose, 'contact_change' | 'step_up'>;
 type RequestInput = { campusId: number; email: string; source?: IdentityChallengeSource; requestContext: IdentityTrustedRequestContext; now?: string } & (
@@ -126,21 +142,30 @@ export type IssuedOtp = { limited: boolean; publicId: string; code: string; expi
 async function consumeRequestLimits(db: AppDb, secret: string, input: RequestInput, part: { now: string; expiry: string; rateExpiry: string; window: string }): Promise<boolean> {
   const normalized = normalizeIdentityContact('email', input.email);
   if (!normalized || !PURPOSES.has(input.purpose) || !SOURCES.has(input.source ?? 'web') || !isTrustedRequestContext(input.requestContext)) throw new Error('identity_challenge_invalid');
-  const [contactHash, ipHash, deviceHash] = await Promise.all([
+  const [contactHash, codeHash, ipHash, deviceHash] = await Promise.all([
     hmacIdentityValue(secret, 'rate:contact', `email:${normalized}`),
+    hmacIdentityValue(secret, 'rate:contact-code', `email:${normalized}`),
     hmacIdentityValue(secret, 'rate:ip', trustedIp(input.requestContext?.cfConnectingIp)),
     hmacIdentityValue(secret, 'rate:device', opaqueDevice(input.requestContext?.deviceId)),
   ]);
   const result = await db.batch([
     db.prepare('DELETE FROM identity_rate_limits WHERE expires_at<=?1').bind(part.now),
-    rateStatement(db, input.campusId, 'otp_request_contact', contactHash, part),
-    rateStatement(db, input.campusId, 'otp_request_ip', ipHash, part),
-    rateStatement(db, input.campusId, 'otp_request_device', deviceHash, part),
+    rateStatement(db, null, 'otp_request_ip', ipHash, part),
+    rateStatement(db, null, 'otp_request_device', deviceHash, part),
   ]);
-  const contact = count(result[1]); const ip = count(result[2]); const device = count(result[3]);
-  if (contact === null || ip === null || device === null) throw new Error('identity_rate_unavailable');
+  const ip = count(result[1]); const device = count(result[2]);
+  if (ip === null || device === null) throw new Error('identity_rate_unavailable');
   // The unknown-IP bucket is intentionally stricter, so clients cannot evade it with forwarded headers.
-  return contact <= 3 && ip <= (trustedIp(input.requestContext?.cfConnectingIp) === 'unknown' ? 8 : 20) && device <= 12;
+  if (ip > (trustedIp(input.requestContext?.cfConnectingIp) === 'unknown' ? 8 : 20) || device > 12) return false;
+  // Only requests that can still send an email count for the address. Of its three, codes that need no
+  // session take at most two, so that one is left for a sign-in link.
+  const ofAddress = async (scope: string, hash: string) => {
+    const used = count(await rateStatement(db, null, scope, hash, part).all());
+    if (used === null) throw new Error('identity_rate_unavailable');
+    return used;
+  };
+  if (input.purpose !== 'login' && needsNoSession(input.purpose) && await ofAddress('otp_request_code', codeHash) > 2) return false;
+  return await ofAddress('otp_request_contact', contactHash) <= 3;
 }
 
 /** Reused OTP material must spend the same contact/IP/device request budget as
@@ -153,6 +178,14 @@ export async function consumeIdentityOtpDeliveryRetryLimit(db: AppDb, env: Ident
   const part = clock(input.now);
   return consumeRequestLimits(db, secret, { ...input, purpose: 'signup', source: 'web' }, part);
 }
+
+/**
+ * SQL: a sign-in link of the person `p` may open this campus: a member's, and a super administrator's every open
+ * campus. Stricter than the middleware for a session: without a membership in some open campus nobody gets a link.
+ */
+export const mayOpenCampus = (campus: string) => `EXISTS (SELECT 1 FROM campuses wanted JOIN campus_memberships cm ON cm.person_id=p.id AND cm.active=1
+  JOIN campuses own ON own.id=cm.campus_id AND own.active=1
+  WHERE wanted.id=${campus} AND wanted.active=1 AND (own.id=wanted.id OR (p.role='admin' AND p.super_admin=1)))`;
 
 async function boundPersonId(db: AppDb, input: RequestInput, contact: ContactPoint): Promise<number | null> {
   const supplied = 'targetPersonId' in input ? input.targetPersonId : undefined;
@@ -181,9 +214,10 @@ async function boundPersonId(db: AppDb, input: RequestInput, contact: ContactPoi
     WHERE campus_id=?1 AND contact_point_id=?2 AND ended_at IS NULL LIMIT 1`).bind(input.campusId, contact.id).first<{ linked: number }>();
   const owner = await db.prepare(`SELECT o.person_id FROM verified_contact_owners o
     JOIN person_contact_links l ON l.person_id=o.person_id AND l.contact_point_id=o.contact_point_id AND l.ended_at IS NULL
-    JOIN people p ON p.id=o.person_id JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?2 AND cm.active=1
+    JOIN people p ON p.id=o.person_id
     LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
-    WHERE o.contact_point_id=?1 AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
+    WHERE o.contact_point_id=?1 AND ${input.purpose === 'login' ? mayOpenCampus('?2')
+      : 'EXISTS (SELECT 1 FROM campus_memberships cm WHERE cm.person_id=p.id AND cm.campus_id=?2 AND cm.active=1)'} AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
       AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL`).bind(contact.id, input.campusId).first<{ person_id: number }>();
   if (input.purpose === 'login' || input.purpose === 'signup') return owner?.person_id ?? null;
   return input.purpose === 'claim' && linked.results.length === 1 && !household ? linked.results[0].id : null;
@@ -198,6 +232,13 @@ function bindingFromJson(value: string): string | null {
     const parsed = JSON.parse(value) as unknown;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof (parsed as { binding?: unknown }).binding === 'string'
       ? (parsed as { binding: string }).binding : null;
+  } catch { return null; }
+}
+
+function networkFromJson(value: string): string | null {
+  try {
+    const { network } = JSON.parse(value) as { network?: unknown };
+    return typeof network === 'string' ? network : null;
   } catch { return null; }
 }
 
@@ -237,12 +278,17 @@ async function prepareIssue(
   const hash = await hmacIdentityValue(secret, `${kind}:${input.purpose}:${source}`, `${id}\0${personId ?? 0}\0${raw}`);
   const binding = await challengeBinding(secret, { publicId: id, campusId: input.campusId, purpose: input.purpose, source, contactPointId: contact.id, personId, sessionEpoch });
   const requester = await hmacIdentityValue(secret, 'rate:contact', `email:${contact.normalizedValue}`);
+  const ip = trustedIp(input.requestContext.cfConnectingIp);
+  const network = kind === 'otp' && needsNoSession(input.purpose) && ip !== 'unknown' ? await hmacIdentityValue(secret, 'rate:ip', ip) : null;
   const hashColumn = kind === 'otp' ? 'code_hash' : 'token_hash';
   const statements = [
-    db.prepare(`UPDATE identity_challenges SET superseded_at=?1 WHERE campus_id=?2 AND contact_point_id=?3 AND purpose=?4
+    // PostgreSQL: requests at the same time wait here, so that each one sees the link of the one before.
+    ...(db.supportsRowLocks ? [db.prepare('SELECT id FROM contact_points WHERE id=?1 FOR NO KEY UPDATE').bind(contact.id)] : []),
+    // Only the newest sign-in link works, also when an earlier one was for another campus.
+    db.prepare(`UPDATE identity_challenges SET superseded_at=?1 WHERE (campus_id=?2 OR ?4='login') AND contact_point_id=?3 AND purpose=?4
       AND consumed_at IS NULL AND superseded_at IS NULL AND expires_at>?1`).bind(part.now, input.campusId, contact.id, input.purpose),
     db.prepare(`INSERT INTO identity_challenges(id,public_id,campus_id,purpose,request_source,person_id,contact_point_id,expected_session_epoch,${hashColumn},requester_bucket_hash,expires_at,max_attempts,context_json)
-      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,5,?12)`).bind(challengeId, id, input.campusId, input.purpose, source, personId, contact.id, sessionEpoch, hash, requester, part.expiry, JSON.stringify({ binding, ...trustedStepUpContext })),
+      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,5,?12)`).bind(challengeId, id, input.campusId, input.purpose, source, personId, contact.id, sessionEpoch, hash, requester, part.expiry, JSON.stringify({ binding, ...(network ? { network } : {}), ...trustedStepUpContext })),
   ];
   return kind === 'otp'
     ? { limited: false, publicId: id, code: raw, expiresAt: part.expiry, challengeId, contactPointId: contact.id, statements }
@@ -324,6 +370,34 @@ async function contactById(db: AppDb, contactPointId: number): Promise<ContactPo
     .first<{ id: number; kind: IdentityContactKind; normalized_value: string; display_value: string }>();
   return row ? { id: row.id, kind: row.kind, normalizedValue: row.normalized_value, displayValue: row.display_value } : null;
 }
+/** The hashes of the address and the network address whose daily limits apply to a code, or empty text. */
+function dayBuckets(challenge: Pick<Challenge, 'purpose' | 'requester_bucket_hash' | 'context_json'>): [address: string, network: string] {
+  return needsNoSession(challenge.purpose) ? [challenge.requester_bucket_hash, networkFromJson(challenge.context_json) ?? ''] : ['', ''];
+}
+async function codesPaused(db: AppDb, challenge: Pick<Challenge, 'purpose' | 'requester_bucket_hash' | 'context_json'>, now: string): Promise<boolean> {
+  return await db.prepare(`SELECT CASE WHEN ${dayLimitReached('?1', '?2', '?3')} THEN 1 ELSE 0 END paused`)
+    .bind(now, ...dayBuckets(challenge)).first<number>('paused') === 1;
+}
+function dayFailures(db: AppDb, challenge: Challenge, now: string): AppStatement[] {
+  const [address, network] = dayBuckets(challenge);
+  return [
+    ...(address ? [rateStatement(db, null, 'otp_failure_day_address', address, dayOf(now))] : []),
+    ...(network ? [rateStatement(db, null, 'otp_failure_day_network', network, dayOf(now))] : []),
+  ];
+}
+/**
+ * For the page after a refused code: no code of this address or network address works until the next day.
+ * It goes by the daily limits alone and says nothing about the code that was entered.
+ */
+export async function identityCodesPaused(db: AppDb, input: { campusId: number; publicId: string; now?: string }): Promise<boolean> {
+  if (!isPublicId(input.publicId)) return false;
+  try {
+    const challenge = await db.prepare(`SELECT purpose,requester_bucket_hash,context_json FROM identity_challenges
+      WHERE campus_id=?1 AND public_id=?2 AND code_hash IS NOT NULL`).bind(input.campusId, input.publicId)
+      .first<Pick<Challenge, 'purpose' | 'requester_bucket_hash' | 'context_json'>>();
+    return challenge !== null && await codesPaused(db, challenge, clock(input.now).now);
+  } catch { return false; }
+}
 export async function consumeEmailOtpChallenge(db: AppDb, env: IdentityAuthEnv, input: ConsumeInput): Promise<ConsumedOtp> {
   const secret = assertSecret(env); const part = clock(input.now);
   // Always calculate the candidate HMAC first, including malformed public IDs and substituted purposes.
@@ -338,6 +412,8 @@ export async function consumeEmailOtpChallenge(db: AppDb, env: IdentityAuthEnv, 
     && challenge.token_hash === null && sameHash(bindingFromJson(challenge.context_json), expectedBinding)
     && !((challenge.purpose === 'contact_change' || challenge.purpose === 'step_up') && challenge.person_id === null)
     && challenge.expires_at > part.now && challenge.consumed_at === null && challenge.superseded_at === null && challenge.attempts < challenge.max_attempts;
+  // Before the comparison, so that a right and a wrong code are answered alike.
+  if (activeCandidate && await codesPaused(db, challenge, part.now)) return { ok: false };
   if (!activeCandidate || !sameHash(challenge.code_hash, candidate)) {
     if (activeCandidate) {
       try { await db.batch([
@@ -345,6 +421,7 @@ export async function consumeEmailOtpChallenge(db: AppDb, env: IdentityAuthEnv, 
           VALUES(?1,?2,?3,?4,?5)`).bind(crypto.randomUUID(), challenge.campus_id, challenge.requester_bucket_hash, part.window, challenge.id),
         db.prepare(`UPDATE identity_challenges SET attempts=attempts+1 WHERE id=?1 AND attempts<max_attempts AND consumed_at IS NULL AND superseded_at IS NULL`).bind(challenge.id),
         rateStatement(db, challenge.campus_id, 'otp_failure', challenge.requester_bucket_hash, part),
+        ...dayFailures(db, challenge, part.now),
       ]); } catch { /* The shared failure budget is exhausted; do not grant another guess. */ }
     }
     return { ok: false };
@@ -355,7 +432,8 @@ export async function consumeEmailOtpChallenge(db: AppDb, env: IdentityAuthEnv, 
       AND attempts<max_attempts AND consumed_at IS NULL AND superseded_at IS NULL AND expires_at>?1
       AND (person_id IS NULL OR EXISTS (SELECT 1 FROM people p WHERE p.id=identity_challenges.person_id
         AND p.session_epoch=identity_challenges.expected_session_epoch AND p.active=1 AND p.deleted_at IS NULL
-        AND p.identity_state='active' AND p.auth_disabled_at IS NULL))`).bind(part.now, challenge.id, input.purpose, candidate).run();
+        AND p.identity_state='active' AND p.auth_disabled_at IS NULL))
+      AND NOT ${dayLimitReached('?1', '?5', '?6')}`).bind(part.now, challenge.id, input.purpose, candidate, ...dayBuckets(challenge)).run();
   } catch { return { ok: false }; }
   if (write.meta.changes !== 1 || challenge.contact_point_id === null) return { ok: false };
   const contact = await contactById(db, challenge.contact_point_id); if (!contact) return { ok: false };
@@ -385,7 +463,7 @@ export async function verifyConsumedEmailOtpChallenge(db: AppDb, env: IdentityAu
     && challenge.contact_point_id !== null;
   if (!replayCandidate) return { ok: false };
   const contactPointId = challenge.contact_point_id;
-  if (contactPointId === null) return { ok: false };
+  if (contactPointId === null || await codesPaused(db, challenge, part.now)) return { ok: false };
   if (!sameHash(challenge.code_hash, candidate)) {
     if (challenge.attempts < challenge.max_attempts) {
       try {
@@ -395,6 +473,7 @@ export async function verifyConsumedEmailOtpChallenge(db: AppDb, env: IdentityAu
           db.prepare(`UPDATE identity_challenges SET attempts=attempts+1 WHERE id=?1 AND attempts<max_attempts
             AND consumed_at IS NOT NULL AND superseded_at IS NULL AND expires_at>?2`).bind(challenge.id, part.now),
           rateStatement(db, challenge.campus_id, 'otp_failure', challenge.requester_bucket_hash, part),
+          ...dayFailures(db, challenge, part.now),
         ]);
       } catch { /* The challenge or shared contact budget is exhausted; fail closed. */ }
     }
@@ -407,7 +486,8 @@ export async function verifyConsumedEmailOtpChallenge(db: AppDb, env: IdentityAu
     AND consumed_at IS NOT NULL AND superseded_at IS NULL AND expires_at>?2 AND attempts<max_attempts
     AND (SELECT count(*) FROM identity_otp_failure_claims f
       WHERE f.campus_id=identity_challenges.campus_id AND f.bucket_hash=identity_challenges.requester_bucket_hash
-        AND f.window_started_at<=?2 AND datetime(f.window_started_at,'+15 minutes')>?2)<5`).bind(challenge.id, part.now).run();
+        AND f.window_started_at<=?2 AND datetime(f.window_started_at,'+15 minutes')>?2)<5
+    AND NOT ${dayLimitReached('?2', '?3', '?4')}`).bind(challenge.id, part.now, ...dayBuckets(challenge)).run();
   if (accepted.meta.changes !== 1) return { ok: false };
   const contact = await contactById(db, contactPointId); if (!contact) return { ok: false };
   return { ok: true, contact, owner: await findVerifiedContactOwner(db, { kind: contact.kind, value: contact.normalizedValue }), sessionEpoch: challenge.expected_session_epoch };
@@ -431,20 +511,20 @@ async function linkChallenge(db: AppDb, env: IdentityAuthEnv, input: LinkInput, 
   const contact = await contactById(db, challenge.contact_point_id); if (!contact) return { ok: false };
   const owner = await findVerifiedContactOwner(db, { kind: contact.kind, value: contact.normalizedValue });
   if (challenge.purpose === 'login') {
-    const sameCampusOwner = challenge.person_id === null ? null : await db.prepare(`SELECT 1 ok FROM verified_contact_owners o
+    const ownerMayOpen = challenge.person_id === null ? null : await db.prepare(`SELECT 1 ok FROM verified_contact_owners o
       JOIN person_contact_links l ON l.person_id=o.person_id AND l.contact_point_id=o.contact_point_id AND l.ended_at IS NULL
-      JOIN people p ON p.id=o.person_id JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?3 AND cm.active=1
+      JOIN people p ON p.id=o.person_id
       LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id
-      WHERE o.contact_point_id=?1 AND o.person_id=?2 AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
+      WHERE o.contact_point_id=?1 AND o.person_id=?2 AND ${mayOpenCampus('?3')} AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
         AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL`).bind(challenge.contact_point_id, challenge.person_id, input.campusId).first<number>('ok');
-    if (sameCampusOwner !== 1 || owner?.personId !== challenge.person_id) return { ok: false };
+    if (ownerMayOpen !== 1 || owner?.personId !== challenge.person_id) return { ok: false };
   }
   if (consume) {
     const loginGuard = challenge.purpose === 'login' ? `AND person_id IS NOT NULL AND EXISTS (
       SELECT 1 FROM verified_contact_owners o JOIN person_contact_links l ON l.person_id=o.person_id AND l.contact_point_id=o.contact_point_id AND l.ended_at IS NULL
-      JOIN people p ON p.id=o.person_id JOIN campus_memberships cm ON cm.person_id=p.id AND cm.campus_id=?4 AND cm.active=1
+      JOIN people p ON p.id=o.person_id
       LEFT JOIN person_merge_redirects r ON r.loser_person_id=p.id WHERE o.contact_point_id=identity_challenges.contact_point_id
-        AND o.person_id=identity_challenges.person_id AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
+        AND o.person_id=identity_challenges.person_id AND ${mayOpenCampus('?4')} AND p.active=1 AND p.deleted_at IS NULL AND p.identity_state='active'
         AND p.auth_disabled_at IS NULL AND r.loser_person_id IS NULL)` : '';
     const statement = db.prepare(`UPDATE identity_challenges SET consumed_at=?1 WHERE id=?2 AND token_hash=?3
       AND consumed_at IS NULL AND superseded_at IS NULL AND expires_at>?1

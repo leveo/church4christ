@@ -687,12 +687,10 @@ describe('identity business continuations', () => {
     expect(first.status).toBe('verification_required');
     expect(immediate.status).toBe('pending');
     expect(retry.status).toBe('verification_required');
-    expect(finalRetry.status).toBe('verification_required');
+    expect(finalRetry.status).toBe('pending'); // at most two emails with a code for one address
     expect(exhausted.status).toBe('pending');
-    if (first.status !== 'verification_required' || retry.status !== 'verification_required'
-      || finalRetry.status !== 'verification_required') return;
+    if (first.status !== 'verification_required' || retry.status !== 'verification_required') return;
     expect(retry.delivery).toEqual(first.delivery);
-    expect(finalRetry.delivery).toEqual(first.delivery);
     expect(await env.DB.prepare(`SELECT count(*) n FROM identity_account_operations WHERE operation_id=?1`)
       .bind(intentId).first<number>('n')).toBe(1);
     const ciphertext = await env.DB.prepare('SELECT signup_delivery_ciphertext FROM identity_business_intents WHERE intent_id=?1')
@@ -702,8 +700,8 @@ describe('identity business continuations', () => {
     expect(ciphertext).not.toContain(first.delivery.to);
     expect(await env.DB.prepare(`SELECT signup_delivery_count FROM identity_business_intents WHERE intent_id=?1`)
       .bind(intentId).first<number>('signup_delivery_count')).toBe(3);
-    expect(await env.DB.prepare(`SELECT count FROM identity_rate_limits WHERE scope='otp_request_contact' ORDER BY count DESC LIMIT 1`)
-      .first<number>('count')).toBe(3);
+    const used = (scope: string) => env.DB.prepare('SELECT MAX(count) n FROM identity_rate_limits WHERE scope=?1').bind(scope).first<number>('n');
+    expect([await used('otp_request_code'), await used('otp_request_contact')]).toEqual([3, 2]);
   });
 
   it('allows only one concurrent resend claimant after cooldown', async () => {
