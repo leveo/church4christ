@@ -125,7 +125,6 @@ export function signinInvitationSuite(openDb: () => AppDb, more?: (tools: Invita
       // A session from before the confirmation ends with it.
       expect(await confirm(before.link)).toEqual({ personId: before.id, sessionEpoch: epoch + 1 });
       expect(await value('SELECT session_epoch n FROM people WHERE id=?1', before.id)).toBe(epoch + 1);
-      const email = address('signed-up'); const account = await signUp(email); if (account.status !== 'authenticated') throw new Error(account.status);
       const rows = async (who: { id: number; email: string }) => {
         const contact = await contactOf(who.email);
         const all = async (sql: string, ...values: unknown[]) => JSON.parse(JSON.stringify((await db.prepare(sql).bind(...values).all()).results)) as unknown[];
@@ -139,7 +138,10 @@ export function signinInvitationSuite(openDb: () => AppDb, more?: (tools: Invita
           memberships: await all('SELECT campus_id,role,finance,admin_areas,active FROM campus_memberships WHERE person_id=?1', who.id),
         };
       };
-      const own = await rows(before); expect(own).toEqual(await rows({ id: account.personId, email }));
+      // Before the sign-up, which brings the index up to date for everybody.
+      const own = await rows(before);
+      const email = address('signed-up'); const account = await signUp(email); if (account.status !== 'authenticated') throw new Error(account.status);
+      expect(own).toEqual(await rows({ id: account.personId, email }));
       for (const [name, list] of Object.entries(own)) expect(list, name).toHaveLength(1);
     });
 
