@@ -3,6 +3,9 @@ import Admin from '../../layouts/Admin.astro';
 import FinanceSurface from '../../components/finance/FinanceSurface.astro';
 import FinanceHeader from '../../components/finance/FinanceHeader.astro';
 import { financeCopy } from '../../i18n/designFinance';
+import PaidNoPlace from '../../components/regAdmin/PaidNoPlace.astro';
+import { hasRegistrationArea } from '../../lib/regAccess';
+import { listPaidNoPlace } from '../../lib/regLatePayment';
 import { env } from 'cloudflare:workers';
 import { t } from '../../lib/i18n';
 import { paymentOperationsEnabled } from '../../lib/modules';
@@ -28,6 +31,7 @@ import {
   reconcileCheckoutRequestNow,
 } from '../../lib/stripeCheckoutRecovery';
 import { badge, badgeActive, badgeInactive, badgeScheduled, btnDanger, btnSecondary, lab, noticeErr, noticeOk, tin } from '../../lib/adminUi';
+import { failureKey } from '../../lib/regAdminView';
 import { badForm, readFormData } from '../../lib/http';
 
 const user = Astro.locals.user;
@@ -64,6 +68,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect('/admin/stripe-events?result=error', 303);
   }
   let success = false;
+  let refused: string | null = null;
   try {
     if (action === 'replay') {
       const result = await replayStripeWebhookEvent(String(form.get('eventId') ?? ''), user.id, { env: stripeEnv });
@@ -83,17 +88,19 @@ if (Astro.request.method === 'POST') {
         user.id,
       )).state === 'applied';
     } else if (action === 'cancel' && Astro.locals.modules.has('registration')) {
-      success = (await cancelPendingCheckoutRequest(
+      const { state } = await cancelPendingCheckoutRequest(
         { env: stripeEnv },
         String(form.get('requestId') ?? ''),
         user.id,
         String(form.get('confirmation') ?? ''),
-      )).state === 'applied';
+      );
+      success = state === 'applied';
+      if (state === 'payment_made' || state === 'payment_unreachable') refused = state;
     }
   } catch {
     success = false;
   }
-  return Astro.redirect(`/admin/stripe-events?result=${success ? 'ok' : 'error'}`, 303);
+  return Astro.redirect(`/admin/stripe-events?result=${success ? 'ok' : refused ?? 'error'}`, 303);
 }
 
 const [events, requests] = await Promise.all([
@@ -110,6 +117,7 @@ const [events, requests] = await Promise.all([
       })
     : Promise.resolve([] as RegistrationCheckoutAdminRow[]),
 ]);
+const unplaced = await listPaidNoPlace(db, lang);
 const result = Astro.url.searchParams.get('result');
 const renderedAt = Date.now();
 const ageDays = (value: string) => {
@@ -143,7 +151,9 @@ const queryHref = (overrides: Record<string, string | number | undefined>) => {
   </FinanceHeader>
   <p class="finance-scope">{t(lang, 'admin.stripe.rawHidden')}</p>
   {result === 'ok' && <p class={`mt-4 ${noticeOk}`} role="status">{testMode}: {t(lang, 'admin.stripe.resultSuccess')}</p>}
+  {(result === 'payment_made' || result === 'payment_unreachable') && <p class={`mt-4 ${noticeErr}`} role="alert">{testMode}: {t(lang, failureKey(result))}</p>}
   {result === 'error' && <p class={`mt-4 ${noticeErr}`} role="alert">{testMode}: {t(lang, 'admin.stripe.resultError')}</p>}
+  <PaidNoPlace rows={unplaced} lang={lang} linked={Astro.locals.modules.has('registration') && hasRegistrationArea(user)} />
   <nav class="finance-operations-nav" aria-label={heading}>
     <a href="#finance-events">{t(lang, 'admin.stripe.events')} <span class="ml-2 tabular-nums">{events.length}</span></a>
     {Astro.locals.modules.has('registration') && <a href="#finance-requests">{t(lang, 'admin.stripe.requests')} <span class="ml-2 tabular-nums">{requests.length}</span></a>}

@@ -918,6 +918,21 @@ export function defineRegOfficeCases(label: string, getDb: () => AppDb, backend:
         expect(await eventOverview(getDb(), 999_999_999)).toBeNull();
       });
 
+      it('counts a cancelled registration as collected only when money came in for it', async () => {
+        const id = await newEvent({});
+        const revenue = async () => (await eventOverview(getDb(), id))!.revenue;
+        const add = async (fields: string) => { const reg = await register(id, [{ name: 'Pia' }]); await getDb().prepare(`UPDATE registrations SET status = 'cancelled', amount_cents = 1000, ${fields} WHERE id = ?1`).bind(reg.id).run(); };
+        await add("payment_method = 'stripe'"); // the page expired, or the payment was refused
+        await add('payment_method = NULL');
+        expect(await revenue()).toMatchObject({ collectedCents: 0, refundedCents: 0, netCents: 0 });
+        await add("payment_method = 'stripe', stripe_payment_intent_id = 'pi_paid_no_place'");
+        expect(await revenue()).toMatchObject({ collectedCents: 1000, refundedCents: 0, netCents: 1000 });
+        await add("payment_method = 'stripe', stripe_payment_intent_id = 'pi_refunded', refunded_cents = 1000");
+        expect(await revenue()).toMatchObject({ collectedCents: 2000, refundedCents: 1000, netCents: 1000 });
+        await add("payment_method = 'offline'");
+        expect(await revenue()).toMatchObject({ collectedCents: 3000, refundedCents: 1000, netCents: 2000 });
+      });
+
       it('counts the waitlist and untyped events', async () => {
         const id = await newEvent({ capacity: 1 });
         await register(id, [{ name: 'Ann' }]);

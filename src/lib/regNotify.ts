@@ -11,6 +11,7 @@
 // whose mail then fails is rolled back, so a broken mail sender can never invalidate
 // working links. A token is never written to a log, a query string or email_log.
 import type { AppDb } from './appDb';
+import { scopeDatabase, unscopedDatabase } from './campusScope';
 import { getBackend, type DbEnv } from './dbProvider';
 import { getEffectiveCampusModules } from './campusDb';
 import { toUtcSql } from './dates';
@@ -23,7 +24,7 @@ import { cancelRegistrationPromoting, hashManageToken } from './regDb';
 import type { DecisionResult } from './regAdmin';
 import { claimReminder, findReminderCandidates, releaseReminder } from './regOutbox';
 import { cancelledEmail, confirmationEmail, decisionEmail, promotedEmail, reminderEmail, registrationCampusSlug, registrationManageUrl, registrationQrUrl, type BuiltRegEmail } from './regEmails';
-import { issueManageToken, registrationSummary, type RegistrationSummary } from './regManage';
+import { issueManageToken, registrationDatabase, registrationSummary, type RegistrationSummary } from './regManage';
 
 export type RegNotifyEnv = EmailEnv & { APP_ORIGIN?: string };
 
@@ -35,7 +36,8 @@ export const SWEEP_GRACE_MS = 15 * 60_000;
 export async function emailLocale(db: AppDb, registrationLocale: string | null): Promise<Locale> {
   let settings = LEGACY_LOCALE_SETTINGS;
   try {
-    settings = await getLocaleSettings(db);
+    // The languages are one setting for the whole installation, also when a campus is selected.
+    settings = await getLocaleSettings(unscopedDatabase(db));
   } catch {
     /* fail safe to the legacy en + zh state */
   }
@@ -44,31 +46,35 @@ export async function emailLocale(db: AppDb, registrationLocale: string | null):
   return locale;
 }
 
-/** `logistics`: the event-logistics module is on (the reminder then shows room / table / group when the event does). */
-export async function loadSummary(db: AppDb, id: number, opts: { logistics?: boolean } = {}): Promise<{ summary: RegistrationSummary; locale: Locale } | null> {
+/** `logistics`: the event-logistics module is on (the reminder then shows room / table / group when the event does).
+ *  `db` in the answer is the one to read and stamp this registration with (see registrationDatabase). */
+export async function loadSummary(
+  givenDb: AppDb, id: number, opts: { logistics?: boolean } = {},
+): Promise<{ summary: RegistrationSummary; locale: Locale; db: AppDb } | null> {
+  const db = await registrationDatabase(givenDb, id);
   const row = await db.prepare(`SELECT locale FROM registrations WHERE id = ?1`).bind(id).first<{ locale: string | null }>();
   if (!row) return null;
   const locale = await emailLocale(db, row.locale);
   const summary = await registrationSummary(db, id, locale, undefined, opts);
-  return summary ? { summary, locale } : null;
+  return summary ? { summary, locale, db } : null;
 }
 
 const originOf = (env: RegNotifyEnv): string => env.APP_ORIGIN ?? '';
 
 /** Rotate the manage token; returns the new plaintext and a function that restores the old link. */
 async function rotateToken(db: AppDb, id: number): Promise<{ token: string; restore: () => Promise<void> } | null> {
-  const before = await db.prepare(`SELECT manage_token_hash FROM registrations WHERE id = ?1`).bind(id).first<{ manage_token_hash: string | null }>();
+  const before = await db.prepare(`SELECT manage_token_hash, updated_at FROM registrations WHERE id = ?1`).bind(id).first<{ manage_token_hash: string | null; updated_at: string }>();
   if (!before) return null;
   const token = await issueManageToken(db, id);
   if (!token) return null;
   const issued = await hashManageToken(token);
   return {
     token,
-    // Only if nobody rotated again in between.
+    // Only if nobody rotated again in between. The time goes back too, so that the next sweep does not wait for this try.
     restore: async () => {
       await db
-        .prepare(`UPDATE registrations SET manage_token_hash = ?1 WHERE id = ?2 AND manage_token_hash = ?3`)
-        .bind(before.manage_token_hash, id, issued)
+        .prepare(`UPDATE registrations SET manage_token_hash = ?1, updated_at = ?4 WHERE id = ?2 AND manage_token_hash = ?3`)
+        .bind(before.manage_token_hash, id, issued, before.updated_at)
         .run();
     },
   };
@@ -82,7 +88,16 @@ async function deliver(
   built: BuiltRegEmail,
   hasLink: boolean,
 ): Promise<boolean> {
-  return sendEmail(env, db, {
+  // The mail has the name and logo of the campus of the event and is logged there, whatever campus is selected and wherever
+  // the registration is stored.
+  const everywhere = unscopedDatabase(db);
+  let campusId: number | null;
+  try {
+    campusId = await everywhere.prepare('SELECT campus_id FROM reg_events WHERE id = ?1').bind(summary.event.id).first<number>('campus_id');
+  } catch {
+    return false; // as when the mail could not be sent, so that the caller puts the old link back
+  }
+  return sendEmail(env, scopeDatabase(everywhere, campusId), {
     to: summary.registration.email,
     toName: summary.registration.name,
     kind,
@@ -110,14 +125,14 @@ async function stampSent(db: AppDb, id: number): Promise<void> {
  */
 export async function sendConfirmation(
   env: RegNotifyEnv,
-  db: AppDb,
+  givenDb: AppDb,
   registrationId: number,
   opts: { manageToken?: string | null } = {},
 ): Promise<boolean> {
   try {
-    const loaded = await loadSummary(db, registrationId);
+    const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded) return false;
-    const { summary, locale } = loaded;
+    const { summary, locale, db } = loaded;
     // 'review' is the approval event's "received, waiting for approval" mail (no QR, never "confirmed").
     if (!['confirmed', 'waitlist', 'review'].includes(summary.registration.status)) return false;
     if (!summary.registration.email) return false;
@@ -152,11 +167,11 @@ export async function sendConfirmation(
  * registration promoted into 'review' (an approval event) is mailed "a place opened up, waiting for
  * approval" instead (no QR); staff still decide, and the decision mail follows.
  */
-export async function sendPromoted(env: RegNotifyEnv, db: AppDb, registrationId: number): Promise<boolean> {
+export async function sendPromoted(env: RegNotifyEnv, givenDb: AppDb, registrationId: number): Promise<boolean> {
   try {
-    const loaded = await loadSummary(db, registrationId);
+    const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded) return false;
-    const { summary, locale } = loaded;
+    const { summary, locale, db } = loaded;
     if ((summary.registration.status !== 'confirmed' && summary.registration.status !== 'review') || !summary.registration.email) return false;
     const rotated = await rotateToken(db, registrationId);
     const origin = originOf(env);
@@ -246,18 +261,19 @@ export async function sendReminder(env: RegNotifyEnv, db: AppDb, registrationId:
   }
 }
 
-/** Tell the registrant their registration (or one person on it) was cancelled. No manage link. */
+/** Tell the registrant their registration (or one person on it) was cancelled. No manage link. `reason`: a bank payment failed, or
+ *  a payment arrived and there is no place. */
 export async function sendCancellation(
   env: RegNotifyEnv,
-  db: AppDb,
+  givenDb: AppDb,
   registrationId: number,
-  opts: { attendeeName?: string } = {},
+  opts: { attendeeName?: string; reason?: 'payment_failed' | 'paid_no_place' } = {},
 ): Promise<boolean> {
   try {
-    const loaded = await loadSummary(db, registrationId);
+    const loaded = await loadSummary(givenDb, registrationId);
     if (!loaded || !loaded.summary.registration.email) return false;
-    const { summary, locale } = loaded;
-    const built = cancelledEmail(summary, { locale, origin: originOf(env), attendeeName: opts.attendeeName });
+    const { summary, locale, db } = loaded;
+    const built = cancelledEmail(summary, { locale, origin: originOf(env), ...opts });
     return await deliver(env, db, summary, 'regCancelled', built, false);
   } catch (e) {
     console.error(`registration cancellation mail failed for registration ${registrationId}`, e instanceof Error ? e.name : 'unknown');
@@ -298,9 +314,12 @@ export async function cancelAndNotify(env: RegNotifyEnv, db: AppDb, registration
  * The durable-send backstop: confirmations that were never sent (the mail failed, or the
  * process stopped after the write). Up to SWEEP_LIMIT confirmed/waitlisted registrations
  * with `confirmation_sent_at IS NULL`, older than 15 minutes, for events that have not
- * ended, whose campus has registration on; each is mailed (rotating its link). Rows from
+ * ended, whose campus has registration on; each is mailed (rotating its link). One that was promoted from the
+ * waitlist counts again (waitlistPromotion clears the stamp); `updated_at`, set by the promotion, leaves the immediate mail
+ * those 15 minutes, so the two do not both go out. Rows from
  * before the manage link existed (no token hash) are never swept, so an upgrade does not
- * mail old registrants. Returns how many mails went out.
+ * mail old registrants. A registration that got its place back after a late payment (regLatePayment.ts) has no hash either, but is
+ * swept: the person was told that it is cancelled. Returns how many mails went out.
  */
 export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now: Date = new Date()): Promise<number> {
   try {
@@ -313,8 +332,9 @@ export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now
          JOIN reg_events e ON e.id = r.event_id
          WHERE r.confirmation_sent_at IS NULL
            AND r.status IN ('confirmed', 'waitlist', 'review')
-           AND r.manage_token_hash IS NOT NULL
-           AND r.created_at < ?1
+           AND (r.manage_token_hash IS NOT NULL
+                OR EXISTS (SELECT 1 FROM reg_activity late WHERE late.registration_id = r.id AND late.action = 'paid_restored'))
+           AND r.created_at < ?1 AND r.updated_at < ?1
            AND COALESCE(e.ends_at, e.starts_at) > ?2
          ORDER BY r.id
          LIMIT ${SWEEP_LIMIT}`,
@@ -341,7 +361,7 @@ export async function sweepUnsentConfirmations(env: RegNotifyEnv, db: AppDb, now
 
 /** The reminder sweep's batch: at most this many registrations per run. Kept small because the daily run also
  *  carries the confirmation sweep and the serving/planning reminders, all inside the Workers Free plan's 1,000
- *  calls to Cloudflare services per invocation (~6 per reminder). Remaining reminders go out the next day. */
+ *  calls to Cloudflare services per invocation (~7 per reminder). Remaining reminders go out the next day. */
 export const REMINDER_SWEEP_LIMIT = 40;
 
 /**

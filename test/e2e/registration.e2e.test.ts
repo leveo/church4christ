@@ -114,6 +114,10 @@ describe('Registration on D1: public pages by phase', () => {
     const confirmed = await (await get('/en/register/done?ok=1')).text();
     expect(confirmed).toContain('You’re registered!');
     expect(confirmed).not.toContain('on the waitlist');
+    // After paying nothing is certain yet: a bank payment takes days and can fail.
+    const paid = await (await get('/en/register/done?ok=1&paid=1')).text();
+    expect(paid).toContain('Thank you!'); expect(paid).toContain('As soon as your payment is confirmed');
+    expect(paid).not.toContain('You’re registered!'); expect(paid).not.toContain('Payment received');
   });
 });
 

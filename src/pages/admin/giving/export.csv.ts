@@ -20,6 +20,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     from: isValidDateStr(from) ? from : undefined,
     to: isValidDateStr(to) ? to : undefined,
     fundId: /^\d+$/.test(fund) ? Number(fund) : undefined,
+    withoutPerson: url.searchParams.get('donor') === 'none',
   });
   await recordGivingAudit(locals.db, { actorPersonId: user.id, action: 'gifts_exported', refId: rows.length });
   return new Response(buildGiftsCsv(rows), {

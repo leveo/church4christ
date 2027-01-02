@@ -7,7 +7,8 @@ import Icon from '../../../components/ui/Icon.astro';
 // FREE registration here (?ok=1, no paid marker → "you're registered"; ?status=waitlist
 // when the event had filled up → "you're on the waitlist"), and a
 // PAID registration lands here after the Stripe Checkout redirect (?ok=1&paid=1 →
-// adds the "payment received, check your email" note). ?status=review is a sign-up that
+// "thank you", and that the confirmation comes by email as soon as the payment is confirmed: a bank
+// payment takes days and can fail, and anybody can open this address). ?status=review is a sign-up that
 // waits for approval (a replayed submit on a site without the Member Portal). Deliberately static: the
 // Stripe webhook is the source of truth for the paid seat, so this page makes no
 // DB/Stripe lookup. noindex since it's a post-submit landing page.
@@ -25,7 +26,7 @@ const copy = gatheringsCopy(locale);
 const paid = Astro.url.searchParams.get('paid') === '1';
 const waitlist = Astro.url.searchParams.get('status') === 'waitlist';
 const review = !waitlist && Astro.url.searchParams.get('status') === 'review';
-const titleKey = waitlist ? 'register.done.waitlistTitle' : review ? 'register.manage.status.review' : 'register.done.title';
+const titleKey = waitlist ? 'register.done.waitlistTitle' : review ? 'register.manage.status.review' : paid ? 'register.done.paidTitle' : 'register.done.title';
 ---
 
 <Base title={t(locale, titleKey)} locale={locale} noindex={true}>

@@ -17,13 +17,16 @@
 // kind === 'gift' is a donation (fund_id/person_id ride in metadata as strings);
 // kind === 'registration' is an event sign-up (confirm/cancel the pending row by
 // its attached Checkout session id). Every other kind resolves to 'ignored'.
+//
+// Switching a module off stops new payments only. What was paid through this site is still recorded here, so nothing in this
+// file asks which modules are on.
 import type { AppDb } from './appDb';
-import type { ModuleKey } from './modules';
 import { CHURCH_CURRENCY } from './money';
 import {
   findInvoiceIdsByPaymentIntent,
   livemodeMatches,
   retrieveInvoiceWithPayments,
+  retrievePaymentIntent,
   retrieveSubscription,
   StripeError,
   stripeMode,
@@ -52,21 +55,28 @@ import {
   upsertRecurringGift,
   type GiftIdentity,
 } from './givingDb';
-import { registrationIdByPaymentIntent, syncRefundedTotal } from './regOutbox';
+import { recordLateRegistrationPayment } from './regLatePayment';
+import { noteCancelled } from './regAdminCore';
+import { lostDisputeCents, recordLostDispute, registrationIdByPaymentIntent, syncRefundedTotal } from './regOutbox';
 import {
   applyRegistrationCheckoutSession,
   type RegistrationCheckoutAction,
   type RegistrationCheckoutTransition,
 } from './regDb';
 
+export type WithoutPlace = 'payment_failed' | 'paid_no_place';
+
 export interface WebhookDeps {
   db: AppDb;
   env: StripeEnv;
-  modules: ReadonlySet<ModuleKey>;
   fetcher?: typeof fetch;
   checkpoint?: () => Promise<void>;
+  /** Called with the registrations that moved up from the waitlist, because a payment was not made. Must not throw. */
+  onWaitlistPromoted?: (registrationIds: number[]) => Promise<void>;
   /** Called once, after a Checkout session first moved a registration to confirmed (never on a redelivery). Must not throw. */
   onRegistrationConfirmed?: (registrationId: number) => Promise<void>;
+  /** Called once when a bank payment failed and its registration was cancelled, or when a payment arrived and there is no place. Must not throw. */
+  onRegistrationWithoutPlace?: (registrationId: number, reason: WithoutPlace) => Promise<void>;
 }
 
 // postgres.js client-side connection-failure codes (src/lib/dbProvider opens the
@@ -291,10 +301,16 @@ function registrationResult(
   return processed(action === 'confirm' ? 'registration_confirmed' : 'registration_cancelled');
 }
 
+/** Best-effort, like every registration mail. */
+async function tellWithoutPlace(deps: WebhookDeps, registrationId: number, reason: WithoutPlace): Promise<void> {
+  try { await deps.onRegistrationWithoutPlace?.(registrationId, reason); } catch { /* the payment is recorded either way */ }
+}
+
 async function applyRegistrationSession(
   deps: WebhookDeps,
   session: Record<string, unknown>,
   action: 'confirm' | 'cancel',
+  failed = false,
 ): Promise<StripeDispatchResult> {
   const meta = getMeta(session);
   const registrationId = intOrNull(meta.registration_id);
@@ -309,6 +325,7 @@ async function applyRegistrationSession(
     || (amountCents as number) < 0
     || !currency
   ) return ignored();
+  let promoted: number[] = [];
   const transition = await applyRegistrationCheckoutSession(deps.db, {
     registrationId,
     requestId,
@@ -317,13 +334,36 @@ async function applyRegistrationSession(
     amountCents: amountCents as number,
     currency,
     action,
-  }, deps.checkpoint);
+  }, deps.checkpoint, (ids) => { promoted = ids; });
+  if (promoted.length > 0) {
+    try { await deps.onWaitlistPromoted?.(promoted); } catch { /* as below */ }
+  }
   if (transition === 'applied' && action === 'confirm' && deps.onRegistrationConfirmed) {
     // Best-effort: the receipt must not fail or retry over a mail; the daily sweep covers a miss.
     try {
       await deps.onRegistrationConfirmed(registrationId);
     } catch {
       /* swallowed on purpose */
+    }
+  }
+  // The person had sent a bank payment and believes to be registered. A page that only expired needs no mail. `converged`: the message
+  // comes again because the first try stopped; the history row says whether the person was told.
+  if ((transition === 'applied' || transition === 'converged') && failed && await noteCancelled(deps.db, registrationId, null)) await tellWithoutPlace(deps, registrationId, 'payment_failed');
+  // Paid, but the registration was cancelled meanwhile (or the event comes again).
+  if (transition === 'mismatch' && action === 'confirm') {
+    await deps.checkpoint?.();
+    const late = await recordLateRegistrationPayment(deps.db, {
+      registrationId, requestId, sessionId, paymentIntentId: paymentIntentIdOrNull(session.payment_intent), amountCents: amountCents as number, currency,
+    });
+    if (late === 'busy') return deferred('registration_busy');
+    if (late === 'no_place') {
+      await tellWithoutPlace(deps, registrationId, 'paid_no_place');
+      return processed('registration_paid_no_place');
+    }
+    if (late === 'converged') return processed('registration_payment_known');
+    if (late === 'restored') {
+      try { await deps.onRegistrationConfirmed?.(registrationId); } catch { /* as above */ }
+      return processed('registration_restored');
     }
   }
   return registrationResult(transition, action);
@@ -577,6 +617,35 @@ async function attributeGift(deps: WebhookDeps, ref: ChargeRef): Promise<GiftIde
   return gift;
 }
 
+/**
+ * Did a gift page of this site start the payment, although no gift with it is stored yet? Stripe does not keep the order of
+ * its events, so a refund or a dispute can come first. A one-time gift carries our metadata on the payment; a recurring one
+ * carries it on the subscription behind the payment's invoice.
+ */
+async function startedByGiving(deps: WebhookDeps, paymentIntentId: string | null): Promise<boolean> {
+  if (!paymentIntentId) return false;
+  const ours = async (object: Record<string, unknown>): Promise<boolean> => {
+    const meta = getMeta(object);
+    const fundId = intOrNull(meta.fund_id);
+    return metaKind(object) === 'gift' && fundId !== null && await resolveCampus(deps, fundId, meta.campus_id) !== null;
+  };
+  await checked(deps);
+  let payment: Record<string, unknown>;
+  try {
+    payment = await retrievePaymentIntent(deps.env, paymentIntentId, { fetcher: deps.fetcher });
+  } catch (error) {
+    if (error instanceof StripeError && error.status === 404) return false;
+    throw error;
+  }
+  if (metaKind(payment) !== undefined) return ours(payment);
+  for (const invoiceId of await findInvoiceIdsByPaymentIntent(deps.env, paymentIntentId, { fetcher: deps.fetcher })) {
+    await checked(deps);
+    const subscriptionId = invoiceSubscriptionId(await retrieveInvoiceWithPayments(deps.env, invoiceId, { fetcher: deps.fetcher }));
+    if (subscriptionId && await ours(await retrieveSubscription(deps.env, subscriptionId, { fetcher: deps.fetcher }))) return true;
+  }
+  return false;
+}
+
 function chargeRef(charge: Record<string, unknown>, lookup: boolean): ChargeRef {
   return {
     chargeId: strOrNull(charge.id),
@@ -604,7 +673,8 @@ async function onChargeRefunded(deps: WebhookDeps, charge: Record<string, unknow
   if (!gift) {
     // A charge we tagged as a gift whose row is not visible yet: replay later.
     // Anything else is foreign traffic and is ignored, never retried.
-    return metaKind(charge) === 'gift' ? deferred('gift_not_visible') : ignored('not_our_charge');
+    return metaKind(charge) === 'gift' || await startedByGiving(deps, paymentIntentIdOrNull(expandableId(charge.payment_intent)))
+      ? deferred('gift_not_visible') : ignored('not_our_charge');
   }
   const full = isFullRefund(charge);
   await checked(deps);
@@ -614,7 +684,7 @@ async function onChargeRefunded(deps: WebhookDeps, charge: Record<string, unknow
 
 /**
  * charge.refunded for a REGISTRATION's PaymentIntent (found by the stored PaymentIntent, not by metadata):
- * bring refunded_cents up to Stripe's cumulative amount_refunded. Stripe redelivers, and the drawer's own
+ * bring refunded_cents up to Stripe's cumulative amount_refunded, plus what lost disputes took. Stripe redelivers, and the drawer's own
  * refund converges on the same cumulative total (syncRefundedTotal never lowers it), so nothing double counts.
  * Null when the charge is not a registration's (the caller falls through to the gift path).
  */
@@ -623,11 +693,28 @@ async function onRegistrationChargeRefunded(deps: WebhookDeps, charge: Record<st
   const pi = paymentIntentIdOrNull(expandableId(charge.payment_intent));
   const registrationId = pi ? await registrationIdByPaymentIntent(deps.db, pi) : null;
   if (registrationId === null) return kind === 'registration' ? deferred('registration_not_visible') : null;
-  if (!deps.modules.has('registration')) return ignored('module_disabled');
   if (typeof amountRefunded !== 'number' || !Number.isInteger(amountRefunded) || amountRefunded < 0) return ignored();
   await checked(deps);
-  const synced = await syncRefundedTotal(deps.db, registrationId, amountRefunded);
+  // Once more when a dispute was lost in the same moment.
+  let disputed = await lostDisputeCents(deps.db, registrationId);
+  const synced = await syncRefundedTotal(deps.db, registrationId, amountRefunded + disputed);
+  while (synced.ok && disputed !== (disputed = await lostDisputeCents(deps.db, registrationId))) await syncRefundedTotal(deps.db, registrationId, amountRefunded + disputed);
   return synced.ok ? processed(synced.added > 0 ? 'registration_refund_synced' : 'registration_refund_repeat') : ignored('registration_refund_invalid');
+}
+
+/**
+ * A dispute about the payment of a registration (found by the stored PaymentIntent). Lost means that the money went back.
+ * Anything else changes nothing. Null when the payment is not a registration's.
+ */
+async function onRegistrationDispute(deps: WebhookDeps, dispute: Record<string, unknown>, closed: boolean): Promise<StripeDispatchResult | null> {
+  const pi = paymentIntentIdOrNull(expandableId(dispute.payment_intent));
+  const registrationId = pi ? await registrationIdByPaymentIntent(deps.db, pi) : null;
+  if (registrationId === null) return null;
+  const { id, amount } = dispute;
+  if (!closed || dispute.status !== 'lost' || typeof id !== 'string' || typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) return ignored('registration_dispute');
+  await checked(deps);
+  const recorded = await recordLostDispute(deps.db, registrationId, id, amount);
+  return recorded === 'busy' ? deferred('registration_busy') : processed(recorded === 'recorded' ? 'registration_dispute_lost' : 'registration_dispute_known');
 }
 
 async function onDispute(
@@ -635,16 +722,19 @@ async function onDispute(
   dispute: Record<string, unknown>,
   closed: boolean,
 ): Promise<StripeDispatchResult> {
+  const paymentIntentId = paymentIntentIdOrNull(expandableId(dispute.payment_intent));
   const gift = await attributeGift(deps, {
     chargeId: expandableId(dispute.charge),
-    paymentIntentId: paymentIntentIdOrNull(expandableId(dispute.payment_intent)),
+    paymentIntentId,
     invoiceId: null,
     lookup: true,
   });
-  if (!gift) return ignored('not_our_charge');
+  // Replayed later when the gift is only not stored yet; otherwise it would stay in the totals.
+  if (!gift) return await startedByGiving(deps, paymentIntentId) ? deferred('gift_not_visible') : ignored('not_our_charge');
   await checked(deps);
   if (!closed) {
-    await markGiftDisputed(deps.db, gift.id);
+    // Not when the closing message of this dispute is known already: that one decides, whichever comes first.
+    await markGiftDisputed(deps.db, gift.id, strOrNull(dispute.id));
     return processed('disputed');
   }
   // Closed: won (or a warning that closed without escalating) is money in hand
@@ -653,6 +743,8 @@ async function onDispute(
     await reinstateDisputedGift(deps.db, gift.id);
     return processed('dispute_won');
   }
+  // The message that opened it may come later and then changes nothing, so a lost dispute takes the gift out here.
+  if (dispute.status === 'lost') await markGiftDisputed(deps.db, gift.id);
   return processed(dispute.status === 'lost' ? 'dispute_lost' : 'dispute_closed');
 }
 
@@ -724,33 +816,24 @@ export async function handleStripeEvent(deps: WebhookDeps, event: Record<string,
   const data = event.data as { object?: Record<string, unknown> } | undefined;
   const object = data?.object ?? {};
   const kind = metaKind(object);
-  const moduleAwareType = type === 'checkout.session.completed'
-    || type === 'checkout.session.async_payment_succeeded'
-    || type === 'checkout.session.async_payment_failed'
-    || type === 'checkout.session.expired'
-    || type === 'customer.subscription.updated'
-    || type === 'customer.subscription.deleted';
-  let requiredModule: ModuleKey | null = null;
   if (type === 'charge.refunded' && kind !== 'gift') {
     // A registration's refund (attributed by its stored PaymentIntent); anything else falls through to the gift path.
     const handled = await onRegistrationChargeRefunded(deps, object, kind);
     if (handled) return handled;
   }
-  if (type === 'invoice.paid' || type === 'invoice.payment_failed') requiredModule = 'giving';
-  else if (CHARGE_EVENT_TYPES.has(type)) {
-    // Registration charges are handled by the registration flow, never as gifts.
-    if (kind === 'registration') return ignored();
-    requiredModule = 'giving';
-  } else if (moduleAwareType && kind === 'gift') requiredModule = 'giving';
-  else if (moduleAwareType && kind === 'registration') requiredModule = 'registration';
-  if (requiredModule && !deps.modules.has(requiredModule)) return ignored('module_disabled');
+  if (type === 'charge.dispute.created' || type === 'charge.dispute.closed') {
+    const handled = await onRegistrationDispute(deps, object, type === 'charge.dispute.closed');
+    if (handled) return handled;
+  }
+  // Registration charges are handled by the registration flow, never as gifts.
+  if (CHARGE_EVENT_TYPES.has(type) && kind === 'registration') return ignored();
 
   switch (type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       return onCheckoutCompleted(deps, object, type, eventTime);
     case 'checkout.session.async_payment_failed':
-      if (kind === 'registration') return applyRegistrationSession(deps, object, 'cancel');
+      if (kind === 'registration') return applyRegistrationSession(deps, object, 'cancel', true);
       return kind === 'gift' ? onAsyncPaymentFailed(deps, object, eventTime) : ignored();
     case 'checkout.session.expired':
       return onCheckoutExpired(deps, object);

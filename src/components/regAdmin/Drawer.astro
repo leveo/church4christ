@@ -10,7 +10,7 @@ import { roomWithVenue } from '../../lib/regLogisticsView';
 import type { RegQuestion, RegTicketType } from '../../lib/regDb';
 import { activityDetailText, activityKey } from '../../lib/regAdminView';
 import { formatCents } from '../../lib/money';
-import { tin, lab, btn, btnSecondary, btnDanger, rowBtn } from '../../lib/adminUi';
+import { tin, lab, btn, btnSecondary, btnDanger, noticeErr, rowBtn } from '../../lib/adminUi';
 import { t } from '../../lib/i18n';
 import type { Locale } from '../../lib/locales';
 import type { KnownAddress as Known } from '../../lib/regKnown';
@@ -35,8 +35,10 @@ interface Props {
   assignments?: Map<number, AttendeeAssignments> | null;
   /** Who else has the address of this registration (lib/regKnown.ts). */
   known: Known[];
+  /** Paid after it was cancelled, and the place was no longer free (lib/regLatePayment.ts). */
+  unplaced: boolean;
 }
-const { detail, questions, types, lang, eventId, back, closeHref, canManage, canRefund, isPg, requiresApproval, assignments = null, known } = Astro.props;
+const { detail, questions, types, lang, eventId, back, closeHref, canManage, canRefund, isPg, requiresApproval, assignments = null, known, unplaced } = Astro.props;
 const lxBase = `/admin/registration/${eventId}`;
 const notYet = t(lang, 'admin.reg.lx.notAssigned');
 const reg = detail.summary.registration;
@@ -60,7 +62,7 @@ const canDecide = canManage && requiresApproval && ['review', 'waitlist', 'decli
 const canMove = editable && paidCents === 0 && ((reg.status === 'waitlist' && !requiresApproval) || (reg.status === 'confirmed'));
 const moveTo = reg.status === 'waitlist' ? 'confirmed' : 'waitlist';
 const canResend = canManage && ['confirmed', 'waitlist', 'review'].includes(reg.status);
-const showStripeRefund = canRefund && isPg && detail.paymentMethod === 'stripe' && remaining > 0;
+const showStripeRefund = canRefund && isPg && detail.paymentMethod === 'stripe' && detail.hasStripePayment && remaining > 0;
 const showOfflineRefund = canRefund && detail.paymentMethod === 'offline' && remaining > 0;
 const h3 = 'text-xs font-semibold uppercase tracking-caps text-ink-subtle';
 const box = 'mt-4 rounded-lg border border-border p-4';
@@ -73,6 +75,20 @@ const box = 'mt-4 rounded-lg border border-border p-4';
     </div>
     <a href={closeHref} class={btnSecondary}>{t(lang, 'admin.reg.bo.close')}</a>
   </div>
+
+  {unplaced && (
+    <div class={`mt-4 ${noticeErr}`} data-testid="paid-no-place">
+      <p class="text-sm">{t(lang, 'admin.reg.late.drawer')}</p>
+      {canRefund && (
+        <form method="post" class="mt-3" data-confirm={t(lang, 'admin.reg.late.settleConfirm')}>
+          <input type="hidden" name="action" value="settle_payment" />
+          <input type="hidden" name="registration_id" value={reg.id} />
+          <input type="hidden" name="back" value={back} />
+          <button type="submit" class={btnSecondary}>{t(lang, 'admin.reg.late.settle')}</button>
+        </form>
+      )}
+    </div>
+  )}
 
   {canDecide && (
     <div class={box} data-testid="approval-actions">

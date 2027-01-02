@@ -67,13 +67,12 @@ const NO_NETWORK = (async () => {
   throw new TypeError('network disabled in tests');
 }) as unknown as typeof fetch;
 
-const ALL_MODULES = new Set(['giving', 'registration'] as const);
 const handleStripeEvent = (
-  deps: Omit<WebhookDeps, 'modules'>,
+  deps: WebhookDeps,
   event: Record<string, unknown>,
 // Hermetic by default: any Stripe call a test did not explicitly stub fails as a
 // transport error instead of reaching the real API.
-) => dispatchStripeEvent({ fetcher: NO_NETWORK, ...deps, modules: ALL_MODULES }, event);
+) => dispatchStripeEvent({ fetcher: NO_NETWORK, ...deps }, event);
 const ev = stripeEvent;
 const processed = (outcome: string) => ({ state: 'processed', outcome });
 const ignored = (outcome = 'ignored') => ({ state: 'ignored', outcome });
@@ -425,21 +424,10 @@ describe.skipIf(!hasPg)('handleStripeEvent (Postgres)', () => {
     expect(await giftRow('stripe_payment_intent_id', 'pi_paid')).toHaveLength(1);
   });
 
-  it('does not mutate Giving when only Registration is enabled', async () => {
-    const event = ev('checkout.session.completed', {
-      id: 'cs_giving_disabled', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_giving_disabled',
-      amount_total: 1700, currency: 'usd',
-      metadata: { kind: 'gift', fund_id: String(fund), person_id: '', donor_name: 'Disabled' },
-    });
-    expect(await dispatchStripeEvent({ db, env: ENV, modules: new Set(['registration']) }, event))
-      .toEqual(ignored('module_disabled'));
-    expect(await giftRow('stripe_payment_intent_id', 'pi_giving_disabled')).toHaveLength(0);
-  });
-
   it.each(['payment_intent.succeeded', 'checkout.session.unsupported'])(
-    'keeps unsupported %s terminally ignored even when metadata names a disabled module', async (type) => {
+    'keeps unsupported %s terminally ignored even when its metadata names a gift', async (type) => {
     expect(await dispatchStripeEvent(
-      { db, env: ENV, modules: new Set(['registration']) },
+      { db, env: ENV },
       ev(type, { id: 'pi_unsupported_gift', metadata: { kind: 'gift' } }),
     )).toEqual(ignored());
   });
@@ -448,7 +436,7 @@ describe.skipIf(!hasPg)('handleStripeEvent (Postgres)', () => {
     let checkpoints = 0;
     const fetcher = subFetcher({ sub_checkpoint: subFixture('sub_checkpoint', fund, 10, 3300) });
     expect(await dispatchStripeEvent(
-      { db, env: ENV, modules: ALL_MODULES, fetcher, checkpoint: async () => { checkpoints += 1; } },
+      { db, env: ENV, fetcher, checkpoint: async () => { checkpoints += 1; } },
       ev('checkout.session.completed', {
         id: 'cs_checkpoint', mode: 'subscription', subscription: 'sub_checkpoint', customer: 'cus_checkpoint',
         metadata: { kind: 'gift', fund_id: String(fund), person_id: '10' },
@@ -486,6 +474,22 @@ describe.skipIf(!hasPg)('handleStripeEvent (Postgres)', () => {
     expect(await handleStripeEvent({ db, env: ENV, fetcher: NO_INVOICE_PAYMENTS }, ev('charge.dispute.created', {
       id: 'dp_foreign', charge: 'ch_foreign', payment_intent: 'pi_foreign', status: 'needs_response',
     }))).toEqual(ignored('not_our_charge'));
+  });
+
+  it.each([['won', 'succeeded'], ['warning_closed', 'succeeded'], ['lost', 'disputed']])('ends a dispute in the same way in whichever order its messages come (%s)', async (result, status) => {
+    for (const order of [['created', 'closed'], ['closed', 'created'], ['closed', 'created', 'closed', 'created']]) {
+      const name = `${result}_${order.join('_')}`; const pi = `pi_dp_${name}`; const dispute = { id: `dp_${name}`, charge: `ch_dp_${name}`, payment_intent: pi };
+      await handleStripeEvent({ db, env: ENV }, ev('checkout.session.completed', { id: `cs_dp_${name}`, mode: 'payment', payment_status: 'paid', payment_intent: pi, amount_total: 1000, currency: 'usd', metadata: { kind: 'gift', fund_id: String(fund), person_id: '', donor_name: 'Dora' } }));
+      for (const [n, type] of order.entries()) {
+        const event = ev(`charge.dispute.${type}`, { ...dispute, status: type === 'closed' ? result : 'needs_response' }, { id: `evt_dp_${name}_${n}` });
+        // The site stores every message before it works on it.
+        await sql.unsafe("INSERT INTO church_private.stripe_webhook_events (event_id, payload_json, payload_sha256, event_type, event_created, livemode) VALUES ($1, $2, $3, $4, 1, 0)", [event.id, JSON.stringify(event), '0'.repeat(64), event.type]);
+        await handleStripeEvent({ db, env: ENV }, event);
+      }
+      expect((await giftRow('stripe_payment_intent_id', pi))[0], name).toMatchObject({ status });
+      // Another dispute of the same gift is a new one.
+      if (status === 'succeeded') { await handleStripeEvent({ db, env: ENV }, ev('charge.dispute.created', { ...dispute, id: `dp_${name}_2`, status: 'needs_response' })); expect((await giftRow('stripe_payment_intent_id', pi))[0]).toMatchObject({ status: 'disputed' }); }
+    }
   });
 
   // ── subscription lifecycle ───────────────────────────────────────────────────

@@ -204,24 +204,17 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
     expect(missingHandle.end).toHaveBeenCalledOnce();
   });
 
-  it.each(['deadline', 'lease_changed'] as const)(
-    'checkpoints after module load so %s prevents dispatch',
-    async (mode) => {
-      const eventId = `evt_test_modules_${mode}`;
+  it('checkpoints after the claim so a changed lease prevents dispatch', async () => {
+      const eventId = 'evt_test_claimed';
       await receipt(eventId);
-      clearModuleCache();
-      let current = NOW;
-      const moduleDb = hookedDb(
-        (query) => query.includes('FROM settings'),
+      const claimedDb = hookedDb(
+        (query) => query.includes('retry_cycle_attempts>=?5'),
         {
-          afterAll: async () => {
-            if (mode === 'deadline') current = addMs(NOW, STRIPE_ATTEMPT_MS);
-            else {
-              await sql.unsafe(
-                'UPDATE church_private.stripe_webhook_events SET lease_token=$1 WHERE event_id=$2',
-                ['lease-successor', eventId],
-              );
-            }
+          afterFirst: async () => {
+            await sql.unsafe(
+              'UPDATE church_private.stripe_webhook_events SET lease_token=$1 WHERE event_id=$2',
+              ['lease-successor', eventId],
+            );
           },
         },
       );
@@ -230,15 +223,14 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
 
       expect(await processStripeWebhookEvent(eventId, {
         env: ENV,
-        openDb: () => opened({ db: moduleDb, end }),
-        now: () => current,
-        newLeaseToken: () => 'lease-module-load',
+        openDb: () => opened({ db: claimedDb, end }),
+        now: () => NOW,
+        newLeaseToken: () => 'lease-claimed',
         dispatch,
       })).toEqual({ state: 'failed' });
       expect(dispatch).not.toHaveBeenCalled();
       expect(end).toHaveBeenCalledOnce();
-    },
-  );
+  });
 
   it('returns failed for thrown dispatch and records a sanitized retry without masking the result', async () => {
     await receipt('evt_test_throw');
@@ -271,29 +263,12 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
     for (const secret of SECRET_PARTS) expect(row.last_error).not.toContain(secret);
   });
 
-  it('returns failed for invalid stored JSON, module-load failure, finalization failure, and open failure', async () => {
+  it('returns failed for invalid stored JSON, finalization failure, and open failure', async () => {
     await receipt('evt_test_json');
     await sql.unsafe(`UPDATE church_private.stripe_webhook_events SET payload_json='{' WHERE event_id='evt_test_json'`);
     const json = deps(vi.fn(async () => ({ state: 'processed', outcome: 'never' } as const)));
     expect(await processStripeWebhookEvent('evt_test_json', json.value)).toEqual({ state: 'failed' });
     expect(json.handle.end).toHaveBeenCalledOnce();
-
-    await receipt('evt_test_modules');
-    clearModuleCache();
-    const moduleDb: AppDb = {
-      ...db,
-      prepare(query: string) {
-        if (query.includes('FROM settings')) throw new Error('module load failed');
-        return db.prepare(query);
-      },
-    };
-    const moduleHandle = opened({ db: moduleDb });
-    const modules = deps(vi.fn(async () => ({ state: 'processed', outcome: 'never' } as const)), {
-      openDb: () => moduleHandle,
-      newLeaseToken: () => 'lease-modules',
-    });
-    expect(await processStripeWebhookEvent('evt_test_modules', modules.value)).toEqual({ state: 'failed' });
-    expect(moduleHandle.end).toHaveBeenCalledOnce();
 
     await receipt('evt_test_finalize');
     let dispatchFinished = false;
@@ -602,34 +577,84 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
     expect(result.inbox.state === 'failed' && result.inbox.error).not.toContain('\n');
   });
 
-  it('still drains an already-received event to module_disabled when both payment modules are off', async () => {
-    const eventId = 'evt_test_disabled_modules_recovery';
-    await receipt(eventId, {
-      id: eventId,
-      type: 'checkout.session.completed',
-      created: 1_700_000_000,
-      livemode: false,
-      data: { object: { metadata: { kind: 'registration' } } },
+  // A module that is switched off stops new payments. Somebody may be on Stripe's page at that moment.
+  describe('payments that were started before', () => {
+    const PAYMENT = 'pi_started_before';
+    const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+    const stripe = (metadata: Record<string, string>) => (async (url: string | URL | Request) => Response.json(
+      String(url).includes(`/payment_intents/${PAYMENT}`) ? { id: PAYMENT, metadata } : { object: 'list', data: [] },
+    )) as unknown as typeof fetch;
+    const process = (id: string, now = NOW, metadata: Record<string, string> = {}) =>
+      processStripeWebhookEvent(id, { env: ENV, openDb: () => opened(), now: () => now, fetcher: stripe(metadata) });
+    let fund: number;
+    const gift = () => ({ kind: 'gift', fund_id: String(fund), person_id: '', donor_name: 'Ada Guest', donor_email: 'ada@example.test' });
+    const paid = (id: string) => receipt(id, { id, type: 'checkout.session.completed', created: 1_700_000_000, livemode: false, data: { object: {
+      id: 'cs_started_before', mode: 'payment', payment_status: 'paid', payment_intent: PAYMENT, amount_total: 2500, currency: 'usd', metadata: gift(),
+    } } });
+    const dispute = (id: string, type = 'charge.dispute.created', status = 'needs_response') => receipt(id, { id, type, created: 1_700_000_000, livemode: false,
+      data: { object: { id: 'dp_1', charge: 'ch_started_before', payment_intent: PAYMENT, status } } });
+    const gifts = () => sql.unsafe('SELECT status, amount_cents, refunded_cents FROM gifts WHERE stripe_payment_intent_id = $1', [PAYMENT]);
+
+    beforeEach(async () => {
+      fund = (await sql.unsafe('SELECT id FROM funds ORDER BY id LIMIT 1'))[0].id;
+      await sql.unsafe('DELETE FROM gifts WHERE stripe_payment_intent_id = $1', [PAYMENT]);
     });
-    await sql.unsafe(`
-      INSERT INTO settings (key, value) VALUES ('module.giving', '0'), ('module.registration', '0')
-      ON CONFLICT (key) DO UPDATE SET value='0'
-    `);
-    clearModuleCache();
-    try {
-      const result = await runStripeRecovery({
-        env: ENV,
-        openDb: () => opened(),
-        now: () => NOW,
-        checkout: vi.fn(async () => []),
-        retention: vi.fn(async () => ({ processedOrIgnored: 0, failed: 0 })),
-      });
-      expect(result.inbox).toEqual({ state: 'completed', result: [{ state: 'ignored', outcome: 'module_disabled' }] });
-      expect((await listStripeWebhookEvents(db))[0]).toMatchObject({ status: 'ignored', outcome: 'module_disabled' });
-    } finally {
-      await sql.unsafe(`UPDATE settings SET value='1' WHERE key IN ('module.giving', 'module.registration')`);
+
+    it('records gifts, registrations and refunds while both modules are off', async () => {
+      const [event] = await sql.unsafe(`INSERT INTO reg_events (starts_at, price_cents, currency) VALUES ('2027-01-01 10:00:00', 2500, 'usd') RETURNING id`);
+      const [reg] = await sql.unsafe(`INSERT INTO registrations (event_id, name, email, status, amount_cents, currency, stripe_checkout_session_id, payment_method, submission_key)
+        VALUES ($1, 'Ada', 'ada@example.test', 'pending', 2500, 'usd', 'cs_reg_before', 'stripe', 'switched-off') RETURNING id`, [event.id]);
+      const state = async () => (await sql.unsafe('SELECT status, refunded_cents FROM registrations WHERE id = $1', [reg.id]))[0];
+      await sql.unsafe(`INSERT INTO settings (key, value) VALUES ('module.giving', '0'), ('module.registration', '0') ON CONFLICT (key) DO UPDATE SET value='0'`);
       clearModuleCache();
-    }
+      try {
+        await paid('evt_off_gift');
+        expect(await process('evt_off_gift')).toEqual({ state: 'processed', outcome: 'gift_recorded' });
+        await receipt('evt_off_reg', { id: 'evt_off_reg', type: 'checkout.session.completed', created: 1_700_000_000, livemode: false, data: { object: {
+          id: 'cs_reg_before', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_reg_before', amount_total: 2500, currency: 'usd', metadata: { kind: 'registration', registration_id: String(reg.id) },
+        } } });
+        expect(await process('evt_off_reg')).toEqual({ state: 'processed', outcome: 'registration_confirmed' });
+        for (const [id, pi, kind, outcome] of [['evt_off_gift_back', PAYMENT, 'gift', 'partial_refund'], ['evt_off_reg_back', 'pi_reg_before', 'registration', 'registration_refund_synced']]) {
+          await receipt(id, { id, type: 'charge.refunded', created: 1_700_000_000, livemode: false, data: { object: { id: `ch_${pi}`, payment_intent: pi, amount: 2500, amount_refunded: 500, metadata: { kind } } } });
+          expect(await process(id)).toEqual({ state: 'processed', outcome });
+        }
+        expect(await gifts()).toEqual([{ status: 'succeeded', amount_cents: 2500, refunded_cents: 500 }]);
+        expect(await state()).toEqual({ status: 'confirmed', refunded_cents: 500 });
+      } finally {
+        await sql.unsafe(`UPDATE settings SET value='1' WHERE key IN ('module.giving', 'module.registration')`);
+        clearModuleCache();
+      }
+    });
+
+    it('keeps a dispute that comes before its gift, and applies it when the gift is there', async () => {
+      await dispute('evt_early_dispute');
+      expect(await process('evt_early_dispute', NOW, gift())).toEqual({ state: 'deferred', outcome: 'gift_not_visible' });
+      await paid('evt_late_gift');
+      expect(await process('evt_late_gift')).toEqual({ state: 'processed', outcome: 'gift_recorded' });
+      expect(await gifts()).toMatchObject([{ status: 'succeeded' }]);
+      expect(await drainStripeWebhookInbox({ env: ENV, openDb: () => opened(), now: () => later(60), fetcher: stripe(gift()) })).toEqual([{ state: 'processed', outcome: 'disputed' }]);
+      expect(await gifts()).toMatchObject([{ status: 'disputed' }]);
+    });
+
+    it('does not keep the dispute of a payment that no gift page of this site started', async () => {
+      const foreign: Array<[string, Record<string, string>]> = [['none', {}], ['registration', { kind: 'registration' }], ['shop', { kind: 'shop' }], ['another site', { kind: 'gift', fund_id: '999999' }]];
+      for (const [name, metadata] of foreign) {
+        const id = `evt_foreign_${name.replace(' ', '_')}`; await dispute(id);
+        expect(await process(id, NOW, metadata), name).toEqual({ state: 'ignored', outcome: 'not_our_charge' });
+      }
+    });
+
+    it('recognizes a recurring gift by the subscription behind the payment', async () => {
+      const fetcher = (async (url: string | URL | Request) => {
+        const path = String(url);
+        if (path.includes('/payment_intents/')) return Response.json({ id: PAYMENT, metadata: {} });
+        if (path.includes('/invoice_payments')) return Response.json({ data: [{ invoice: 'in_1' }] });
+        if (path.includes('/invoices/in_1')) return Response.json({ id: 'in_1', parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_1' } } });
+        return Response.json({ id: 'sub_1', metadata: gift() });
+      }) as unknown as typeof fetch;
+      await dispute('evt_early_recurring');
+      expect(await processStripeWebhookEvent('evt_early_recurring', { env: ENV, openDb: () => opened(), now: () => NOW, fetcher })).toEqual({ state: 'deferred', outcome: 'gift_not_visible' });
+    });
   });
 
   it('redacts the Hyperdrive URL and credential components from recovery phase errors', async () => {

@@ -2,7 +2,7 @@ import type { DbEnv } from './dbProvider';
 import { openDb } from './dbProvider';
 import { canTakePayments } from './backendCapabilities';
 import { handleStripeEvent } from './givingWebhook';
-import { getEnabledModules } from './modules';
+import { mailPromoted } from './regPromoted';
 import { stripeConfiguredMode, type StripeEnv } from './stripe';
 import {
   STRIPE_ATTEMPT_MS,
@@ -69,21 +69,23 @@ export async function processStripeWebhookEvent(
       }
     };
 
-    await checkpoint();
-    const modules = await getEnabledModules(opened.db, 'supabase');
     const event = JSON.parse(claim.payloadJson) as Record<string, unknown>;
     await checkpoint();
     const result = await (deps.dispatch ?? handleStripeEvent)({
       db: opened.db,
       env: deps.env,
-      modules,
       fetcher: deps.fetcher,
       checkpoint,
+      onWaitlistPromoted: (ids) => mailPromoted(deps.env, opened!.db, ids),
       // A paid registration's confirmation (with a fresh manage link). Imported lazily so
       // the mail runtime loads only when a registration is actually confirmed.
       onRegistrationConfirmed: async (registrationId) => {
         const { sendConfirmation } = await import('./regNotify');
         await sendConfirmation(deps.env as never, opened!.db, registrationId);
+      },
+      onRegistrationWithoutPlace: async (registrationId, reason) => {
+        const { sendCancellation } = await import('./regNotify');
+        await sendCancellation(deps.env as never, opened!.db, registrationId, { reason });
       },
     }, event);
     await checkpoint();

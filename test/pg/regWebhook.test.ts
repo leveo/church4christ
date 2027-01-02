@@ -21,11 +21,10 @@ const ENV: StripeEnv = { STRIPE_MODE: 'test', STRIPE_SECRET_KEY: 'sk_test_x', AP
 const DAY = 24 * 60 * 60 * 1000;
 /** A UTC 'YYYY-MM-DD HH:MM:SS' timestamp `offsetMs` from now (matches datetime('now')). */
 const ts = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
-const ALL_MODULES = new Set(['giving', 'registration'] as const);
 const handleStripeEvent = (
-  deps: Omit<WebhookDeps, 'modules'>,
+  deps: WebhookDeps,
   event: Record<string, unknown>,
-) => dispatchStripeEvent({ ...deps, modules: ALL_MODULES }, event);
+) => dispatchStripeEvent(deps, event);
 const ev = stripeEvent;
 const processed = (outcome: string) => ({ state: 'processed', outcome });
 const ignored = (outcome = 'ignored') => ({ state: 'ignored', outcome });
@@ -157,17 +156,6 @@ describe.skipIf(!hasPg)('handleStripeEvent — registration branch (Postgres)', 
   it("expired session for a NON-registration kind is ignored (a gift checkout holds no seat)", async () => {
     const event = ev('checkout.session.expired', { id: 'cs_gift_exp', metadata: { kind: 'gift' } });
     expect(await handleStripeEvent({ db, env: ENV }, event)).toEqual(ignored());
-  });
-
-  it('does not mutate Registration when only Giving is enabled', async () => {
-    const { reg } = await pendingReg('cs_registration_disabled');
-    const event = ev('checkout.session.completed', {
-      id: 'cs_registration_disabled', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_disabled',
-      amount_total: 2000, currency: 'usd', metadata: { kind: 'registration', registration_id: String(reg) },
-    });
-    expect(await dispatchStripeEvent({ db, env: ENV, modules: new Set(['giving']) }, event))
-      .toEqual(ignored('module_disabled'));
-    expect((await regRow(reg))[0]).toMatchObject({ status: 'pending', stripe_payment_intent_id: null });
   });
 
   it('does not confirm an unpaid completion and later async success confirms it', async () => {

@@ -9,7 +9,7 @@ import { env } from 'cloudflare:workers';
 import { consumePublicIpRateLimit } from '../../../lib/newcomerHttp';
 import { formLocale } from '../../../lib/localeSettings';
 import type { Locale } from '../../../lib/locales';
-import { findRegistrationByToken, type RegistrationRef } from '../../../lib/regManage';
+import { findRegistrationByToken, registrationDatabase, type RegistrationRef } from '../../../lib/regManage';
 import { performManageAction, type ManageAction, type NotifyRelease } from '../../../lib/regManageApi';
 import { notifyAfterRelease, type RegNotifyEnv } from '../../../lib/regNotify';
 import type { FieldBag } from '../../../lib/regPublic';
@@ -80,6 +80,7 @@ export function createManageHandler(makeDeps: () => ManageDeps = defaultDeps): A
 
     const ref: RegistrationRef | null = await deps.findByToken(locals.db, body.token);
     if (!ref) return json({ error: 'not_found' }, 404);
+    const db = await registrationDatabase(locals.db, ref.id);
 
     const locale: Locale = formLocale(body.locale, locals.locales) ?? formLocale(ref.locale, locals.locales) ?? locals.locale;
     const name = String(body.action ?? 'view');
@@ -94,8 +95,8 @@ export function createManageHandler(makeDeps: () => ManageDeps = defaultDeps): A
     } else if (name === 'ics') action = { action: 'ics', host: new URL(request.url).host };
     else return json({ error: 'bad_request' }, 400);
 
-    const notify: NotifyRelease = (input) => deps.notify(deps.notifyEnv, locals.db, input);
-    const outcome = await deps.perform(locals.db, ref, locale, action, notify, undefined, { logistics: logisticsModuleEnabled(locals.modules) });
+    const notify: NotifyRelease = (input) => deps.notify(deps.notifyEnv, db, input);
+    const outcome = await deps.perform(db, ref, locale, action, notify, undefined, { logistics: logisticsModuleEnabled(locals.modules) });
     switch (outcome.kind) {
       case 'view':
         return json({ ok: true, view: outcome.view, notice: outcome.notice });

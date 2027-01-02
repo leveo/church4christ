@@ -212,8 +212,14 @@ then depends on the address:
   not signed in, gets no account, and is not linked to anybody. The confirmation email and its private link work as
   usual. The page does not say that the church has the address. Staff see [a hint](#may-be-somebody-you-know).
 
-In the third case a **paid event** cannot be finished online yet: the page says that the code was right and asks the guest to
+This works for free and for paid events. For a paid event the guest goes on to Stripe, and the place is held as **Pending** until
+Stripe answers. A guest who goes back from Stripe's page can continue to the same payment. If Stripe refuses the payment page, the page says that the code was right and asks the guest to
 contact the church office. Use [Add a registration by hand](#add-a-registration-by-hand) for them.
+
+Until the code is entered, nothing is stored, so the event can change meanwhile. This is checked again when the registration is
+stored, for every guest. If the event closed, is not open yet, or is hidden, the page says that registration is closed. If the questions, the
+price, the ticket types or the number of people per registration changed, it asks the guest to fill in the form again. A guest who
+enters the code of a registration that was cancelled reads that it was cancelled.
 
 If the last place goes while the guest looks for the code, and the event has no waitlist, the page says that the event is
 full, or that not enough places are left for the group. The guest can go back to the page for the code: if a place becomes free within
@@ -363,7 +369,9 @@ detail panel, or in the Stripe dashboard (see "Refunds").
 On free events, when seats free up, the people on the waitlist move to confirmed
 **automatically**, oldest first. If the oldest group is too big for the seats left, it is
 skipped and a smaller group behind it may get the seats. Each promoted person gets an email.
-This also happens when your team cancels a registration. Paid events never have a waitlist.
+This also happens when your team cancels a registration, and when a payment page at Stripe expires or is refused and people are
+still waiting, for example from the time before the event got a price. An event with a price offers no new places on a waitlist.
+If an email cannot be sent, the site tries again later.
 
 On an event that **requires approval**, a promoted group moves to **In review**, not to
 confirmed. It holds the seats, and the email says a place opened up and is waiting for
@@ -428,7 +436,8 @@ changes, the panel also lets you:
   paid registration cannot get extra people: add a new registration instead.
 - **Move to the waitlist** or **Move to confirmed** (free registrations only). The person moved
   is not emailed. Press **Resend confirmation** if they should hear about it.
-- **Cancel registration.** The seats go to the waitlist and the person gets an email.
+- **Cancel registration.** The seats go to the waitlist and the person gets an email. For a registration that is still
+  waiting for its payment, see [Cancelling while somebody pays](#cancelling-while-somebody-pays).
 - **Resend confirmation.** This sends a fresh private link. The old link stops working.
 - Write a **Staff note**. Only staff see it.
 - **Refund** a paid registration (see "Refunds").
@@ -721,6 +730,45 @@ A paid seat is held as **pending** while the person is at Stripe, and becomes **
 only when Stripe's signed notice arrives. If checkout expires, the seat is released. Every
 five minutes the site recovers lost notices. Admins and finance users can review them at
 `/admin/stripe-events`.
+
+#### Cancelling while somebody pays
+
+When your team cancels a **pending** registration, the site first closes its payment page at Stripe, so that nobody pays for a place
+that is gone. If Stripe says that the payment was made, or does not answer, the registration is not cancelled, and the page says so. When
+Stripe still does not answer two days after the sign-up, you can cancel: the payment page has long expired by then. If Stripe
+has said that a bank payment was sent, the site waits for its result. A
+single person cannot be removed from a group while its payment is open.
+A restricted Stripe key needs the permission to read PaymentIntents (see
+[Supabase setup](../supabase-setup.md#7d-restricted-key-permissions-rk_live_)); without it, a registration that waits for its payment cannot be cancelled.
+
+A payment can still arrive after the cancellation. It is always recorded:
+
+- **The place is still free and the event is not over:** the registration is confirmed again with its people, and the person gets the confirmation.
+- **The place is taken, or the event is over or no longer active:** the registration stays cancelled and is listed under **Paid, but no place**. The person gets
+  one email: the payment arrived, there is no place any more, and the church office will be in touch. Nothing is refunded
+  automatically. The list is on the registration pages for your team, and in the giving ledger and the payment operations for finance staff. People who manage
+  registrations for the event and also have the **payment operations** permission open the registration and refund it, or agree on something else with the person and press
+  **Mark as settled without a refund**.
+
+The panel offers a refund only when the number of a Stripe payment is stored. While Registration is switched off, refund the payment in
+Stripe; the entry then goes away by itself.
+
+A bank payment takes days. After sending it, the person reads that the confirmation comes by email as soon as the payment is confirmed. If
+the payment fails, the registration is cancelled, the place is free again, and the person gets one email about it. When a payment page
+only expires, nobody gets an email.
+
+When a payer disputes a payment at their bank and the church loses the dispute, the money counts as returned, on top of earlier refunds.
+The registration keeps its place and its status, and your team decides what to do. In the event overview, **collected** counts a cancelled
+registration only when money came in for it.
+
+**Known limits.**
+
+- The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the email log
+  shows it, and the site does not try again. Payments without a place stay in the list for your team.
+- If a bank payment fails and the message of Stripe about it never arrives, the registration stays **pending** and keeps its place until
+  your team cancels it.
+- Two groups can join the waitlist in the same moment in which places become free. Then only the first of them is looked at. The other one
+  moves up the next time a place becomes free, or when your team moves it.
 
 The **payment operations** permission covers both Giving and paid Registration. Give it only to
 people you trust to reconcile Stripe events, cancel pending paid registrations, and refund

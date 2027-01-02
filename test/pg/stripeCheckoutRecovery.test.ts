@@ -56,18 +56,20 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
 
   const opened = () => ({ db, backend: 'supabase' as const, end: vi.fn(async () => {}) });
 
-  it('skips new Checkout recovery without a complete test pair or Registration enablement', async () => {
+  it('skips new Checkout recovery without a complete test pair', async () => {
     const missingOpen = vi.fn(opened);
     await expect(drainStripeCheckoutRecovery({ env: { ...ENV, STRIPE_WEBHOOK_SECRET: undefined }, openDb: missingOpen, now: () => T0 })).resolves.toEqual([]);
     expect(missingOpen).not.toHaveBeenCalled();
+  });
 
+  it('still looks after the payments that were started before Registration was switched off', async () => {
+    const created = await createRequest();
     await sql.unsafe(`INSERT INTO settings (key, value) VALUES ('module.registration', '0') ON CONFLICT (key) DO UPDATE SET value='0'`);
     clearModuleCache();
-    const disabled = opened(); const disabledOpen = vi.fn(() => disabled);
     try {
-      await expect(drainStripeCheckoutRecovery({ env: ENV, openDb: disabledOpen, now: () => T0 })).resolves.toEqual([]);
-      expect(disabledOpen).toHaveBeenCalledOnce();
-      expect(disabled.end).toHaveBeenCalledOnce();
+      const paid = session(created.registrationId, REQUEST, { status: 'complete', payment_status: 'paid', payment_intent: 'pi_switched_off', url: null });
+      expect(await drainStripeCheckoutRecovery({ env: ENV, openDb: opened, now: () => plusMinutes(T0, 46), createCheckout: vi.fn(async () => session(created.registrationId) as never), retrieveCheckout: vi.fn(async () => paid) }))
+        .toEqual([{ requestId: REQUEST, state: 'confirmed' }]);
     } finally {
       await sql.unsafe(`UPDATE settings SET value='1' WHERE key='module.registration'`);
       clearModuleCache();
@@ -382,7 +384,7 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
     expect(await row(secondRequest)).toMatchObject({ state: 'attached', stripe_checkout_session_id: recovered.id });
   });
 
-  it('keeps manual-cancel healing authority through an expired webhook for an attached session', async () => {
+  it('closes the payment page before staff cancel, and records a payment that arrives all the same', async () => {
     const { registrationId } = await createRequest();
     const attached = session(registrationId);
     await sql.unsafe(`UPDATE registrations SET stripe_checkout_session_id=$2 WHERE id=$1`, [registrationId, attached.id]);
@@ -391,16 +393,19 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
        SET state='attached',request_json=NULL,next_reconcile_at=$2 WHERE request_id=$1`,
       [REQUEST, sqlTime(plusMinutes(T0, 45))],
     );
-    const deps = { env: ENV, openDb: opened, now: () => plusMinutes(T0, 10) };
+    const expired = session(registrationId, REQUEST, { status: 'expired', url: null });
+    const expireCheckout = vi.fn(async () => { expect(await row()).toMatchObject({ status: 'pending' }); return expired; });
+    const deps = { env: ENV, openDb: opened, now: () => plusMinutes(T0, 10), expireCheckout };
     expect(await cancelPendingCheckoutRequest(
       deps, REQUEST, 5, `cancel-registration-${registrationId}`,
     )).toEqual({ state: 'applied' });
-    expect(await handleStripeEvent({ db, env: ENV, modules: new Set(['registration']) }, {
+    expect(expireCheckout).toHaveBeenCalledExactlyOnceWith(ENV, attached.id, expect.anything());
+    expect(await handleStripeEvent({ db, env: ENV }, {
       id: 'evt_test_expired_after_manual_cancel', type: 'checkout.session.expired', livemode: false,
       data: { object: session(registrationId, REQUEST, { status: 'expired', url: null }) },
     })).toMatchObject({ state: 'processed' });
     expect(await row()).toMatchObject({ status: 'cancelled', last_error: 'manual_cancel' });
-    expect(await handleStripeEvent({ db, env: ENV, modules: new Set(['registration']) }, {
+    expect(await handleStripeEvent({ db, env: ENV }, {
       id: 'evt_test_paid_after_expired', type: 'checkout.session.completed', livemode: false,
       data: { object: session(registrationId, REQUEST, {
         status: 'complete', payment_status: 'paid', payment_intent: 'pi_after_expired',
@@ -416,7 +421,7 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
        SET state='manual_review',request_json=NULL,session_url=NULL,next_reconcile_at=NULL WHERE request_id=$1`,
       [REQUEST],
     );
-    expect(await handleStripeEvent({ db, env: ENV, modules: new Set(['registration']) }, {
+    expect(await handleStripeEvent({ db, env: ENV }, {
       id: 'evt_test_late_recovery',
       type: 'checkout.session.completed',
       livemode: false,
@@ -528,7 +533,7 @@ describe.skipIf(!hasPg)('registration Checkout recovery (Postgres)', () => {
       appOrigin: 'http://localhost:4321',
     })).toEqual({ kind: 'expired' });
     expect(await row()).toMatchObject({ last_error: 'manual_cancel' });
-    expect(await handleStripeEvent({ db, env: ENV, modules: new Set(['registration']) }, {
+    expect(await handleStripeEvent({ db, env: ENV }, {
       id: 'evt_test_paid_after_manual_cancel',
       type: 'checkout.session.completed',
       livemode: false,

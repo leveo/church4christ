@@ -10,6 +10,9 @@ import FinanceSurface from '../../../components/finance/FinanceSurface.astro';
 import ChooseCampus from '../../../components/admin/ChooseCampus.astro';
 import FinanceHeader from '../../../components/finance/FinanceHeader.astro';
 import { financeCopy } from '../../../i18n/designFinance';
+import PaidNoPlace from '../../../components/regAdmin/PaidNoPlace.astro';
+import { hasRegistrationArea } from '../../../lib/regAccess';
+import { listPaidNoPlace } from '../../../lib/regLatePayment';
 import { t } from '../../../lib/i18n';
 import { parseManualGiftForm } from '../../../lib/validate';
 import { listFunds, listFundsAdmin } from '../../../lib/fundDb';
@@ -25,6 +28,8 @@ import { type Locale, pickPair } from '../../../lib/locales';
 import { hasAreaAccess } from '../../../lib/adminAreas';
 import { badForm, readFormData } from '../../../lib/http';
 import { staffCampus } from '../../../lib/staffCampus';
+import KnownAddress from '../../../components/regAdmin/KnownAddress.astro';
+import { knownDonors, mayKnowPeople, type KnownAddress as KnownAddressEntry } from '../../../lib/regKnown';
 
 const user = Astro.locals.user;
 if (!user || !(hasAreaAccess(user, 'giving') || user.finance === 1)) return new Response(null, { status: 403 });
@@ -86,6 +91,8 @@ const toParam = params.get('to') ?? '';
 const to = isValidDateStr(toParam) ? toParam : undefined;
 const methodParam = params.get('method') ?? '';
 const filterMethod = (METHODS as readonly string[]).includes(methodParam) ? methodParam : undefined;
+// Gifts without a person are on no annual statement.
+const withoutPerson = params.get('donor') === 'none';
 
 // Stat-row windows: current calendar month (in the church's tz) and year-to-date.
 const today = todayInTz();
@@ -96,7 +103,7 @@ const [allFunds, activeFunds, people, gifts, totals, monthTotals, ytdTotals, mis
   listFundsAdmin(db),
   listFunds(db, lang, { activeOnly: true }),
   listPeople(db, {}),
-  listGifts(db, lang, { fundId: filterFundId, from, to, method: filterMethod, limit: 500 }),
+  listGifts(db, lang, { fundId: filterFundId, from, to, method: filterMethod, withoutPerson, limit: 500 }),
   fundTotals(db, lang, { from, to, includeTest, defaultCurrency: givingCurrency }),
   fundTotals(db, lang, { from: monthStart, to: monthEnd, includeTest, defaultCurrency: givingCurrency }),
   fundTotals(db, lang, { from: yearStart, to: today, includeTest, defaultCurrency: givingCurrency }),
@@ -105,6 +112,12 @@ const [allFunds, activeFunds, people, gifts, totals, monthTotals, ytdTotals, mis
   target.db !== null && target.db !== db ? listFunds(target.db, lang, { activeOnly: true }) : null,
   target.db !== null && target.db !== db ? listPeople(target.db, {}) : null,
 ]);
+// Registrations that were paid after they had been cancelled: not gifts, but money that somebody has to decide about.
+const unplaced = await listPaidNoPlace(db, lang);
+// "May be somebody you know", only for staff who may open People.
+const known = mayKnowPeople(user)
+  ? await knownDonors(Astro.locals.rawDb, gifts.filter((gift) => gift.person_id === null && gift.donor_email).map((gift) => gift.id), Astro.locals.campusMode === 'all')
+  : new Map<number, KnownAddressEntry[]>();
 // Count-only stat tiles; the per-fund table below groups money by currency, and
 // amounts in different currencies are never combined.
 const copy = financeCopy(lang);
@@ -131,6 +144,7 @@ const exportParams = new URLSearchParams();
 if (filterFundId !== undefined) exportParams.set('fund', String(filterFundId));
 if (from) exportParams.set('from', from);
 if (to) exportParams.set('to', to);
+if (withoutPerson) exportParams.set('donor', 'none');
 const exportQuery = exportParams.size ? `?${exportParams.toString()}` : '';
 const statusLabel = (status: string) => t(lang, `admin.giving.status${status.charAt(0).toUpperCase()}${status.slice(1)}`);
 const recorded = params.get('recorded') === '1';
@@ -157,6 +171,7 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
       {t(lang, 'admin.giving.misplacedNotice', { count: misplaced.length })} <a class="underline" href="/admin/giving/reconcile#gift-campus">{t(lang, 'admin.giving.misplacedLink')}</a>
     </p>
   )}
+  <PaidNoPlace rows={unplaced} lang={lang} linked={Astro.locals.modules.has('registration') && hasRegistrationArea(user)} />
   {recorded && <p class={`mt-4 ${noticeOk}`} role="status">{t(lang, 'admin.giving.recorded')}</p>}
   <p class="finance-scope">{mode === 'live' ? t(lang, 'admin.giving.modeLive') : mode === 'test' ? t(lang, 'admin.giving.modeTest') : t(lang, 'admin.giving.stripeNotConfigured')}</p>
   <dl class="finance-summary">
@@ -192,6 +207,13 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
         ))}
       </select>
     </label>
+    <label class="block">
+      <span class={lab}>{t(lang, 'admin.giving.colDonor')}</span>
+      <select name="donor" class={tin}>
+        <option value="" selected={!withoutPerson}>{t(lang, 'admin.giving.allDonors')}</option>
+        <option value="none" selected={withoutPerson}>{t(lang, 'admin.giving.withoutPerson')}</option>
+      </select>
+    </label>
     <button type="submit" class={btn}>{t(lang, 'admin.giving.filter')}</button>
   </form>
 
@@ -222,7 +244,7 @@ const methodLabel = (m: string) => t(lang, `giving.method.${m}`);
             gifts.map((gift) => (
               <tr class:list={["border-t border-border align-top", { "finance-refunded": gift.status === 'refunded' }]}>
                 <td class={`${td} tabular-nums`}>{gift.gift_date}</td>
-                <td class={td}>{donorOf(gift)}</td>
+                <td class={td}>{donorOf(gift)}{known.has(gift.id) && <KnownAddress known={known.get(gift.id)!} lang={lang} />}</td>
                 <td class={td}>{gift.fund_name}</td>
                 <td class={td}>
                   <span class={`${badge} ${gift.status === 'refunded' ? badgeInactive : badgeActive}`}>{methodLabel(gift.method)}</span>

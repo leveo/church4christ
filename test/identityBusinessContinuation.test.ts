@@ -447,7 +447,7 @@ describe('identity business continuations', () => {
     await expect(completeRegistrationContinuation(env.DB, continuationEnv, {
       campusId: 1, intentId, publicId: begun.delivery.publicId, code: begun.delivery.code,
       appOrigin: 'https://church.example', now: '2032-01-01 00:01:00',
-    })).resolves.toEqual({ status: 'invalid' });
+    })).resolves.toEqual({ status: 'changed' });
     expect(await env.DB.prepare('SELECT count(*) n FROM registrations WHERE event_id=?1')
       .bind(eventId).first<number>('n')).toBe(0);
     expect(await env.DB.prepare('SELECT count(*) n FROM identity_business_intent_receipts WHERE intent_id=?1')
@@ -472,7 +472,7 @@ describe('identity business continuations', () => {
     await expect(completeRegistrationContinuation(env.DB, continuationEnv, {
       campusId: 1, intentId, publicId: begun.delivery.publicId, code: begun.delivery.code,
       appOrigin: 'https://church.example', now: '2032-01-01 00:01:00',
-    })).resolves.toEqual({ status: 'invalid' });
+    })).resolves.toEqual({ status: 'changed' });
     expect(await env.DB.prepare('SELECT count(*) n FROM registrations WHERE event_id=?1')
       .bind(eventId).first<number>('n')).toBe(0);
   });

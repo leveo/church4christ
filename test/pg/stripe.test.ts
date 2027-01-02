@@ -530,11 +530,11 @@ describe('createOneTimeCheckout', () => {
     expect(b['metadata[person_id]']).toBe('42');
   });
 
-  it('anonymous donor → customer_email only, NO customer_creation, blank person_id', async () => {
+  it('anonymous donor → customer_email only, NO customer_creation, no person_id', async () => {
     const { fn, calls } = mockFetch(checkoutJson({
       id: 'cs_test_3',
       metadata: {
-        kind: 'gift', fund_id: '7', person_id: '', campus_id: '1', livemode: 'false',
+        kind: 'gift', fund_id: '7', campus_id: '1', livemode: 'false',
         donor_name: 'Ada Lovelace', donor_email: 'ada@example.com',
       },
     }));
@@ -543,8 +543,9 @@ describe('createOneTimeCheckout', () => {
     expect(b.customer_email).toBe('ada@example.com');
     expect(b.customer_creation).toBeUndefined();
     expect(b.customer).toBeUndefined();
-    expect(b['metadata[person_id]']).toBe('');
-    expect(b['payment_intent_data[metadata][person_id]']).toBe('');
+    // Stripe drops a key with an empty value, so the answer could never match it.
+    expect(b).not.toHaveProperty('metadata[person_id]');
+    expect(b).not.toHaveProperty('payment_intent_data[metadata][person_id]');
   });
 
   it('rejects a non-integer or non-positive amount', async () => {

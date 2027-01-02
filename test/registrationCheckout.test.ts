@@ -74,6 +74,7 @@ function deps(overrides: Record<string, unknown> = {}) {
     createRegistration: vi.fn(async () => ({ id: 41, status: 'confirmed' as const, confirmationNo: 'R26-0001' })),
     resolveRequest: vi.fn(async () => ({ kind: 'create', registrationId: 41, requestId: REQUEST_ID, requestJson: savedJson })),
     continueRequest: vi.fn(async () => ({ kind: 'create', registrationId: 41, requestId: REQUEST_ID, requestJson: savedJson })),
+    isGuestRequest: vi.fn(async () => false),
     createCheckout: vi.fn(async () => ({
       id: 'cs_test_route',
       url: 'https://checkout.stripe.com/c/pay/cs_test_route',
@@ -300,7 +301,7 @@ describe('stable registration Checkout browser identity', () => {
     const dependencies = deps({ createCheckout: vi.fn(async () => { throw error; }) });
     const response = await createRegistrationSubmitHandler(dependencies as never)(context(form()));
     expect(response.headers.get('location')).toBe('/en/register/7?error=invalid');
-    expect(dependencies.cancelRequest).toHaveBeenCalledWith({}, REQUEST_ID, 41);
+    expect(dependencies.cancelRequest).toHaveBeenCalledWith({}, REQUEST_ID, 41, expect.any(Function));
   });
 
   it('leaves the pair recoverable when guarded attachment fails after Stripe responds', async () => {
@@ -428,6 +429,12 @@ describe('registration submit: D1 paid refusal, waitlist, submission key', () =>
       createRegistration: vi.fn(async () => { throw new Error('event_full'); }),
     });
     expect((await run(dependencies, form())).headers.get('location')).toBe('/en/register/7?error=full');
+  });
+
+  it.each([['event_full', 'full'], ['checkout_price_changed', 'changed'], ['ticket_type_invalid', 'changed']])('maps %s of a paid registration to the %s error, without a payment', async (message, answer) => {
+    const dependencies = deps({ resolveRequest: vi.fn(async () => { throw new Error(message); }) });
+    expect((await run(dependencies, form())).headers.get('location')).toBe(`/en/register/7?error=${answer}`);
+    expect(dependencies.createCheckout).not.toHaveBeenCalled();
   });
 
   it('passes a server-derived submission key and allows the waitlist for a free event', async () => {

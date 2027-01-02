@@ -292,8 +292,8 @@ export function signupReviewSuite(openDb: () => AppDb, backend: 'd1' | 'supabase
       const caseFor = async (operation: string) => (await value('SELECT id n FROM identity_account_review_cases WHERE operation_id=?1', operation))!;
       const [stored, earlier, given] = [await caseFor(place.operationId), await caseFor(old.operationId), await caseFor(gift)];
       expect(await caseOf(stored)).toEqual({ state: 'dismissed', resolution: 'guest_registration' });
-      // Before 1.9.4 the record of a registration stayed open, as the one of a gift still does.
-      await run("UPDATE identity_account_review_cases SET state='open',resolution=NULL,resolved_at=NULL WHERE id=?1", earlier);
+      // Before 1.9.4 these records stayed open. A gift whose payment page could not be opened stays open too.
+      await run("UPDATE identity_account_review_cases SET state='open',resolution=NULL,resolved_at=NULL WHERE id IN (?1,?2)", earlier, given);
       expect(await caseOf(given)).toEqual({ state: 'open', resolution: null });
       const mine = <T extends { address: string }>(rows: T[]) => rows.filter((item) => item.address === email);
       for (const campusId of [null, 1]) {
