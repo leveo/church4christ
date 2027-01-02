@@ -617,14 +617,15 @@ async function attributeGift(deps: WebhookDeps, ref: ChargeRef): Promise<GiftIde
   return gift;
 }
 
-/** The number of a registration in our metadata, when this site asked for the payment. Another site can use the same Stripe account. */
+/** Did this site ask for this payment of a registration? Every payment page carries the number of its request. Another site can use the same Stripe account. */
 async function isOurRegistration(deps: WebhookDeps, payment: Record<string, unknown>): Promise<boolean> {
   const { registration_id, request_id } = getMeta(payment);
   const registrationId = intOrNull(registration_id);
-  return registrationId !== null && await deps.db
-    .prepare(`SELECT 1 AS found FROM registrations r WHERE r.id = ?1 AND (CAST(?2 AS TEXT) IS NULL OR EXISTS (
-      SELECT 1 FROM church_private.stripe_checkout_requests q WHERE q.request_id = CAST(?2 AS TEXT) AND q.registration_id = r.id))`)
-    .bind(registrationId, strOrNull(request_id))
+  const requestId = strOrNull(request_id);
+  // BIGINT, because another program may use larger numbers than ours.
+  return Number.isSafeInteger(registrationId) && requestId !== null && await deps.db
+    .prepare('SELECT 1 AS found FROM church_private.stripe_checkout_requests q WHERE q.request_id = ?1 AND q.registration_id = CAST(?2 AS BIGINT)')
+    .bind(requestId, registrationId)
     .first() !== null;
 }
 
@@ -705,7 +706,11 @@ async function onRegistrationChargeRefunded(deps: WebhookDeps, charge: Record<st
   const amountRefunded = charge.amount_refunded;
   const pi = paymentIntentIdOrNull(expandableId(charge.payment_intent));
   const registrationId = pi ? await registrationIdByPaymentIntent(deps.db, pi) : null;
-  if (registrationId === null) return kind === 'registration' ? deferred('registration_not_visible') : null;
+  if (registrationId === null) {
+    if (kind !== 'registration') return null;
+    await checked(deps);
+    return await isOurRegistration(deps, charge) ? deferred('registration_not_visible') : ignored('not_our_charge');
+  }
   if (typeof amountRefunded !== 'number' || !Number.isInteger(amountRefunded) || amountRefunded < 0) return ignored();
   await checked(deps);
   // Once more when a dispute was lost in the same moment.

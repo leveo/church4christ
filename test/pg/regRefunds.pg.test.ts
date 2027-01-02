@@ -159,7 +159,7 @@ describe.skipIf(!hasPg)('registration refunds (Postgres)', () => {
   it('the webhook ignores what is not ours: unknown charges, a bad amount', async () => {
     const reg = await paid();
     expect(await webhook(charge('pi_nobody', 100, { metadata: {} }))).toMatchObject({ state: 'ignored' });
-    expect(await webhook(charge('pi_nobody', 100))).toEqual({ state: 'deferred', outcome: 'registration_not_visible' }); // tagged as ours, row not visible yet
+    expect(await webhook(charge('pi_nobody', 100))).toEqual({ state: 'ignored', outcome: 'not_our_charge' }); // a registration, but not of this site
     expect(await webhook(charge(reg.pi, -5))).toMatchObject({ state: 'ignored' });
     expect((await state(reg.id)).refunded_cents).toBe(0);
   });

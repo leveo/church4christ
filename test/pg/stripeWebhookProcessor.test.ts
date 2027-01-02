@@ -656,16 +656,19 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
           VALUES ($1, 'Ada', 'ada@example.test', $2, 2500, 'usd', $3, 'stripe', $4, $5) RETURNING id`, [event.id, status, `cs_early_reg_${n}`, `early-reg-${n}`, status === 'cancelled' ? '2026-01-01 00:00:00' : null]);
         await sql.unsafe(`INSERT INTO church_private.stripe_checkout_requests (request_id, registration_id, request_sha256, state) VALUES ($1, $2, $3, 'resolved')`, [request, reg.id, 'a'.repeat(64)]);
         const metadata: Record<string, string> = { kind: 'registration', registration_id: String(reg.id), request_id: request };
-        const fetcher = (async (url: string | URL | Request) => Response.json(String(url).endsWith(`/payment_intents/${pi}`) ? { id: pi, metadata } : { object: 'list', data: [] })) as unknown as typeof fetch;
+        const stripe = { refuses: false };
+        const fetcher = (async (url: string | URL | Request) => stripe.refuses ? Response.json({ error: { message: 'no permission' } }, { status: 403 })
+          : Response.json(String(url).endsWith(`/payment_intents/${pi}`) ? { id: pi, metadata } : { object: 'list', data: [] })) as unknown as typeof fetch;
         const options = (minutes: number) => ({ env: ENV, openDb: () => opened(), now: () => later(minutes), fetcher });
         const message = async (type: string, object: Record<string, unknown>, minutes = 0) => {
-          const id = `evt_early_reg_${n}_${type}_${String(object.status ?? '')}`;
+          const id = `evt_early_reg_${n}_${type}_${String(object.status ?? '')}_${String(object.id)}`;
           await receipt(id, { id, type, created: 1_700_000_000, livemode: false, data: { object } });
           return processStripeWebhookEvent(id, options(minutes));
         };
         return {
-          id: reg.id as number, eventId: event.id as number, metadata, message,
-          dispute: (status: string, minutes = 0) => message(status === 'needs_response' ? 'charge.dispute.created' : 'charge.dispute.closed', { id: `dp_${n}`, charge: `ch_${n}`, payment_intent: pi, status, amount: 2500 }, minutes),
+          id: reg.id as number, eventId: event.id as number, metadata, message, stripe,
+          dispute: (status: string, minutes = 0, amount = 2500, dispute = `dp_${n}`) => message(status === 'needs_response' ? 'charge.dispute.created' : 'charge.dispute.closed', { id: dispute, charge: `ch_${n}`, payment_intent: pi, status, amount }, minutes),
+          replay: (type: string, status: string, minutes: number) => replayStripeWebhookEvent(`evt_early_reg_${n}_${type}_${status}_dp_${n}`, 1, options(minutes)),
           refund: (minutes = 0, tagged = {}) => message('charge.refunded', { id: `ch_${n}`, payment_intent: pi, amount: 2500, amount_refunded: 500, metadata: tagged }, minutes),
           pays: (minutes = 0) => message('checkout.session.completed', { id: `cs_early_reg_${n}`, mode: 'payment', payment_status: 'paid', payment_intent: pi, amount_total: 2500, currency: 'usd', metadata }, minutes),
           due: (minutes: number) => drainStripeWebhookInbox({ ...options(minutes), limit: 10 }),
@@ -740,9 +743,59 @@ describe.skipIf(!hasPg)('Stripe webhook processor and recovery (Postgres)', () =
       });
 
       it('does not wait for a registration of another site on the same Stripe account', async () => {
-        const unknown = await waiting(); unknown.metadata.registration_id = '999999999';
-        const other = await waiting(); other.metadata.request_id = crypto.randomUUID();
-        for (const reg of [unknown, other]) expect(await reg.dispute('lost')).toEqual({ state: 'ignored', outcome: 'not_our_charge' });
+        const foreign: Array<[string, (metadata: Record<string, string>) => void]> = [
+          ['an unknown number', (metadata) => { metadata.registration_id = '999999999'; }],
+          ['a number that is larger than ours can be', (metadata) => { metadata.registration_id = '3000000000'; }],
+          ['a number that no database holds', (metadata) => { metadata.registration_id = '1e300'; }],
+          ['another request', (metadata) => { metadata.request_id = crypto.randomUUID(); }],
+          ['no request', (metadata) => { delete metadata.request_id; }],
+        ];
+        for (const [name, change] of foreign) {
+          const reg = await waiting(); change(reg.metadata);
+          expect([name, await reg.dispute('lost')]).toEqual([name, { state: 'ignored', outcome: 'not_our_charge' }]);
+          expect([name, await reg.refund(0, reg.metadata)]).toEqual([name, { state: 'ignored', outcome: 'not_our_charge' }]);
+        }
+      });
+
+      it('waits with a refund that names a registration of this site', async () => {
+        const reg = await waiting();
+        expect(await reg.refund(0, reg.metadata)).toEqual(WAITS);
+        await reg.pays(); await reg.due(60);
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 500 });
+      });
+
+      it('adds several disputes and a refund, in any order', async () => {
+        type Reg = Awaited<ReturnType<typeof waiting>>;
+        const first = (reg: Reg) => reg.dispute('lost', 0, 1000, `dp_first_${reg.id}`);
+        const second = (reg: Reg) => reg.dispute('lost', 0, 800, `dp_second_${reg.id}`);
+        const refund = (reg: Reg) => reg.refund();
+        const pays = (reg: Reg) => reg.pays();
+        for (const order of [[first, second, refund, pays], [refund, pays, second, first], [second, pays, refund, first], [pays, first, refund, second]]) {
+          const reg = await waiting();
+          for (const step of order) await step(reg);
+          await reg.due(60);
+          expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2300 });
+        }
+      });
+
+      it('is recorded later when Stripe refuses to say what the payment is for', async () => {
+        const reg = await waiting(); reg.stripe.refuses = true;
+        expect(await reg.dispute('lost')).toEqual({ state: 'failed' });
+        expect(await reg.stored()).toMatchObject([{ status: 'pending', outcome: 'attempt_failed', tries: 1 }]);
+        await reg.pays();
+        expect(await reg.due(60)).toEqual([{ state: 'processed', outcome: 'registration_dispute_lost' }]);
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2500 });
+      });
+
+      it('is recorded by a replay when it has failed and the payment came after that', async () => {
+        const reg = await waiting();
+        await reg.dispute('lost');
+        for (let day = 1; day <= 5; day += 1) await reg.due(day * 2 * DAY);
+        expect(await reg.stored()).toMatchObject([{ status: 'failed' }]);
+        await reg.pays(11 * DAY);
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 0 });
+        expect(await reg.replay('charge.dispute.closed', 'lost', 12 * DAY)).toEqual({ state: 'processed', outcome: 'registration_dispute_lost' });
+        expect(await reg.money()).toEqual({ status: 'confirmed', refunded_cents: 2500 });
       });
 
       it('is recorded by a replay when an earlier version has ignored it', async () => {
