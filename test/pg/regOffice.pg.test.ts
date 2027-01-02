@@ -11,6 +11,7 @@ import { resolveRegistrationCheckoutRequest } from '../../src/lib/stripeCheckout
 import { adminAddPerson, adminSetNote, adminUpdateRegistration, decideRegistration, listActivity } from '../../src/lib/regAdmin';
 import { checkIn, checkInParty } from '../../src/lib/regCheckin';
 import { claimOutbox, claimReminder, enqueueOutbox, recordRefund } from '../../src/lib/regOutbox';
+import { defineRegAllCampusesCases } from '../shared/regAllCampusesCases';
 import { defineRegOfficeCases, tsAt } from '../shared/regOfficeCases';
 
 const DAY = 24 * 3600_000;
@@ -28,6 +29,7 @@ describe.skipIf(!hasPg)('registration back office (Postgres)', () => {
 
   defineRegOfficeCases('Postgres', () => db, 'supabase');
   defineRegOfficeCases('Postgres, campus-scoped', () => scopeDatabase(db, 1), 'supabase');
+  defineRegAllCampusesCases('Postgres', () => db);
 
   // Every contender gets its OWN connection (a separate postgres.js client), so the batches genuinely overlap.
   async function withClients<T>(n: number, run: (dbs: AppDb[]) => Promise<T>): Promise<T> {

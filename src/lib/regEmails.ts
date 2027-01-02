@@ -35,7 +35,7 @@ export interface BuiltRegEmail {
 }
 
 type Variant =
-  | 'confirmed' | 'waitlist' | 'paid' | 'promoted' | 'cancelled' | 'cancelledPerson'
+  | 'confirmed' | 'waitlist' | 'paid' | 'promoted' | 'cancelled' | 'cancelledPerson' | 'paymentFailed' | 'paidNoPlace'
   // Approval events: "received, waiting for approval" (a new sign-up, or one moved off the waitlist) and the
   // staff decision mails (accepted, waitlisted, declined); the reminder goes to confirmed registrations.
   | 'review' | 'promotedReview' | 'accepted' | 'decidedWaitlist' | 'declined' | 'reminder';
@@ -45,7 +45,11 @@ const CONFIRMED_VARIANTS: Variant[] = ['confirmed', 'paid', 'promoted', 'accepte
 /** Variants that carry the calendar file (the registrant has, or may get, a place). */
 const CALENDAR_VARIANTS: Variant[] = ['confirmed', 'paid', 'promoted', 'accepted', 'reminder', 'waitlist', 'decidedWaitlist'];
 /** Variants that never carry a manage link. */
-const NO_LINK_VARIANTS: Variant[] = ['cancelled', 'cancelledPerson', 'declined'];
+const NO_LINK_VARIANTS: Variant[] = ['cancelled', 'cancelledPerson', 'paymentFailed', 'paidNoPlace', 'declined'];
+/** Variants without the details of the event: there is no place at it. */
+const NO_DETAILS_VARIANTS: Variant[] = ['cancelled', 'paymentFailed', 'paidNoPlace', 'declined'];
+/** Variants that invite to register again. Not when money arrived: then the church office writes first. */
+const HINT_VARIANTS: Variant[] = ['cancelled', 'cancelledPerson', 'paymentFailed'];
 
 /** The status line a registration's own status earns: review is never labelled confirmed. */
 function statusLine(status: RegistrationSummary['registration']['status'], variant: Variant): string {
@@ -69,10 +73,10 @@ export function registrationManageUrl(origin: string, locale: Locale, token: str
 
 const campusQuery = (slug?: string | null): string => (slug ? `?campus=${encodeURIComponent(slug)}` : '');
 
-/** The slug of the campus a registration belongs to (not secret), or null when unknown. */
+/** The slug of the campus of a registration's event (not secret), or null when unknown. */
 export async function registrationCampusSlug(db: AppDb, registrationId: number): Promise<string | null> {
   const row = await db
-    .prepare(`SELECT c.slug AS slug FROM registrations r JOIN campuses c ON c.id = r.campus_id WHERE r.id = ?1`)
+    .prepare(`SELECT c.slug AS slug FROM registrations r JOIN reg_events e ON e.id = r.event_id JOIN campuses c ON c.id = e.campus_id WHERE r.id = ?1`)
     .bind(registrationId)
     .first<{ slug: string }>();
   return row?.slug ?? null;
@@ -148,7 +152,7 @@ function build(summary: RegistrationSummary, variant: Variant, opts: RegEmailOpt
     const price = (a.ticket_price_cents ?? 0) > 0 ? ` · ${moneyText(a.ticket_price_cents!, registration.currency, locale)}` : '';
     return `${a.name} (${a.ticket_label}${price})`;
   });
-  const showDetails = variant !== 'cancelled' && variant !== 'declined';
+  const showDetails = !NO_DETAILS_VARIANTS.includes(variant);
 
   const statusKey = statusLine(registration.status, variant);
   const intro = copy(locale, `intro.${variant}`, { person: person ?? '' });
@@ -176,6 +180,8 @@ function build(summary: RegistrationSummary, variant: Variant, opts: RegEmailOpt
     if (event.notes) add(copy(locale, 'label.notes'), event.notes, multiline(event.notes));
   }
 
+  if (variant === 'paidNoPlace') add(copy(locale, 'label.amount'), moneyText(registration.amount_cents, registration.currency, locale));
+
   const manageLabel = copy(locale, 'manage.button');
   const showManage = !NO_LINK_VARIANTS.includes(variant) && Boolean(opts.manageUrl);
   // The QR is the check-in pass: only a registration that really is confirmed gets one.
@@ -187,7 +193,7 @@ function build(summary: RegistrationSummary, variant: Variant, opts: RegEmailOpt
   if (showManage) textParts.push('', `${manageLabel}: ${opts.manageUrl}`, copy(locale, 'manage.note'));
   if (showQr) textParts.push('', copy(locale, 'qr.caption'));
   if (attach) textParts.push('', copy(locale, 'ics.note'));
-  if (variant === 'cancelled' || variant === 'cancelledPerson') textParts.push('', copy(locale, 'cancelled.hint'));
+  if (HINT_VARIANTS.includes(variant)) textParts.push('', copy(locale, 'cancelled.hint'));
 
   const cell = 'padding:6px 12px 6px 0;vertical-align:top';
   const table = rows.length === 0 ? '' : `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:16px 0">${rows
@@ -206,7 +212,7 @@ function build(summary: RegistrationSummary, variant: Variant, opts: RegEmailOpt
       ? `<p style="margin:20px 0 8px"><a href="${escapeHtml(opts.manageUrl!)}" style="${BUTTON}">${escapeHtml(manageLabel)}</a></p><p style="margin:0 0 16px;color:${C_MUTED};font-size:14px">${escapeHtml(copy(locale, 'manage.note'))}</p>`
       : '',
     attach ? `<p style="color:${C_MUTED};font-size:14px">${escapeHtml(copy(locale, 'ics.note'))}</p>` : '',
-    variant === 'cancelled' || variant === 'cancelledPerson'
+    HINT_VARIANTS.includes(variant)
       ? `<p style="color:${C_MUTED};font-size:14px">${escapeHtml(copy(locale, 'cancelled.hint'))}</p>`
       : '',
     '</div>',
@@ -301,11 +307,13 @@ export function bulkEmail(
 /**
  * Cancellation. With `attendeeName`, one person left a registration that goes on (the
  * remaining people are listed); without it the whole registration was cancelled. No
- * manage link is ever included.
+ * manage link is ever included. `reason`: the bank payment failed, or the payment arrived
+ * and there is no place any more.
  */
 export function cancelledEmail(
   summary: RegistrationSummary,
-  opts: Omit<RegEmailOptions, 'manageUrl' | 'qrUrl'> & { attendeeName?: string },
+  opts: Omit<RegEmailOptions, 'manageUrl' | 'qrUrl'> & { attendeeName?: string; reason?: 'payment_failed' | 'paid_no_place' },
 ): BuiltRegEmail {
-  return build(summary, opts.attendeeName ? 'cancelledPerson' : 'cancelled', opts, opts.attendeeName);
+  const variant = opts.reason === 'payment_failed' ? 'paymentFailed' : opts.reason === 'paid_no_place' ? 'paidNoPlace' : opts.attendeeName ? 'cancelledPerson' : 'cancelled';
+  return build(summary, variant, opts, opts.attendeeName);
 }

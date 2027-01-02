@@ -53,6 +53,23 @@ hidden and the page explains that online giving is not available yet. After payi
 thank-you page explains that **Stripe emails the receipt** and that the annual statement
 will be in **My giving**.
 
+**A guest whose address the church already has.** A guest confirms the email address with a one-time code before paying. If staff
+added or imported the person, or the address came from a visitor card, a household or a deactivated profile, the
+guest is not signed in and gets no account. The gift is stored **without a person**, with the name that was typed:
+
+- The fund, the campus and the receipt from Stripe are right. No account shows the gift.
+- It is on **no annual statement**, like a check or cash gift recorded with a guest's name. The payment page at Stripe and the
+  thank-you page tell this donor so, and name the church office for help.
+- In the ledger, choose **Donor → Without a person** to see these gifts, and check them before you send the annual statements.
+  **Export CSV** then has only these gifts. Staff who may open **People** see **May be somebody you know** with the name; it is a hint, not proof. No page can
+  give a stored gift to a person yet.
+- When a donor asks to have such a gift on a statement, find it in the ledger and give the donor a separate written confirmation of it. The
+  receipt from Stripe also shows the gift. **Do not enter the gift again by hand for the person:** the totals would count it twice.
+- A donor who has an account can sign in before giving. Then the gift is on the annual statement.
+- If the name of the fund or a setting changes while the donor is confirming the address, and an answer from Stripe was lost just before, the site asks the donor to
+  contact the church office before trying again. Look in Stripe whether a payment was made. The same code never leads to a second payment.
+- With Pledges on, staff see the gift counted towards a pledge with the same email address, as for every gift.
+
 ![The online giving form](../images/giving/give-form.png)
 
 **Bank (ACH) gifts take days.** Checkout reports an ACH payment as unpaid until the bank
@@ -148,14 +165,19 @@ How events change the ledger:
 | `invoice.payment_failed` | Recurring gift becomes past due (Stripe emails the donor) |
 | `customer.subscription.updated` / `.deleted` | Amount, interval, fund, and status follow Stripe |
 | `charge.refunded` | `refunded_cents` is recorded; the gift becomes refunded only when fully refunded |
-| `charge.dispute.created` | Gift becomes disputed (excluded) |
-| `charge.dispute.closed` | Won: back to succeeded. Lost: stays disputed |
+| `charge.dispute.created` | Gift becomes disputed (excluded), unless the same dispute is known to be closed |
+| `charge.dispute.closed` | Won: back to succeeded. Lost: disputed. For a registration, lost: the money counts as returned |
 
 Refunds and disputes are matched to **your** gifts by the database (PaymentIntent, charge,
 then invoice, then a Stripe invoice lookup), not by metadata, so a refund on a subscription
-payment is found. A charge that matches no gift (a registration payment, another app on the
-same Stripe account) is ignored. Every row records whether it is live or test, and an event
+payment is found. Refunds and lost disputes of a registration payment are recorded on the registration. A charge that
+matches neither (another app on the same Stripe account) is ignored. Stripe does not keep the order of its events: a refund or a dispute that arrives
+before its gift waits until the gift is stored, and a dispute that is known to be closed is not opened again by a late message
+(the site keeps the messages for 90 days to compare). Every row records whether it is live or test, and an event
 whose mode differs from the configured mode is rejected.
+
+Switching Giving or Registration off under **Settings → Modules** stops new payments only. What somebody paid
+on a page that was already open, later refunds, and disputes are still recorded, so keep the Stripe webhook as it is.
 
 ## Setting it up
 

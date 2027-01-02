@@ -121,7 +121,8 @@ export function stripeAdminActionAllowed(action: string, env: StripeEnv): boolea
 /**
  * Form-encode nested params Stripe-style: objects become `a[b]`, arrays become
  * `c[0][d]`. undefined/null values are skipped; numbers and booleans are
- * stringified; empty strings are kept (Stripe reads `metadata[x]=` as "").
+ * stringified; empty strings are kept. For metadata an empty value tells Stripe to
+ * remove the key, so it may not come back: metadata leaves empty values out.
  */
 export function stripeForm(params: Record<string, unknown>): URLSearchParams {
   const out = new URLSearchParams();
@@ -469,6 +470,12 @@ export async function retrieveCheckoutSession(
   return requireCheckoutSession(await readResponse<unknown>(response), mode);
 }
 
+/** Close an open payment page, so that nobody can pay on it any more. Stripe refuses it for a page that is closed or paid. */
+export async function expireCheckoutSession(env: StripeEnv, id: string, options: StripeRequestOptions = {}): Promise<StripeCheckoutSession> {
+  const raw = await stripeRequest<unknown>(env, `checkout/sessions/${encodeURIComponent(id)}/expire`, {}, options);
+  return requireCheckoutSession(raw, stripeMode(env)!);
+}
+
 /** Guard amounts: Stripe unit_amount must be a positive integer number of cents. */
 function assertAmount(amountCents: number): void {
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
@@ -476,10 +483,10 @@ function assertAmount(amountCents: number): void {
   }
 }
 
-function checkoutUrls(origin: string, locale: string): { success_url: string; cancel_url: string } {
+function checkoutUrls(origin: string, locale: string, noStatement = false): { success_url: string; cancel_url: string } {
   return {
     // Stripe substitutes {CHECKOUT_SESSION_ID} into the redirect on success.
-    success_url: `${origin}/${locale}/give/thanks?session_id={CHECKOUT_SESSION_ID}`,
+    success_url: `${origin}/${locale}/give/thanks?${noStatement ? 'statement=none&' : ''}session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/${locale}/give`,
   };
 }
@@ -489,7 +496,8 @@ function givingMetadata(
   campusId: number,
   base: Record<string, string | number>,
 ): Record<string, string | number> {
-  return { ...base, campus_id: campusId, livemode: String(mode === 'live') };
+  const named = Object.entries(base).filter(([, value]) => value !== '');
+  return { ...Object.fromEntries(named), campus_id: campusId, livemode: String(mode === 'live') };
 }
 
 function assertCampusId(campusId: number): void {
@@ -519,6 +527,8 @@ export async function createOneTimeCheckout(
     donorEmail: string;
     customerId?: string | null;
     campusId?: number;
+    /** A gift without a person is on no annual statement: say so on the payment page and on the thank-you page. */
+    noStatementNote?: string;
   },
   options: StripeCheckoutRequestOptions,
 ): Promise<{ id: string; url: string }> {
@@ -531,8 +541,9 @@ export async function createOneTimeCheckout(
   const baseMetadata = {
     kind: 'gift',
     fund_id: args.fundId,
-    person_id: args.personId ?? '',
+    ...(args.personId === null ? {} : { person_id: args.personId }),
   };
+  const metadata = givingMetadata(mode, campusId, { ...baseMetadata, donor_name: args.donorName, donor_email: args.donorEmail });
   const params: Record<string, unknown> = {
     mode: 'payment',
     line_items: [
@@ -545,12 +556,9 @@ export async function createOneTimeCheckout(
         },
       },
     ],
-    ...checkoutUrls(origin, args.locale),
-    metadata: givingMetadata(mode, campusId, {
-      ...baseMetadata,
-      donor_name: args.donorName,
-      donor_email: args.donorEmail,
-    }),
+    ...checkoutUrls(origin, args.locale, args.noStatementNote !== undefined),
+    ...(args.noStatementNote ? { custom_text: { submit: { message: args.noStatementNote } } } : {}),
+    metadata,
     payment_intent_data: {
       receipt_email: args.donorEmail,
       metadata: givingMetadata(mode, campusId, baseMetadata),
@@ -575,15 +583,7 @@ export async function createOneTimeCheckout(
       mode: 'payment',
       amountCents: args.amountCents,
       currency: args.currency,
-      metadata: {
-        kind: 'gift',
-        fund_id: String(args.fundId),
-        person_id: args.personId === null ? '' : String(args.personId),
-        donor_name: args.donorName,
-        donor_email: args.donorEmail,
-        campus_id: String(campusId),
-        livemode: String(mode === 'live'),
-      },
+      metadata: Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, String(value)])),
     },
     mode,
   );
@@ -808,6 +808,15 @@ export async function retrieveSubscription(
   options: StripeRequestOptions = {},
 ): Promise<Record<string, unknown>> {
   return stripeGet(env, `subscriptions/${encodeURIComponent(id)}`, {}, options);
+}
+
+/** GET /v1/payment_intents/<id> - a dispute names only its payment, and the payment carries our metadata. */
+export async function retrievePaymentIntent(
+  env: StripeEnv,
+  id: string,
+  options: StripeRequestOptions = {},
+): Promise<Record<string, unknown>> {
+  return stripeGet(env, `payment_intents/${encodeURIComponent(id)}`, {}, options);
 }
 
 /** GET /v1/invoices/<id> with `payments` expanded (Basil exposes payments only on expand). */

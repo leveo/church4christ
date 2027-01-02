@@ -16,6 +16,10 @@ import { getBackend } from './dbProvider';
 import type { Locale } from './locales';
 import type { SessionUser } from './types';
 import type { StripeEnv } from './stripe';
+import { canTakePayments } from './backendCapabilities';
+import { closeRegistrationPayment } from './regPaymentClose';
+import { resolveCancelledCheckout } from './stripeCheckoutRequests';
+import { settlePaidNoPlace } from './regLatePayment';
 import { parseAmountToCents } from './givingCheckout';
 import {
   canEditEvent, canRefund, eventOfAttendee, eventOfRegistration, grantEventRole, requireRegRole, revokeEventRole,
@@ -25,7 +29,7 @@ import {
   adminSetNote, adminUpdateRegistration, decideRegistration, listRoster,
   type AdminEditInput, type Decision, type OpFailure, type RosterOptions, type RosterPage, type RosterRow, type RosterSort,
 } from './regAdmin';
-import { logActivity } from './regAdminCore';
+import { logActivity, noteCancelled } from './regAdminCore';
 import { listQuestions, type RegQuestion, type RegStatus } from './regDb';
 import { saveFormRequest, type FormSaveResponse } from './regFormSave';
 import { drainOutbox, DRAIN_ON_REQUEST, queueBulkEmail } from './regMessaging';
@@ -74,6 +78,7 @@ export const REG_ADMIN_ACTIONS: Readonly<Record<string, ActionSpec>> = {
   bulk_send: { need: 'manage', target: 'event' },
   refund: { need: 'refund', target: 'registration' },
   offline_refund: { need: 'refund', target: 'registration' },
+  settle_payment: { need: 'refund', target: 'registration' },
   grant_role: { need: 'edit', target: 'event' },
   revoke_role: { need: 'edit', target: 'event' },
   addEventAdmin: { need: 'edit', target: 'event' },
@@ -231,6 +236,35 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
   const needVersion = (): ActionOutcome | null => (version === null || version < 1 ? { kind: 'failed', code: 'invalid', reg: rid } : null);
   const done = (notice: string, extra?: Record<string, string>): ActionOutcome => ({ kind: 'ok', notice, ...(rid !== null ? { reg: rid } : {}), ...(extra ? { extra } : {}) });
 
+  /** Before a registration that waits for its payment is cancelled: nobody may pay for it any more. */
+  const closePayment = async (): Promise<{
+    stop: ActionOutcome | null; changedMeanwhile: () => Promise<number | null>; cancelledMeanwhile: () => Promise<boolean>; tidy: () => Promise<void>;
+  }> => {
+    const now = async () => db.prepare(`SELECT status, version FROM registrations WHERE id = ?1`).bind(rid).first<{ status: string; version: number }>();
+    const before = await now();
+    const pending = before?.status === 'pending';
+    // Somebody changed it since staff opened it: say so before anything happens at Stripe.
+    if (pending && version !== null && before.version !== version) return { stop: { kind: 'conflict', reg: rid }, changedMeanwhile: async () => null, cancelledMeanwhile: async () => false, tidy: async () => {} };
+    const closed = pending ? await closeRegistrationPayment(env, db, rid!, { fetcher: ctx.fetcher }) : 'closed';
+    return {
+      stop: closed === 'closed' ? null : { kind: 'failed', code: closed, reg: rid },
+      // A colleague changed something while the page was being closed. Nobody can pay any more, so the registration must not stay
+      // pending: its version now, for a second try.
+      changedMeanwhile: async () => {
+        const after = pending ? await now() : null;
+        return after?.status === 'pending' ? after.version : null;
+      },
+      // Stripe tells the site that the page was closed, and that can cancel the registration first.
+      cancelledMeanwhile: async () => {
+        if (!pending || (await now())?.status !== 'cancelled') return false;
+        // Unless a colleague cancelled it, or the bank refused the payment: then the history and the email are done.
+        if (await noteCancelled(db, rid!, actor)) await notifyAfterRelease(env, db, { cancelledId: rid!, promoted: [] });
+        return true;
+      },
+      tidy: async () => { if (pending && canTakePayments(getBackend(env))) await resolveCancelledCheckout(db, rid!); },
+    };
+  };
+
   switch (action) {
     case 'edit': {
       const bad = needVersion();
@@ -258,8 +292,19 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
       if (bad) return bad;
       const attendeeId = int(fd, 'attendee_id') ?? 0;
       const row = await db.prepare(`SELECT name FROM reg_attendees WHERE id = ?1`).bind(attendeeId).first<{ name: string }>();
-      const result = await adminRemovePerson(db, rid!, { version: version!, attendeeId }, { actor });
+      const people = await db.prepare(`SELECT COUNT(*) AS n, MAX(id) AS id FROM reg_attendees WHERE registration_id = ?1 AND status = 'active'`).bind(rid).first<{ n: number; id: number | null }>();
+      // The last person leaving cancels the registration, so its payment page is closed first.
+      const closed = Number(people?.n) === 1 && Number(people?.id) === attendeeId ? await closePayment() : null;
+      if (closed?.stop) return closed.stop;
+      const remove = (at: number) => adminRemovePerson(db, rid!, { version: at, attendeeId }, { actor, paymentClosed: closed !== null });
+      let result = await remove(version!);
+      if (closed && !result.ok && result.code === 'version_conflict') {
+        const at = await closed.changedMeanwhile();
+        if (at !== null) result = await remove(at);
+      }
+      if (!result.ok && closed && await closed.cancelledMeanwhile()) return done('person_removed');
       if (!result.ok) return refusal(fd, result, rid);
+      await closed?.tidy();
       await notifyAfterRelease(env, db, {
         cancelledId: rid!, ...(result.registrationCancelled || !row ? {} : { attendeeName: row.name }), promoted: result.promoted,
       });
@@ -267,8 +312,17 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
     }
     case 'cancel': {
       // The version is optional here (the plain "Cancel" button of the roster); the drawer passes it.
-      const result = await adminCancelRegistration(db, rid!, version !== null ? { version } : {}, { actor });
+      const closed = await closePayment();
+      if (closed.stop) return closed.stop;
+      const cancel = (at: number | null) => adminCancelRegistration(db, rid!, at !== null ? { version: at } : {}, { actor, paymentClosed: true });
+      let result = await cancel(version);
+      if (!result.ok && result.code === 'version_conflict') {
+        const at = await closed.changedMeanwhile();
+        if (at !== null) result = await cancel(at);
+      }
+      if (!result.ok && await closed.cancelledMeanwhile()) return done('cancelled');
       if (!result.ok) return refusal(fd, result, rid);
+      await closed.tidy();
       await notifyAfterRelease(env, db, { cancelledId: rid!, promoted: result.promoted });
       return done('cancelled');
     }
@@ -339,6 +393,8 @@ export async function runRegAdminAction(ctx: RegActionContext, fd: FormData): Pr
       const result = await recordOfflineRefund(db, { registrationId: rid!, amountCents: cents, actor, note: str(fd, 'note') });
       return result.ok ? done('refund_recorded') : { kind: 'failed', code: result.code, reg: rid };
     }
+    case 'settle_payment':
+      return await settlePaidNoPlace(db, rid!, actor) ? done('payment_settled') : { kind: 'failed', code: 'not_editable', reg: rid };
     case 'grant_role': {
       const personId = int(fd, 'person_id');
       const result = await grantEventRole(db, eventId, personId ?? 0, str(fd, 'role'));

@@ -14,6 +14,7 @@
 // Seats: a registration holds SUM(party_size) seats while its status is pending,
 // review or confirmed (SEAT_STATUSES). A waitlist row holds nothing.
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
+import { campusIdForDatabase, EVERY_CAMPUS, scopeDatabase } from './campusScope';
 import { i18nJoin, type Locale } from './db';
 import { csvCell } from './csv';
 import { toUtcSql } from './dates';
@@ -128,9 +129,14 @@ const SEAT_STATUS_LIST = SEAT_STATUSES.map((s) => `'${s}'`).join(',');
 // Assumes the registrations row is aliased `r`.
 const HOLDS_SEAT = `r.status IN (${SEAT_STATUS_LIST})`;
 
-/** Seats held for the event row `eventRef` (a column reference such as `e.id`). */
+// The limits hold for the event as a whole. Up to 1.9.4 a registration for an event of another campus could be stored under the
+// main one, so the seats are counted whatever campus is stored with them. Only numbers leave these statements, and the event or
+// ticket type they belong to is read in the selected campus.
+const { registrations: ALL_REGISTRATIONS, regAttendees: ALL_ATTENDEES } = EVERY_CAMPUS;
+
+/** Seats held for the event row `eventRef` (a column reference such as `e.id`), in every campus. */
 export const seatsTakenSql = (eventRef: string): string =>
-  `(SELECT COALESCE(SUM(r.party_size), 0) FROM registrations r WHERE r.event_id = ${eventRef} AND ${HOLDS_SEAT})`;
+  `(SELECT COALESCE(SUM(r.party_size), 0) FROM ${ALL_REGISTRATIONS} r WHERE r.event_id = ${eventRef} AND ${HOLDS_SEAT})`;
 
 /**
  * SQL expression for the confirmation number of the registration being inserted,
@@ -183,10 +189,12 @@ const toEvent = (row: EventRow): RegEvent => ({ ...row, title: row.title ?? '' }
 // open until the event starts). This is exactly eventPhase() === 'open'. All
 // timestamps are the app's UTC 'YYYY-MM-DD HH:MM:SS' text, so lexical comparison
 // against datetime('now') is chronological.
-const OPEN_WHERE = `e.active = 1 AND e.is_template = 0
-  AND (e.visible_from IS NULL OR e.visible_from <= datetime('now'))
-  AND (e.opens_at IS NULL OR e.opens_at <= datetime('now'))
-  AND (COALESCE(e.closes_at, e.starts_at) > datetime('now'))`;
+/** Event `e` takes registrations at `now`, an SQL expression. */
+export const eventOpenSql = (now: string): string => `e.active = 1 AND e.is_template = 0
+  AND (e.visible_from IS NULL OR e.visible_from <= ${now})
+  AND (e.opens_at IS NULL OR e.opens_at <= ${now})
+  AND (COALESCE(e.closes_at, e.starts_at) > ${now})`;
+const OPEN_WHERE = eventOpenSql("datetime('now')");
 
 /** Public list of currently-open events, soonest first, localized. */
 export async function listOpenEvents(db: AppDb, locale: Locale): Promise<RegEvent[]> {
@@ -413,9 +421,9 @@ export async function listQuestionsAdmin(db: AppDb, eventId: number): Promise<Re
 // ── Ticket types ─────────────────────────────────────────────────────────────
 
 /** People holding a seat on ticket type `typeRef` (a column reference such as `t.id`): active
- *  attendees of seat-holding registrations. */
+ *  attendees of seat-holding registrations, in every campus. */
 export const ticketTakenSql = (typeRef: string): string =>
-  `(SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r ON r.id = ta.registration_id
+  `(SELECT COUNT(*) FROM ${ALL_ATTENDEES} ta JOIN ${ALL_REGISTRATIONS} r ON r.id = ta.registration_id
     WHERE ta.ticket_type_id = ${typeRef} AND ta.status = 'active' AND ${HOLDS_SEAT})`;
 
 /** A ticket type as the public form sees it (localized). An event with no ACTIVE ticket type
@@ -704,11 +712,8 @@ export interface RegistrationInsertInput {
   /** When the event is full: true + waitlist_enabled inserts a 'waitlist' row; otherwise nothing is inserted. */
   allowWaitlist: boolean;
   answers: Array<[number, string]>;
-  /** Extra conditions for the guest continuation: still active, not closed at `now`, free, same currency. */
+  /** Extra conditions for the guest continuation: open at `now`, the party within the event's limit, free, same currency. */
   guard?: { now: string; currency: string };
-  /** For the unscoped database: the new rows get the campus of the event, and the limits still count every registration of
-   *  the event, also one that is stored under another campus. A scoped database does not need this and counts its campus only. */
-  inEventCampus?: true;
   /** Staff-created (the back office's manual add): the status is stored as given (never 'review', never a
    *  waitlist fallback), `payment_method` is recorded, the ticket prices need not add up to the amount
    *  (offline payments are entered by hand), and `overCapacity` skips the seat and ticket limits (the caller
@@ -766,8 +771,7 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     valid.push(`EXISTS (SELECT 1 FROM reg_ticket_types tv WHERE tv.id = ${ref} AND tv.event_id = e.id AND tv.active = 1)`);
     fits.push(
       `COALESCE((SELECT CASE WHEN tt.capacity IS NULL THEN 1
-                 WHEN (SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r2 ON r2.id = ta.registration_id
-                       WHERE ta.ticket_type_id = tt.id AND ta.status = 'active' AND r2.status IN (${SEAT_STATUS_LIST})) + ${count} <= tt.capacity
+                 WHEN ${ticketTakenSql('tt.id')} + ${count} <= tt.capacity
                  THEN 1 ELSE 0 END
                 FROM reg_ticket_types tt WHERE tt.id = ${ref}), 0) = 1`,
     );
@@ -783,7 +787,7 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
   if (input.guard) {
     const now = bindNext(input.guard.now);
     const currency = bindNext(input.guard.currency);
-    guard = ` AND e.active = 1 AND COALESCE(e.closes_at, e.starts_at) > CAST(${now} AS TEXT)
+    guard = ` AND ${eventOpenSql(`CAST(${now} AS TEXT)`)} AND CAST(?9 AS INTEGER) <= e.max_party_size
            ${hasTypes ? '' : 'AND COALESCE(e.price_cents, 0) = 0'} AND lower(e.currency) = lower(CAST(${currency} AS TEXT))`;
   }
   const seatsFit = input.staff?.overCapacity ? '1 = 1' : `(e.capacity IS NULL OR h.taken + CAST(?9 AS INTEGER) <= e.capacity) AND ${typesFit}`;
@@ -794,23 +798,21 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
                      THEN CASE WHEN CAST(?5 AS TEXT) = 'confirmed' AND e.requires_approval = 1 THEN 'review' ELSE CAST(?5 AS TEXT) END
                      ELSE 'waitlist' END`;
 
-  const campusColumn = input.inEventCampus ? 'campus_id, ' : '';
-  const campusOf = (row: string): string => (input.inEventCampus ? `${row}.campus_id, ` : '');
   const stmts: AppStatement[] = [
     db.prepare(EVENT_LOCK_AND_NUMBER_SQL).bind(input.eventId),
     db
       .prepare(
         `INSERT INTO registrations
-           (${idColumn}${campusColumn}event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
+           (${idColumn}campus_id, event_id, person_id, name, email, status, amount_cents, currency, submission_key, confirmation_no, party_size,
             locale, phone, manage_token_hash, payment_method)
-         SELECT ${idValue}${campusOf('e')}e.id, CAST(?2 AS INTEGER), CAST(?3 AS TEXT), CAST(?4 AS TEXT),
+         SELECT ${idValue}e.campus_id, e.id, CAST(?2 AS INTEGER), CAST(?3 AS TEXT), CAST(?4 AS TEXT),
                 ${statusExpr},
                 CAST(?6 AS INTEGER), CAST(?7 AS TEXT), CAST(?8 AS TEXT), ${confirmationNoSql('e')}, CAST(?9 AS INTEGER),
                 CAST(?11 AS TEXT), CAST(?12 AS TEXT), CAST(?13 AS TEXT), ${paymentMethod}
          FROM reg_events e
          CROSS JOIN (
            SELECT COALESCE(SUM(r.party_size), 0) AS taken
-           FROM registrations r WHERE r.event_id = ?1 AND ${HOLDS_SEAT}
+           FROM ${ALL_REGISTRATIONS} r WHERE r.event_id = ?1 AND ${HOLDS_SEAT}
          ) h
          WHERE e.id = ?1 AND e.is_template = 0 AND ${typesHard}
            AND NOT (e.requires_approval = 1 AND CAST(?6 AS INTEGER) > 0)
@@ -825,8 +827,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     stmts.push(
       db
         .prepare(
-          `INSERT INTO reg_attendees (${campusColumn}registration_id, sort, name, person_id, ticket_type_id)
-           SELECT ${campusOf('r')}r.id, CAST(?3 AS INTEGER), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER) FROM registrations r
+          `INSERT INTO reg_attendees (campus_id, registration_id, sort, name, person_id, ticket_type_id)
+           SELECT r.campus_id, r.id, CAST(?3 AS INTEGER), CAST(?4 AS TEXT), CAST(?5 AS INTEGER), CAST(?6 AS INTEGER) FROM registrations r
            WHERE r.event_id = ?1 AND r.submission_key = ?2
              AND NOT EXISTS (SELECT 1 FROM reg_attendees a WHERE a.registration_id = r.id AND a.sort = CAST(?3 AS INTEGER))`,
         )
@@ -837,8 +839,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
     stmts.push(
       db
         .prepare(
-          `INSERT INTO reg_answers (${campusColumn}registration_id, question_id, value)
-           SELECT ${campusOf('r')}r.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM registrations r
+          `INSERT INTO reg_answers (campus_id, registration_id, question_id, value)
+           SELECT r.campus_id, r.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM registrations r
            WHERE r.event_id = ?1 AND r.submission_key = ?2
            ON CONFLICT DO NOTHING`,
         )
@@ -850,8 +852,8 @@ export function registrationInsertStatements(db: AppDb, input: RegistrationInser
       stmts.push(
         db
           .prepare(
-            `INSERT INTO reg_attendee_answers (${campusColumn}attendee_id, question_id, value)
-             SELECT ${campusOf('a')}a.id, CAST(?4 AS INTEGER), ${storedAnswerSql('?5')}
+            `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+             SELECT a.campus_id, a.id, CAST(?4 AS INTEGER), ${storedAnswerSql('?5')}
              FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id
              WHERE r.event_id = ?1 AND r.submission_key = ?2 AND a.sort = CAST(?3 AS INTEGER)
              ON CONFLICT DO NOTHING`,
@@ -1077,6 +1079,41 @@ export async function cancelBySession(db: AppDb, sessionId: string): Promise<boo
   return r.meta.changes > 0;
 }
 
+/**
+ * What belongs to the end of a payment that was never made: the people are cancelled too, they leave their rooms and groups, and
+ * the places go to the waitlist. `lock` goes before the change of the status and `statements` after it, in the same batch.
+ * `promoted` reads from the results of that batch who moved up; the caller tells them (mailPromoted), and the daily sweep
+ * tells those who were missed (see waitlistPromotion).
+ */
+export async function cancelledCheckoutRelease(db: AppDb, registrationId: number): Promise<{ lock: AppStatement[] } & WaitlistPromotion> {
+  const reg = await db.prepare(`SELECT event_id FROM registrations WHERE id = ?1`).bind(registrationId).first<{ event_id: number }>();
+  if (!reg) return { lock: [], statements: [], promoted: () => [] };
+  const release = await logisticsReleaseNeeded(db, registrationId);
+  // A payment page can expire after the event, or after it was switched off: then nobody moves up.
+  const promotion = await waitlistPromotion(db, reg.event_id, {
+    guard: `EXISTS (SELECT 1 FROM reg_events ge WHERE ge.id = ?2 AND ge.active = 1 AND COALESCE(ge.ends_at, ge.starts_at) > datetime('now'))` });
+  return {
+    lock: [db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(reg.event_id)],
+    statements: [
+      db.prepare(
+        `UPDATE reg_attendees SET status = 'cancelled', updated_at = datetime('now')
+         WHERE registration_id = ?1 AND status = 'active'
+           AND EXISTS (SELECT 1 FROM registrations r WHERE r.id = ?1 AND r.status = 'cancelled')`,
+      ).bind(registrationId),
+      ...(release ? releaseLogisticsStatements(db, registrationId, null) : []),
+      ...promotion.statements,
+    ],
+    promoted: promotion.promoted,
+  };
+}
+
+/**
+ * A paid registration gets its private link with the confirmation mail. Until then this stands in its place, so that the daily
+ * sweep (sweepUnsentConfirmations) sends a confirmation that failed. It is no hash, so it opens nothing. Registrations that were
+ * confirmed before have neither, and are not mailed.
+ */
+const UNSENT_LINK = `COALESCE(manage_token_hash, 'unsent:' || CAST(id AS TEXT))`;
+
 export type RegistrationCheckoutAction = 'confirm' | 'cancel' | 'attach_waiting' | 'attach_open';
 export type RegistrationCheckoutTransition = 'applied' | 'converged' | 'deferred' | 'mismatch';
 
@@ -1097,36 +1134,28 @@ export async function applyRegistrationCheckoutSession(
     action: RegistrationCheckoutAction;
   },
   checkpoint?: () => Promise<void>,
+  onPromoted?: (ids: number[]) => void,
 ): Promise<RegistrationCheckoutTransition> {
   const terminalStatus = input.action === 'confirm'
     ? 'confirmed'
     : input.action === 'cancel'
       ? 'cancelled'
       : 'pending';
+  const release = input.action === 'cancel' ? await cancelledCheckoutRelease(db, input.registrationId) : null;
   await checkpoint?.();
-  const result = await db
+  const change = db
     .prepare(
       `UPDATE registrations
        SET status = ?1,
            stripe_checkout_session_id = ?2,
            payment_method = 'stripe',
            stripe_payment_intent_id = CASE WHEN ?1 = 'confirmed' THEN ?3 ELSE stripe_payment_intent_id END,
+           manage_token_hash = CASE WHEN ?1 = 'confirmed' THEN ${UNSENT_LINK} ELSE manage_token_hash END,
+           cancelled_at = CASE WHEN ?1 = 'cancelled' THEN datetime('now') ELSE cancelled_at END,
            version = version + 1,
            updated_at = datetime('now')
        WHERE id = ?4
-         AND (
-           status = 'pending'
-           OR (
-             ?1 = 'confirmed' AND status = 'cancelled'
-             AND EXISTS (
-               SELECT 1 FROM church_private.stripe_checkout_requests manual_q
-               WHERE manual_q.request_id = CAST(?7 AS TEXT)
-                 AND manual_q.registration_id = ?4
-                 AND manual_q.state = 'resolved'
-                 AND manual_q.last_error = 'manual_cancel'
-             )
-           )
-         )
+         AND status = 'pending'
          AND amount_cents = ?5
          AND currency = ?6
          AND (stripe_checkout_session_id IS NULL OR stripe_checkout_session_id = ?2)
@@ -1149,8 +1178,10 @@ export async function applyRegistrationCheckoutSession(
       input.amountCents,
       input.currency,
       input.requestId,
-    )
-    .run();
+    );
+  const released = release ? await db.batch([...release.lock, change, ...release.statements]) : null;
+  const result = released ? released[release!.lock.length] : await change.run();
+  if (released) onPromoted?.(release!.promoted(released));
 
   let transition: RegistrationCheckoutTransition;
   if (result.meta.changes > 0) {
@@ -1240,6 +1271,7 @@ export async function applyClaimedRegistrationCheckoutSession(
     actorId: number | null;
     updatedAt: string;
   },
+  onPromoted?: (ids: number[]) => void,
 ): Promise<boolean> {
   const terminal = input.action === 'confirm' || input.action === 'cancel';
   const status = input.action === 'confirm'
@@ -1248,12 +1280,16 @@ export async function applyClaimedRegistrationCheckoutSession(
       ? 'cancelled'
       : 'pending';
   const state = terminal ? 'resolved' : 'attached';
+  const release = input.action === 'cancel' ? await cancelledCheckoutRelease(db, input.registrationId) : { lock: [], statements: [], promoted: () => [] };
   try {
-    await db.batch([
+    const results = await db.batch([
+      ...release.lock,
       db.prepare(
         `UPDATE registrations r
          SET status=?1,stripe_checkout_session_id=?2,payment_method='stripe',
+             cancelled_at=CASE WHEN ?1='cancelled' THEN datetime('now') ELSE cancelled_at END,
              stripe_payment_intent_id=CASE WHEN ?1='confirmed' THEN ?3 ELSE stripe_payment_intent_id END,
+             manage_token_hash=CASE WHEN ?1='confirmed' THEN ${UNSENT_LINK} ELSE manage_token_hash END,
              version=version+1,updated_at=datetime('now')
          WHERE r.id=?4 AND r.status='pending' AND r.amount_cents=?5 AND r.currency=?6
            AND (r.stripe_checkout_session_id IS NULL OR r.stripe_checkout_session_id=?2)
@@ -1315,7 +1351,9 @@ export async function applyClaimedRegistrationCheckoutSession(
         input.updatedAt,
         terminal ? 1 : 0,
       ),
+      ...release.statements,
     ]);
+    onPromoted?.(release.promoted(results));
     return true;
   } catch (error) {
     if (error && typeof error === 'object' && (error as { code?: unknown }).code === '22012') return false;
@@ -1412,11 +1450,14 @@ export async function cancelClaimedRegistrationCheckoutRequest(
     actorId: number;
     updatedAt: string;
   },
+  onPromoted?: (ids: number[]) => void,
 ): Promise<boolean> {
+  const release = await cancelledCheckoutRelease(db, input.registrationId);
   try {
-    await db.batch([
+    const results = await db.batch([
+      ...release.lock,
       db.prepare(
-        `UPDATE registrations r SET status='cancelled',version=version+1,updated_at=datetime('now')
+        `UPDATE registrations r SET status='cancelled',cancelled_at=datetime('now'),version=version+1,updated_at=datetime('now')
          WHERE r.id=?1 AND r.status='pending'
            AND EXISTS (
              SELECT 1 FROM church_private.stripe_checkout_requests q
@@ -1448,7 +1489,9 @@ export async function cancelClaimedRegistrationCheckoutRequest(
              AND q.last_action_by=?3 AND q.last_error='manual_cancel' AND q.updated_at=?4
          ) THEN 1 ELSE 0 END AS manual_cancel_guard`,
       ).bind(input.registrationId, input.requestId, input.actorId, input.updatedAt),
+      ...release.statements,
     ]);
+    onPromoted?.(release.promoted(results));
     return true;
   } catch (error) {
     if (error && typeof error === 'object' && (error as { code?: unknown }).code === '22012') return false;
@@ -1460,7 +1503,7 @@ export async function cancelClaimedRegistrationCheckoutRequest(
  * Cancel a registration by id (admin action, or the createRegistration backstop's
  * compensating undo) — any status becomes 'cancelled'. Idempotent: an
  * already-cancelled row does not move and returns false. On a FREE event the
- * released seats go to the waitlist (promoteWaitlist); the promoted registration
+ * released seats go to the waitlist (waitlistPromotion); the promoted registration
  * ids are in `promoted` for the caller to email.
  */
 export async function cancelRegistration(db: AppDb, id: number): Promise<boolean> {
@@ -1472,12 +1515,13 @@ export async function cancelRegistrationPromoting(
   db: AppDb,
   id: number,
 ): Promise<{ cancelled: boolean; promoted: number[] }> {
-  const event = await db.prepare(`SELECT event_id FROM registrations WHERE id = ?1`).bind(id).first<{ event_id: number }>();
-  if (!event) return { cancelled: false, promoted: [] };
+  const reg = await db.prepare(`SELECT event_id, status FROM registrations WHERE id = ?1`).bind(id).first<{ event_id: number; status: RegStatus }>();
+  if (!reg || reg.status === 'cancelled') return { cancelled: false, promoted: [] };
   const release = await logisticsReleaseNeeded(db, id);
+  const promotion = await waitlistPromotion(db, reg.event_id);
   const results = await db.batch([
     // Serializes with every other seat-changing batch on this event.
-    db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(event.event_id),
+    db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(reg.event_id),
     db
       .prepare(
         `UPDATE registrations SET status = 'cancelled', cancelled_at = datetime('now'), version = version + 1, updated_at = datetime('now')
@@ -1494,77 +1538,92 @@ export async function cancelRegistrationPromoting(
       .bind(id),
     // Rooms, seats and groups (event logistics) are given up in the same batch.
     ...(release ? releaseLogisticsStatements(db, id, null) : []),
+    ...promotion.statements,
   ]);
-  if (results[1].meta.changes === 0) return { cancelled: false, promoted: [] };
-  return { cancelled: true, promoted: await promoteWaitlist(db, event.event_id) };
+  return { cancelled: results[1].meta.changes > 0, promoted: promotion.promoted(results) };
+}
+
+export interface WaitlistPromotion {
+  /** Goes at the END of the batch that frees the places, after the lock on the event row. */
+  statements: AppStatement[];
+  /** The promoted registration ids in their order, from the results of that whole batch. */
+  promoted: (results: AppDbResult[]) => number[];
 }
 
 /**
- * Move waitlisted registrations onto freed seats, FREE registrations only (amount 0: a paid
- * registration never waitlists, and its seat is released by Stripe session expiry instead).
+ * The statements that move waitlisted registrations onto freed seats. They belong in the same transaction as the release, so
+ * that nobody else can take the place in between. FREE registrations only (amount 0: a paid registration never waitlists).
  * "Free" is the registration's own amount, not the event price, so it holds for ticket-typed
  * events too. A party is promoted only when the event capacity AND every ticket type's limit
- * hold its people. Runs after any seat is released. On an event that requires approval the promoted party
- * becomes 'review' (it holds the seats, staff still decide), not 'confirmed'. Candidates are read first (oldest first:
- * created_at, id), then ONE batch runs: a row lock on the event (so two
- * concurrent releases serialize and each candidate is promoted once), then one
- * guarded UPDATE per candidate - still waitlisted AND the whole party fits in the
- * seats left. Later statements in the batch see earlier promotions, so a party
+ * hold its people. On an event that requires approval the promoted party
+ * becomes 'review' (it holds the seats, staff still decide), not 'confirmed'. Candidates are read before the batch (oldest first:
+ * created_at, id); then there is one guarded UPDATE per candidate - still waitlisted AND the whole party fits in the
+ * seats left. Later statements see earlier promotions, so a party
  * that does not fit is skipped and a smaller later one may take the seats; a
- * skipped party stays first in line for the next release. Returns the promoted
- * registration ids in promotion order.
+ * skipped party stays first in line for the next release.
+ * It counts the seats and takes the waiting people of the event in every campus, because up to 1.9.4 a registration for an
+ * event of another campus could be stored under the main one. The ids are for the emails only, not for a page.
+ * A promotion clears confirmation_sent_at: the waitlist mail is not the news that there is a place. So when the immediate
+ * mail (sendPromoted) is not sent, the daily sweep (sweepUnsentConfirmations) sends it.
+ * Nobody moves up when the event is over.
+ * `exclude`: registrations staff just moved to the waitlist, which must not be promoted straight back.
+ * `guard`: a SQL predicate that says that the release happened.
  */
-export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclude?: number[] } = {}): Promise<number[]> {
+export async function waitlistPromotion(db: AppDb, eventId: number, opts: { exclude?: number[]; guard?: string } = {}): Promise<WaitlistPromotion> {
+  const none: WaitlistPromotion = { statements: [], promoted: () => [] };
   const event = await db.prepare(`SELECT id, requires_approval FROM reg_events WHERE id = ?1`).bind(eventId).first<{ id: number; requires_approval: number }>();
-  if (!event) return [];
+  if (!event) return none;
   // On an event that requires approval a freed seat only brings the waitlisted party up to 'review'.
   const target: RegStatus = event.requires_approval === 1 ? 'review' : 'confirmed';
   const { results: everyone } = await db
-    .prepare(`SELECT id FROM registrations WHERE event_id = ?1 AND status = 'waitlist' ORDER BY created_at, id`)
+    .prepare(`SELECT id FROM ${ALL_REGISTRATIONS} WHERE event_id = ?1 AND status = 'waitlist' ORDER BY created_at, id`)
     .bind(eventId)
     .all<{ id: number }>();
-  // `exclude`: registrations staff just moved to the waitlist, which must not be promoted straight back.
   const skip = new Set(opts.exclude ?? []);
   const candidates = everyone.filter((c) => !skip.has(c.id));
-  if (candidates.length === 0) return [];
-  const stmts: AppStatement[] = [
-    // The lock only; it must not take a confirmation number.
-    db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(eventId),
-  ];
-  for (const candidate of candidates) {
-    stmts.push(
-      db
-        .prepare(
-          `UPDATE registrations SET status = ?3, version = version + 1, updated_at = datetime('now')
-           WHERE id = ?1 AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
-             AND EXISTS (
-               SELECT 1 FROM reg_events e
-               WHERE e.id = ?2
-                 AND (e.capacity IS NULL
-                      OR ${seatsTakenSql('e.id')} + registrations.party_size <= e.capacity)
-             )
-             AND NOT EXISTS (
-               SELECT 1 FROM reg_attendees w
-               JOIN reg_ticket_types tt ON tt.id = w.ticket_type_id
-               WHERE w.registration_id = registrations.id AND w.status = 'active' AND tt.capacity IS NOT NULL
-                 AND (SELECT COUNT(*) FROM reg_attendees ta JOIN registrations r2 ON r2.id = ta.registration_id
-                      WHERE ta.ticket_type_id = tt.id AND ta.status = 'active' AND r2.status IN (${SEAT_STATUS_LIST}))
-                     + (SELECT COUNT(*) FROM reg_attendees mine
-                        WHERE mine.registration_id = registrations.id AND mine.status = 'active' AND mine.ticket_type_id = tt.id)
-                     > tt.capacity
-             )
-           RETURNING id`,
-        )
-        .bind(candidate.id, eventId, target),
-    );
-  }
-  const results = await db.batch(stmts);
-  const promoted: number[] = [];
-  for (let i = 1; i < results.length; i++) {
-    const row = results[i].results?.[0] as { id: number } | undefined;
-    if (row) promoted.push(row.id);
-  }
-  return promoted;
+  // After those who wait now: the first person who joins the waitlist before the place is free.
+  const seen = [...everyone.map((c) => c.id), ...skip].map(Number).filter(Number.isSafeInteger);
+  const newcomer = `(SELECT nw.id FROM ${ALL_REGISTRATIONS} nw WHERE nw.event_id = ?2 AND nw.status = 'waitlist'${seen.length ? ` AND nw.id NOT IN (${seen.join(',')})` : ''}
+                     ORDER BY nw.created_at, nw.id LIMIT 1)`;
+  const statements = [...candidates.map((candidate) => ({ id: candidate.id as number | null, where: 'id = ?1' })), { id: null, where: `CAST(?1 AS INTEGER) IS NULL AND id = ${newcomer}` }].map((candidate) =>
+    db
+      .prepare(
+        `UPDATE ${ALL_REGISTRATIONS} SET status = ?3, confirmation_sent_at = NULL, version = version + 1, updated_at = datetime('now')
+         WHERE ${candidate.where} AND event_id = ?2 AND status = 'waitlist' AND amount_cents = 0
+           AND EXISTS (
+             SELECT 1 FROM reg_events e
+             WHERE e.id = ?2
+               AND COALESCE(e.ends_at, e.starts_at) > datetime('now')
+               AND (e.capacity IS NULL
+                    OR ${seatsTakenSql('e.id')} + registrations.party_size <= e.capacity)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM ${ALL_ATTENDEES} w
+             JOIN reg_ticket_types tt ON tt.id = w.ticket_type_id
+             WHERE w.registration_id = registrations.id AND w.status = 'active' AND tt.capacity IS NOT NULL
+               AND ${ticketTakenSql('tt.id')}
+                   + (SELECT COUNT(*) FROM ${ALL_ATTENDEES} mine
+                      WHERE mine.registration_id = registrations.id AND mine.status = 'active' AND mine.ticket_type_id = tt.id)
+                   > tt.capacity
+           )${opts.guard ? ` AND ${opts.guard}` : ''}
+         RETURNING id`,
+      )
+      .bind(candidate.id, eventId, target));
+  return {
+    statements,
+    promoted: (results) => results.slice(-statements.length)
+      .map((result) => (result.results?.[0] as { id: number } | undefined)?.id)
+      .filter((id): id is number => id !== undefined),
+  };
+}
+
+/** waitlistPromotion by itself, for places that became free in another way than through a release. */
+export async function promoteWaitlist(db: AppDb, eventId: number, opts: { exclude?: number[] } = {}): Promise<number[]> {
+  const promotion = await waitlistPromotion(db, eventId, opts);
+  if (promotion.statements.length === 0) return [];
+  // The lock only; it must not take a confirmation number.
+  const lock = db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(eventId);
+  return promotion.promoted(await db.batch([lock, ...promotion.statements]));
 }
 
 // ── Admin ────────────────────────────────────────────────────────────────────
@@ -1840,6 +1899,7 @@ export async function saveEvent(db: AppDb, input: RegEventSaveInput): Promise<nu
       .run();
     if (result.meta.changes === 0) throw new Error('event_not_found');
     eventId = input.id;
+    db = await inEventCampus(db, eventId);
   } else {
     const created = await db
       .prepare(
@@ -1961,6 +2021,13 @@ export async function saveAsTemplate(db: AppDb, id: number): Promise<number> {
   return copyEvent(db, id, { template: true, source: 'event' });
 }
 
+/** With all campuses selected: what belongs to an existing event is read and stored in the campus of the event. */
+async function inEventCampus(db: AppDb, eventId: number): Promise<AppDb> {
+  if (campusIdForDatabase(db) !== null) return db;
+  const campus = await db.prepare(`SELECT campus_id FROM reg_events WHERE id = ?1`).bind(eventId).first<number>('campus_id');
+  return campus === null ? db : scopeDatabase(db, campus);
+}
+
 /** A new regular (inactive) event from a template. Throws 'template_not_found' for anything else. */
 export async function createFromTemplate(db: AppDb, templateId: number): Promise<number> {
   return copyEvent(db, templateId, { template: false, source: 'template' });
@@ -1977,6 +2044,7 @@ async function copyEvent(
   id: number,
   mode: { template: boolean; source?: 'event' | 'template' },
 ): Promise<number> {
+  db = await inEventCampus(db, id);
   const source = await db.prepare(`SELECT is_template FROM reg_events WHERE id = ?1`).bind(id).first<{ is_template: number }>();
   if (!source) throw new Error(mode.source === 'template' ? 'template_not_found' : 'event_not_found');
   if (mode.source === 'template' && source.is_template !== 1) throw new Error('template_not_found');
@@ -2120,6 +2188,7 @@ export async function saveQuestions(
   questions: RegQuestionSaveInput[],
   opts: { defaultLocale?: Locale } = {},
 ): Promise<void> {
+  db = await inEventCampus(db, eventId);
   const defaultLocale = opts.defaultLocale ?? getRuntimeDefaultLocale();
   const labelsOf = (q: RegQuestionSaveInput): Map<Locale, string> => {
     const merged: Partial<Record<Locale, string>> = {};
@@ -2338,6 +2407,7 @@ export async function saveEventForm(
   payload: unknown,
   opts: { backend?: DbBackend; defaultLocale?: Locale } = {},
 ): Promise<SaveEventFormResult> {
+  db = await inEventCampus(db, eventId);
   const defaultLocale = opts.defaultLocale ?? getRuntimeDefaultLocale();
   const errors: FormError[] = [];
   const event = await db.prepare(`SELECT id, requires_approval FROM reg_events WHERE id = ?1`).bind(eventId).first<{ id: number; requires_approval: number }>();
@@ -2476,12 +2546,13 @@ export async function saveEventForm(
       drafts!.push(draft);
     });
 
-    // A question that already has answers keeps its scope (its answers live in a different table per scope).
+    // A question that already has answers keeps its scope (its answers live in a different table per scope). Answers and holders (below)
+    // count in every campus, because up to 1.9.4 those of an event of another campus could be stored under the main one.
     const changed = drafts.map((d, i) => ({ d, i })).filter(({ d }) => d.id !== null && ownedScopes.get(d.id) !== d.scope);
     if (changed.length > 0) {
       const ids = integerList(changed.map(({ d }) => d.id as number));
       const { results: used } = await db
-        .prepare(`SELECT question_id AS id FROM reg_answers WHERE question_id IN (${ids}) UNION SELECT question_id AS id FROM reg_attendee_answers WHERE question_id IN (${ids})`)
+        .prepare(`SELECT question_id AS id FROM ${EVERY_CAMPUS.regAnswers} WHERE question_id IN (${ids}) UNION SELECT question_id AS id FROM ${EVERY_CAMPUS.regAttendeeAnswers} WHERE question_id IN (${ids})`)
         .all<{ id: number }>();
       const inUse = new Set(used.map((r) => Number(r.id)));
       for (const { d, i } of changed) if (inUse.has(d.id as number)) errors.push({ path: `questions.${i}.scope`, code: 'scope_in_use' });
@@ -2568,7 +2639,7 @@ export async function saveEventForm(
     const dropped = [...owned].filter((id) => !seen.has(id));
     if (dropped.length > 0) {
       const holders = await db
-        .prepare(`SELECT DISTINCT ticket_type_id AS id FROM reg_attendees WHERE ticket_type_id IN (${dropped.map((_, k) => `?${k + 1}`).join(', ')})`)
+        .prepare(`SELECT DISTINCT ticket_type_id AS id FROM ${ALL_ATTENDEES} WHERE ticket_type_id IN (${dropped.map((_, k) => `?${k + 1}`).join(', ')})`)
         .bind(...dropped)
         .all<{ id: number }>();
       if (holders.results.length > 0) errors.push({ path: 'tickets', code: 'delete_in_use' });
@@ -2670,7 +2741,7 @@ export async function saveEventForm(
 
   if (tickets) {
     const surviving = tickets.filter((t) => t.id !== null).map((t) => t.id as number);
-    const inUse = `AND NOT EXISTS (SELECT 1 FROM reg_attendees a WHERE a.ticket_type_id = reg_ticket_types.id)`;
+    const inUse = `AND NOT EXISTS (SELECT 1 FROM ${ALL_ATTENDEES} a WHERE a.ticket_type_id = reg_ticket_types.id)`;
     if (surviving.length > 0) {
       stmts.push(db.prepare(`DELETE FROM reg_ticket_types WHERE event_id = ?1 AND id NOT IN (${surviving.map((_, k) => `?${k + 2}`).join(', ')}) ${inUse}`).bind(eventId, ...surviving));
     } else {
@@ -2722,6 +2793,8 @@ export async function saveEventForm(
     });
   }
 
+  // The lock on the event: a payment that starts at this moment is checked against the prices before or after this save.
+  if (tickets) stmts.unshift(db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(eventId));
   await db.batch(stmts);
   return { ok: true };
 }

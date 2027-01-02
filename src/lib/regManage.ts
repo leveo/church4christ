@@ -8,6 +8,7 @@
 // dialect-neutral SQL. The manage token itself is created in regDb.ts
 // (generateManageToken); only its SHA-256 is stored.
 import type { AppDb, AppStatement } from './appDb';
+import { campusIdForDatabase, unscopedDatabase, EVERY_CAMPUS } from './campusScope';
 import { i18nJoin, type Locale } from './db';
 import { toUtcSql } from './dates';
 import { getRuntimeDefaultLocale } from './locales';
@@ -27,7 +28,7 @@ import {
   MAX_EMAIL_LENGTH,
   MAX_PHONE_LENGTH,
   PHONE_RE,
-  promoteWaitlist,
+  waitlistPromotion,
   storedAnswerSql,
   TERMS_ACCEPTED,
   type RegQuestion,
@@ -260,10 +261,34 @@ export async function findRegistrationByToken(db: AppDb, token: unknown): Promis
   if (!isManageTokenShape(token)) return null;
   const hash = await hashManageToken(token);
   const row = await db
-    .prepare(`SELECT id, event_id, locale FROM registrations WHERE manage_token_hash = ?1`)
+    .prepare(
+      `SELECT r.id AS id, r.event_id AS event_id, r.locale AS locale FROM ${EVERY_CAMPUS.registrations} r
+       WHERE r.manage_token_hash = ?1
+         AND (EXISTS (SELECT 1 FROM registrations own WHERE own.id = r.id) OR EXISTS (SELECT 1 FROM reg_events e WHERE e.id = r.event_id))`,
+    )
     .bind(hash)
     .first<RegistrationRef>();
   return row ?? null;
+}
+
+/**
+ * The database to read and change registration `id` with: almost always the given one. Up to 1.9.4 a registration for an
+ * event of another campus could be stored under the main campus. Neither campus sees such a registration together with its event, so
+ * it gets the database without a campus, if the given one is of one of the two. Only for one registration, for its own
+ * people and the emails to them.
+ */
+export async function registrationDatabase(db: AppDb, id: number): Promise<AppDb> {
+  const campusId = campusIdForDatabase(db);
+  if (campusId === null) return db;
+  const everywhere = unscopedDatabase(db);
+  const apart = await everywhere
+    .prepare(
+      `SELECT 1 AS apart FROM registrations r JOIN reg_events e ON e.id = r.event_id
+       WHERE r.id = ?1 AND r.campus_id <> e.campus_id AND (r.campus_id = ?2 OR e.campus_id = ?2)`,
+    )
+    .bind(id, campusId)
+    .first<{ apart: number }>();
+  return apart ? everywhere : db;
 }
 
 /** The registration `id` when it belongs to the signed-in person - the same rule as
@@ -702,8 +727,8 @@ export async function updateRegistrationSelf(
         stmts.push(
           db
             .prepare(
-              `INSERT INTO reg_attendee_answers (attendee_id, question_id, value)
-               SELECT a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')}
+              `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+               SELECT r.campus_id, a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')}
                FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id
                WHERE a.id = ?1 AND a.registration_id = ?2 AND a.status = 'active' AND r.${open}
                ON CONFLICT DO NOTHING`,
@@ -719,8 +744,8 @@ export async function updateRegistrationSelf(
       stmts.push(
         db
           .prepare(
-            `INSERT INTO reg_answers (registration_id, question_id, value)
-             SELECT r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND r.${open}
+            `INSERT INTO reg_answers (campus_id, registration_id, question_id, value)
+             SELECT r.campus_id, r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND r.${open}
              ON CONFLICT DO NOTHING`,
           )
           .bind(id, questionId, value),
@@ -756,6 +781,7 @@ export async function cancelAttendee(
   // predicate to the first WHERE after SET.
   const activeCount = `(SELECT COUNT(*) FROM reg_attendees a WHERE a.registration_id = ?1 AND a.status = 'active')`;
   const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = await waitlistPromotion(db, row.event_id);
   const results = await db.batch([
     // Serializes with every other seat-changing batch on this event.
     db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ?1`).bind(row.event_id),
@@ -784,12 +810,13 @@ export async function cancelAttendee(
       .bind(registrationId),
     // The cancelled person leaves their room, table and group (event logistics) in the same batch.
     ...(release ? releaseLogisticsStatements(db, registrationId, null) : []),
+    ...promotion.statements,
   ]);
   if (results[1].meta.changes === 0) return { ok: false, reason: 'not_found' };
   return {
     ok: true,
     registrationCancelled: (results[3].results?.length ?? 0) > 0,
-    promoted: await promoteWaitlist(db, row.event_id),
+    promoted: promotion.promoted(results),
   };
 }
 

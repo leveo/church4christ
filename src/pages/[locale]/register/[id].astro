@@ -98,6 +98,12 @@ const errorKey =
       ? 'register.error.paidUnavailable'
       : errParam === 'closed'
         ? 'register.error.closed'
+        : errParam === 'changed'
+        ? 'register.error.changed'
+        : errParam === 'cancelled'
+        ? 'register.manage.cancelledNotice'
+        : errParam === 'declined'
+        ? 'register.manage.status.declined'
         : errParam === 'invalid' || errParam === 'waiting'
           ? 'register.error.invalid'
           : null;

@@ -21,7 +21,6 @@ function deps(over: Partial<StripeWebhookEndpointDeps> = {}): StripeWebhookEndpo
   return {
     db,
     env: ENV,
-    modules: new Set(['giving']),
     nowSeconds: NOW,
     receive: vi.fn(async () => ({ kind: 'inserted', status: 'pending', outcome: null } as const)),
     process: vi.fn(async () => ({ state: 'not_claimed' } as const)),
@@ -38,7 +37,7 @@ async function responseText(response: Response): Promise<[number, string]> {
 }
 
 describe('handleStripeWebhookRequest', () => {
-  it('returns 404 before reading or touching any Stripe dependency when both modules are disabled', async () => {
+  it('returns 404 before reading or touching any Stripe dependency on an installation that cannot take payments', async () => {
     const text = vi.fn(async () => { throw new Error('must not read'); });
     const receive = vi.fn();
     const process = vi.fn();
@@ -46,7 +45,7 @@ describe('handleStripeWebhookRequest', () => {
     const request = { headers: new Headers(), text } as unknown as Request;
 
     const response = await handleStripeWebhookRequest(request, deps({
-      modules: new Set(),
+      env: { ...ENV, DB_BACKEND: 'd1' },
       receive,
       process,
       waitUntil,

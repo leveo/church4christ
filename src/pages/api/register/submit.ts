@@ -9,6 +9,8 @@ import {
   cancelRegistrationCheckoutRequest,
   checkoutParamsTotal,
   continueRegistrationCheckoutRequest,
+  isCheckoutRequestId,
+  isGuestRegistrationCheckoutRequest,
   parseCheckoutRequestId,
   resolveRegistrationCheckoutRequest,
   type CheckoutRequestResolution,
@@ -26,6 +28,7 @@ import { formLocale } from '../../../lib/localeSettings';
 import type { Locale } from '../../../lib/locales';
 import { canTakePayments } from '../../../lib/backendCapabilities';
 import { continuationPayloadDigest, signedInExistingIdentitySourceContext, signedInIdentitySourceContext, type IdentityBusinessContinuationEnv } from '../../../lib/identityBusinessContinuation';
+import { mailPromoted } from '../../../lib/regPromoted';
 import { classifyRegistrationCheckoutFailure } from '../../../lib/registrationCheckoutFailure';
 import { sendConfirmation, type RegNotifyEnv } from '../../../lib/regNotify';
 import { readFormData } from '../../../lib/http';
@@ -45,6 +48,7 @@ interface RegistrationSubmitDeps {
   sendConfirmation: typeof sendConfirmation;
   resolveRequest: typeof resolveRegistrationCheckoutRequest;
   continueRequest: typeof continueRegistrationCheckoutRequest;
+  isGuestRequest: typeof isGuestRegistrationCheckoutRequest;
   createCheckout: typeof createRegistrationCheckoutFromParams;
   attachRequest: typeof attachRegistrationCheckoutRequest;
   cancelRequest: typeof cancelRegistrationCheckoutRequest;
@@ -65,6 +69,7 @@ const defaultDeps: RegistrationSubmitDeps = {
   sendConfirmation,
   resolveRequest: resolveRegistrationCheckoutRequest,
   continueRequest: continueRegistrationCheckoutRequest,
+  isGuestRequest: isGuestRegistrationCheckoutRequest,
   createCheckout: createRegistrationCheckoutFromParams,
   attachRequest: attachRegistrationCheckoutRequest,
   cancelRequest: cancelRegistrationCheckoutRequest,
@@ -87,12 +92,6 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
 
     const eventId = Number(form.get('event_id'));
     if (!Number.isInteger(eventId) || eventId <= 0) return backToList(locale);
-    const user = locals.user;
-    if (!user) return redirect(`/${locale}/signin?next=${encodeURIComponent(`/${locale}/register/${eventId}`)}`);
-    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
-    const epoch = await deps.getSessionEpoch(locals.db, user.id);
-    if (!campusId || epoch === null || !Number.isSafeInteger(epoch) || epoch < 0) return back(locale, eventId, 'invalid');
-
     const processResolution = async (
       requestId: string,
       resolution: CheckoutRequestResolution,
@@ -126,7 +125,9 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
       } catch (error) {
         if (classifyRegistrationCheckoutFailure(error) === 'cancel') {
           try {
-            const cancelled = await deps.cancelRequest(locals.db, resolution.requestId, resolution.registrationId);
+            let promoted: number[] = [];
+            const cancelled = await deps.cancelRequest(locals.db, resolution.requestId, resolution.registrationId, (ids) => { promoted = ids; });
+            await mailPromoted(deps.stripeEnv, locals.db, promoted);
             if (!cancelled) return backWaiting(locale, eventId, requestId);
           } catch {
             // A failed compensating write remains pending for the recovery service.
@@ -137,6 +138,25 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
         return backWaiting(locale, eventId, requestId);
       }
     };
+
+    // Back from Stripe's page without an account: the guest returns to the stored payment. Nothing is attached to
+    // anybody, also when somebody is signed in on this device.
+    const continued = String(form.get('action') ?? '') === 'continue' ? form.get('checkoutRequestId') : null;
+    if (isCheckoutRequestId(continued) && canTakePayments(locals.dbBackend)) {
+      try {
+        if (await deps.isGuestRequest(locals.db, continued, eventId)) {
+          return await processResolution(continued, await deps.continueRequest(locals.db, continued, eventId));
+        }
+      } catch {
+        return backWaiting(locale, eventId, continued);
+      }
+    }
+
+    const user = locals.user;
+    if (!user) return redirect(`/${locale}/signin?next=${encodeURIComponent(`/${locale}/register/${eventId}`)}`);
+    const campusId = locals.campusMode === 'campus' ? locals.campus?.id : 1;
+    const epoch = await deps.getSessionEpoch(locals.db, user.id);
+    if (!campusId || epoch === null || !Number.isSafeInteger(epoch) || epoch < 0) return back(locale, eventId, 'invalid');
 
     if (String(form.get('action') ?? '') === 'continue') {
       let requestId: string;
@@ -280,7 +300,10 @@ export function createRegistrationSubmitHandler(deps: RegistrationSubmitDeps = d
         appOrigin: deps.stripeEnv.APP_ORIGIN ?? '',
       });
     } catch (error) {
-      if ((error as Error).message === 'event_full') return back(locale, eventId, 'full');
+      const code = (error as Error).message;
+      if (code === 'event_full') return back(locale, eventId, 'full');
+      // Staff changed the price or the ticket types since the form was read: nothing was stored.
+      if (code === 'checkout_price_changed' || code.startsWith('ticket_type_')) return back(locale, eventId, 'changed');
       // Corrupt/ambiguous durable state stays untouched for operator recovery.
       return backWaiting(locale, eventId, requestId);
     }

@@ -2142,9 +2142,13 @@ ORDER BY r.created_at, r.id;
 
 It also finds profiles that cannot sign in, such as imported people. For them nothing changes.
 
-## Upgrading from 1.9.4 (not released yet)
+## Unreleased changes after 1.9.4
 
-These notes are for the version after 1.9.4. It adds one migration on each backend and no binding, secret, or cron trigger.
+**Who should read this.** Every church applies [one migration](#invitations-to-sign-in) before it deploys. There is no new setting, binding,
+secret, or cron trigger. The other sections concern churches that use Registration or Giving; without payments on the site and with one
+campus there is nothing to do for them.
+
+### Invitations to sign in
 
 1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
 2. **Apply the migration before you deploy:** D1 `migrations/0062_signin_invitations.sql` (`npm run db:migrate:remote`), or Supabase
@@ -2162,3 +2166,241 @@ address in the last ten minutes, as changing a role in a profile does. The page 
 **Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
 work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore
 commands of 1.9.4 refuse a database with the new migration, so keep a checkout of the newer version for them.
+
+### Payments for events and gifts
+
+This concerns Supabase only.
+
+**What changes.** The [release notes of 1.9.4](releases/v1.9.4.md#known-limits) say how to work with paid registrations until this version.
+As before, payments were tested only with a local stand-in for Stripe: try a payment and a refund in the test mode of your Stripe account first. From now on:
+
+- **Cancelling:** you no longer have to wait until Stripe shows the final result. The site closes the payment page first, and does not cancel when the payment was
+  made or is on its way. A payment that still arrives is always recorded. See
+  [Cancelling while somebody pays](features/registration.md#cancelling-while-somebody-pays).
+- **Paid, but no place:** look at this list on the registration pages regularly. The site does not refund anything by itself.
+- **Bank payments:** when one fails, the registration is cancelled and the person gets an email. You no longer have to tell them yourself, unless the
+  email log shows that it could not be sent. The page after paying no longer says that the payment was received.
+- **Confirmations:** the site sends a confirmation later when it could not be sent. This does not include registrations that were confirmed before the
+  upgrade: for them, use **Resend confirmation** as before.
+- **Collected and Net collected** count a cancelled registration only when money came in for it, and a lost dispute counts as returned. Disputes
+  that were lost before the upgrade are not added. Keep using the amounts from Stripe for your accounts.
+- **Guests whose address the church already has** can pay for an event and give once. Staff do not have to add them by hand any more. Such a gift
+  belongs to no person and is on no annual statement: before you send the statements, open **Giving**, choose **Donor → Without a person**, and check these gifts.
+- **A restricted Stripe key** needs the permission to read **PaymentIntents**, as listed in
+  [Supabase setup](supabase-setup.md#7d-restricted-key-permissions-rk_live_). Check this before you rely on cancelling.
+
+**What to do once: look through registrations that were cancelled while somebody paid.** Up to 1.9.4, a payment that arrived after the cancellation
+was not recorded on the registration. This query only reads. It lists cancelled registrations for which Stripe reported a payment (PostgreSQL). The messages
+of Stripe are kept for about 90 days:
+
+```sql
+-- find-payments-after-cancellation
+SELECT r.id AS registration_id, r.event_id, r.name, r.confirmation_no, r.amount_cents, r.currency, r.cancelled_at,
+  w.event_id AS stripe_event, w.received_at
+FROM church_private.stripe_webhook_events w
+JOIN registrations r ON CAST(r.id AS TEXT) = CAST(w.payload_json AS jsonb) -> 'data' -> 'object' -> 'metadata' ->> 'registration_id'
+WHERE w.event_type IN ('checkout.session.completed', 'checkout.session.async_payment_succeeded')
+  AND w.outcome = 'registration_mismatch'
+  AND CAST(w.payload_json AS jsonb) -> 'data' -> 'object' ->> 'payment_status' = 'paid'
+  AND r.status = 'cancelled' AND r.stripe_payment_intent_id IS NULL
+ORDER BY r.event_id, r.id;
+```
+
+Older cases are not in this list. This query lists every cancelled registration without a recorded payment, also those that nobody ever paid. Compare them with
+the payments in Stripe; `stripe_checkout_session_id` is the number of the payment page there:
+
+```sql
+-- list-cancelled-without-payment
+SELECT id AS registration_id, event_id, name, confirmation_no, amount_cents, currency, cancelled_at, stripe_checkout_session_id
+FROM registrations
+WHERE status = 'cancelled' AND amount_cents > 0 AND payment_method = 'stripe' AND stripe_payment_intent_id IS NULL
+ORDER BY event_id, id;
+```
+
+For each payment that you find, look in Stripe first:
+
+- **It was refunded already:** there is nothing to do. Do not replay its message.
+- **It was not refunded:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open `/admin/stripe-events`
+  (with several campuses, select **All campuses**) and **replay** it.
+  The site then records the payment: the person gets the place back, with a confirmation by email, if it is still free and the event is not
+  over. Otherwise the registration is listed under **Paid, but no place**, and the person gets an email about it.
+
+**Count earlier tries.** Guests with an address that the church already had could not finish a paid event in 1.9.4, and the page asked them to contact the church office.
+This query only reads and counts tries without a registration for each event, also those for free events from before 1.9.4. `addresses` counts each email address once:
+
+```sql
+-- count-unstored-registrations
+SELECT e.id AS event_id, e.starts_at, t.title,
+  COUNT(DISTINCT o.normalized_email) AS addresses, COUNT(*) AS tries
+FROM identity_registration_continuations c
+JOIN identity_business_intents i ON i.intent_id = c.intent_id
+JOIN identity_source_records s ON s.id = i.source_record_id
+JOIN identity_observations o ON o.id = s.observation_id
+JOIN reg_events e ON e.id = c.event_id
+LEFT JOIN reg_event_i18n t ON t.event_id = e.id AND t.locale = 'en'
+WHERE c.state = 'review' AND NOT EXISTS (
+  SELECT 1 FROM registrations r WHERE r.event_id = c.event_id
+    AND (lower(r.email) = o.normalized_email
+      OR r.submission_key IN ('continuation:' || c.intent_id, 'checkout:' || c.checkout_request_id)))
+GROUP BY e.id, e.starts_at, t.title
+ORDER BY e.starts_at, e.id;
+```
+
+If it returns nothing, you are done. Otherwise some people may still wait for an answer, or believe that they are registered. The query also counts guests who were told
+that a free event is full.
+
+**What the query does not count:** guests who never entered the right code, tries where the event had closed or its form had changed before the code was entered
+(but it does count such a try if it was made before the upgrade with an address that the church already had),
+gifts, events that were deleted since, and an address that has any other registration for the same event, also a cancelled one or one for somebody else. So
+the real number can be higher. `title` is the English title. It is empty for an event without an English title; open
+`/admin/registration/` followed by the `event_id` to see which event it is.
+
+### Registrations stored under another campus
+
+**Who should check.** Churches with several campuses. Up to 1.9.3, registrations of guests who confirmed their address with a code were stored under the main campus,
+also for an event of another campus. Up to 1.9.4, this also happened to registrations, people and answers that were added or changed with **All campuses** selected.
+Everything new is stored in the campus of the event. This query only reads, and lists earlier registrations (D1 and PostgreSQL):
+
+```sql
+-- list-registrations-in-another-campus
+SELECT r.id AS registration_id, r.event_id, r.confirmation_no, r.campus_id AS stored_campus, e.campus_id AS event_campus
+FROM registrations r JOIN reg_events e ON e.id = r.event_id
+WHERE r.campus_id <> e.campus_id
+ORDER BY r.event_id, r.id;
+```
+
+If it returns nothing, run the check at the end of this section all the same: single people or answers can be stored under another campus. Otherwise a super
+administrator sees these people with **All campuses** selected. The upgrade does
+not change them, but it treats them as part of their event: they count for the limits of the event and its ticket types, they move up from the waitlist in
+their order, and their private links open again. Until they are corrected, the staff of the campus of the event do not see them, so there **Seats taken** can be
+higher than the number of people in the list, and a guest who got an account does not see the registration under **My events**.
+
+**Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
+registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
+of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place, payment or link. It sends no email,
+and running it again changes nothing. The registrations themselves come last, so the list stays as it is until everything that belongs to them is corrected.
+**If the correction stops before its end, run all of it again.**
+
+On PostgreSQL, start with these lines. They open a transaction, so that either everything is corrected or nothing, and correct what belongs to paid registrations:
+
+```sql
+-- correct-registration-payment-campus
+BEGIN;
+UPDATE church_private.stripe_checkout_requests SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = registration_id);
+```
+
+On D1 and PostgreSQL:
+
+```sql
+-- correct-registration-campus
+UPDATE reg_attendee_answers SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_answers.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_answers.attendee_id);
+UPDATE reg_attendee_tags SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_tags.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_attendee_tags.attendee_id);
+UPDATE reg_checkins SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_checkins.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_checkins.attendee_id);
+UPDATE reg_group_members SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_group_members.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_group_members.attendee_id);
+UPDATE reg_table_seats SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_table_seats.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_table_seats.attendee_id);
+UPDATE reg_room_assignments SET campus_id = (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_room_assignments.attendee_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_attendees a JOIN registrations r ON r.id = a.registration_id JOIN reg_events e ON e.id = r.event_id WHERE a.id = reg_room_assignments.attendee_id);
+UPDATE reg_attendees SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_attendees.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_attendees.registration_id);
+UPDATE reg_answers SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_answers.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_answers.registration_id);
+UPDATE reg_activity SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_activity.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_activity.registration_id);
+UPDATE reg_outbox SET campus_id = (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_outbox.registration_id)
+WHERE campus_id <> (SELECT e.campus_id FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.id = reg_outbox.registration_id);
+UPDATE registrations SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = registrations.event_id);
+```
+
+On PostgreSQL, finish with `COMMIT;`.
+
+Then check the result (D1 and PostgreSQL). This query only reads, and counts what is still in another campus:
+
+```sql
+-- check-registration-campus
+SELECT
+  (SELECT COUNT(*) FROM registrations r JOIN reg_events e ON e.id = r.event_id WHERE r.campus_id <> e.campus_id) AS registrations,
+  (SELECT COUNT(*) FROM reg_attendees x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS people,
+  (SELECT COUNT(*) FROM reg_answers x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS answers,
+  (SELECT COUNT(*) FROM reg_activity x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS history,
+  (SELECT COUNT(*) FROM reg_outbox x JOIN registrations r ON r.id = x.registration_id WHERE x.campus_id <> r.campus_id) AS emails,
+  (SELECT COUNT(*) FROM reg_attendee_answers x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS answers_of_people,
+  (SELECT COUNT(*) FROM reg_attendee_tags x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS tags,
+  (SELECT COUNT(*) FROM reg_checkins x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS checkins,
+  (SELECT COUNT(*) FROM reg_group_members x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS group_places,
+  (SELECT COUNT(*) FROM reg_table_seats x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS table_places,
+  (SELECT COUNT(*) FROM reg_room_assignments x JOIN reg_attendees a ON a.id = x.attendee_id WHERE x.campus_id <> a.campus_id) AS rooms;
+```
+
+On PostgreSQL, also check the payment requests:
+
+```sql
+-- check-registration-payment-campus
+SELECT COUNT(*) AS payment_requests FROM church_private.stripe_checkout_requests q JOIN registrations r ON r.id = q.registration_id WHERE q.campus_id <> r.campus_id;
+```
+
+**If a number is not 0, run the whole correction again.** When every number is 0, select the campus of the event and open its list.
+
+Private links and the images of QR codes in emails from before the upgrade name the campus where the registration was stored, and no longer open after the correction.
+**Resend confirmation** in the detail panel of the registration sends these people an email with a new link and a new QR code.
+
+### Event forms stored under another campus
+
+**Who should check.** Churches with several campuses. Up to 1.9.4, texts, questions and ticket types that staff added to an event of another
+campus with **All campuses** selected were stored under the main campus. Visitors and staff of the campus of the event did not see
+them. They are now stored in the campus of the event. Correct the earlier ones **right after the upgrade, before anybody edits an
+event form with All campuses selected** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and
+[make a backup](#2-back-up-before-staging-and-production). This query only reads, and counts what is in another campus than its event:
+
+```sql
+-- check-event-form-campus
+SELECT
+  (SELECT COUNT(*) FROM reg_event_i18n x JOIN reg_events e ON e.id = x.event_id WHERE x.campus_id <> e.campus_id) AS event_texts,
+  (SELECT COUNT(*) FROM reg_questions x JOIN reg_events e ON e.id = x.event_id WHERE x.campus_id <> e.campus_id) AS questions,
+  (SELECT COUNT(*) FROM reg_ticket_types x JOIN reg_events e ON e.id = x.event_id WHERE x.campus_id <> e.campus_id) AS ticket_types,
+  (SELECT COUNT(*) FROM reg_question_i18n x JOIN reg_questions q ON q.id = x.question_id JOIN reg_events e ON e.id = q.event_id WHERE x.campus_id <> e.campus_id) AS question_texts,
+  (SELECT COUNT(*) FROM reg_ticket_type_i18n x JOIN reg_ticket_types k ON k.id = x.ticket_type_id JOIN reg_events e ON e.id = k.event_id WHERE x.campus_id <> e.campus_id) AS ticket_texts;
+```
+
+If every number is 0, you are done. Otherwise list the events first, so that you know which forms to look through afterwards:
+
+```sql
+-- list-event-forms-to-check
+SELECT e.id AS event_id, e.campus_id, e.starts_at FROM reg_events e
+WHERE EXISTS (SELECT 1 FROM reg_event_i18n x WHERE x.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_questions x WHERE x.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_ticket_types x WHERE x.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_question_i18n x JOIN reg_questions q ON q.id = x.question_id WHERE q.event_id = e.id AND x.campus_id <> e.campus_id)
+   OR EXISTS (SELECT 1 FROM reg_ticket_type_i18n x JOIN reg_ticket_types k ON k.id = x.ticket_type_id WHERE k.event_id = e.id AND x.campus_id <> e.campus_id)
+ORDER BY e.starts_at, e.id;
+```
+
+Then run the correction. It changes only the campus number, and running it again changes nothing. On PostgreSQL, put `BEGIN;` before it
+and `COMMIT;` after it. If it stops before its end, run all of it again:
+
+```sql
+-- correct-event-form-campus
+UPDATE reg_question_i18n SET campus_id = (SELECT e.campus_id FROM reg_questions q JOIN reg_events e ON e.id = q.event_id WHERE q.id = reg_question_i18n.question_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_questions q JOIN reg_events e ON e.id = q.event_id WHERE q.id = reg_question_i18n.question_id);
+UPDATE reg_ticket_type_i18n SET campus_id = (SELECT e.campus_id FROM reg_ticket_types k JOIN reg_events e ON e.id = k.event_id WHERE k.id = reg_ticket_type_i18n.ticket_type_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_ticket_types k JOIN reg_events e ON e.id = k.event_id WHERE k.id = reg_ticket_type_i18n.ticket_type_id);
+UPDATE reg_questions SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_questions.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_questions.event_id);
+UPDATE reg_ticket_types SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_ticket_types.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_ticket_types.event_id);
+UPDATE reg_event_i18n SET campus_id = (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_i18n.event_id)
+WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_i18n.event_id);
+```
+
+Run the check again: every number must be 0. Then **look through the form of each event in the list**. Questions and ticket types that were
+hidden until now appear on it. If staff of the campus added a question or a ticket type again because they did not see it, or if the form was
+saved with All campuses selected before the correction, it is there twice: delete the question that you do not need, and delete or deactivate the
+ticket type. A question that appears for the first time and is required has to be answered from now on.
+
+A new event that is made with **All campuses** selected belongs to the main campus, as before. Select the campus first when the event is for another one.

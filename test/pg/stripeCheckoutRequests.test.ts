@@ -83,6 +83,41 @@ describe.skipIf(!hasPg)('durable registration Checkout requests (Postgres)', () 
     ...overrides,
   });
 
+  // Staff save while the request waits for the lock on the event: everything the request read before is old then.
+  describe('a price that changes between the check and the lock', () => {
+    const during = (change: () => Promise<unknown>): AppDb => ({
+      prepare: (text: string) => db.prepare(text),
+      batch: async (statements: never) => { await change(); return db.batch(statements); },
+    }) as unknown as AppDb;
+    const stored = async () => (await sql.unsafe(`SELECT (SELECT COUNT(*) FROM registrations)::int AS r, (SELECT COUNT(*) FROM church_private.stripe_checkout_requests)::int AS q`))[0];
+
+    it.each([
+      ['another price', 'UPDATE reg_events SET price_cents = 3000'],
+      ['free now', 'UPDATE reg_events SET price_cents = NULL'],
+      ['another currency', "UPDATE reg_events SET currency = 'eur'"],
+      ['ticket types now', "INSERT INTO reg_ticket_types (event_id, sort, price_cents, active) SELECT id, 0, 4000, 1 FROM reg_events"],
+    ])('%s: nothing is stored', async (_what, change) => {
+      const id = await event();
+      await expect(resolveRegistrationCheckoutRequest(during(() => sql.unsafe(change)), input(REQUEST_A, id))).rejects.toThrow('checkout_price_changed');
+      expect(await stored()).toEqual({ r: 0, q: 0 });
+    });
+
+    it.each([
+      ['the price of a chosen ticket', 'UPDATE reg_ticket_types SET price_cents = 5000 WHERE sort = 0', true],
+      ['a chosen ticket that is no longer sold', 'UPDATE reg_ticket_types SET active = 0 WHERE sort = 0', true],
+      ['the price of another ticket', 'UPDATE reg_ticket_types SET price_cents = 5000 WHERE sort = 1', false],
+    ])('%s', async (_what, change, refused) => {
+      const id = await event();
+      const [adult, child] = await sql.unsafe(`INSERT INTO reg_ticket_types (event_id, sort, price_cents, active) VALUES ($1, 0, 4000, 1), ($1, 1, 1000, 1) RETURNING id`, [id]);
+      const request = resolveRegistrationCheckoutRequest(during(() => sql.unsafe(change)), input(REQUEST_A, id, {
+        tickets: [{ ticketTypeId: adult.id, unitAmountCents: 4000, label: 'Adult' }, { ticketTypeId: child.id, unitAmountCents: 1000, label: 'Child' }],
+        party: { phone: null, attendees: [{ name: 'Ada', personId: null, ticketTypeId: adult.id }] },
+      }));
+      if (refused) { await expect(request).rejects.toThrow('checkout_price_changed'); expect(await stored()).toEqual({ r: 0, q: 0 }); }
+      else expect(await request).toMatchObject({ kind: 'create' });
+    });
+  });
+
   it('strictly accepts only canonical RFC 4122 version-4 request UUIDs', () => {
     expect(parseCheckoutRequestId(REQUEST_A)).toBe(REQUEST_A);
     expect(parseCheckoutRequestId('abcdefab-cdef-4abc-8abc-abcdefabcdef')).toBe('abcdefab-cdef-4abc-8abc-abcdefabcdef');

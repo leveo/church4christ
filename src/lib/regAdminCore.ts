@@ -11,12 +11,13 @@
 //
 // Nothing in a guarded batch may touch registrations.version except the claim and the release.
 import type { AppDb, AppDbResult, AppStatement } from './appDb';
+import { EVERY_CAMPUS } from './campusScope';
 import { SEAT_STATUSES, seatsTakenSql, ticketTakenSql } from './regDb';
 
 /** A soft failure: the caller shows `reason` and resends with confirm:true to override. */
 export type NeedsConfirm = { ok: false; code: 'NEEDS_CONFIRM'; reason: string };
 export type OpFailure =
-  | { ok: false; code: 'not_found' | 'version_conflict' | 'not_editable' | 'invalid' | 'paid_registration' | 'ticket_type_invalid' | 'party_too_large' | 'approval_requires_free' | 'payment_method_required' | 'event_not_found' | 'person_not_found'; errors?: Array<{ path: string; code: string }> }
+  | { ok: false; code: 'not_found' | 'version_conflict' | 'not_editable' | 'invalid' | 'paid_registration' | 'ticket_type_invalid' | 'party_too_large' | 'approval_requires_free' | 'payment_method_required' | 'event_not_found' | 'person_not_found' | 'payment_open'; errors?: Array<{ path: string; code: string }> }
   | NeedsConfirm;
 
 export const SEAT_LIST = SEAT_STATUSES.map((s) => `'${s}'`).join(',');
@@ -52,6 +53,16 @@ export function activityStatement(
 
 export async function logActivity(db: AppDb, registrationId: number, actorId: number | null, action: string, detail: ActivityDetail = null): Promise<void> {
   await activityStatement(db, registrationId, actorId, action, detail).run();
+}
+
+/** The history row of a pending registration that was cancelled from outside the admin panel. True for the first caller only, who
+ *  then tells the person (`person_removed`: staff took out the last one): staff and a message of Stripe can cancel at the same moment. The first statement lets one pass at a time. */
+export async function noteCancelled(db: AppDb, registrationId: number, actorId: number | null): Promise<boolean> {
+  const [, noted] = await db.batch([
+    db.prepare(`UPDATE registrations SET version = version WHERE id = ?1`).bind(registrationId),
+    activityStatement(db, registrationId, actorId, 'cancelled', { from: 'pending' }, `NOT EXISTS (SELECT 1 FROM reg_activity done WHERE done.registration_id = r.id AND done.action IN ('cancelled', 'person_removed'))`),
+  ]);
+  return noted.meta.changes > 0;
 }
 
 // ── Seat fit ─────────────────────────────────────────────────────────────────
@@ -119,6 +130,12 @@ export interface GuardedWrite {
   work: AppDbResult[];
 }
 
+const markerOf = (expected: number): number => -(intLit(expected) + 1);
+
+/** `held` for registration `id` claimed at `expected`: for a statement that is built before the batch. */
+export const heldBy = (id: number, expected: number): string =>
+  `EXISTS (SELECT 1 FROM ${EVERY_CAMPUS.registrations} hv WHERE hv.id = ${intLit(id)} AND hv.version = ${markerOf(expected)})`;
+
 /**
  * Run `build(held)` under the version guard for registration `reg` at `expected`. `held` is a SQL
  * predicate that is true only inside this batch after a successful claim: AND it into the WHERE of every
@@ -133,8 +150,8 @@ export async function guardedWrite(
   claimSql = '1 = 1',
 ): Promise<GuardedWrite> {
   const id = intLit(reg.id);
-  const marker = -(intLit(expected) + 1);
-  const held = `EXISTS (SELECT 1 FROM registrations hv WHERE hv.id = ${id} AND hv.version = ${marker})`;
+  const marker = markerOf(expected);
+  const held = heldBy(reg.id, expected);
   const work = build(held);
   const results = await db.batch([
     db.prepare(`UPDATE reg_events SET updated_at = updated_at WHERE id = ${intLit(reg.event_id)}`),

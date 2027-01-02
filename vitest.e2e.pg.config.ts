@@ -28,6 +28,9 @@ export default defineConfig({
       wrangler: { configPath: './test/e2e/wrangler.e2e.jsonc' },
       miniflare: {
         hyperdrives: { HYPERDRIVE: DATABASE_URL },
+        // Nothing leaves this computer: every request to another server, such as Stripe, is answered here.
+        // Hyperdrive reaches the local PostgreSQL on its own way.
+        outboundService: () => new Response('outside connections are blocked in tests', { status: 503 }),
         // Test-only credentials. The built worker must exercise signature
         // verification and the hard live-event rejection without contacting
         // Stripe or exposing any production key material.

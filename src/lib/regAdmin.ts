@@ -16,12 +16,12 @@ import type { AppDb, AppStatement } from './appDb';
 import { type Locale } from './db';
 import { getRuntimeDefaultLocale } from './locales';
 import {
-  activityStatement, claimFailure, demandOf, fitSql, guardedWrite, intLit, likeSql, likeTerm, shortfall,
+  activityStatement, claimFailure, demandOf, fitSql, guardedWrite, heldBy, intLit, likeSql, likeTerm, shortfall,
   type NeedsConfirm, type OpFailure,
 } from './regAdminCore';
 import {
-  decodeChoices, listQuestions, listTicketTypes, newSubmissionKey, promoteWaitlist, readRegistrationInsert,
-  registrationInsertStatements, registrationPricing, SEAT_STATUSES, storedAnswerSql, TERMS_ACCEPTED, generateManageToken,
+  decodeChoices, listQuestions, listTicketTypes, newSubmissionKey, readRegistrationInsert, waitlistPromotion,
+  registrationInsertStatements, registrationPricing, SEAT_STATUSES, seatsTakenSql, storedAnswerSql, TERMS_ACCEPTED, generateManageToken,
   EMAIL_RE, MAX_EMAIL_LENGTH, CONTROL_RE,
   type RegQuestion, type RegStatus,
 } from './regDb';
@@ -130,6 +130,8 @@ export interface RegistrationAdminDetail {
   adminNote: string | null;
   paymentMethod: 'stripe' | 'offline' | 'comp' | null;
   refundedCents: number;
+  /** Stripe's number of the payment is stored, so it can be refunded here. */
+  hasStripePayment: boolean;
   decidedAt: string | null;
   decidedBy: { personId: number; name: string } | null;
   confirmationSentAt: string | null;
@@ -149,13 +151,13 @@ export async function getRegistrationAdmin(db: AppDb, id: number, locale: Locale
   const row = await db
     .prepare(
       `SELECT r.version AS version, r.admin_note AS admin_note, r.payment_method AS payment_method, r.refunded_cents AS refunded_cents,
-              r.decided_at AS decided_at, r.decided_by AS decided_by, d.display_name AS decided_name,
+              CASE WHEN r.stripe_payment_intent_id IS NULL THEN 0 ELSE 1 END AS has_payment, r.decided_at AS decided_at, r.decided_by AS decided_by, d.display_name AS decided_name,
               r.confirmation_sent_at AS confirmation_sent_at, r.reminder_sent_at AS reminder_sent_at
        FROM registrations r LEFT JOIN people d ON d.id = r.decided_by WHERE r.id = ?1`,
     )
     .bind(id)
     .first<{
-      version: number; admin_note: string | null; payment_method: 'stripe' | 'offline' | 'comp' | null; refunded_cents: number;
+      version: number; admin_note: string | null; payment_method: 'stripe' | 'offline' | 'comp' | null; refunded_cents: number; has_payment: number;
       decided_at: string | null; decided_by: number | null; decided_name: string | null;
       confirmation_sent_at: string | null; reminder_sent_at: string | null;
     }>();
@@ -183,6 +185,7 @@ export async function getRegistrationAdmin(db: AppDb, id: number, locale: Locale
     adminNote: row.admin_note,
     paymentMethod: row.payment_method,
     refundedCents: row.refunded_cents,
+    hasStripePayment: Number(row.has_payment) === 1,
     decidedAt: row.decided_at,
     decidedBy: row.decided_by === null ? null : { personId: row.decided_by, name: row.decided_name ?? '' },
     confirmationSentAt: row.confirmation_sent_at,
@@ -558,8 +561,8 @@ export async function adminUpdateRegistration(
           stmts.push(
             db
               .prepare(
-                `INSERT INTO reg_attendee_answers (attendee_id, question_id, value)
-                 SELECT a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
+                `INSERT INTO reg_attendee_answers (campus_id, attendee_id, question_id, value)
+                 SELECT a.campus_id, a.id, CAST(?3 AS INTEGER), ${storedAnswerSql('?4')} FROM reg_attendees a
                  WHERE a.id = ?1 AND a.registration_id = ?2 AND a.status = 'active' AND ${held}
                  ON CONFLICT DO NOTHING`,
               )
@@ -574,8 +577,8 @@ export async function adminUpdateRegistration(
         stmts.push(
           db
             .prepare(
-              `INSERT INTO reg_answers (registration_id, question_id, value)
-               SELECT r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND ${held}
+              `INSERT INTO reg_answers (campus_id, registration_id, question_id, value)
+               SELECT r.campus_id, r.id, CAST(?2 AS INTEGER), ${storedAnswerSql('?3')} FROM registrations r WHERE r.id = ?1 AND ${held}
                ON CONFLICT DO NOTHING`,
             )
             .bind(registrationId, questionId, value),
@@ -697,16 +700,20 @@ export async function adminRemovePerson(
   db: AppDb,
   registrationId: number,
   input: { version: number; attendeeId: number },
-  opts: { actor: number | null },
+  opts: { actor: number | null; paymentClosed?: boolean },
 ): Promise<(OkVersion & ReleaseResult) | OpFailure> {
   if (badVersion(input.version)) return { ok: false, code: 'invalid', errors: [{ path: 'version', code: 'invalid' }] };
   const reg = await loadReg(db, registrationId);
   if (!reg || reg.is_template === 1) return { ok: false, code: 'not_found' };
   if (closed(reg.status)) return { ok: false, code: 'not_editable' };
-  if (!activeOf(await loadAttendees(db, registrationId)).some((a) => a.id === input.attendeeId)) return { ok: false, code: 'not_found' };
+  const active = activeOf(await loadAttendees(db, registrationId));
+  if (!active.some((a) => a.id === input.attendeeId)) return { ok: false, code: 'not_found' };
+  // While the payment is open the amount covers everybody: only the whole registration can go.
+  if (reg.status === 'pending' && (active.length > 1 || !opts.paymentClosed)) return { ok: false, code: 'payment_open' };
 
   const activeCount = `(SELECT COUNT(*) FROM reg_attendees ca WHERE ca.registration_id = ?1 AND ca.status = 'active')`;
   const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = isSeat(reg.status) ? await waitlistPromotion(db, reg.event_id, { guard: heldBy(reg.id, input.version) }) : null;
   const write = await guardedWrite(db, reg, input.version, (held) => [
     db
       .prepare(`UPDATE reg_attendees SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?2 AND registration_id = ?1 AND status = 'active' AND ${held}`)
@@ -721,27 +728,29 @@ export async function adminRemovePerson(
     activityStatement(db, registrationId, opts.actor, 'person_removed', { attendeeId: input.attendeeId }, held),
     // A removed person leaves their room, table and group in the same batch.
     ...(release ? releaseLogisticsStatements(db, registrationId, opts.actor, held) : []),
+    ...(promotion?.statements ?? []),
   ]);
   if (!write.claimed) return claimFailure(db, registrationId, input.version);
   const registrationCancelled = (write.work[2].results?.length ?? 0) > 0;
-  const promoted = isSeat(reg.status) ? await promoteWaitlist(db, reg.event_id) : [];
-  return { ok: true, version: input.version + 1, registrationCancelled, promoted };
+  return { ok: true, version: input.version + 1, registrationCancelled, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
-/** Cancel a whole registration (and every person on it). Freed seats go to the waitlist. Refunds are separate. */
+/** Cancel a whole registration (and every person on it). Freed seats go to the waitlist. Refunds are separate. One that
+ *  waits for its payment is refused unless the caller has closed the payment page (`paymentClosed`, regPaymentClose.ts). */
 export async function adminCancelRegistration(
   db: AppDb,
   registrationId: number,
   input: { version?: number },
-  opts: { actor: number | null },
+  opts: { actor: number | null; paymentClosed?: boolean },
 ): Promise<(OkVersion & ReleaseResult) | OpFailure> {
   const reg = await loadReg(db, registrationId);
   if (!reg || reg.is_template === 1) return { ok: false, code: 'not_found' };
   if (reg.status === 'cancelled') return { ok: false, code: 'not_editable' };
+  if (reg.status === 'pending' && !opts.paymentClosed) return { ok: false, code: 'payment_open' };
   if (input.version !== undefined && badVersion(input.version)) return { ok: false, code: 'invalid', errors: [{ path: 'version', code: 'invalid' }] };
   const expected = input.version ?? reg.version;
-  const wasSeat = isSeat(reg.status);
   const release = await logisticsReleaseNeeded(db, registrationId);
+  const promotion = isSeat(reg.status) ? await waitlistPromotion(db, reg.event_id, { guard: heldBy(reg.id, expected) }) : null;
   const write = await guardedWrite(db, reg, expected, (held) => [
     db.prepare(`UPDATE registrations SET status = 'cancelled', cancelled_at = datetime('now') WHERE id = ?1 AND status != 'cancelled' AND ${held}`).bind(registrationId),
     db
@@ -749,9 +758,10 @@ export async function adminCancelRegistration(
       .bind(registrationId),
     activityStatement(db, registrationId, opts.actor, 'cancelled', { from: reg.status }, held),
     ...(release ? releaseLogisticsStatements(db, registrationId, opts.actor, held) : []),
+    ...(promotion?.statements ?? []),
   ]);
   if (!write.claimed) return claimFailure(db, registrationId, expected);
-  return { ok: true, version: expected + 1, registrationCancelled: true, promoted: wasSeat ? await promoteWaitlist(db, reg.event_id) : [] };
+  return { ok: true, version: expected + 1, registrationCancelled: true, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 // ── Status moves and approval ────────────────────────────────────────────────
@@ -777,6 +787,7 @@ export async function adminMoveStatus(
     const reason = await shortfall(db, reg.event_id, demand);
     if (reason) return { ok: false, code: 'NEEDS_CONFIRM', reason };
   }
+  const promotion = entering ? null : await waitlistPromotion(db, reg.event_id, { exclude: [registrationId], guard: heldBy(reg.id, input.version) });
   const write = await guardedWrite(
     db,
     reg,
@@ -784,12 +795,12 @@ export async function adminMoveStatus(
     (held) => [
       db.prepare(`UPDATE registrations SET status = ?2 WHERE id = ?1 AND status = ?3 AND ${held}`).bind(registrationId, input.to, from),
       activityStatement(db, registrationId, opts.actor, 'moved', { from, to: input.to }, held),
+      ...(promotion?.statements ?? []),
     ],
     entering && !opts.confirm ? fitSql(reg.event_id, demand) : '1 = 1',
   );
   if (!write.claimed) return claimFailure(db, registrationId, input.version);
-  const promoted = entering ? [] : await promoteWaitlist(db, reg.event_id, { exclude: [registrationId] });
-  return { ok: true, version: input.version + 1, status: input.to, promoted };
+  return { ok: true, version: input.version + 1, status: input.to, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 export type Decision = 'accept' | 'waitlist' | 'decline';
@@ -833,6 +844,8 @@ export async function decideRegistration(
     const reason = await shortfall(db, reg.event_id, demand);
     if (reason) return { ok: false, code: 'NEEDS_CONFIRM', reason };
   }
+  const freed = isSeat(reg.status) && !isSeat(target);
+  const promotion = freed ? await waitlistPromotion(db, reg.event_id, { exclude: [registrationId], guard: heldBy(reg.id, expected) }) : null;
   const write = await guardedWrite(
     db,
     reg,
@@ -847,13 +860,12 @@ export async function decideRegistration(
       activityStatement(db, registrationId, actor, DECISION_ACTION[decision], { from: reg.status }, held),
       // A declined registration gives up its rooms, seats and groups.
       ...(release ? releaseLogisticsStatements(db, registrationId, actor, held) : []),
+      ...(promotion?.statements ?? []),
     ],
     takesSeat && !opts.confirm ? fitSql(reg.event_id, demand) : '1 = 1',
   );
   if (!write.claimed) return claimFailure(db, registrationId, expected);
-  const freed = isSeat(reg.status) && !isSeat(target);
-  const promoted = freed ? await promoteWaitlist(db, reg.event_id, { exclude: [registrationId] }) : [];
-  return { ok: true, version: expected + 1, decision, registrationId, status: target, promoted };
+  return { ok: true, version: expected + 1, decision, registrationId, status: target, promoted: promotion?.promoted(write.work) ?? [] };
 }
 
 // ── Manual add ───────────────────────────────────────────────────────────────
@@ -1085,7 +1097,8 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
   const seat = SEAT_STATUSES.map((s) => `'${s}'`).join(',');
   const choice = `('select','checkbox','yesno')`;
   const [event, statusRows, typeRows, doorRows, moneyRows, regAnswerRows, personAnswerRows] = await db.batch([
-    db.prepare(`SELECT capacity, currency, requires_approval FROM reg_events WHERE id = ?1 AND is_template = 0`).bind(eventId),
+    db.prepare(`SELECT e.capacity AS capacity, e.currency AS currency, e.requires_approval AS requires_approval, ${seatsTakenSql('e.id')} AS taken
+                FROM reg_events e WHERE e.id = ?1 AND e.is_template = 0`).bind(eventId),
     db.prepare(`SELECT status, COUNT(*) AS registrations, COALESCE(SUM(party_size), 0) AS people FROM registrations WHERE event_id = ?1 GROUP BY status`).bind(eventId),
     db
       .prepare(
@@ -1104,8 +1117,10 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
       .bind(eventId),
     db
       .prepare(
+        // A cancelled registration counts only when money came in for it: a stored Stripe payment, or one that staff recorded.
         `SELECT COALESCE(SUM(amount_cents), 0) AS collected, COALESCE(SUM(refunded_cents), 0) AS refunded FROM registrations
-         WHERE event_id = ?1 AND status IN ('confirmed','cancelled') AND amount_cents > 0 AND COALESCE(payment_method, '') != 'comp'`,
+         WHERE event_id = ?1 AND amount_cents > 0
+           AND (status = 'confirmed' OR (status = 'cancelled' AND (stripe_payment_intent_id IS NOT NULL OR payment_method = 'offline'))) AND COALESCE(payment_method, '') != 'comp'`,
       )
       .bind(eventId),
     db
@@ -1126,14 +1141,14 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
       )
       .bind(eventId),
   ]);
-  const head = event.results[0] as { capacity: number | null; currency: string; requires_approval: number } | undefined;
+  const head = event.results[0] as { capacity: number | null; currency: string; requires_approval: number; taken: number } | undefined;
   if (!head) return null;
 
   const statuses = Object.fromEntries(ALL_STATUSES.map((s) => [s, { registrations: 0, people: 0 }])) as EventOverview['statuses'];
   for (const r of statusRows.results as Array<{ status: RegStatus; registrations: number; people: number }>) {
     statuses[r.status] = { registrations: Number(r.registrations), people: Number(r.people) };
   }
-  const seatsTaken = SEAT_STATUSES.reduce((sum, s) => sum + statuses[s].people, 0);
+  const seatsTaken = Number(head.taken);
 
   const types = await listTicketTypes(db, locale, eventId);
   const seatsByType = new Map<number | null, number>();
@@ -1143,7 +1158,7 @@ export async function eventOverview(db: AppDb, eventId: number, locale: Locale =
     into.set(r.type_id, (into.get(r.type_id) ?? 0) + Number(r.n));
   }
   const byType: EventOverview['byType'] = types.map((t) => {
-    const seats = seatsByType.get(t.id) ?? 0;
+    const seats = t.taken;
     return { ticketTypeId: t.id, label: t.label, active: t.active === 1, capacity: t.capacity, seats, seatsLeft: t.capacity === null ? null : Math.max(0, t.capacity - seats), waitlist: waitByType.get(t.id) ?? 0, priceCents: t.price_cents };
   });
   const untyped = { seats: seatsByType.get(null) ?? 0, waitlist: waitByType.get(null) ?? 0 };

@@ -34,10 +34,11 @@ name are the same person.
    lists such a registration only if the account had its address when it was made; see
    [changes by the registrant](registration.md#changes-by-the-registrant). If the name and
    email index is not up to date, the page asks for the same code again.
-   A guest who registers for a free event with such an address still gets the place: the registration is stored without a person,
+   A guest who registers for an event with such an address still gets the place: the registration is stored without a person,
    and the review case is closed as `guest_registration`, because nobody asked for an account. See
-   [Signing up](registration.md#signing-up). Paid registrations and gifts stay in review, but
-   they are not in that list: the page asks the guest to contact the church office.
+   [Signing up](registration.md#signing-up). A one-time gift works the same way, with `guest_gift`; see
+   [Giving](giving.md#how-your-team-uses-it). These
+   cases are not in the list of sign-ups to check.
 5. **Continue the business action.** Migration 0034 adds durable intents for Team applications,
    Newcomer, Giving, and Registration; 0035 connects anonymous Giving and Registration to OTP
    continuation. A signed HttpOnly cookie carries continuation state. Codes never appear in
