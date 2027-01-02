@@ -635,7 +635,7 @@ database. There is no new secret, binding, or cron trigger.
   `/admin/registration/<id>/checkin`, and nothing else in the admin area. The site checks the
   role before the page runs. Per-event viewers and registrars can download their event's CSV.
 - **Identity merge.** A person who holds a role on one event is a hard conflict in the merge
-  tool, the same as an event admin. Remove the role first.
+  tool, the same as an event admin.
 - **CSV.** Both roster exports now start with a UTF-8 byte-order mark so Excel shows accents and
   Chinese correctly. The columns of the existing export are unchanged. A script that reads the
   first column header may need to strip the mark. A new **Export people (CSV)** gives
@@ -1027,9 +1027,8 @@ If it returns a row, you installed or updated from `main` in those days:
     you choose the accounts again, and that list also includes the payments you entered by hand; do not send those.
   - Removing the app in QuickBooks ends the sign-in but does not clear the waiting payments.
   - If you installed the `quickbooks-expenses` plugin, you can uninstall it.
-- **Merge people only after the old version has stopped**, because it can still take in expenses while the new one
-  is starting.
-- **Some merges of two people records are refused.** This happens when the record to be merged away has expense
+- **Two people records [cannot be merged](features/member-identity.md#merging-two-profiles-does-not-work-yet).** A merge
+  is also refused when the record to be merged away has expense
   requests, is an approver, or has approvals waiting, because its expenses would stay behind. The page shows only a
   general message: that the operation was not created or, for a merge that was started or approved before the update,
   that nothing changed. To see whether expenses are the reason, run this query, which
@@ -1043,10 +1042,8 @@ If it returns a row, you installed or updated from `main` in those days:
   FROM people p WHERE p.id IN (101, 102);
   ```
 
-  If only one record has expenses, keep that one and merge the other into it. If both have,
-  waiting for the finance update does not make the merge possible: the same checks come back, and requests cannot be
-  moved to another person. Finance has to deal with the expenses first, and two people who both have submitted
-  requests cannot be merged for now.
+  Do not wait for a merge: go on with the record that the person uses, and keep the other for its history. Requests cannot be moved to
+  another person, so finance deals with the expenses on the record that has them.
 
   If the query says that a table does not exist, see which ones you have:
 
@@ -2014,9 +2011,15 @@ link. Keep the list, and plan the event again in the campus of the date if you n
 while nobody edits schedules. Put the statements of steps 3 and 4 into one file, in this order, so that either all of them are saved or none:
 
 - **Cloudflare D1:** `npm exec -- wrangler d1 execute DB --remote --file serving.sql`. Do not write `BEGIN` or `COMMIT` into the file:
-  Wrangler returns the database to its earlier state if a statement fails.
-- **PostgreSQL:** `psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f serving.sql`. In the SQL editor of Supabase, write
-  `BEGIN;` before the statements and `COMMIT;` after them.
+  Wrangler returns the database to its earlier state if a statement fails. It may ask before it starts, because the site can stop answering for a short time.
+  **This command does not show what a query finds.** It prints only totals, such as "Rows written", and these say nothing about the result. To read the
+  result of a query, put only this one query into `query.sql`, with its name in the first line as it is here, and run one of these commands. Both leave out
+  the line that begins with `--`. They print one table, or no table if the query finds nothing (JSON if you send the output to a file):
+  - macOS, Linux and Git Bash: `npm exec -- wrangler d1 execute DB --remote --command "$(grep -v '^--' query.sql | tr '\n' ' ')"`
+  - Windows PowerShell: `npm exec -- wrangler d1 execute DB --remote --command ((Get-Content query.sql | Where-Object { $_ -notmatch '^--' }) -join ' ')`
+- **PostgreSQL:** set `SUPABASE_DB_URL` as in [section 4](#4-apply-the-reviewed-production-upgrade), then run
+  `psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f serving.sql`. In Windows PowerShell, write `"$env:SUPABASE_DB_URL"` there. This command
+  also shows the result of a query. In the SQL editor of Supabase, write `BEGIN;` before the statements and `COMMIT;` after them.
 
 Try it on a copy of your data first if you can.
 
@@ -2142,21 +2145,51 @@ ORDER BY r.created_at, r.id;
 
 It also finds profiles that cannot sign in, such as imported people. For them nothing changes.
 
-## Unreleased changes after 1.9.4
+## Upgrading 1.9.4 to 1.9.5
 
-**Who should read this.** Every church applies [one migration](#invitations-to-sign-in) before it deploys. There is no new setting, binding,
-secret, or cron trigger. The other sections concern churches that use Registration or Giving; without payments on the site and with one
-campus there is nothing to do for them.
+Version 1.9.5 adds one migration on each backend and no setting, binding, secret, or cron trigger. Node.js 26.14.0 remains the minimum.
+**Apply the migration before you deploy.** The site of 1.9.4 keeps working with it, so there is no hurry between the two steps. Coming from an older
+version, read the section of each version after yours first; its rules still hold.
+
+1. **Get the 1.9.5 source** and run `npm ci`, then `npm run build`. If the build fails, solve that first: the live site has not changed yet.
+2. **Check the target.** Make sure that the commands will reach the right database, as in
+   [section 4](#4-apply-the-reviewed-production-upgrade).
+3. **Only if you take payments with a restricted Stripe key:** check that it may read **PaymentIntents**, as listed in
+   [Supabase setup](supabase-setup.md#7d-restricted-key-permissions-rk_live_). Otherwise a registration with a bank
+   payment that is on its way or has failed cannot be cancelled, and some messages from Stripe about refunds and disputes cannot be processed.
+4. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
+5. **Apply the migration.** It applies every file your database does not have yet, in the right order:
+   - Cloudflare D1: `npm run db:migrate:remote` applies `0062_signin_invitations.sql`. Check that the command lists it:
+     the setup doctor does not notice a missing migration on D1.
+   - Supabase: set `SUPABASE_DB_URL` as in section 4. `npm run db:migrate:supabase` then applies
+     `0056_signin_invitations.sql`.
+6. **Deploy.** If you have or had several campuses and use Registration, first ask staff not to edit event forms until step 7 is done. Then run `npm run deploy`.
+   After that, run `npm run doctor -- --strict`. The strict check also ends with an error code when only manual checks are
+   left. The update is fine if it lists no errors and no warnings.
+7. **Only if you have or had several campuses and use Registration:** correct the [event forms](#event-forms-stored-under-another-campus) **before anybody edits an event
+   form**. Then correct the [registrations](#registrations-stored-under-another-campus). Look through the forms only when both are corrected. After that, staff can
+   edit forms again. Make one file for the event forms and one for the registrations, and write the name of this file instead of `serving.sql` in the commands under "How to run
+   the statements" in [Serving teams](#serving-teams). On D1, queries and corrections need different commands. Do not write
+   `BEGIN` or `COMMIT` there. On PostgreSQL, write them as these sections say, and leave out `--single-transaction`.
+8. **Try it:** open a private window, ask for a sign-in link and use it. Then send an [invitation](#invitations-to-sign-in) to somebody who cannot sign in yet.
+9. **Only if you take payments for events:** look once through [registrations that were cancelled while somebody
+   paid](#payments-for-events-and-gifts).
+
+**Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
+work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore
+commands of 1.9.4 refuse a database with the new migration, so keep a checkout of 1.9.5 for them. The older code again stores registrations and event forms that are
+added with **All campuses** selected under the main campus, and does not record a payment that arrives after a cancellation on the registration. It does not show the list
+**Paid, but no place**, so write that list down first. After you return to 1.9.5, run the queries of the sections below again.
+
+The sections about payments, registrations and event forms concern churches that use Registration or Giving. Without payments on the site, and if you never
+had more than one campus, there is nothing to do for them.
 
 ### Invitations to sign in
 
-1. **Back up**, as in [section 2](#2-back-up-before-staging-and-production).
-2. **Apply the migration before you deploy:** D1 `migrations/0062_signin_invitations.sql` (`npm run db:migrate:remote`), or Supabase
-   `migrations-supabase/0056_signin_invitations.sql` (`npm run db:migrate:supabase`). It adds the table `identity_invitations` and the
-   rules that end an open invitation. It changes no existing data, and the site of 1.9.4 keeps working with it.
-3. **Deploy** with `npm run deploy`.
-4. **Try it:** open the profile of somebody under **People** who cannot sign in yet, and send an
-   [invitation](features/people-households.md#invite-somebody-to-sign-in). This sends a real email.
+To let somebody else sign in, for example a second staff person, open their profile under **People** and send an
+[invitation](features/people-households.md#invite-somebody-to-sign-in). This sends a real email. Give the role or the rights after the person has confirmed.
+
+The migration adds the table `identity_invitations` and the rules that end an open invitation. It changes no existing data.
 
 Without the migration, two pages do not open for super administrators: the profile of somebody who cannot sign in, and a decided request
 under **Sign-ups to check** whose address was released. No invitation can be sent.
@@ -2167,10 +2200,6 @@ address in the last ten minutes, as changing a role in a profile does. The page 
 **What is different for setup.** `--promote-existing-admin` now gives rights only to somebody who can sign in. Nothing is taken away from
 profiles that an earlier setup run promoted. If such a person cannot sign in, remove the role in the profile, invite them, and give the role again.
 
-**Going back to 1.9.4.** Deploy the 1.9.4 code and leave the migration in place. Links of open invitations do not work there. They
-work again after you return, if they have not expired. Accounts of people who confirmed an invitation stay. The backup and restore
-commands of 1.9.4 refuse a database with the new migration, so keep a checkout of the newer version for them.
-
 ### Payments for events and gifts
 
 This concerns Supabase only.
@@ -2178,16 +2207,19 @@ This concerns Supabase only.
 **What changes.** The [release notes of 1.9.4](releases/v1.9.4.md#known-limits) say how to work with paid registrations until this version.
 As before, payments were tested only with a local stand-in for Stripe: try a payment and a refund in the test mode of your Stripe account first. From now on:
 
-- **Cancelling:** you no longer have to wait until Stripe shows the final result. The site closes the payment page first, and does not cancel when the payment was
-  made or is on its way. A payment that still arrives is always recorded. See
+- **Cancelling:** you no longer have to wait until Stripe shows the final result. The site closes the payment page first, and does not cancel when Stripe says that the
+  payment was made or that a bank payment was sent. A payment that still arrives is always recorded. See
   [Cancelling while somebody pays](features/registration.md#cancelling-while-somebody-pays).
 - **Paid, but no place:** look at this list on the registration pages regularly. The site does not refund anything by itself.
 - **Bank payments:** when one fails, the registration is cancelled and the person gets an email. You no longer have to tell them yourself, unless the
-  email log shows that it could not be sent. The page after paying no longer says that the payment was received.
+  email could not be sent. An administrator with the permission **Volunteer ministry** sees this under **Volunteer Console → Email**, in the list **Recent emails**. With several
+  campuses, select the campus of the event first. The list shows the last 50 emails, so look soon. Without the feature
+  **Volunteer Scheduling**, no page shows it. The page after paying no longer says that the payment was received.
 - **Confirmations:** the site sends a confirmation later when it could not be sent. This does not include registrations that were confirmed before the
   upgrade: for them, use **Resend confirmation** as before.
 - **Collected and Net collected** count a cancelled registration only when money came in for it, and a lost dispute counts as returned. Disputes
-  that were lost before the upgrade are not added. Keep using the amounts from Stripe for your accounts.
+  that were lost before the upgrade are not added, and a dispute that Stripe reports before the payment is recorded has to be replayed (see the known limits in the
+  [registration guide](features/registration.md#cancelling-while-somebody-pays)). Keep using the amounts from Stripe for your accounts.
 - **Guests whose address the church already has** can pay for an event and give once. Staff do not have to add them by hand any more. Such a gift
   belongs to no person and is on no annual statement: before you send the statements, open **Giving**, choose **Donor → Without a person**, and check these gifts.
 - **A restricted Stripe key** needs the permission to read **PaymentIntents**, as listed in
@@ -2223,9 +2255,11 @@ ORDER BY event_id, id;
 
 For each payment that you find, look in Stripe first:
 
-- **It was refunded already:** there is nothing to do. Do not replay its message.
-- **It was not refunded:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open `/admin/stripe-events`
-  (with several campuses, select **All campuses**) and **replay** it.
+- **All of it was refunded, or the bank took it back after a dispute:** there is nothing to do. Do not press **Replay** for its message.
+- **Only a part was refunded, or a dispute is still open:** ask your finance staff to settle this first. Do not press **Replay** before that.
+- **Nothing was refunded, and there is no dispute or your church won it:** talk to the person. Then either refund it in Stripe, or, if the message is in the first list, open **Stripe operations**
+  (`/admin/stripe-events`; with several campuses, select **All campuses** first). Choose the status **Ignored** and press **Filter**, look for the number from the
+  column `stripe_event` (the page calls it **Event ID** and shows 25 messages at a time, with a link to the next page), and press the button that ends with **Replay**.
   The site then records the payment: the person gets the place back, with a confirmation by email, if it is still free and the event is not
   over. Otherwise the registration is listed under **Paid, but no place**, and the person gets an email about it.
 
@@ -2261,7 +2295,7 @@ the real number can be higher. `title` is the English title. It is empty for an 
 
 ### Registrations stored under another campus
 
-**Who should check.** Churches with several campuses. Up to 1.9.3, registrations of guests who confirmed their address with a code were stored under the main campus,
+**Who should check.** Churches that have or had several campuses. Up to 1.9.3, registrations of guests who confirmed their address with a code were stored under the main campus,
 also for an event of another campus. Up to 1.9.4, this also happened to registrations, people and answers that were added or changed with **All campuses** selected.
 Everything new is stored in the campus of the event. This query only reads, and lists earlier registrations (D1 and PostgreSQL):
 
@@ -2277,13 +2311,16 @@ If it returns nothing, run the check at the end of this section all the same: si
 administrator sees these people with **All campuses** selected. The upgrade does
 not change them, but it treats them as part of their event: they count for the limits of the event and its ticket types, they move up from the waitlist in
 their order, and their private links open again. Until they are corrected, the staff of the campus of the event do not see them, so there **Seats taken** can be
-higher than the number of people in the list, and a guest who got an account does not see the registration under **My events**.
+higher than the number of people in the list, and a guest who got an account does not see the registration under **My Portal → Events**.
 
 **Correct them** (D1 and PostgreSQL). [Make a backup](#2-back-up-before-staging-and-production), install the upgrade, and check the list: every
 registration in it gets the campus of its event, so first make sure that each event itself is in the right campus. Then run all
-of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place, payment or link. It sends no email,
+of this correction in the order shown. It changes only the campus number of records that belong to a registration, and no status, place or payment. It sends no email,
 and running it again changes nothing. The registrations themselves come last, so the list stays as it is until everything that belongs to them is corrected.
 **If the correction stops before its end, run all of it again.**
+
+**Private links and QR codes in earlier emails of these registrations stop working.** Plan to use **Resend confirmation** for them afterwards, above all before an event
+that is close.
 
 On PostgreSQL, start with these lines. They open a transaction, so that either everything is corrected or nothing, and correct what belongs to paid registrations:
 
@@ -2356,10 +2393,10 @@ Private links and the images of QR codes in emails from before the upgrade name 
 
 ### Event forms stored under another campus
 
-**Who should check.** Churches with several campuses. Up to 1.9.4, texts, questions and ticket types that staff added to an event of another
+**Who should check.** Churches that have or had several campuses. Up to 1.9.4, texts, questions and ticket types that staff added to an event of another
 campus with **All campuses** selected were stored under the main campus. Visitors and staff of the campus of the event did not see
 them. They are now stored in the campus of the event. Correct the earlier ones **right after the upgrade, before anybody edits an
-event form with All campuses selected** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and
+event form** (D1 and PostgreSQL). First make sure that each event itself is in the right campus, and
 [make a backup](#2-back-up-before-staging-and-production). This query only reads, and counts what is in another campus than its event:
 
 ```sql
@@ -2402,9 +2439,17 @@ UPDATE reg_event_i18n SET campus_id = (SELECT e.campus_id FROM reg_events e WHER
 WHERE campus_id <> (SELECT e.campus_id FROM reg_events e WHERE e.id = reg_event_i18n.event_id);
 ```
 
-Run the check again: every number must be 0. Then **look through the form of each event in the list**. Questions and ticket types that were
+Run the check again: every number must be 0. Then correct the [registrations](#registrations-stored-under-another-campus) too: until then, the exported file below can
+lack answers. Only after that, **look through the form of each event in the list**. Questions and ticket types that were
 hidden until now appear on it. If staff of the campus added a question or a ticket type again because they did not see it, or if the form was
-saved with All campuses selected before the correction, it is there twice: delete the question that you do not need, and delete or deactivate the
-ticket type. A question that appears for the first time and is required has to be answered from now on.
+saved with All campuses selected before the correction, it is there twice. What to do then:
+
+- **Deleting a question also deletes its answers.** First open the registrations of the event, choose **Export CSV**, and keep the file. It has one column for each
+  question; questions that each person answers are further to the right. Two equal questions of the same kind are there in the same order as on the form.
+  Answers that belong to a cancelled person are not in the file, but they are deleted too.
+- Then delete only a question that has no answers: its column is empty in the whole file. If both have answers, keep both, and make one of them optional: switch off **Required** and save the form.
+- Switch off **Active** for the ticket type that you do not need.
+
+A question that appears for the first time and is required has to be answered from now on.
 
 A new event that is made with **All campuses** selected belongs to the main campus, as before. Select the campus first when the event is for another one.

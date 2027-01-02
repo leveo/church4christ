@@ -185,8 +185,8 @@ add under **People**. The profile holds an email address that nobody has confirm
   their profile.
 - **Sign-up with another address works.** It creates a separate account. The
   church then has two profiles for this person: the imported one with its household and history, and the new one, which
-  can sign in. The two cannot be merged yet, because a merge needs two profiles that can both sign in. So ask people to sign up with
-  the address that the church has.
+  can sign in. The two [cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet); that page says what to do instead.
+  So ask people to sign up with the address that the church has, or [send them an invitation](#invite-somebody-to-sign-in).
 
 Do not delete the imported profile to free its address: a deleted profile keeps it.
 

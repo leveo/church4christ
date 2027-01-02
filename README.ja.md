@@ -187,7 +187,7 @@ Planning Center および上記のその他の製品名は、それぞれの所�
 | [![](docs/images/admin/prayer-wall.png)](docs/features/prayer-wall.md) | **[祈りの壁](docs/features/prayer-wall.md)** | 祈りの課題を受け取り、シンプルなボードで非公開のまま対応します。 |
 | [![](docs/images/serve/matrix.png)](docs/features/volunteer-serve.md) | **[奉仕スケジュール](docs/features/volunteer-serve.md)** | 1 か月分の奉仕を一目で計画します。ボランティアはログインなしで、メールで確認します。 |
 | [![](docs/images/admin/people-export.png)](docs/features/people-households.md) | **[人と家庭](docs/features/people-households.md)** | プロフィールと家庭に加え、移行のための正規の作成専用 CSV エクスポートと、再利用できる元の列のマッピング。 |
-| [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[教会員の本人確認の安全性](docs/features/member-identity.md)** | 献金、イベント申込、グループ、チーム、新来者、インポートをまたぐ、証明に基づく本人確認。あいまいな重複は名前だけで統合せず確認に回し、ワンタイムパスワード（OTP）に紐づく承認と、保護された 24 時間のロールバックを備えます。 |
+| [![](docs/images/identity/merge-review-queue.jpg)](docs/features/member-identity.md) | **[教会員の本人確認の安全性](docs/features/member-identity.md)** | 献金、イベント申込、グループ、チーム、新来者、インポートをまたぐ、証明に基づく本人確認。あいまいな重複は名前だけで統合せず確認に回し、ワンタイムパスワード（OTP）に紐づく承認と、保護された 24 時間のロールバックを備えます。2 つのプロフィールの統合はまだ利用できません。 |
 | [![](docs/images/groups/member-checklist.png)](docs/features/groups.md) | **[グループ](docs/features/groups.md)** | 公開名簿、メンバーのチェックリスト、参加リクエスト、イベント、メールのリンクによる個人ごとの出席を備えた小グループ。 |
 | [![](docs/images/admin/children-dashboard.png)](docs/features/children-checkin.md) | **[子どものチェックイン](docs/features/children-checkin.md)** | 保護者が子どものチェックインを行う、タッチ操作向けのキオスクと、週ごとの出席グラフ。お迎えをコードで記録するか、**チェックインのみ**にするかは、教会が選べます。 |
 | [![](docs/images/admin/attendance-report.png)](docs/features/service-attendance.md) | **[礼拝出席](docs/features/service-attendance.md)** | 大人の合計人数を記録し、チェックインから子どもの人数を任意で算出し、履歴を訂正し、個人を特定できない CSV レポートをダウンロードできます。 |

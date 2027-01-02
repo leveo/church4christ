@@ -43,9 +43,9 @@ const retentionSection = learning.slice(learning.indexOf('## Retention, deletion
 
 describe('v1.1.0 Learning release contract', () => {
   it('keeps current package metadata and README release copy in sync', () => {
-    expect(packageMetadata).toMatchObject({ version: '1.9.4', private: true });
-    expect(lockMetadata.version).toBe('1.9.4');
-    expect(lockMetadata.packages['']?.version).toBe('1.9.4');
+    expect(packageMetadata).toMatchObject({ version: '1.9.5', private: true });
+    expect(lockMetadata.version).toBe('1.9.5');
+    expect(lockMetadata.packages['']?.version).toBe('1.9.5');
     expect(readme).toContain('The **current source release is 1.9**.');
     expect(readme).not.toMatch(/\b1\.0(?:\.0)?\b/);
     expect(changelog.indexOf('## [Unreleased]')).toBeLessThan(changelog.indexOf('## [1.1.0] - 2026-08-18'));
@@ -164,9 +164,9 @@ describe('v1.1.0 Learning release contract', () => {
     expect(learning).toMatch(/corresponding source/i);
   });
 
-  it('updates the maintainer process for 1.9.4 without creating a release automatically', () => {
-    expect(release).toMatch(/v1\.9\.4/);
-    expect(release).toMatch(/npm version 1\.9\.4 --no-git-tag-version/);
+  it('updates the maintainer process for 1.9.5 without creating a release automatically', () => {
+    expect(release).toMatch(/v1\.9\.5/);
+    expect(release).toMatch(/npm version 1\.9\.5 --no-git-tag-version/);
     expect(release).toMatch(/0017[\s\S]{0,160}0026/);
     expect(release).toMatch(/no release is created|does not authorize/i);
     expect(release).toMatch(/do not (?:push|create)[^\n]*(?:tag|release)|never[^\n]*force-push/i);

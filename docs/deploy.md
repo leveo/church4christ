@@ -578,10 +578,9 @@ seed verified owners, source attachments, recovery approvals, or merge approvals
 SQL. These records are version-bound security evidence and must be created through the
 application workflows. Migration 0033 provides sealed merge preview/approval controls;
 0036 adds the closed-handler execution and separately approved 24-hour rollback path.
-Before enabling operational merges, review the safeguards and irreversible boundaries in the
-[feature guide](features/member-identity.md#merge-execution-and-24-hour-rollback),
-confirm at least two active super administrators can receive real step-up email, and rehearse
-one non-production merge plus rollback. Never restore credentials, sessions, revocations, or
+Two profiles [cannot be merged yet](features/member-identity.md#merging-two-profiles-does-not-work-yet), so do not plan
+with merges. The safeguards and irreversible boundaries are in the
+[feature guide](features/member-identity.md#merge-execution-and-24-hour-rollback). Never restore credentials, sessions, revocations, or
 privileges from the rollback journal.
 
 ## 5. Set up email
@@ -679,7 +678,7 @@ and for a deployed site. What happens depends on the new address:
   administrator who can sign in.
 
 `--promote-existing-admin` makes somebody who can sign in already a super administrator. Setup checks first whether the person can
-sign in with this address in their home campus. If not, it stops and changes nothing for this person:
+sign in with this address in their home campus. If not, it stops and gives this person no rights; other steps of the same run may already be done:
 [send an invitation](features/people-households.md#invite-somebody-to-sign-in) first, and run setup again after the person has
 confirmed. Up to 1.9.4, setup gave the rights before this check. A profile that got them that way keeps them: remove the role
 before you send the invitation.

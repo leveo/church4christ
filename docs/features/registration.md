@@ -633,7 +633,8 @@ the page opens and again for every button they press. Without the right role, th
 turned away.
 
 A person who has a role on an event cannot be merged into another person in the identity
-merge tool until the role is removed. The tool reports it as a conflict.
+merge tool. The tool reports it as a conflict. Removing the role is not enough: two profiles
+[cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet).
 
 ### Show registration on a page
 
@@ -656,7 +657,7 @@ event's seats.
 Registration also stores which people are **event admins**, and which groups are linked to an
 event. The Member Portal uses these for event prayers and "My events". These tables are
 available on D1 too, once Registration is enabled. A person who is an event admin cannot be
-merged away into another person in the identity merge tool. The tool reports it as a conflict.
+merged away into another person in the identity merge tool. Two profiles [cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet) in any case.
 
 Event admins are separate from the roles in **Access to this event**. An event admin approves
 prayer requests for the event. It does not open the event's roster or check-in desk. With several campuses, an event
@@ -739,14 +740,14 @@ Stripe still does not answer two days after the sign-up, you can cancel: the pay
 has said that a bank payment was sent, the site waits for its result. A
 single person cannot be removed from a group while its payment is open.
 A restricted Stripe key needs the permission to read PaymentIntents (see
-[Supabase setup](../supabase-setup.md#7d-restricted-key-permissions-rk_live_)); without it, a registration that waits for its payment cannot be cancelled.
+[Supabase setup](../supabase-setup.md#7d-restricted-key-permissions-rk_live_)); without it, a registration with a bank payment that is on its way or has failed cannot be cancelled.
 
 A payment can still arrive after the cancellation. It is always recorded:
 
 - **The place is still free and the event is not over:** the registration is confirmed again with its people, and the person gets the confirmation.
 - **The place is taken, or the event is over or no longer active:** the registration stays cancelled and is listed under **Paid, but no place**. The person gets
   one email: the payment arrived, there is no place any more, and the church office will be in touch. Nothing is refunded
-  automatically. The list is on the registration pages for your team, and in the giving ledger and the payment operations for finance staff. People who manage
+  automatically. The list is on the registration pages for your team, and in the giving ledger and under **Stripe operations** for finance staff. People who manage
   registrations for the event and also have the **payment operations** permission open the registration and refund it, or agree on something else with the person and press
   **Mark as settled without a refund**.
 
@@ -763,8 +764,14 @@ registration only when money came in for it.
 
 **Known limits.**
 
-- The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the email log
-  shows it, and the site does not try again. Payments without a place stay in the list for your team.
+- The emails about a failed bank payment and about a payment without a place are tried once. If the email cannot be sent, the
+  list **Recent emails** under **Volunteer Console → Email** shows it, and the site does not try again. An administrator with the permission **Volunteer ministry** can open this
+  list; with several campuses, select the campus of the event first. It shows the last 50 emails. Without the feature **Volunteer Scheduling**, no page shows this. Payments without a place stay in the list for your team.
+- A lost dispute is missing if Stripe reports it before the payment is recorded on the registration. The payment then counts as collected. So when you lose a
+  dispute about an event payment, check that the registration shows the amount as **Refunded**. If it does not, finance staff open **Stripe operations**
+  (with several campuses, select **All campuses** first), choose the status **Ignored** and press **Filter**. They look for the message `charge.dispute.closed` with
+  the **Event ID** that Stripe shows for this dispute, and press the button that ends with **Replay**. If the message is not there, look under **Failed**. Do this after the payment is recorded. Messages are kept for
+  about 90 days.
 - If a bank payment fails and the message of Stripe about it never arrives, the registration stays **pending** and keeps its place until
   your team cancels it.
 - Two groups can join the waitlist in the same moment in which places become free. Then only the first of them is looked at. The other one

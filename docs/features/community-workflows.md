@@ -40,4 +40,4 @@ All six new tables carry campus partitions. Composite foreign keys prevent cross
 
 No example fellowships or real recipients are seeded. New interface text, templates, code comments, and documentation are English.
 
-Identity merges with community membership, workflow subjects, or live ownership references require explicit review and reassignment; the merge preview blocks instead of silently moving follow-up or privileges. Historical task updater attribution is preserved.
+Identity merges with community membership, workflow subjects, or live ownership references require explicit review and reassignment; the merge preview blocks instead of silently moving follow-up or privileges. Reassigning is not enough at the moment: two profiles [cannot be merged yet](member-identity.md#merging-two-profiles-does-not-work-yet). Historical task updater attribution is preserved.
