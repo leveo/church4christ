@@ -10,6 +10,15 @@ than published to npm.
 
 ## [Unreleased]
 
+## [1.9.4] - 2027-01-01
+
+Upgrading from 1.9.3: see [Upgrading 1.9.3 to 1.9.4](docs/upgrade.md#upgrading-193-to-194).
+**Every church should update soon:** sign-in, sign-up and registration for free events work for people whom the church already knows, and
+this version has stronger safeguards for emailed codes, sign-in, account recovery and permissions. There is one new database migration, D1
+`0061_pt_br_locale.sql` or Supabase `0055_pt_br_locale.sql`. Apply it, **deploy right after it**, let nobody edit content in between, and reload
+open admin pages afterwards. Super administrators then look at **People → Sign-ups to check**. Churches with several campuses run the queries
+in the upgrade notes. Read [the upgrade notes](docs/upgrade.md#upgrading-193-to-194) before going back to an earlier version.
+
 ### Added
 
 - **Sign-ups to check.** When a person confirms an email address that a profile, a household or a Planning Center record already
@@ -19,10 +28,9 @@ than published to npm.
   given to a different person can be put back while the new account is empty. Decisions need
   a recent confirmation of the administrator's own email address. Operator impact: no database migration; sign-ups that were already
   waiting appear in the list, but not event registrations or gifts. See the [upgrade notes](docs/upgrade.md#sign-ups-to-check).
-
 - **Choose what links in emails do when somebody of another campus is signed in.** In a church with several campuses, links for
   sign-in, sign-up, account recovery, calendars, managing a registration, invitations to serve and pledge campaigns open as for somebody
-  who is signed out when the person who is signed in does not belong to their campus. Under **Campus management → Links in emails**, a super
+  who is signed out when the person who is signed in does not belong to their campus. Under **Campuses → Links in emails**, a super
   administrator can choose instead to refuse them; the page then says why and offers to sign out or to go on in another campus.
   Links that answer a serving date, take attendance or stop an account recovery always open. The new texts were translated with
   AI help in the languages other than English and Chinese. Operator impact: no database migration, and nothing to do to keep the default.
@@ -35,14 +43,32 @@ than published to npm.
   Portuguese is off until an administrator turns it on. It is an AI-assisted first version and needs a native speaker's review.
   In Brazilian Portuguese a church location is now an "unidade", Learning is "Cursos", a prayer sheet is a "lista de pedidos de
   oração", a donor is a "doador", and the pickup code is the "código para buscar a criança". Lists of languages, such as the one in the
-  profile, now show each language's own name. Operator impact: apply D1 migration `0061_pt_br_locale.sql` or Supabase migration
+  profile, now show each language's own name. A native speaker reviewed the Brazilian glossary and parts of the interface (#146). Operator impact: apply D1 migration `0061_pt_br_locale.sql` or Supabase migration
   `0055_pt_br_locale.sql`, **deploy right after it**, and do not edit content in between. In import files `pt` now means European
   Portuguese. See the [upgrade notes](docs/upgrade.md#portuguese-becomes-two-languages).
+- **Limits for sign-in emails and codes.** An address gets up to three of these emails within 15 minutes, and up to two
+  of them can be codes for a sign-up, a recovery or a guest. After too many wrong codes, codes
+  stop working until the next day (UTC); the page says so, and sign-in links keep working. Only the newest sign-in link works. The new text was translated with AI help in the languages other than English and Chinese. Operator impact: no database migration and no setting.
+  Campuses that share one internet connection share its 20 requests within 15 minutes. See
+  [fraud safeguards](docs/features/member-identity.md#fraud-safeguards).
+- **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
+  the personal calendar and its feed, and the event prayers go by the linked person. A registration
+  without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to
+  the account that had its address when it was made. Such a guest who gets an account later does not see it there and uses the private link. A
+  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
+  Whoever signed up several people keeps access to all of them, and the
+  private links in emails work as before. Operator impact: no database migration and no setting; see the
+  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
 
 ### Fixed
 
-- **Adding a person whose address an account recovery has reserved** now shows the same message as for another address that is
-  in use, instead of an error page. The people import names the row. A recovery that has ended no longer holds the address.
+- **The sign-in email arrives whichever campus is selected.** In a church with several campuses, the page said that an email was on its
+  way, but none was sent when the browser had no campus of the person selected. This happened on a first visit to members of
+  another campus than the default one, and to super administrators who had selected a campus without being a member there. The email is now sent, and its link opens the selected
+  campus if the person has access, and otherwise one of their own. The next pages stay in the campus of the link when the browser remembers
+  none. Sign-up and account recovery work in every campus, also while All campuses is selected, and super administrators can confirm or
+  change their own address there or in a campus without a membership. Signing out ends the sessions on every device.
+  Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
 - **Guests can register for a free event with an address that the church already has.** When staff had added or imported the
   person, or the address came from a visitor card, a group, a household or a deactivated profile, the page refused the
   right code as invalid and stored nothing. The registration is now stored with the name that was typed, without an account,
@@ -53,26 +79,19 @@ than published to npm.
   campus, so staff of another campus did not see them and the private link did not open.
   Operator impact: no database migration. Earlier tries were not stored; the
   [upgrade notes](docs/upgrade.md#guest-registrations-with-a-known-address) have a query that counts them for each event.
-- **A registration that is linked to a person belongs to that person only.** **My events**, the page of one registration,
-  the personal calendar and its feed, and the event prayers go by the linked person. A registration
-  without a linked person, such as one that staff entered or one of a guest whose address the church already had, is shown to
-  the account that had its address when it was made. Such a guest who gets an account later does not see it there and uses the private link. A
-  note under **My events** says how to reach any other one. A declined registration no longer counts for the event prayers.
-  Whoever signed up several people keeps access to all of them, and the
-  private links in emails work as before. Operator impact: no database migration and no setting; see the
-  [upgrade notes](docs/upgrade.md#registrations-under-my-events).
-- **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
-  or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
-  queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
-  longer reads that a card was received when it was not. A double click stores one card. The form, the queue
-  and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
-  changing the status of a card and creating a visitor from it work again, and cards can be assigned to people who have the
-  Newcomers grant in that campus. On Cloudflare D1, a card that is assigned to somebody can be given to another person;
-  before, this failed. The form names the country code that it adds to a phone number. A contact with many cards shows its
-  first 25 matches, and a required question that was added while the form was open is asked before the card is stored.
-  Operator impact: no database migration.
-  Churches outside the US and Canada should set the default country calling code; see the
-  [upgrade notes](docs/upgrade.md#newcomer-cards).
+- **Links in emails open in the right campus.** In a church with several campuses, the link to accept or decline a serving date did
+  not work when its campus was not selected in the browser, which is usual for a first visit: the page
+  called the link invalid. The link now works in every browser, whichever campus is selected and also when somebody else is
+  signed in. It answers only its own date and leaves the selected campus as it is; links that were already sent work too. The notice
+  about a declined date is recorded in the campus of the team. New invitations to serve, results of applications, notices to team leaders, notices
+  of Service Planning and the campaign link of pledge confirmations name their campus. After sign-up, the next page opens in the campus
+  of the sign-up, and the links between the sign-in, sign-up and account recovery pages keep it, also when a link to another page leads to
+  the sign-in page first. Sign-in, sign-up and account recovery links, private registration links and calendar
+  addresses are no longer refused when the person who is signed in does not belong to their campus, unless the church chooses so.
+  When the browser remembers a campus that the person who is signed in may not open, the page that refuses now offers to sign out or to go on
+  in one of the person's own campuses, and both work. Operator impact: no database migration.
+  Volunteers whose link did not work may not have answered: look for unconfirmed dates of the other campuses, and assign
+  the person again or ask them to sign in and answer under **My Schedule**.
 - **Adding and inviting people to a serving team.** Team leaders add, invite and approve active adults of the team's campus. Staff with
   full serving rights can also choose young helpers under 18; the page says so and asks them to confirm. They find the applications that
   only they decide first in the volunteer console. On a person's profile, a leader can invite the people whom the page of their team
@@ -93,7 +112,7 @@ than published to npm.
   was open, the page shows what was typed, to copy it. With one active campus nothing changes. The campus buttons on staff pages leave
   out campuses where the feature is switched off. Operator impact: no database migration. Churches with several campuses should
   check older groups; see the [upgrade notes](docs/upgrade.md#new-groups-and-prayers). The new texts of this and the next entry were
-  translated with AI help in the ten languages other than English and Chinese.
+  translated with AI help in the eleven languages other than English and Chinese.
 - **Prayers in the member portal appear in the right campus.** A prayer for a group or a registration event that is posted under
   **All campuses** is stored in the campus of that group or event. For a prayer for the whole church the form asks for the campus, unless only one is
   active. People who may see a prayer now see it, with the name of its author, also when the author is not an active member of that campus, as is
@@ -101,39 +120,26 @@ than published to npm.
   is selected. An event admin added under **All campuses** is stored in the campus of the event. Operator impact: no database
   migration. Look through the waiting prayers after the upgrade. Churches with several campuses should also check older prayers and event admins; the
   [upgrade notes](docs/upgrade.md#new-groups-and-prayers) have a query and a correction for both.
-- **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
-  invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
-  all twelve languages. Operator impact: none.
-- **The sign-in email arrives whichever campus is selected.** In a church with several campuses, the page said that an email was on its
-  way, but none was sent when the browser had no campus of the person selected. This happened on a first visit to members of
-  another campus than the default one, and to super administrators who had selected a campus without being a member there. The email is now sent, and its link opens the selected
-  campus if the person has access, and otherwise one of their own. The next pages stay in the campus of the link when the browser remembers
-  none. Sign-in, sign-up and account recovery work in the same way for every address and give the same answers. An account recovery asked for in
-  another campus is linked to the account, sign-up and recovery also work while All campuses is selected, and super administrators can confirm or
-  change their own address there or in a campus without a membership. Signing out ends the sessions on every device.
-  Operator impact: no database migration and no setting. See the [guide](docs/features/multi-campus.md#signing-in).
-- **Limits on sign-in emails and codes count for the whole church.** An address gets up to three of these emails within 15 minutes, and up to two
-  of them can be codes for a sign-up, a recovery or a guest. Wrong codes have a daily limit of 20 for an address and 100 for a
-  network address. When it is reached, codes work again the next day (UTC), and the page says to use a sign-in link or to try again in 24 hours; sign-in links keep
-  working. The new text was translated with AI help in the languages other than English and Chinese. Operator impact: no database migration and no setting.
-  Campuses that share one internet connection share its 20 requests within 15 minutes. See
-  [fraud safeguards](docs/features/member-identity.md#fraud-safeguards).
-- **Links in emails open in the right campus.** In a church with several campuses, the link to accept or decline a serving date did
-  not work when its campus was not selected in the browser, which is usual for a first visit: the page
-  called the link invalid. The link now works in every browser, whichever campus is selected and also when somebody else is
-  signed in. It answers only its own date and leaves the selected campus as it is; links that were already sent work too. The notice
-  about a declined date is recorded in the campus of the team. New invitations to serve, results of applications, notices to team leaders, notices
-  of Service Planning and the campaign link of pledge confirmations name their campus. After sign-up, the next page opens in the campus
-  of the sign-up, and the links between the sign-in, sign-up and account recovery pages keep it, also when a link to another page leads to
-  the sign-in page first. Sign-in, sign-up and account recovery links, private registration links and calendar
-  addresses are no longer refused when the person who is signed in does not belong to their campus, unless the church chooses so.
-  When the browser remembers a campus that the person who is signed in may not open, the page that refuses now offers to sign out or to go on
-  in one of the person's own campuses, and both work. Operator impact: no database migration.
-  Volunteers whose link did not work may not have answered: look for unconfirmed dates of the other campuses, and assign
-  the person again or ask them to sign in and answer under **My Schedule**.
+- **Newcomer cards are stored every time.** A card whose contact details need a check was not stored, for example on a second visit
+  or with a phone number without a country code. It is now stored without a link to a person, marked **Not linked** in the
+  queue, and the card explains what staff can do. The visitor gets a message next to a field that is missing or wrong, and no
+  longer reads that a card was received when it was not. A double click stores one card. The form, the queue
+  and the follow-up also work in every campus, with statuses and fields that all campuses share. With a campus selected,
+  changing the status of a card and creating a visitor from it work again, and cards can be assigned to people who have the
+  Newcomers grant in that campus. On Cloudflare D1, a card that is assigned to somebody can be given to another person;
+  before, this failed. The form names the country code that it adds to a phone number. A contact with many cards shows its
+  first 25 matches, and a required question that was added while the form was open is asked before the card is stored.
+  Operator impact: no database migration.
+  Churches outside the US and Canada should set the default country calling code; see the
+  [upgrade notes](docs/upgrade.md#newcomer-cards).
 - **Saving on two serving pages.** The page of a plan says so when the needed number of people was not saved; an empty field no longer
   removes the position, 0 does, and a negative number is refused. While only one campus is active and **All campuses** is selected, changes to a service type of a closed campus are saved.
   The new texts were translated with AI help in the languages other than English and Chinese. Operator impact: none.
+- **Adding a person whose address an account recovery has reserved** now shows the same message as for another address that is
+  in use, instead of an error page. The people import names the row. A recovery that has ended no longer holds the address.
+- **The notice on the import pages names the right limit of Cloudflare D1.** The Free plan allows 1,000 database queries per Worker
+  invocation, not 50, as the [deployment guide](docs/deploy.md) already says. The advice stays the same: plan for Workers Paid for large imports. In
+  all 13 languages. Operator impact: none.
 
 ## [1.9.3] - 2027-01-01
 
