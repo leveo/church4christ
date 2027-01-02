@@ -78,6 +78,7 @@ const SUPABASE_MIGRATIONS = [
   '0053_learning_sync_continue.sql',
   '0054_signup_email_guard.sql',
   '0055_pt_br_locale.sql',
+  '0056_signin_invitations.sql',
 ];
 
 const rowResult = (rows: Record<string, unknown>[]) => ({ results: rows, meta: { changes: 0 }, success: true });

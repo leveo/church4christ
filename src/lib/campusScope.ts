@@ -69,6 +69,7 @@ export const D1_CAMPUS_SCOPED_TABLES = [
   'identity_business_intents',
   'identity_challenges',
   'identity_claim_operations',
+  'identity_invitations',
   'identity_observations',
   'identity_otp_failure_claims',
   'identity_rate_limits',

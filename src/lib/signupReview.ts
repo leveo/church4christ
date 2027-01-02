@@ -25,10 +25,11 @@ export type SignupReviewBlock =
 export type PutBackBlock = 'account_in_use' | 'profile_changed' | 'recovery' | 'address_recovery';
 export type SignupReviewRefusal = SignupReviewBlock | PutBackBlock | 'not_offered' | 'already_decided' | 'changed';
 
-type Values = Record<string, string | number | null>;
+// The rules and steps below that are exported are also those of a sign-in invitation (signinInvitation.ts).
+export type Values = Record<string, string | number | null>;
 
 /** `$name` becomes a numbered parameter, so that one rule can be used in the page query and in the write. */
-function named(db: AppDb, sql: string, values: Values): AppStatement {
+export function named(db: AppDb, sql: string, values: Values): AppStatement {
   const used: string[] = [];
   const text = sql.replace(/\$([a-z]+)/giu, (_, name: string) => {
     if (!(name in values)) throw new Error(`signup_review_parameter_${name}`);
@@ -44,7 +45,7 @@ function named(db: AppDb, sql: string, values: Values): AppStatement {
 // ---------------------------------------------------------------------------
 
 /** Uses the address now: an active link, or the email address of the profile, also of a deleted one. */
-const uses = (p: string) => `(EXISTS (SELECT 1 FROM person_contact_links l WHERE l.person_id=${p}.id AND l.contact_point_id=$contact AND l.ended_at IS NULL)
+export const uses = (p: string) => `(EXISTS (SELECT 1 FROM person_contact_links l WHERE l.person_id=${p}.id AND l.contact_point_id=$contact AND l.ended_at IS NULL)
   OR EXISTS (SELECT 1 FROM identity_person_canonical_keys k WHERE k.person_id=${p}.id AND k.is_current=1 AND k.legacy_email_key=$address)
   OR lower(${p}.email)=$address)`;
 
@@ -87,7 +88,7 @@ const SWITCHED_OFF = `(p.active=0 AND NOT (p.identity_state='provisional' AND CO
 const stateOf = (campusIds: readonly number[]) => `(CAST(p.active AS TEXT)||'/'||p.identity_state||'/'||COALESCE(p.provisional_source,'')||'/'||COALESCE(p.auth_disabled_at,'')${
   campusIds.map((id) => `||CASE WHEN EXISTS (SELECT 1 FROM campus_memberships m WHERE m.person_id=p.id AND m.campus_id=${intLit(id)} AND m.active=0) THEN '/${intLit(id)}' ELSE '' END`).join('')})`;
 
-const RULES = {
+export const RULES = {
   deleted: 'p.deleted_at IS NOT NULL',
   merged: "(p.identity_state='merged' OR p.merged_into_person_id IS NOT NULL OR EXISTS (SELECT 1 FROM person_merge_redirects r WHERE r.loser_person_id=p.id))",
   // Account recovery warns every verified address of a profile and waits for it, so none is taken away here.
@@ -111,19 +112,19 @@ const MAX_PROFILES = 10;
  * A recovery reserves the address, also after it has succeeded; the database then refuses any other link to it. One
  * that has ended is marked as expired in the batch of the decision, which releases the address.
  */
-const ADDRESS_RECOVERED = `EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
+export const ADDRESS_RECOVERED = `EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
     WHERE h.reachable_contact_point_id=$contact AND r.state='approved')`;
-const ADDRESS_RECOVERY = `(${ADDRESS_RECOVERED}
+export const ADDRESS_RECOVERY = `(${ADDRESS_RECOVERED}
   OR EXISTS (SELECT 1 FROM identity_recovery_holds h JOIN identity_recovery_cases r ON r.id=h.case_id
     WHERE h.reachable_contact_point_id=$contact AND r.state='open' AND r.expires_at>datetime('now'))
   OR EXISTS (SELECT 1 FROM identity_recovery_cases r WHERE r.contact_point_id=$contact AND r.state='open' AND r.expires_at>datetime('now')))`;
 
-const ACTOR = `EXISTS (SELECT 1 FROM people a WHERE a.id=$actor AND a.role='admin' AND a.super_admin=1 AND a.active=1
+export const ACTOR = `EXISTS (SELECT 1 FROM people a WHERE a.id=$actor AND a.role='admin' AND a.super_admin=1 AND a.active=1
   AND a.deleted_at IS NULL AND a.identity_state='active' AND a.auth_disabled_at IS NULL)`;
 /** Every request of the decision still waits. Another administrator, with one campus selected, can have decided only some of them. */
 const allOpen = (open: readonly CaseRow[]) =>
   open.length === 0 ? '(1=0)' : `(SELECT count(*) FROM identity_account_review_cases c WHERE c.state='open' AND c.id IN (${open.map((row) => intLit(row.id)).join(',')}))=${open.length}`;
-const NO_ACCOUNT = 'NOT EXISTS (SELECT 1 FROM verified_contact_owners v WHERE v.contact_point_id=$contact)';
+export const NO_ACCOUNT = 'NOT EXISTS (SELECT 1 FROM verified_contact_owners v WHERE v.contact_point_id=$contact)';
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -137,14 +138,18 @@ type CaseRow = {
   team_name: string | null; team_open: number;
 };
 // A guest who registered for an event or gave a gift did not ask for an account, so those records are not in the list.
+const ASKS_FOR_ACCOUNT = `op.operation_id=c.operation_id AND op.kind='signup' AND NOT EXISTS (
+    SELECT 1 FROM identity_business_intents g WHERE g.signup_operation_id=op.operation_id AND g.kind IN ('registration','giving_checkout'))`;
+/** A sign-up with the address is in the list. */
+export const SIGNUP_WAITING = `EXISTS (SELECT 1 FROM identity_account_review_cases c JOIN identity_account_operations op ON ${ASKS_FOR_ACCOUNT}
+  JOIN identity_challenges h ON h.id=op.challenge_id WHERE c.state='open' AND h.contact_point_id=$contact)`;
 const CASES = `SELECT c.id,c.campus_id,cs.name campus_name,cs.slug campus_slug,c.state,c.resolution,c.created_at,c.resolved_at,
     reviewer.display_name reviewer_name,op.operation_id,op.observation_id,op.reserved_person_id,op.requested_display_name,
     op.requested_normalized_name,op.challenge_id,ch.contact_point_id,cp.normalized_value address,ti.team_id,ti.position_id,ti.message,
     (SELECT n.name FROM team_i18n n WHERE n.team_id=ti.team_id ORDER BY CASE n.locale WHEN $lang THEN 0 WHEN 'en' THEN 1 ELSE 2 END,n.locale LIMIT 1) team_name,
     CASE WHEN EXISTS (SELECT 1 FROM teams t WHERE t.id=ti.team_id AND t.campus_id=c.campus_id AND t.deleted_at IS NULL) THEN 1 ELSE 0 END team_open
   FROM identity_account_review_cases c
-  JOIN identity_account_operations op ON op.operation_id=c.operation_id AND op.kind='signup' AND NOT EXISTS (
-    SELECT 1 FROM identity_business_intents g WHERE g.signup_operation_id=op.operation_id AND g.kind IN ('registration','giving_checkout'))
+  JOIN identity_account_operations op ON ${ASKS_FOR_ACCOUNT}
   JOIN identity_challenges ch ON ch.id=op.challenge_id
   JOIN contact_points cp ON cp.id=ch.contact_point_id
   JOIN campuses cs ON cs.id=c.campus_id
@@ -382,7 +387,7 @@ type Actor = { caseId: number; campusId: number | null; actorPersonId: number; a
  * closed, and nothing can be added to a locked person meanwhile. D1 runs one batch after the other. A decision about
  * the address comes after the account recoveries that have ended, in the order of identityRecoveryExpiry.ts.
  */
-function locks(db: AppDb, caseIds: number[], personIds: number[], contactPointId: number | null = null): AppStatement[] {
+export function locks(db: AppDb, caseIds: number[], personIds: number[], contactPointId: number | null = null): AppStatement[] {
   const ended = contactPointId === null ? [] : expireEndedRecoveries(db, new Date().toISOString().slice(0, 19).replace('T', ' '), contactPointId);
   if (!db.supportsRowLocks) return ended;
   const rows = (table: string, ids: number[]) => ids.length
@@ -391,7 +396,7 @@ function locks(db: AppDb, caseIds: number[], personIds: number[], contactPointId
 }
 
 /** The audit entry is the check: without a campus it is refused, and the whole batch with it. */
-function guardedAudit(db: AppDb, event: string, condition: string, values: Values & { subject: number | null; metadata: string }): AppStatement {
+export function guardedAudit(db: AppDb, event: string, condition: string, values: Values & { subject: number | null; metadata: string }): AppStatement {
   return named(db, `INSERT INTO identity_audit_events(campus_id,event_type,actor_person_id,subject_person_id,contact_point_id,metadata_json)
     SELECT CASE WHEN ${condition} THEN CAST($campus AS INTEGER) ELSE NULL END,'${event}',CAST($actor AS INTEGER),CAST($subject AS INTEGER),
       CAST($contact AS INTEGER),CAST($metadata AS TEXT)`, values);
@@ -429,7 +434,7 @@ function applications(db: AppDb, primary: CaseRow, open: CaseRow[], personId: nu
     ON CONFLICT(person_id,team_id) WHERE status='P' DO NOTHING`).bind(personId, row.position_id, row.message, row.team_id));
 }
 
-async function generationOf(db: AppDb, contactPointId: number): Promise<number> {
+export async function generationOf(db: AppDb, contactPointId: number): Promise<number> {
   return await db.prepare('SELECT COALESCE(MAX(generation),0) n FROM contact_owner_mutation_claims WHERE contact_point_id=?1')
     .bind(contactPointId).first<number>('n') ?? 0;
 }
@@ -483,7 +488,7 @@ async function samePerson(db: AppDb, { primary, open, view }: Loaded, input: Act
 }
 
 const placeholder = () => `released+${crypto.randomUUID()}@identity.invalid`;
-const isPlaceholder = (email: string) => email.endsWith('@identity.invalid');
+export const isPlaceholder = (email: string) => email.endsWith('@identity.invalid');
 
 async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Actor): Promise<AppStatement[]> {
   const actor = input.actorPersonId; const ids = view.profiles.map((profile) => profile.id); const campusIds = view.campuses.map((campus) => campus.id);
@@ -523,7 +528,7 @@ async function newAccount(db: AppDb, { primary, open, view }: Loaded, input: Act
 }
 
 /** Every sign-in, link and code of the person ends with the address. */
-function moveEmail(db: AppDb, personId: number, displayName: string, email: string): AppStatement[] {
+export function moveEmail(db: AppDb, personId: number, displayName: string, email: string): AppStatement[] {
   return [
     db.prepare(`UPDATE people SET email=?1,identity_version=identity_version+1,session_epoch=session_epoch+1,updated_at=datetime('now') WHERE id=?2`).bind(email, personId),
     exactIdentityPersonCanonicalKeyStatement(db, { personId, email, displayName }),

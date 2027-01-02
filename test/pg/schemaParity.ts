@@ -328,6 +328,9 @@ function assertSemanticBindingBumpContract(
   if (!valid) throw new Error(`unsupported semantic binding lifecycle trigger: ${name}`);
 }
 
+/** They close an open invitation. test/support/signinInvitationSuite.ts runs each one on both databases. */
+export const closesInvitation = (name: string) => name.startsWith('identity_invitations_') && name !== 'identity_invitations_final';
+
 function parseTrigger(statement: string): D1Trigger {
   const parsed = statement.match(
     /^CREATE\s+TRIGGER\s+(\S+)\s+(BEFORE|AFTER)\s+(INSERT|UPDATE(?:\s+OF\s+[\w\s,]+)?|DELETE)\s+ON\s+(\S+)(?:\s+FOR\s+EACH\s+ROW)?(?:\s+WHEN\s+([\s\S]+?))?\s+BEGIN\s+([\s\S]*)\s+END\s*;$/i,
@@ -342,6 +345,7 @@ function parseTrigger(statement: string): D1Trigger {
   const semanticBindingBump = semanticBindingBumpContracts.has(triggerName);
   if (identifier(parsed[1]) === 'campus_membership_after_person_insert'
     || identifier(parsed[1]).startsWith('identity_person_canonical_keys_')
+    || closesInvitation(triggerName)
     || semanticBindingBump
     || identifier(parsed[1]) === 'identity_recovery_notification_outbox_insert_receipt'
     || identifier(parsed[1]) === 'identity_recovery_notification_outbox_transition_receipt'
@@ -356,7 +360,12 @@ function parseTrigger(statement: string): D1Trigger {
       && !/^INSERT\s+INTO\s+planning_center_merge_mapping_snapshots\b/i.test(parsed[6].trim())) {
       throw new Error(`unsupported lifecycle trigger body: ${parsed[6].trim()}`);
     }
-    const semantic = identifier(parsed[1]) === 'campus_membership_after_person_insert'
+    if (closesInvitation(triggerName) && !/^UPDATE\s+identity_invitations\s+SET\s+state='closed'/i.test(parsed[6].trim())) {
+      throw new Error(`unsupported lifecycle trigger body: ${parsed[6].trim()}`);
+    }
+    const semantic = closesInvitation(triggerName)
+      ? 'open invitation closed side effect'
+      : identifier(parsed[1]) === 'campus_membership_after_person_insert'
       ? 'campus membership side effect'
       : semanticBindingBump
         ? 'person merge semantic binding generation side effect'

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DATABASE_URL, hasPg, pgClient, resetSchema } from './helpers';
 import {
   discoverD1MigrationFiles,
+  closesInvitation,
   normalizeIndexPredicate,
   parseFinalD1Schema,
   type D1Constraint,
@@ -1029,7 +1030,7 @@ describe.skipIf(!hasPg)('Postgres schema port', () => {
     ];
     const lifecycleTrigger = (name: unknown) => {
       const normalized = String(name).toLowerCase();
-      return namedLifecycleTriggers.has(normalized)
+      return namedLifecycleTriggers.has(normalized) || closesInvitation(normalized)
         || lifecycleTriggerPrefixes.some((prefix) => normalized.startsWith(prefix));
     };
     const d1Signature = (trigger: D1Trigger) => [

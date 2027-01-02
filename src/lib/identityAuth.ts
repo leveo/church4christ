@@ -179,6 +179,22 @@ export async function consumeIdentityOtpDeliveryRetryLimit(db: AppDb, env: Ident
   return consumeRequestLimits(db, secret, { ...input, purpose: 'signup', source: 'web' }, part);
 }
 
+/** An invitation to sign in counts like a sign-in email for the address, and like a request of the administrator who sends it. */
+export async function consumeIdentityInvitationLimit(db: AppDb, env: IdentityAuthEnv, input: {
+  campusId: number; email: string; requestContext: IdentityTrustedRequestContext; now?: string;
+}): Promise<boolean> {
+  return consumeRequestLimits(db, assertSecret(env), { ...input, purpose: 'login', source: 'admin' }, clock(input.now));
+}
+
+/** The public number and the secret part of a link that is not a challenge. Only the hash is stored. */
+export async function newIdentityLink(env: IdentityAuthEnv, scope: string): Promise<{ publicId: string; token: string; hash: string }> {
+  const id = publicId(); const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  return { publicId: id, token, hash: await identityLinkHash(env, scope, id, token) };
+}
+export async function identityLinkHash(env: IdentityAuthEnv, scope: string, id: string, token: string): Promise<string> {
+  return hmacIdentityValue(assertSecret(env), scope, `${id}\0${token}`);
+}
+
 /**
  * SQL: a sign-in link of the person `p` may open this campus: a member's, and a super administrator's every open
  * campus. Stricter than the middleware for a session: without a membership in some open campus nobody gets a link.
