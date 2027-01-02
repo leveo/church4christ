@@ -215,6 +215,16 @@ export function signinInvitationSuite(openDb: () => AppDb): void {
     });
   });
 
+  it('first finishes the index of addresses after a large import, and goes on with the next try', async () => {
+    const who = await person(); const first = sequence; sequence += 1100;
+    for (let from = first + 1; from <= sequence; from += 100) await db.batch(Array.from({ length: 100 }, (_, n) =>
+      db.prepare("INSERT INTO people(id,display_name,email) VALUES(?1,'Imported',?2)").bind(from + n, `imported-${from + n}@example.test`)));
+    await run('UPDATE identity_person_canonical_keys SET is_current=0 WHERE person_id BETWEEN ?1 AND ?2', first + 1, sequence);
+    expect((await send(who)).result).toEqual({ status: 'refused', reason: 'changed' });
+    expect(await value('SELECT count(*) n FROM identity_person_canonical_keys WHERE is_current=0')).toBeLessThan(1100);
+    expect((await send(who)).result).toEqual({ status: 'sent' });
+  });
+
   it('ends the invitation when the email fails with an error', async () => {
     const who = await person(); const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try { expect((await send(who, { throws: true })).result).toEqual({ status: 'not_sent' }); } finally { error.mockRestore(); }

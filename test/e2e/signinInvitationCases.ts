@@ -73,6 +73,8 @@ export function signinInvitationCases() {
     expect(await mails('identityInvitation', who.email)).toBe(1);
     expect((await invite(who)).status).toBe(303); expect(await openOnes(who.id)).toBe(1); expect(await mails('identityInvitation', who.email)).toBe(2);
 
+    await run('UPDATE identity_invitations SET sent_at=NULL WHERE person_id=?1', who.id); expect(await profile(who.id)).toContain('It is not certain that the last invitation was sent');
+
     const old = /name="invitation" value="(\d+)"/.exec(after)![1];
     expect(await (await change(who, 'signin_withdraw', { invitation: old })).text()).toContain('Something has changed meanwhile'); expect(await openOnes(who.id)).toBe(1);
     const now = /name="invitation" value="(\d+)"/.exec(await profile(who.id))![1];
