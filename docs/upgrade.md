@@ -2472,4 +2472,8 @@ There is nothing to do. The ledger now shows the name of the donor also when the
 export, the failed statements and the gifts of a household now have the name of a donor who is not in the selected campus, and the history of a registration names
 such staff. The export still has the email address of the profile only for people of the selected campus.
 
-Checks and cash of such a donor now count for the pledge with the same email address. So a pledge can show more received than before.
+### Gifts and pledges
+
+There is nothing to do. Gifts are matched to a pledge by the email address of the donor's profile, or else by the address on the gift. The profile now counts also when the donor is not
+in the selected campus. So a pledge can show more received than before, for example from checks and cash. In rare cases an online gift moves from one
+pledge to another, when the address on the gift differs from that of the profile.

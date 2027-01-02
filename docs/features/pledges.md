@@ -49,8 +49,8 @@ database), you can link a campaign to a **giving fund**, for example "Building f
 - Each pledge shows its household's giving: given, due by today, and pledged. The CSV export adds
   the same columns.
 
-Gifts are matched to a household by email: the email of the signed-in person who gave, or the
-email on the gift. A first pledge and the pledges that add to it are one household, so a gift is
+Gifts are matched to a household by email: the email of the profile that the gift belongs to, also
+when that person is not in the selected campus, or else the email on the gift. A first pledge and the pledges that add to it are one household, so a gift is
 never counted twice. A paper card without an email cannot be matched until you add one. Giving
 uses its own rules here too: only completed gifts, minus refunds, in the campaign's currency, from
 when pledging opened (or giving starts, if earlier) to the end of the giving period. Use a fund

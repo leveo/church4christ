@@ -110,7 +110,10 @@ under another campus than they belong to; see
    and the "no goods or services were provided" wording (a default is used when blank).
    The address comes from your site settings.
 2. Choose a year and **Queue statements**. Every donor with an email and tax-deductible gifts
-   that year gets one queued email. The existing five-minute job sends about ten per run,
+   that year gets one queued email, if their profile is active and belongs to this campus. Others get none, and
+   the page does not say so: compare the ledger with the members of the campus, and give them a written
+   confirmation yourself. Do this before you queue: queueing the same year again sends the email to everybody again.
+   The existing five-minute job sends about ten per run,
    retries failures with a growing delay, and shows progress and failures on the page.
 3. Each email links to the donor's **printable statement** at
    `/my/giving/statement/<year>`: legal name, address, tax ID, the donor, a per-fund and
